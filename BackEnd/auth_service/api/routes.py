@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from typing import Dict
+from producer.friend_producer import friend_producer
 
 router = APIRouter()
 
@@ -82,10 +83,74 @@ async def get_current_user():
 
 
 @router.post("/friend/request")
-async def send_friend_request(friend_id: str):
+async def send_friend_request(user_id: str, friend_id: str):
     """친구 추가 요청 (Kafka 사용)"""
-    # TODO: Kafka로 친구 추가 요청 메시지 발행
-    # from message.producer import send_friend_request_event
-    # await send_friend_request_event(user_id, friend_id)
-    return {"message": "친구 추가 요청 전송"}
+    try:
+        # Kafka로 친구 추가 요청 메시지 발행
+        success = await friend_producer.send_friend_request(user_id, friend_id)
+        
+        if success:
+            return {
+                "message": "친구 추가 요청 전송 완료",
+                "user_id": user_id,
+                "friend_id": friend_id
+            }
+        else:
+            raise HTTPException(
+                status_code=500,
+                detail="친구 추가 요청 전송 실패"
+            )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"친구 추가 요청 처리 중 오류: {str(e)}"
+        )
+
+
+@router.post("/friend/accept")
+async def accept_friend_request(user_id: str, friend_id: str, request_id: str = None):
+    """친구 요청 수락 (Kafka 사용)"""
+    try:
+        success = await friend_producer.send_friend_accept(user_id, friend_id, request_id)
+        
+        if success:
+            return {
+                "message": "친구 요청 수락 완료",
+                "user_id": user_id,
+                "friend_id": friend_id
+            }
+        else:
+            raise HTTPException(
+                status_code=500,
+                detail="친구 요청 수락 실패"
+            )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"친구 요청 수락 처리 중 오류: {str(e)}"
+        )
+
+
+@router.post("/friend/reject")
+async def reject_friend_request(user_id: str, friend_id: str, request_id: str = None):
+    """친구 요청 거절 (Kafka 사용)"""
+    try:
+        success = await friend_producer.send_friend_reject(user_id, friend_id, request_id)
+        
+        if success:
+            return {
+                "message": "친구 요청 거절 완료",
+                "user_id": user_id,
+                "friend_id": friend_id
+            }
+        else:
+            raise HTTPException(
+                status_code=500,
+                detail="친구 요청 거절 실패"
+            )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"친구 요청 거절 처리 중 오류: {str(e)}"
+        )
 
