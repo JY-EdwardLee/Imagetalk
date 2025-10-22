@@ -13,6 +13,7 @@
     "axios": "^1.12.2",
     "konva": "^10.0.4",
     "react": "^19.1.1",
+    "react-calendar": "^6.0.0",
     "react-dom": "^19.1.1",
     "react-router-dom": "^7.9.4",
     "zustand": "^5.0.8"
