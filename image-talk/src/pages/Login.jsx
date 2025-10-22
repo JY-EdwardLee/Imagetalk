@@ -15,9 +15,9 @@ export default function Login() {
           <p className="mt-2 text-gray-600 text-sm">소셜 계정으로 간편하게 시작하세요</p>
         </div>
         <div className="mt-6 space-y-3">
+          <GoogleLoginButton onClick={handleGoogle} />
           <KakaoLoginButton onClick={handleKakao} />
           <NaverLoginButton onClick={handleNaver} />
-          <GoogleLoginButton onClick={handleGoogle} />
         </div>
       </div>
     </div>
