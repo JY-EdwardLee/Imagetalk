@@ -1,12 +1,14 @@
-# 채팅 서비스 API 명세서
+# 채팅 서비스 API 명세서 (실제 DB 스키마 기반)
 
 ## 📋 서비스 개요
 
-- **서비스명**: Chat Service
+- **서비스명**: Chat Service (Project-based)
 - **포트**: 8001
 - **기본 URL**: `http://localhost:8001`
 - **WebSocket URL**: `ws://localhost:8001/ws`
 - **담당자**: [당신의 이름]
+- **데이터베이스**: MySQL + Redis
+- **메시지 브로커**: Apache Kafka
 
 ## 🔗 API 엔드포인트
 
@@ -26,11 +28,12 @@ GET http://localhost:8001/
 
 ```json
 {
-  "service": "Chat Service",
+  "service": "Chat Service (Project-based)",
   "status": "running",
   "port": 8001,
   "active_connections": 2,
-  "active_rooms": 1
+  "active_projects": 1,
+  "kafka_topics": ["chat-messages", "user-events", "system-events"]
 }
 ```
 
@@ -193,9 +196,11 @@ ws://localhost:8001/ws?user_id=user123&room_id=general
 ```json
 {
   "type": "message",
-  "user_id": "user123",
-  "room_id": "general",
+  "sender_id": 123,
+  "project_id": 456,
   "content": "안녕하세요!",
+  "message_type": "TEXT",
+  "reply_to": null,
   "timestamp": "2024-01-15T10:30:30.000Z"
 }
 ```
