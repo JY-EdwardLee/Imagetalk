@@ -9,7 +9,12 @@ import "./FriendPage.css";
 
 const FriendPage = () => {
   // 내 프로필 하드코딩(수정 가능하도록 state로 관리)
-  const [me, setMe] = useState({ id: 0, name: "김싸피(본인)", email: "me@example.com", avatar: "" });
+  const [me, setMe] = useState({
+    id: 0,
+    name: "김싸피(본인)",
+    email: "me@example.com",
+    avatar: "",
+  });
 
   // 친구 목록 하드코딩
   const [friends] = useState([
@@ -26,18 +31,30 @@ const FriendPage = () => {
   const filtered = useMemo(() => {
     if (!query) return friends;
     const q = query.toLowerCase();
-    return friends.filter((f) => f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q));
+    return friends.filter(
+      (f) =>
+        f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q),
+    );
   }, [friends, query]);
 
   return (
     <div className="friend-page">
       <div className="friend-page__header">
         <h2 className="friend-page__title">친구</h2>
-        <button className="friend-page__add-btn" onClick={() => setAddOpen(true)} title="친구 추가">＋</button>
+        <button
+          className="friend-page__add-btn"
+          onClick={() => setAddOpen(true)}
+          title="친구 추가"
+        >
+          ＋
+        </button>
       </div>
 
       {/* 내 프로필 */}
-      <button className="friend-page__me" onClick={() => setDetailUser({ user: me, isSelf: true })}>
+      <button
+        className="friend-page__me"
+        onClick={() => setDetailUser({ user: me, isSelf: true })}
+      >
         <ProfileImage name={me.name} src={me.avatar} size={36} />
         <span className="friend-page__me__name">{me.name}</span>
       </button>
@@ -68,6 +85,6 @@ const FriendPage = () => {
       )}
     </div>
   );
-}
+};
 
-export default FriendPage
+export default FriendPage;

@@ -1,5 +1,8 @@
 // 하루 일정 리스트
+import { useState } from "react";
 import DailyPlan from "./DailyPlan";
+import PlanAddButton from "./PlanAddButton";
+import PlanCreateModal from "./PlanCreateModal";
 import "./DailyPlanList.css";
 
 const formatHeader = (date) => {
@@ -11,6 +14,8 @@ const formatHeader = (date) => {
 };
 
 const DailyPlanList = ({ date, items = [] }) => {
+  const [open, setOpen] = useState(false);
+
   return (
     <div className="daily-list">
       <div className="daily-list__header">{formatHeader(date)} 일정</div>
@@ -19,9 +24,10 @@ const DailyPlanList = ({ date, items = [] }) => {
           <DailyPlan key={p.id} plan={p} />
         ))}
       </div>
-      <button className="daily-list__add">＋ 일정 추가</button>
+      <PlanAddButton onClick={() => setOpen(true)} />
+      {open && <PlanCreateModal isOpen={open} onClose={() => setOpen(false)} />}
     </div>
   );
 };
 
-export default DailyPlanList
+export default DailyPlanList;

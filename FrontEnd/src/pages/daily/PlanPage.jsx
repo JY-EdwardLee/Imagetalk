@@ -7,11 +7,28 @@ import "./PlanPage.css";
 
 // 하드코딩 일정들 (기간 표시)
 const mockPlans = [
-  { id: 1, title: "싸피1 프로젝트 피드백 수정 제출", start: "2025-10-15", end: "2025-10-18" },
+  {
+    id: 1,
+    title: "싸피1 프로젝트 피드백 수정 제출",
+    start: "2025-10-15",
+    end: "2025-10-18",
+  },
   { id: 2, title: "최종 수정", start: "2025-10-15", end: "2025-10-16" },
   { id: 3, title: "디자인 목업", start: "2025-10-16", end: "2025-10-17" },
-  { id: 4, title: "기획 회의", start: "2025-10-16", end: "2025-10-16", time: "18:00" },
-  { id: 5, title: "기획 회의2", start: "2025-10-16", end: "2025-10-16", time: "21:00" },
+  {
+    id: 4,
+    title: "기획 회의",
+    start: "2025-10-16",
+    end: "2025-10-16",
+    time: "18:00",
+  },
+  {
+    id: 5,
+    title: "기획 회의2",
+    start: "2025-10-16",
+    end: "2025-10-16",
+    time: "21:00",
+  },
 ];
 
 const fmt = (d) => d.toISOString().slice(0, 10);
@@ -81,7 +98,7 @@ const PlanPage = () => {
         </div>
       </div>
     </div>
-  )
-}
+  );
+};
 
-export default PlanPage
+export default PlanPage;

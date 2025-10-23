@@ -10,7 +10,12 @@ const Row = ({ label, children }) => (
   </div>
 );
 
-const ProfileDetailModal = ({ user, isSelf = false, onClose = () => {}, onSaveSelf = () => {} }) => {
+const ProfileDetailModal = ({
+  user,
+  isSelf = false,
+  onClose = () => {},
+  onSaveSelf = () => {},
+}) => {
   const email = user?.email || "";
   const name = user?.name || "";
   const currentAvatar = user?.avatar || "";
@@ -41,11 +46,28 @@ const ProfileDetailModal = ({ user, isSelf = false, onClose = () => {}, onSaveSe
       <div className="profiledetail" onClick={(e) => e.stopPropagation()}>
         <div className="profiledetail__head">
           <strong>프로필 상세</strong>
-          <button className="profiledetail__btn" onClick={onClose} aria-label="닫기">닫기</button>
+          <button
+            className="profiledetail__btn"
+            onClick={onClose}
+            aria-label="닫기"
+          >
+            닫기
+          </button>
         </div>
         <div className="profiledetail__body">
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
-            <ProfileImage name={isSelf ? editName : name} src={isSelf ? avatar : currentAvatar} size={96} />
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <ProfileImage
+              name={isSelf ? editName : name}
+              src={isSelf ? avatar : currentAvatar}
+              size={96}
+            />
             {isSelf ? (
               <input
                 className="profiledetail__input"
@@ -58,9 +80,17 @@ const ProfileDetailModal = ({ user, isSelf = false, onClose = () => {}, onSaveSe
               <div style={{ fontWeight: 700 }}>{name}</div>
             )}
             {isSelf && (
-              <label className="profiledetail__btn" style={{ cursor: "pointer" }}>
+              <label
+                className="profiledetail__btn"
+                style={{ cursor: "pointer" }}
+              >
                 이미지 선택
-                <input type="file" accept="image/*" onChange={onPickFile} style={{ display: "none" }} />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={onPickFile}
+                  style={{ display: "none" }}
+                />
               </label>
             )}
           </div>
@@ -79,8 +109,15 @@ const ProfileDetailModal = ({ user, isSelf = false, onClose = () => {}, onSaveSe
             </div>
           ) : (
             <div className="profiledetail__actions">
-              <button className="profiledetail__btn profiledetail__btn--primary">1:1 대화 시작</button>
-              <button className="profiledetail__btn" style={{ color: "#e53935", borderColor: "#e53935" }}>친구 삭제</button>
+              <button className="profiledetail__btn profiledetail__btn--primary">
+                1:1 대화 시작
+              </button>
+              <button
+                className="profiledetail__btn"
+                style={{ color: "#e53935", borderColor: "#e53935" }}
+              >
+                친구 삭제
+              </button>
             </div>
           )}
         </div>
@@ -89,4 +126,4 @@ const ProfileDetailModal = ({ user, isSelf = false, onClose = () => {}, onSaveSe
   );
 };
 
-export default ProfileDetailModal
+export default ProfileDetailModal;

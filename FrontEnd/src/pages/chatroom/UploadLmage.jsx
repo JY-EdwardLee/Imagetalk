@@ -1,4 +1,4 @@
 // 이미지 업로드
-const UploadImage = () => {}
+const UploadImage = () => {};
 
-export default UploadImage
+export default UploadImage;

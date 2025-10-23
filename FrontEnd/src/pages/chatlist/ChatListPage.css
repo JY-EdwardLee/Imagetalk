@@ -1,50 +1,50 @@
-.chatlist-page{
-  padding:16px;
-  max-width:900px;
-  margin:0 auto
+.chatlist-page {
+  padding: 16px;
+  max-width: 900px;
+  margin: 0 auto;
 }
 
-.chatlist-page__header{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  margin-bottom:12px
+.chatlist-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
 }
 
-.chatlist-page__invite-btn{
-  position:relative;
-  background:none;
-  border:1px solid #ddd;
-  border-radius:8px;
-  width:40px;
-  height:32px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  cursor:pointer
+.chatlist-page__invite-btn {
+  position: relative;
+  background: none;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  width: 40px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }
 
-.chatlist-page__invite-badge{
-  position:absolute;
-  top:-6px;
-  right:-6px;
-  background:#e53935;
-  color:#fff;
-  border-radius:50%;
-  width:18px;
-  height:18px;
-  font-size:12px;
-  display:flex;
-  align-items:center;
-  justify-content:center
+.chatlist-page__invite-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: #e53935;
+  color: #fff;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.chatlist-page__create-btn{
-  background:#111;
-  color:#fff;
-  border:1px solid #111;
-  border-radius:8px;
-  height:32px;
-  padding:0 10px;
-  cursor:pointer
+.chatlist-page__create-btn {
+  background: #111;
+  color: #fff;
+  border: 1px solid #111;
+  border-radius: 8px;
+  height: 32px;
+  padding: 0 10px;
+  cursor: pointer;
 }

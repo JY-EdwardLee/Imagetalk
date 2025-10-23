@@ -1,4 +1,4 @@
-// 채팅 탭 구분 
+// 채팅 탭 구분
 import "./ChatTab.css";
 
 const ChatTab = ({ activeTab = "all", onChangeTab = () => {} }) => {
@@ -28,4 +28,4 @@ const ChatTab = ({ activeTab = "all", onChangeTab = () => {} }) => {
   );
 };
 
-export default ChatTab
+export default ChatTab;

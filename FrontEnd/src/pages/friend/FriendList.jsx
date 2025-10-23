@@ -6,7 +6,11 @@ const FriendList = ({ items = [], onClickItem = () => {} }) => {
   return (
     <div className="friend-list">
       {items.map((f) => (
-        <button key={f.id} className="friend-list__item" onClick={() => onClickItem(f)}>
+        <button
+          key={f.id}
+          className="friend-list__item"
+          onClick={() => onClickItem(f)}
+        >
           <ProfileImage name={f.name} size={32} />
           <span className="friend-list__name">{f.name}</span>
         </button>
@@ -15,4 +19,4 @@ const FriendList = ({ items = [], onClickItem = () => {} }) => {
   );
 };
 
-export default FriendList
+export default FriendList;

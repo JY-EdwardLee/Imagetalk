@@ -1,0 +1,47 @@
+.bubble {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  width: 100%;
+}
+
+.bubble--left {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.bubble--right {
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.bubble__avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #ddd;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bubble__meta {
+  font-size: 12px;
+  color: #666;
+  margin-bottom: 4px;
+}
+
+.bubble__body {
+  display: inline-block;
+  width: fit-content;
+  max-width: 30ch;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e5e5e5;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  white-space: normal;
+  word-break: break-all;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+}

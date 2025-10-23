@@ -1,4 +1,4 @@
 // 일정 메모 필드
-const DailyTextField = () => {}
+const DailyTextField = () => {};
 
-export default DailyTextField
+export default DailyTextField;

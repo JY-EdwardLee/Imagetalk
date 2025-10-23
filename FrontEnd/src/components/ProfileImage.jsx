@@ -1,4 +1,4 @@
-// 
+//
 import "./ProfileImage.css";
 
 const getInitials = (name = "") => {
@@ -13,7 +13,12 @@ const ProfileImage = ({ name = "", size = 40, src = "" }) => {
   return (
     <div className="profile-image" style={style}>
       {src ? (
-        <img className="profile-image__img" src={src} alt={name} style={style} />
+        <img
+          className="profile-image__img"
+          src={src}
+          alt={name}
+          style={style}
+        />
       ) : (
         <span className="profile-image__text">{getInitials(name)}</span>
       )}
@@ -21,4 +26,4 @@ const ProfileImage = ({ name = "", size = 40, src = "" }) => {
   );
 };
 
-export default ProfileImage
+export default ProfileImage;

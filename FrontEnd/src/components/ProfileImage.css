@@ -1,2 +1,12 @@
-.profile-image{border-radius:50%;background:#d9d9d9;display:flex;align-items:center;justify-content:center}
-.profile-image__text{font-weight:700;color:#fff}
+.profile-image {
+  border-radius: 50%;
+  background: #d9d9d9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.profile-image__text {
+  font-weight: 700;
+  color: #fff;
+}

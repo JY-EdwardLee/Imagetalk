@@ -15,7 +15,9 @@ const AddFriendModal = ({ onClose = () => {}, onAdd = () => {} }) => {
       <div className="addfriend-modal" onClick={(e) => e.stopPropagation()}>
         <div className="addfriend-head">
           <strong>친구 추가</strong>
-          <button className="addfriend-btn" onClick={onClose} aria-label="닫기">닫기</button>
+          <button className="addfriend-btn" onClick={onClose} aria-label="닫기">
+            닫기
+          </button>
         </div>
         <div className="addfriend-field">
           <label>이메일</label>
@@ -27,12 +29,19 @@ const AddFriendModal = ({ onClose = () => {}, onAdd = () => {} }) => {
           />
         </div>
         <div className="addfriend-actions">
-          <button className="addfriend-btn" onClick={onClose}>취소</button>
-          <button className="addfriend-btn addfriend-btn--primary" onClick={handleAdd}>추가</button>
+          <button className="addfriend-btn" onClick={onClose}>
+            취소
+          </button>
+          <button
+            className="addfriend-btn addfriend-btn--primary"
+            onClick={handleAdd}
+          >
+            추가
+          </button>
         </div>
       </div>
     </div>
   );
 };
 
-export default AddFriendModal
+export default AddFriendModal;

@@ -16,9 +16,11 @@ const DailyPlan = ({ plan }) => {
         <div className="daily-plan__title">{title}</div>
         <div className="daily-plan__date">{formatRange(start, end, time)}</div>
       </div>
-      <button className="daily-plan__menu" title="메뉴">⋮</button>
+      <button className="daily-plan__menu" title="메뉴">
+        ⋮
+      </button>
     </div>
   );
 };
 
-export default DailyPlan
+export default DailyPlan;

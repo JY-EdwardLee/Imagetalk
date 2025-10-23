@@ -1,5 +1,4 @@
 // 닉네임
-const Nickname = () => {}
+const Nickname = () => {};
 
-export default Nickname
-  
+export default Nickname;

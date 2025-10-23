@@ -9,4 +9,4 @@ const ProjectImage = ({ size = 44, unread = 0 }) => {
   );
 };
 
-export default ProjectImage
+export default ProjectImage;

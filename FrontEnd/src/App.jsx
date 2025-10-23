@@ -1,25 +1,28 @@
-import {Routes, Route} from 'react-router-dom'
+import { Routes, Route } from "react-router-dom";
 
-import './App.css'
-import Login from './pages/Login'
-import ChatListPage from './pages/chatlist/ChatListPage'
-import PlanPage from './pages/daily/PlanPage'
-import FriendPage from './pages/friend/FriendPage'
-import Navbar from './components/Navbar'
+import "./App.css";
+import Login from "./pages/Login";
+import ChatRoom from "./pages/chatroom/ChatRoom";
+import ChatListPage from "./pages/chatlist/ChatListPage";
+import PlanPage from "./pages/daily/PlanPage";
+import FriendPage from "./pages/friend/FriendPage";
+import Navbar from "./components/Navbar";
+import StoragePage from "./pages/storage/StoragePage";
 
 function App() {
-
   return (
     <>
       <Navbar />
       <Routes>
         <Route path="/" element={<Login />} />
         <Route path="/chatlist" element={<ChatListPage />} />
+        <Route path="/chat/:projectId" element={<ChatRoom />} />
         <Route path="/daily" element={<PlanPage />} />
         <Route path="/friend" element={<FriendPage />} />
-      </Routes> 
+        <Route path="/storage" element={<StoragePage />} />
+      </Routes>
     </>
-  )
+  );
 }
 
-export default App
+export default App;

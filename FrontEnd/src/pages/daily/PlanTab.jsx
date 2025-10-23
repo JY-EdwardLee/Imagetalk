@@ -1,5 +1,5 @@
 // 일정 탭 구분 (내 일정만, 전체 일정, 공유 일정만)
-  // 굳이 있어야하나 고민
+// 굳이 있어야하나 고민
 import "./PlanTab.css";
 
 const PlanTab = ({ activeTab = "mine", onChangeTab = () => {} }) => {
@@ -29,4 +29,4 @@ const PlanTab = ({ activeTab = "mine", onChangeTab = () => {} }) => {
   );
 };
 
-export default PlanTab
+export default PlanTab;

@@ -1,4 +1,4 @@
 // 일정 색상 지정
-const SelectColor = () => {}
+const SelectColor = () => {};
 
-export default SelectColor
+export default SelectColor;

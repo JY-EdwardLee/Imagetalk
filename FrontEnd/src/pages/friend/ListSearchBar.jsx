@@ -10,9 +10,11 @@ const ListSearchBar = ({ value = "", onChange = () => {} }) => {
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span role="img" aria-label="search">🔍</span>
+      <span role="img" aria-label="search">
+        🔍
+      </span>
     </div>
   );
 };
 
-export default ListSearchBar
+export default ListSearchBar;

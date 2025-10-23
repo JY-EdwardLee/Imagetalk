@@ -1,6 +1,6 @@
-import NaverLogo from '../assets/Naver.png'
+import NaverLogo from "../assets/Naver.png";
 
-export default function NaverLoginButton({ onClick, className = '' }) {
+export default function NaverLoginButton({ onClick, className = "" }) {
   return (
     <button
       type="button"
@@ -10,5 +10,5 @@ export default function NaverLoginButton({ onClick, className = '' }) {
       <img src={NaverLogo} alt="Naver" className="h-5 w-5" />
       <span>네이버 로그인</span>
     </button>
-  )
+  );
 }

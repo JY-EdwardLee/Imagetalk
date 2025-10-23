@@ -1,4 +1,4 @@
 // 일정 상세 모달
-const PlanDetailModal = () => {}
+const PlanDetailModal = () => {};
 
-export default PlanDetailModal
+export default PlanDetailModal;

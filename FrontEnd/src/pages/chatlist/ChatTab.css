@@ -1,20 +1,20 @@
-.chat-tab{
-  display:flex;
-  gap:12px;
-  align-items:center
+.chat-tab {
+  display: flex;
+  gap: 12px;
+  align-items: center;
 }
 
-.chat-tab__divider{
-  color:#bbb
+.chat-tab__divider {
+  color: #bbb;
 }
 
-.chat-tab__item{
-  cursor:pointer;
-  font-weight:500;
-  color:#666
+.chat-tab__item {
+  cursor: pointer;
+  font-weight: 500;
+  color: #666;
 }
 
-.chat-tab__item.is-active{
-  font-weight:700;
-  color:#111
+.chat-tab__item.is-active {
+  font-weight: 700;
+  color: #111;
 }
