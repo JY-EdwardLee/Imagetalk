@@ -1,10 +1,10 @@
 from kafka import KafkaProducer
 from fastapi import HTTPException
-from .produce_schema import ProduceMessage
+from produce_schema import ProduceMessage
 import json
 
 # Constant Values Section
-KAFKA_BROKER_URL = 'localhost:9092'    # broker address
+KAFKA_BROKER_URL = 'kafka:9092'    # broker address
 KAFKA_TOPIC = 'fastapi-topic'            # topic name
 PRODUCER_CLIENT_ID = 'fastapi_producer' # producer client id
 
