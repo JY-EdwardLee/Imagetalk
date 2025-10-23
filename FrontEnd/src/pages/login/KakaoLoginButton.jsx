@@ -1,4 +1,4 @@
-import KakaoLogo from '../assets/Kakao.png'
+import KakaoLogo from '../../assets/Kakao.png'
 
 export default function KakaoLoginButton({ onClick, className = '' }) {
   return (
