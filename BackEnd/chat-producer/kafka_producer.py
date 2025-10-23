@@ -74,10 +74,10 @@ class ChatKafkaProducer:
                 max_block_ms=10000           # 최대 블록 시간 10초
             )
             
-            logger.info(f"✅ Kafka Producer 연결 성공: {KAFKA_BROKER_URL}")
+            # logger.info(f"✅ Kafka Producer 연결 성공: {KAFKA_BROKER_URL}")
             
         except Exception as e:
-            logger.error(f"❌ Kafka Producer 연결 실패: {e}")
+            # logger.error(f"❌ Kafka Producer 연결 실패: {e}")
             raise HTTPException(status_code=500, detail=f"Kafka Producer 연결 실패: {str(e)}")
     
     def send_chat_message(self, user_id: str, room_id: str, content: str, metadata: Optional[Dict[str, Any]] = None) -> bool:
@@ -88,7 +88,6 @@ class ChatKafkaProducer:
             user_id: 사용자 ID
             room_id: 채팅방 ID
             content: 메시지 내용
-            metadata: 추가 메타데이터 (선택사항)
             
         Returns:
             bool: 전송 성공 여부
@@ -117,11 +116,11 @@ class ChatKafkaProducer:
             # 전송 완료 대기
             record_metadata = future.get(timeout=10)
             
-            logger.info(f"📨 채팅 메시지 전송 성공: {user_id} → {room_id} (파티션: {record_metadata.partition})")
+            # logger.info(f"📨 채팅 메시지 전송 성공: {user_id} → {room_id} (파티션: {record_metadata.partition})")
             return True
             
         except Exception as e:
-            logger.error(f"❌ 채팅 메시지 전송 실패: {e}")
+            # logger.error(f"❌ 채팅 메시지 전송 실패: {e}")
             raise HTTPException(status_code=500, detail=f"채팅 메시지 전송 실패: {str(e)}")
     
     def send_user_event(self, event_type: str, user_id: str, room_id: str, message: str) -> bool:
@@ -160,11 +159,11 @@ class ChatKafkaProducer:
             # 전송 완료 대기
             record_metadata = future.get(timeout=10)
             
-            logger.info(f"👤 사용자 이벤트 전송 성공: {event_type} - {user_id} (파티션: {record_metadata.partition})")
+            # logger.info(f"👤 사용자 이벤트 전송 성공: {event_type} - {user_id} (파티션: {record_metadata.partition})")
             return True
             
         except Exception as e:
-            logger.error(f"❌ 사용자 이벤트 전송 실패: {e}")
+            # logger.error(f"❌ 사용자 이벤트 전송 실패: {e}")
             raise HTTPException(status_code=500, detail=f"사용자 이벤트 전송 실패: {str(e)}")
     
     def send_system_event(self, event_type: str, message: str, room_id: Optional[str] = None, data: Optional[Dict[str, Any]] = None) -> bool:
@@ -203,11 +202,11 @@ class ChatKafkaProducer:
             # 전송 완료 대기
             record_metadata = future.get(timeout=10)
             
-            logger.info(f"🔔 시스템 이벤트 전송 성공: {event_type} (파티션: {record_metadata.partition})")
+            # logger.info(f"🔔 시스템 이벤트 전송 성공: {event_type} (파티션: {record_metadata.partition})")
             return True
             
         except Exception as e:
-            logger.error(f"❌ 시스템 이벤트 전송 실패: {e}")
+            # logger.error(f"❌ 시스템 이벤트 전송 실패: {e}")
             raise HTTPException(status_code=500, detail=f"시스템 이벤트 전송 실패: {str(e)}")
     
     def flush(self):
@@ -218,9 +217,9 @@ class ChatKafkaProducer:
         """
         try:
             self.producer.flush()
-            logger.info("✅ 모든 메시지 전송 완료")
+            # logger.info("✅ 모든 메시지 전송 완료")
         except Exception as e:
-            logger.error(f"❌ 메시지 플러시 실패: {e}")
+            # logger.error(f"❌ 메시지 플러시 실패: {e}")
             raise HTTPException(status_code=500, detail=f"메시지 플러시 실패: {str(e)}")
     
     def close(self):
@@ -231,9 +230,9 @@ class ChatKafkaProducer:
         """
         try:
             self.producer.close()
-            logger.info("✅ Kafka Producer 연결 종료")
+            # logger.info("✅ Kafka Producer 연결 종료")
         except Exception as e:
-            logger.error(f"❌ Kafka Producer 종료 실패: {e}")
+            # logger.error(f"❌ Kafka Producer 종료 실패: {e}")
     
     def _get_current_timestamp(self) -> str:
         """

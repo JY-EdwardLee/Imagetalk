@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
     시작 시: Kafka 토픽 생성
     종료 시: 리소스 정리
     """
-    logger.info("🚀 채팅 서비스 Producer 시작 중...")
+    # logger.info("🚀 채팅 서비스 Producer 시작 중...")
     
     try:
         # Kafka Admin Client 생성
@@ -92,22 +92,22 @@ async def lifespan(app: FastAPI):
                 new_topics=topics_to_create,
                 validate_only=False
             )
-            logger.info(f"✅ Kafka 토픽 생성 완료: {[topic.name for topic in topics_to_create]}")
+            # logger.info(f"✅ Kafka 토픽 생성 완료: {[topic.name for topic in topics_to_create]}")
         else:
-            logger.info("✅ 모든 Kafka 토픽이 이미 존재합니다.")
+            # logger.info("✅ 모든 Kafka 토픽이 이미 존재합니다.")
         
         admin_client.close()
         
     except Exception as e:
-        logger.error(f"❌ Kafka 토픽 생성 실패: {e}")
+        # logger.error(f"❌ Kafka 토픽 생성 실패: {e}")
         # 토픽 생성 실패해도 서비스는 계속 실행
     
     yield  # 애플리케이션 실행
     
     # 종료 시 리소스 정리
-    logger.info("🛑 채팅 서비스 Producer 종료 중...")
+    # logger.info("🛑 채팅 서비스 Producer 종료 중...")
     close_chat_producer()
-    logger.info("✅ 채팅 서비스 Producer 종료 완료")
+    # logger.info("✅ 채팅 서비스 Producer 종료 완료")
 
 # FastAPI 앱 생성
 app = FastAPI(
@@ -190,7 +190,7 @@ class ConnectionManager:
                 self.room_connections[room_id] = []
             self.room_connections[room_id].append(connection_id)
             
-            logger.info(f"✅ 사용자 {user_id}가 채팅방 {room_id}에 연결되었습니다. (연결 ID: {connection_id})")
+            # logger.info(f"✅ 사용자 {user_id}가 채팅방 {room_id}에 연결되었습니다. (연결 ID: {connection_id})")
             
             # Kafka로 사용자 입장 이벤트 전송
             try:
@@ -202,7 +202,7 @@ class ConnectionManager:
                     message=f"{user_id}님이 입장했습니다."
                 )
             except Exception as e:
-                logger.error(f"❌ Kafka 이벤트 전송 실패: {e}")
+                # logger.error(f"❌ Kafka 이벤트 전송 실패: {e}")
             
             # 다른 사용자들에게 입장 알림
             await self.broadcast_to_room(room_id, {
@@ -215,7 +215,7 @@ class ConnectionManager:
             return connection_id
             
         except Exception as e:
-            logger.error(f"❌ 웹소켓 연결 실패: {e}")
+            # logger.error(f"❌ 웹소켓 연결 실패: {e}")
             raise HTTPException(status_code=500, detail=f"연결 실패: {str(e)}")
     
     def disconnect(self, connection_id: str):
@@ -238,7 +238,7 @@ class ConnectionManager:
             # 활성 연결 목록에서 제거
             del self.active_connections[connection_id]
             
-            logger.info(f"❌ 사용자 {user_id}가 채팅방 {room_id}에서 연결을 해제했습니다.")
+            # logger.info(f"❌ 사용자 {user_id}가 채팅방 {room_id}에서 연결을 해제했습니다.")
             
             # Kafka로 사용자 퇴장 이벤트 전송
             try:
@@ -250,7 +250,7 @@ class ConnectionManager:
                     message=f"{user_id}님이 퇴장했습니다."
                 )
             except Exception as e:
-                logger.error(f"❌ Kafka 이벤트 전송 실패: {e}")
+                # logger.error(f"❌ Kafka 이벤트 전송 실패: {e}")
     
     async def send_personal_message(self, connection_id: str, message: dict):
         """
@@ -265,7 +265,7 @@ class ConnectionManager:
             try:
                 await websocket.send_text(json.dumps(message, ensure_ascii=False))
             except Exception as e:
-                print(f"❌ 메시지 전송 실패: {e}")
+                # print(f"❌ 메시지 전송 실패: {e}")
     
     async def broadcast_to_room(self, room_id: str, message: dict, exclude_connection: str = None):
         """
@@ -407,7 +407,7 @@ async def send_message_background(
         return {"message": "메시지가 전송되었습니다.", "status": "success"}
         
     except Exception as e:
-        logger.error(f"❌ 메시지 전송 실패: {e}")
+        # logger.error(f"❌ 메시지 전송 실패: {e}")
         raise HTTPException(status_code=500, detail=f"메시지 전송 실패: {str(e)}")
 
 @app.websocket("/ws")
@@ -493,12 +493,12 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int = 1, project_id:
                         producer = get_chat_producer()
                         producer.send_chat_message(user_id, room_id, content)
                     except Exception as e:
-                        logger.error(f"❌ Kafka 메시지 전송 실패: {e}")
+                        # logger.error(f"❌ Kafka 메시지 전송 실패: {e}")
                     
                     # 같은 채팅방의 모든 사용자에게 메시지 전송
                     await manager.broadcast_to_room(room_id, chat_message, exclude_connection=connection_id)
                     
-                    logger.info(f"📨 {user_id} → {room_id}: {content}")
+                    # logger.info(f"📨 {user_id} → {room_id}: {content}")
                     
                 elif message_type == "ping":
                     # 연결 상태 확인
@@ -507,7 +507,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int = 1, project_id:
                         "timestamp": datetime.now().isoformat()
                     })
                 
-                print(f"📨 {user_id} → {room_id}: {message_data.get('content', '')}")
+                # print(f"📨 {user_id} → {room_id}: {message_data.get('content', '')}")
                 
             except json.JSONDecodeError:
                 # 잘못된 JSON 형식
@@ -528,11 +528,11 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int = 1, project_id:
                 "message": f"{user_id}님이 퇴장했습니다.",
                 "timestamp": datetime.now().isoformat()
             })
-        print(f"🔌 사용자 {user_id}가 연결을 해제했습니다.")
+        # print(f"🔌 사용자 {user_id}가 연결을 해제했습니다.")
         
     except Exception as e:
         # 예상치 못한 오류
-        print(f"❌ 웹소켓 오류: {e}")
+        # print(f"❌ 웹소켓 오류: {e}")
         if connection_id:
             manager.disconnect(connection_id)
 
@@ -541,22 +541,22 @@ if __name__ == "__main__":
     채팅 서비스 Producer 실행
     포트: 8001
     """
-    print("🚀 채팅 서비스 Producer 시작 중...")
-    print("📍 서비스 정보:")
-    print(f"   - URL: http://localhost:8001")
-    print(f"   - WebSocket: ws://localhost:8001/ws")
-    print(f"   - API: http://localhost:8001/api/chat/*")
-    print(f"   - Kafka Broker: {KAFKA_BROKER_URL}")
-    print(f"   - Kafka Topics: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_SYSTEM_EVENTS}")
-    print("\n🔗 테스트 URL:")
-    print("   - http://localhost:8001/ (서비스 상태)")
-    print("   - http://localhost:8001/health (헬스 체크)")
-    print("   - http://localhost:8001/api/chat/rooms (채팅방 목록)")
-    print("\n💬 웹소켓 연결 예시:")
-    print("   ws://localhost:8001/ws?user_id=user123&room_id=general")
-    print("\n⚠️  주의사항:")
-    print("   - Kafka 서버가 실행 중이어야 합니다.")
-    print("   - 채팅방당 최대 10명까지 입장 가능합니다.")
+    # print("🚀 채팅 서비스 Producer 시작 중...")
+    # print("📍 서비스 정보:")
+    # print(f"   - URL: http://localhost:8001")
+    # print(f"   - WebSocket: ws://localhost:8001/ws")
+    # print(f"   - API: http://localhost:8001/api/chat/*")
+    # print(f"   - Kafka Broker: {KAFKA_BROKER_URL}")
+    # print(f"   - Kafka Topics: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_SYSTEM_EVENTS}")
+    # print("\n🔗 테스트 URL:")
+    # print("   - http://localhost:8001/ (서비스 상태)")
+    # print("   - http://localhost:8001/health (헬스 체크)")
+    # print("   - http://localhost:8001/api/chat/rooms (채팅방 목록)")
+    # print("\n💬 웹소켓 연결 예시:")
+    # print("   ws://localhost:8001/ws?user_id=user123&room_id=general")
+    # print("\n⚠️  주의사항:")
+    # print("   - Kafka 서버가 실행 중이어야 합니다.")
+    # print("   - 채팅방당 최대 10명까지 입장 가능합니다.")
     
     uvicorn.run(
         "main:app",

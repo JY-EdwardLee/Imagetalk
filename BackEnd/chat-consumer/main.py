@@ -44,24 +44,24 @@ async def lifespan(app: FastAPI):
     시작 시: Kafka Consumer 시작
     종료 시: 리소스 정리
     """
-    logger.info("🚀 채팅 서비스 Consumer 시작 중...")
+    # logger.info("🚀 채팅 서비스 Consumer 시작 중...")
     
     try:
         # Kafka Consumer 시작
         consumer = get_chat_consumer()
         asyncio.create_task(consumer.start_consumer())
         
-        logger.info("✅ 채팅 서비스 Consumer가 시작되었습니다.")
+        # logger.info("✅ 채팅 서비스 Consumer가 시작되었습니다.")
         
     except Exception as e:
-        logger.error(f"❌ 채팅 서비스 Consumer 시작 실패: {e}")
+        # logger.error(f"❌ 채팅 서비스 Consumer 시작 실패: {e}")
     
     yield  # 애플리케이션 실행
     
     # 종료 시 리소스 정리
-    logger.info("🛑 채팅 서비스 Consumer 종료 중...")
+    # logger.info("🛑 채팅 서비스 Consumer 종료 중...")
     await stop_chat_consumer()
-    logger.info("✅ 채팅 서비스 Consumer 종료 완료")
+    # logger.info("✅ 채팅 서비스 Consumer 종료 완료")
 
 # FastAPI 앱 생성
 app = FastAPI(
@@ -157,7 +157,7 @@ async def restart_consumer():
             "status": "success"
         }
     except Exception as e:
-        logger.error(f"❌ Consumer 재시작 실패: {e}")
+        # logger.error(f"❌ Consumer 재시작 실패: {e}")
         return {
             "message": f"Consumer 재시작 실패: {str(e)}",
             "status": "error"
@@ -179,7 +179,7 @@ async def stop_consumer():
             "status": "success"
         }
     except Exception as e:
-        logger.error(f"❌ Consumer 중지 실패: {e}")
+        # logger.error(f"❌ Consumer 중지 실패: {e}")
         return {
             "message": f"Consumer 중지 실패: {str(e)}",
             "status": "error"
@@ -206,23 +206,23 @@ if __name__ == "__main__":
     채팅 소비자 서비스 실행
     포트: 8002
     """
-    print("🚀 채팅 소비자 서비스 시작 중...")
-    print("📍 서비스 정보:")
-    print(f"   - URL: http://localhost:8002")
-    print(f"   - Kafka Broker: {KAFKA_BROKER_URL}")
-    print(f"   - Kafka Topics: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_SYSTEM_EVENTS}")
-    print("\n🔗 테스트 URL:")
-    print("   - http://localhost:8002/ (서비스 상태)")
-    print("   - http://localhost:8002/health (헬스 체크)")
-    print("   - http://localhost:8002/api/consumer/stats (소비자 통계)")
-    print("   - http://localhost:8002/api/consumer/status (소비자 상태)")
-    print("\n🔧 관리 API:")
-    print("   - POST http://localhost:8002/api/consumer/restart (재시작)")
-    print("   - POST http://localhost:8002/api/consumer/stop (중지)")
-    print("\n⚠️  주의사항:")
-    print("   - Kafka 서버가 실행 중이어야 합니다.")
-    print("   - 이 서비스는 백그라운드에서 메시지를 처리합니다.")
-    print("   - Producer에서 메시지를 보내면 자동으로 처리됩니다.")
+    # print("🚀 채팅 소비자 서비스 시작 중...")
+    # print("📍 서비스 정보:")
+    # print(f"   - URL: http://localhost:8002")
+    # print(f"   - Kafka Broker: {KAFKA_BROKER_URL}")
+    # print(f"   - Kafka Topics: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_SYSTEM_EVENTS}")
+    # print("\n🔗 테스트 URL:")
+    # print("   - http://localhost:8002/ (서비스 상태)")
+    # print("   - http://localhost:8002/health (헬스 체크)")
+    # print("   - http://localhost:8002/api/consumer/stats (소비자 통계)")
+    # print("   - http://localhost:8002/api/consumer/status (소비자 상태)")
+    # print("\n🔧 관리 API:")
+    # print("   - POST http://localhost:8002/api/consumer/restart (재시작)")
+    # print("   - POST http://localhost:8002/api/consumer/stop (중지)")
+    # print("\n⚠️  주의사항:")
+    # print("   - Kafka 서버가 실행 중이어야 합니다.")
+    # print("   - 이 서비스는 백그라운드에서 메시지를 처리합니다.")
+    # print("   - Producer에서 메시지를 보내면 자동으로 처리됩니다.")
     
     uvicorn.run(
         "main:app",

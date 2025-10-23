@@ -88,7 +88,7 @@ class ChatKafkaConsumer:
                 try:
                     return json.loads(message.decode('utf-8'))
                 except Exception as e:
-                    logger.error(f"❌ JSON 역직렬화 실패: {e}")
+                    # logger.error(f"❌ JSON 역직렬화 실패: {e}")
                     return None
             
             # Kafka Consumer 생성
@@ -108,14 +108,14 @@ class ChatKafkaConsumer:
             )
             
             self.running = True
-            logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
-            logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_SYSTEM_EVENTS}")
+            # logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
+            # logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_SYSTEM_EVENTS}")
             
             # 메시지 처리 루프 시작
             await self._process_messages()
             
         except Exception as e:
-            logger.error(f"❌ Kafka Consumer 시작 실패: {e}")
+            # logger.error(f"❌ Kafka Consumer 시작 실패: {e}")
             self.running = False
             raise HTTPException(status_code=500, detail=f"Kafka Consumer 시작 실패: {str(e)}")
     
@@ -146,15 +146,15 @@ class ChatKafkaConsumer:
                     await asyncio.sleep(0.1)
                     
                 except Exception as e:
-                    logger.error(f"❌ 메시지 폴링 중 오류: {e}")
+                    # logger.error(f"❌ 메시지 폴링 중 오류: {e}")
                     self.stats["errors"] += 1
                     await asyncio.sleep(1)  # 오류 시 1초 대기
                     
         except Exception as e:
-            logger.error(f"❌ 메시지 처리 루프 오류: {e}")
+            # logger.error(f"❌ 메시지 처리 루프 오류: {e}")
             self.stats["errors"] += 1
         finally:
-            logger.info("🛑 메시지 처리 루프 종료")
+            # logger.info("🛑 메시지 처리 루프 종료")
     
     async def _handle_message(self, topic: str, message):
         """
@@ -171,7 +171,7 @@ class ChatKafkaConsumer:
             
             timestamp = datetime.now()
             
-            logger.info(f"📨 메시지 수신: {topic} - {data}")
+            # logger.info(f"📨 메시지 수신: {topic} - {data}")
             
             # 토픽별 메시지 처리
             if topic == KAFKA_TOPIC_CHAT:
@@ -190,10 +190,10 @@ class ChatKafkaConsumer:
             self.stats["total_processed"] += 1
             self.stats["last_processed"] = timestamp.isoformat()
             
-            logger.info(f"✅ 메시지 처리 완료: {topic}")
+            # logger.info(f"✅ 메시지 처리 완료: {topic}")
             
         except Exception as e:
-            logger.error(f"❌ 메시지 처리 실패: {e}")
+            # logger.error(f"❌ 메시지 처리 실패: {e}")
             self.stats["errors"] += 1
     
     async def _handle_chat_message(self, data: Dict[str, Any]):
@@ -204,7 +204,7 @@ class ChatKafkaConsumer:
             data: 메시지 데이터
         """
         try:
-            logger.info(f"💬 채팅 메시지 처리: {data}")
+            # logger.info(f"💬 채팅 메시지 처리: {data}")
             
             # TODO: MySQL에 메시지 저장
             # await self._save_message_to_mysql(data)
@@ -219,7 +219,7 @@ class ChatKafkaConsumer:
             # await self._analyze_message(data)
             
         except Exception as e:
-            logger.error(f"❌ 채팅 메시지 처리 실패: {e}")
+            # logger.error(f"❌ 채팅 메시지 처리 실패: {e}")
             self.stats["errors"] += 1
     
     async def _handle_user_event(self, data: Dict[str, Any]):
@@ -234,7 +234,7 @@ class ChatKafkaConsumer:
             user_id = data.get("user_id", "unknown")
             room_id = data.get("room_id", "unknown")
             
-            logger.info(f"👤 사용자 이벤트 처리: {event_type} - {user_id} ({room_id})")
+            # logger.info(f"👤 사용자 이벤트 처리: {event_type} - {user_id} ({room_id})")
             
             if event_type == "user_joined":
                 await self._process_user_joined(data)
@@ -245,7 +245,7 @@ class ChatKafkaConsumer:
             # await self._log_user_activity(data)
             
         except Exception as e:
-            logger.error(f"❌ 사용자 이벤트 처리 실패: {e}")
+            # logger.error(f"❌ 사용자 이벤트 처리 실패: {e}")
             self.stats["errors"] += 1
     
     async def _handle_system_event(self, data: Dict[str, Any]):
@@ -260,7 +260,7 @@ class ChatKafkaConsumer:
             message = data.get("message", "")
             room_id = data.get("room_id")
             
-            logger.info(f"🔔 시스템 이벤트 처리: {event_type} - {message}")
+            # logger.info(f"🔔 시스템 이벤트 처리: {event_type} - {message}")
             
             # TODO: 시스템 알림 처리
             # await self._process_system_notification(data)
@@ -269,7 +269,7 @@ class ChatKafkaConsumer:
             # await self._notify_administrators(data)
             
         except Exception as e:
-            logger.error(f"❌ 시스템 이벤트 처리 실패: {e}")
+            # logger.error(f"❌ 시스템 이벤트 처리 실패: {e}")
             self.stats["errors"] += 1
     
     async def _process_user_joined(self, data: Dict[str, Any]):
@@ -278,7 +278,7 @@ class ChatKafkaConsumer:
             user_id = data.get("user_id")
             room_id = data.get("room_id")
             
-            logger.info(f"👋 사용자 입장: {user_id} → {room_id}")
+            # logger.info(f"👋 사용자 입장: {user_id} → {room_id}")
             
             # TODO: 사용자 온라인 상태 업데이트
             # await self._update_user_online_status(user_id, True)
@@ -287,7 +287,7 @@ class ChatKafkaConsumer:
             # await self._update_room_user_count(room_id)
             
         except Exception as e:
-            logger.error(f"❌ 사용자 입장 처리 실패: {e}")
+            # logger.error(f"❌ 사용자 입장 처리 실패: {e}")
     
     async def _process_user_left(self, data: Dict[str, Any]):
         """사용자 퇴장 처리"""
@@ -295,7 +295,7 @@ class ChatKafkaConsumer:
             user_id = data.get("user_id")
             room_id = data.get("room_id")
             
-            logger.info(f"👋 사용자 퇴장: {user_id} ← {room_id}")
+            # logger.info(f"👋 사용자 퇴장: {user_id} ← {room_id}")
             
             # TODO: 사용자 오프라인 상태 업데이트
             # await self._update_user_online_status(user_id, False)
@@ -304,7 +304,7 @@ class ChatKafkaConsumer:
             # await self._update_room_user_count(room_id)
             
         except Exception as e:
-            logger.error(f"❌ 사용자 퇴장 처리 실패: {e}")
+            # logger.error(f"❌ 사용자 퇴장 처리 실패: {e}")
     
     async def stop_consumer(self):
         """
@@ -317,12 +317,12 @@ class ChatKafkaConsumer:
             
             if self.consumer:
                 self.consumer.close()
-                logger.info("✅ Kafka Consumer 연결 종료")
+                # logger.info("✅ Kafka Consumer 연결 종료")
             
-            logger.info("🛑 Kafka Consumer가 중지되었습니다.")
+            # logger.info("🛑 Kafka Consumer가 중지되었습니다.")
             
         except Exception as e:
-            logger.error(f"❌ Kafka Consumer 종료 실패: {e}")
+            # logger.error(f"❌ Kafka Consumer 종료 실패: {e}")
     
     def get_stats(self) -> Dict[str, Any]:
         """
