@@ -28,8 +28,42 @@ export default function Login() {
     })
     window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
   }
-  const handleKakao = () => console.log('Kakao login clicked')
-  const handleNaver = () => console.log('Naver login clicked')
+  const handleKakao = () => {
+    const clientId = import.meta.env.VITE_KAKAO_REST_API_KEY
+    const redirectUri = import.meta.env.VITE_KAKAO_REDIRECT_URI
+    const stateArray = new Uint8Array(16)
+    crypto.getRandomValues(stateArray)
+    const state = Array.from(stateArray).map(b => b.toString(16).padStart(2, '0')).join('')
+    sessionStorage.setItem('oauth_state_kakao', state)
+    setRedirectPath('/')
+    setLoading(true)
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      state,
+      prompt: 'consent'
+    })
+    window.location.href = `https://kauth.kakao.com/oauth/authorize?${params.toString()}`
+  }
+  const handleNaver = () => {
+    const clientId = import.meta.env.VITE_NAVER_CLIENT_ID
+    const redirectUri = import.meta.env.VITE_NAVER_REDIRECT_URI
+    const stateArray = new Uint8Array(16)
+    crypto.getRandomValues(stateArray)
+    const state = Array.from(stateArray).map(b => b.toString(16).padStart(2, '0')).join('')
+    sessionStorage.setItem('oauth_state_naver', state)
+    setRedirectPath('/')
+    setLoading(true)
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      state,
+      prompt: 'consent'
+    })
+    window.location.href = `https://nid.naver.com/oauth2.0/authorize?${params.toString()}`
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-100">
