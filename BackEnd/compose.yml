@@ -39,7 +39,7 @@ services:
           --bootstrap-server localhost:9092 \
           --create \
           --if-not-exists \
-          --topic fastapi-topic \
+          --topic media-producer-topic \
           --partitions 3 \
           --replication-factor 1 && \
         wait

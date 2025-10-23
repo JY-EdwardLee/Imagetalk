@@ -1,26 +1,25 @@
 from fastapi import FastAPI, BackgroundTasks
+from fastapi.middleware.cors import CORSMiddleware
 from kafka.admin import NewTopic, KafkaAdminClient
-from .kafka_producer import produce_kafka_message
+from services.media_producer import produce_media_producer_message
 from contextlib import asynccontextmanager
-from .produce_schema import ProduceMessage
+from schema.message_schema import ProduceMessage
+from core.config import config
+from api.routes.message import router
 
-# Constants Section
-KAFKA_BROKER_URL = 'localhost:9092'
-KAFKA_TOPIC = 'fastapi-topic'
-KAFKA_ADMIN_CLIENT = 'fastapi-admin-client' # 인스턴트 생성하는 ID
-
+# lifespan
 @asynccontextmanager
 async def lifespan(app : FastAPI):
     # creating topic
     admin_client = KafkaAdminClient(
-        bootstrap_servers=KAFKA_BROKER_URL,
-        client_id=KAFKA_ADMIN_CLIENT
+        bootstrap_servers=config.KAFKA_BROKER_URL,
+        client_id=config.KAFKA_ADMIN_CLIENT
     )
-    if not KAFKA_TOPIC in admin_client.list_topics():  # topic이 없을 때
-        admin_client.create_topics(                     # 새 topic 생성
+    if not config.KAFKA_TOPIC in admin_client.list_topics():       # topic이 없을 때
+        admin_client.create_topics(                         # 새 topic 생성
             new_topics=[
                 NewTopic(
-                    name=KAFKA_TOPIC,
+                    name=config.KAFKA_TOPIC,
                     num_partitions=1,
                     replication_factor=1
                 )
@@ -32,8 +31,19 @@ async def lifespan(app : FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-# endpoint
-@app.post("/produce/messgae/", tags={"Produce Messgae"})
-async def produce_message(messageRequest : ProduceMessage, background_tasks : BackgroundTasks):
-    background_tasks.add_task(produce_kafka_message, messageRequest)
-    return {"message": "메시지가 도착했습니다."}
+# CORS 설정
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# health check
+@app.get("/")
+async def health_check():
+    return {"status": "ok"}
+
+# 라우터 등록
+app.include_router(router, tags=["미디어 Producer Message 메시지 생성"])
