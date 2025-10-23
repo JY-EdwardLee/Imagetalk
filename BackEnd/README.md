@@ -66,7 +66,7 @@ backend/
 pip install uv
 
 # 의존성 설치
-uv sync
+uv add
 ```
 
 ### 2. 환경 변수 설정
