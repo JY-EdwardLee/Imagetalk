@@ -93,12 +93,17 @@ const RedoIcon = () => (
   </svg>
 )
 
+const CommentIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+  </svg>
+)
+
 export default function DrawingToolbar({
   tool,
   onToolChange,
   strokeColor,
   onStrokeColorChange,
-  onClear,
   onUndo,
   onRedo,
   canUndo,
@@ -261,6 +266,10 @@ export default function DrawingToolbar({
         <EraserIcon />
       </ToolButton>
 
+      <ToolButton active={tool === 'comment'} onClick={() => onToolChange('comment')} title="Comment" size={buttonSize}>
+        <CommentIcon />
+      </ToolButton>
+
       {!isMobile && <div style={{ width: 1, height: 32, backgroundColor: '#e5e7eb', margin: '0 4px' }} />}
 
       <div style={{ position: 'relative' }}>
@@ -303,9 +312,6 @@ export default function DrawingToolbar({
         <RedoIcon />
       </ToolButton>
 
-      <ToolButton active={false} onClick={onClear} title="Clear All" size={buttonSize}>
-        <TrashIcon />
-      </ToolButton>
     </div>
   )
 }

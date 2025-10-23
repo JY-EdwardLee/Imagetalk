@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer } from 'react-konva'
+import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva'
 import testImgUrl from '../../assets/7.5M.jpg'
 import DrawingToolbar from './DrawingToolbar.jsx'
+import CommentPanel from './CommentPanel.jsx'
+import InlineCommentInput from './InlineCommentInput.jsx'
 import useDrawingStore from '../../store/drawingStore.js'
 
 function useContainerSize() {
@@ -63,6 +65,9 @@ export default function KonvaTest() {
   const canvasScale = useDrawingStore((state) => state.canvasScale)
   const canvasX = useDrawingStore((state) => state.canvasX)
   const canvasY = useDrawingStore((state) => state.canvasY)
+  const commentThreads = useDrawingStore((state) => state.commentThreads)
+  const activeThreadId = useDrawingStore((state) => state.activeThreadId)
+  const inlineInputThreadId = useDrawingStore((state) => state.inlineInputThreadId)
   
   // Zustand store - actions
   const setTool = useDrawingStore((state) => state.setTool)
@@ -73,11 +78,18 @@ export default function KonvaTest() {
   const addToHistory = useDrawingStore((state) => state.addToHistory)
   const undo = useDrawingStore((state) => state.undo)
   const redo = useDrawingStore((state) => state.redo)
-  const clear = useDrawingStore((state) => state.clear)
   const canUndo = useDrawingStore((state) => state.canUndo)
   const canRedo = useDrawingStore((state) => state.canRedo)
   const setCanvasScale = useDrawingStore((state) => state.setCanvasScale)
   const setCanvasPosition = useDrawingStore((state) => state.setCanvasPosition)
+  const addCommentThread = useDrawingStore((state) => state.addCommentThread)
+  const addComment = useDrawingStore((state) => state.addComment)
+  const deleteCommentThread = useDrawingStore((state) => state.deleteCommentThread)
+  const deleteComment = useDrawingStore((state) => state.deleteComment)
+  const updateComment = useDrawingStore((state) => state.updateComment)
+  const setActiveThreadId = useDrawingStore((state) => state.setActiveThreadId)
+  const setInlineInputThreadId = useDrawingStore((state) => state.setInlineInputThreadId)
+  const updateThreadPosition = useDrawingStore((state) => state.updateThreadPosition)
 
   const CANVAS_W = 1024
   const CANVAS_H = 768
@@ -175,6 +187,18 @@ export default function KonvaTest() {
       return
     }
     
+    // Comment tool: create new comment thread
+    if (tool === 'comment') {
+      const pos = getPointerPos()
+      if (pos.x >= 0 && pos.x <= CANVAS_W && pos.y >= 0 && pos.y <= CANVAS_H) {
+        const threadId = addCommentThread(pos.x, pos.y)
+        setInlineInputThreadId(threadId)
+        setTool('select')
+        console.log('[COMMENT:create]', { pos, threadId })
+      }
+      return
+    }
+    
     // Select tool: check if clicked on empty area
     if (tool === 'select') {
       const clickedOnEmpty = e.target === e.target.getStage() || e.target === e.target.getLayer()
@@ -182,6 +206,21 @@ export default function KonvaTest() {
         setSelectedId(null)
       }
       return
+    }
+    
+    // Close comment panel/inline input if clicking on empty area
+    const clickedOnEmpty = e.target === e.target.getStage() || e.target === e.target.getLayer()
+    if (clickedOnEmpty) {
+      if (activeThreadId) setActiveThreadId(null)
+      if (inlineInputThreadId) {
+        // 댓글이 없는 스레드는 삭제
+        const thread = commentThreads.find(t => t.id === inlineInputThreadId)
+        if (thread && thread.comments.length === 0) {
+          deleteCommentThread(inlineInputThreadId)
+          console.log('[COMMENT:delete-empty-on-click]', { threadId: inlineInputThreadId })
+        }
+        setInlineInputThreadId(null)
+      }
     }
     
     // Eraser tool: handled by onClick on shapes
@@ -340,6 +379,7 @@ export default function KonvaTest() {
           background: '#eee', 
           cursor: tool === 'hand' ? (isPanning ? 'grabbing' : 'grab') : 
                   tool === 'pen' || tool === 'eraser' ? 'crosshair' : 
+                  tool === 'comment' ? 'pointer' :
                   'default' 
         }}
         onMouseDown={handleMouseDown}
@@ -504,6 +544,75 @@ export default function KonvaTest() {
                   strokeWidth={draftShape.strokeWidth}
                 />
               )}
+              
+              {/* Comment Thread Markers */}
+              {commentThreads.map((thread) => (
+                <Group
+                  key={thread.id}
+                  x={thread.x}
+                  y={thread.y}
+                  draggable
+                  onClick={() => {
+                    if (thread.comments.length === 0) {
+                      setInlineInputThreadId(thread.id)
+                      console.log('[COMMENT:inline-input]', { threadId: thread.id })
+                    } else {
+                      setActiveThreadId(thread.id)
+                      console.log('[COMMENT:open]', { threadId: thread.id })
+                    }
+                  }}
+                  onTap={() => {
+                    if (thread.comments.length === 0) {
+                      setInlineInputThreadId(thread.id)
+                      console.log('[COMMENT:inline-input]', { threadId: thread.id })
+                    } else {
+                      setActiveThreadId(thread.id)
+                      console.log('[COMMENT:open]', { threadId: thread.id })
+                    }
+                  }}
+                  onDragEnd={(e) => {
+                    const newX = Math.max(0, Math.min(CANVAS_W, e.target.x()))
+                    const newY = Math.max(0, Math.min(CANVAS_H, e.target.y()))
+                    updateThreadPosition(thread.id, newX, newY)
+                    console.log('[COMMENT:move]', { threadId: thread.id, x: newX, y: newY })
+                  }}
+                >
+                  {/* 말풍선 본체 */}
+                  <Rect
+                    x={-20}
+                    y={-25}
+                    width={40}
+                    height={30}
+                    cornerRadius={6}
+                    fill="#3b82f6"
+                    shadowColor="black"
+                    shadowBlur={4}
+                    shadowOpacity={0.3}
+                    shadowOffsetY={2}
+                  />
+                  {/* 말풍선 꼬리 */}
+                  <Path
+                    data="M -5 5 L 0 12 L 5 5 Z"
+                    fill="#3b82f6"
+                  />
+                  {/* 댓글 개수 표시 */}
+                  <Circle
+                    x={12}
+                    y={-18}
+                    radius={8}
+                    fill="#ef4444"
+                    stroke="white"
+                    strokeWidth={2}
+                    visible={thread.comments.length > 0}
+                  />
+                  {/* 댓글 아이콘 (3개 점) */}
+                  <Group>
+                    <Circle x={-8} y={-10} radius={2} fill="white" />
+                    <Circle x={0} y={-10} radius={2} fill="white" />
+                    <Circle x={8} y={-10} radius={2} fill="white" />
+                  </Group>
+                </Group>
+              ))}
             </Group>
           </Layer>
         </Stage>
@@ -512,12 +621,87 @@ export default function KonvaTest() {
         onToolChange={setTool}
         strokeColor={strokeColor}
         onStrokeColorChange={setStrokeColor}
-        onClear={clear}
         onUndo={undo}
         onRedo={redo}
         canUndo={canUndo()}
         canRedo={canRedo()}
       />
+      
+      {/* Inline Comment Input */}
+      {inlineInputThreadId && (() => {
+        const thread = commentThreads.find(t => t.id === inlineInputThreadId)
+        if (!thread) return null
+        
+        // Calculate screen position for the inline input
+        const screenX = (thread.x * scale + offsetX) * canvasScale + canvasX
+        const screenY = (thread.y * scale + offsetY) * canvasScale + canvasY
+        
+        return (
+          <InlineCommentInput
+            position={{ x: screenX + 25, y: screenY - 25 }}
+            onSubmit={(text) => {
+              addComment(thread.id, text)
+              setInlineInputThreadId(null)
+              // 첫 댓글 작성 시에는 패널을 열지 않음
+              console.log('[COMMENT:inline-submit]', { threadId: thread.id, text })
+            }}
+            onCancel={() => {
+              // 댓글이 없으면 스레드 삭제
+              if (thread.comments.length === 0) {
+                deleteCommentThread(thread.id)
+                console.log('[COMMENT:delete-empty]', { threadId: thread.id })
+              }
+              setInlineInputThreadId(null)
+              console.log('[COMMENT:inline-cancel]', { threadId: thread.id })
+            }}
+          />
+        )
+      })()}
+      
+      {/* Comment Panel */}
+      {activeThreadId && !inlineInputThreadId && (() => {
+        const thread = commentThreads.find(t => t.id === activeThreadId)
+        if (!thread) return null
+        
+        // Calculate screen position for the comment panel
+        const screenX = (thread.x * scale + offsetX) * canvasScale + canvasX
+        const screenY = (thread.y * scale + offsetY) * canvasScale + canvasY
+        
+        // Position panel to the right of the marker, or left if too close to edge
+        const panelWidth = 320
+        const panelHeight = 500 // 예상 패널 최대 높이
+        const panelX = screenX + 40 > width - panelWidth ? screenX - panelWidth - 20 : screenX + 20
+        
+        // 패널이 화면 아래로 잘리지 않도록 위치 조정
+        let panelY = screenY - 50
+        if (panelY + panelHeight > height - 20) {
+          panelY = height - panelHeight - 20
+        }
+        if (panelY < 20) {
+          panelY = 20
+        }
+        
+        return (
+          <CommentPanel
+            thread={thread}
+            position={{ x: panelX, y: panelY }}
+            onAddComment={addComment}
+            onClose={() => setActiveThreadId(null)}
+            onDelete={(threadId) => {
+              deleteCommentThread(threadId)
+              console.log('[COMMENT:delete]', { threadId })
+            }}
+            onDeleteComment={(threadId, commentId) => {
+              deleteComment(threadId, commentId)
+              console.log('[COMMENT:delete-comment]', { threadId, commentId })
+            }}
+            onUpdateComment={(threadId, commentId, newText) => {
+              updateComment(threadId, commentId, newText)
+              console.log('[COMMENT:update-comment]', { threadId, commentId, newText })
+            }}
+          />
+        )
+      })()}
     </div>
   )
 }

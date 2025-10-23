@@ -19,6 +19,11 @@ const useDrawingStore = create((set, get) => ({
   history: [[]],
   historyStep: 0,
   
+  // comment threads
+  commentThreads: [],
+  activeThreadId: null,
+  inlineInputThreadId: null,
+  
   // actions
   setTool: (tool) => set({ tool }),
   setStrokeColor: (color) => set({ strokeColor: color }),
@@ -83,6 +88,101 @@ const useDrawingStore = create((set, get) => ({
   
   canUndo: () => get().historyStep > 0,
   canRedo: () => get().historyStep < get().history.length - 1,
+  
+  // comment thread actions
+  addCommentThread: (x, y) => {
+    const { commentThreads } = get()
+    const newThread = {
+      id: `thread_${Date.now()}`,
+      x,
+      y,
+      comments: [],
+      createdAt: new Date().toISOString(),
+    }
+    set({ 
+      commentThreads: [...commentThreads, newThread],
+      activeThreadId: newThread.id,
+    })
+    return newThread.id
+  },
+  
+  addComment: (threadId, text, author = 'User') => {
+    const { commentThreads } = get()
+    const updatedThreads = commentThreads.map(thread => {
+      if (thread.id === threadId) {
+        return {
+          ...thread,
+          comments: [
+            ...thread.comments,
+            {
+              id: `comment_${Date.now()}`,
+              text,
+              author,
+              createdAt: new Date().toISOString(),
+            }
+          ]
+        }
+      }
+      return thread
+    })
+    set({ commentThreads: updatedThreads })
+  },
+  
+  deleteCommentThread: (threadId) => {
+    const { commentThreads, activeThreadId } = get()
+    set({ 
+      commentThreads: commentThreads.filter(t => t.id !== threadId),
+      activeThreadId: activeThreadId === threadId ? null : activeThreadId,
+    })
+  },
+  
+  setActiveThreadId: (threadId) => set({ activeThreadId: threadId }),
+  
+  setInlineInputThreadId: (threadId) => set({ inlineInputThreadId: threadId }),
+  
+  updateThreadPosition: (threadId, x, y) => {
+    const { commentThreads } = get()
+    const updatedThreads = commentThreads.map(thread => {
+      if (thread.id === threadId) {
+        return { ...thread, x, y }
+      }
+      return thread
+    })
+    set({ commentThreads: updatedThreads })
+  },
+  
+  deleteComment: (threadId, commentId) => {
+    const { commentThreads } = get()
+    const updatedThreads = commentThreads.map(thread => {
+      if (thread.id === threadId) {
+        return {
+          ...thread,
+          comments: thread.comments.filter(c => c.id !== commentId)
+        }
+      }
+      return thread
+    })
+    set({ commentThreads: updatedThreads })
+  },
+  
+  updateComment: (threadId, commentId, newText) => {
+    const { commentThreads } = get()
+    const updatedThreads = commentThreads.map(thread => {
+      if (thread.id === threadId) {
+        return {
+          ...thread,
+          comments: thread.comments.map(comment => {
+            if (comment.id === commentId) {
+              return { ...comment, text: newText }
+            }
+            return comment
+          })
+        }
+      }
+      return thread
+    })
+    set({ commentThreads: updatedThreads })
+  },
 }))
 
 export default useDrawingStore
