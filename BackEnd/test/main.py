@@ -13,6 +13,6 @@ app = FastAPI()
 @app.get("/")
 def read_root():
     return {
-        "message": "Hello2 FastAPI, 빌드 유발2",
+        "message": "Hello2 FastAPI, 리팩토링 및 빌드 유발",
         "env_value": settings.MY_ENV_VALUE
     }

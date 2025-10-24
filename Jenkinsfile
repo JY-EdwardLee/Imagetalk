@@ -10,12 +10,24 @@ pipeline {
             steps {
                 checkout scm
                 script {
-                    env.CHAT_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/producer", returnStdout: true).trim()
-                    env.CHAT_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/consumer", returnStdout: true).trim()
-                    env.MEDIA_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media-producer", returnStdout: true).trim()
-                    env.MEDIA_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media-consumer", returnStdout: true).trim()
-                    env.AUTH_SERVICE_HASH   = sh(script: "git log -1 --pretty=format:%h -- BackEnd/auth-service", returnStdout: true).trim()
-					env.TEST_HASH   = sh(script: "git log -1 --pretty=format:%h -- BackEnd/test", returnStdout: true).trim()
+                    // 서비스별 정보 (경로, 이름, 해시 변수명)
+                    services = [
+                        [name: 'chat-producer',    path: 'BackEnd/chat/producer',    var: 'CHAT_PRODUCER_HASH'],
+                        [name: 'chat-consumer',    path: 'BackEnd/chat/consumer',    var: 'CHAT_CONSUMER_HASH'],
+                        [name: 'media-producer',   path: 'BackEnd/media-producer',   var: 'MEDIA_PRODUCER_HASH'],
+                        [name: 'media-consumer',   path: 'BackEnd/media-consumer',   var: 'MEDIA_CONSUMER_HASH'],
+                        [name: 'auth-service',     path: 'BackEnd/auth-service',     var: 'AUTH_SERVICE_HASH'],
+                        [name: 'test',             path: 'BackEnd/test',             var: 'TEST_HASH']
+                    ]
+
+                    // 각 서비스별 git hash 환경변수 생성
+                    services.each { svc ->
+                        def hash = sh(
+                            script: "git log -1 --pretty=format:%h -- ${svc.path}",
+                            returnStdout: true
+                        ).trim()
+                        env."${svc.var}" = hash
+                    }
                 }
             }
         }
@@ -33,72 +45,27 @@ pipeline {
         }
 
         stage('Docker Build & Push') {
-            parallel {
-                stage('chat-producer') {
-                    when { changeset "BackEnd/chat/producer/**" }
-                    steps {
-                        sh """
-                            docker build -t ${REGISTRY}/chat-producer:${CHAT_PRODUCER_HASH} -t ${REGISTRY}/chat-producer:latest BackEnd/chat/producer
-                            docker push ${REGISTRY}/chat-producer:${CHAT_PRODUCER_HASH}
-                            docker push ${REGISTRY}/chat-producer:latest
-                        """
-                    }
-                }
+            steps {
+                script {
+                    def parallelStages = [:]
 
-                stage('chat-consumer') {
-                    when { changeset "BackEnd/chat/consumer/**" }
-                    steps {
-                        sh """
-                            docker build -t ${REGISTRY}/chat-consumer:${CHAT_CONSUMER_HASH} -t ${REGISTRY}/chat-consumer:latest BackEnd/chat/consumer
-                            docker push ${REGISTRY}/chat-consumer:${CHAT_CONSUMER_HASH}
-                            docker push ${REGISTRY}/chat-consumer:latest
-                        """
-                    }
-                }
+                    services.each { svc ->
+                        def imageName = "${REGISTRY}/${svc.name}"
+                        def imageTag = env."${svc.var}"
+                        def buildPath = svc.path
 
-                stage('media-producer') {
-                    when { changeset "BackEnd/media-producer/**" }
-                    steps {
-                        sh """
-                            docker build -t ${REGISTRY}/media-producer:${MEDIA_PRODUCER_HASH} -t ${REGISTRY}/media-producer:latest BackEnd/media-producer
-                            docker push ${REGISTRY}/media-producer:${MEDIA_PRODUCER_HASH}
-                            docker push ${REGISTRY}/media-producer:latest
-                        """
+                        parallelStages[svc.name] = {
+                            when { changeset "${buildPath}/**" }
+                            sh """
+                                docker build -t ${imageName}:${imageTag} -t ${imageName}:latest ${buildPath}
+                                docker push ${imageName}:${imageTag}
+                                docker push ${imageName}:latest
+                            """
+                        }
                     }
-                }
 
-                stage('media-consumer') {
-                    when { changeset "BackEnd/media-consumer/**" }
-                    steps {
-                        sh """
-                            docker build -t ${REGISTRY}/media-consumer:${MEDIA_CONSUMER_HASH} -t ${REGISTRY}/media-consumer:latest BackEnd/media-consumer
-                            docker push ${REGISTRY}/media-consumer:${MEDIA_CONSUMER_HASH}
-                            docker push ${REGISTRY}/media-consumer:latest
-                        """
-                    }
+                    parallel parallelStages
                 }
-
-                stage('auth-service') {
-                    when { changeset "BackEnd/auth-service/**" }
-                    steps {
-                        sh """
-                            docker build -t ${REGISTRY}/auth-service:${AUTH_SERVICE_HASH} -t ${REGISTRY}/auth-service:latest BackEnd/auth-service
-                            docker push ${REGISTRY}/auth-service:${AUTH_SERVICE_HASH}
-                            docker push ${REGISTRY}/auth-service:latest
-                        """
-                    }
-                }
-
-				stage('test'){
-					when { changeset "BackEnd/test/**" }
-					steps {
-						sh """
-							docker build -t ${REGISTRY}/test:${TEST_HASH} -t ${REGISTRY}/test:latest BackEnd/test
-                            docker push ${REGISTRY}/test:${TEST_HASH}
-                            docker push ${REGISTRY}/test:latest
-						"""
-					}
-				}
             }
         }
     }
