@@ -10,24 +10,12 @@ pipeline {
             steps {
                 checkout scm
                 script {
-                    // 서비스별 정보 (경로, 이름, 해시 변수명)
-                    services = [
-                        [name: 'chat-producer',    path: 'BackEnd/chat/producer',    var: 'CHAT_PRODUCER_HASH'],
-                        [name: 'chat-consumer',    path: 'BackEnd/chat/consumer',    var: 'CHAT_CONSUMER_HASH'],
-                        [name: 'media-producer',   path: 'BackEnd/media-producer',   var: 'MEDIA_PRODUCER_HASH'],
-                        [name: 'media-consumer',   path: 'BackEnd/media-consumer',   var: 'MEDIA_CONSUMER_HASH'],
-                        [name: 'auth-service',     path: 'BackEnd/auth-service',     var: 'AUTH_SERVICE_HASH'],
-                        [name: 'test',             path: 'BackEnd/test',             var: 'TEST_HASH']
-                    ]
-
-                    // 각 서비스별 git hash 환경변수 생성
-                    services.each { svc ->
-                        def hash = sh(
-                            script: "git log -1 --pretty=format:%h -- ${svc.path}",
-                            returnStdout: true
-                        ).trim()
-                        env."${svc.var}" = hash
-                    }
+                    env.CHAT_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/producer", returnStdout: true).trim()
+                    env.CHAT_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/consumer", returnStdout: true).trim()
+                    env.MEDIA_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media-producer", returnStdout: true).trim()
+                    env.MEDIA_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media-consumer", returnStdout: true).trim()
+                    env.AUTH_SERVICE_HASH   = sh(script: "git log -1 --pretty=format:%h -- BackEnd/auth-service", returnStdout: true).trim()
+                    env.TEST_HASH   = sh(script: "git log -1 --pretty=format:%h -- BackEnd/test", returnStdout: true).trim()
                 }
             }
         }
@@ -47,20 +35,42 @@ pipeline {
         stage('Docker Build & Push') {
             steps {
                 script {
+                    def services = [
+                        [name: 'chat-producer', path: 'BackEnd/chat/producer', hash: env.CHAT_PRODUCER_HASH],
+                        [name: 'chat-consumer', path: 'BackEnd/chat/consumer', hash: env.CHAT_CONSUMER_HASH],
+                        [name: 'media-producer', path: 'BackEnd/media-producer', hash: env.MEDIA_PRODUCER_HASH],
+                        [name: 'media-consumer', path: 'BackEnd/media-consumer', hash: env.MEDIA_CONSUMER_HASH],
+                        [name: 'auth-service', path: 'BackEnd/auth-service', hash: env.AUTH_SERVICE_HASH],
+                        [name: 'test', path: 'BackEnd/test', hash: env.TEST_HASH]
+                    ]
+
+                    // 이전 커밋이 존재하는지 체크 (초기 빌드 대비)
+                    def hasPrevCommit = sh(
+                        script: "git rev-parse HEAD~1 > /dev/null 2>&1",
+                        returnStatus: true
+                    ) == 0
+                    def diffTarget = hasPrevCommit ? "HEAD~1 HEAD" : "HEAD"
+
                     def parallelStages = [:]
 
                     services.each { svc ->
-                        def imageName = "${REGISTRY}/${svc.name}"
-                        def imageTag = env."${svc.var}"
-                        def buildPath = svc.path
-
                         parallelStages[svc.name] = {
-                            when { changeset "${buildPath}/**" }
-                            sh """
-                                docker build -t ${imageName}:${imageTag} -t ${imageName}:latest ${buildPath}
-                                docker push ${imageName}:${imageTag}
-                                docker push ${imageName}:latest
-                            """
+                            // 경로 anchoring으로 중복 매칭 방지
+                            def changed = sh(
+                                script: "git diff --name-only ${diffTarget} | grep -E '^${svc.path}/' > /dev/null",
+                                returnStatus: true
+                            ) == 0
+
+                            if (changed) {
+                                echo "Detected changes in ${svc.name}, building..."
+                                sh """
+                                    docker build -t ${REGISTRY}/${svc.name}:${svc.hash} -t ${REGISTRY}/${svc.name}:latest ${svc.path}
+                                    docker push ${REGISTRY}/${svc.name}:${svc.hash}
+                                    docker push ${REGISTRY}/${svc.name}:latest
+                                """
+                            } else {
+                                echo "No changes detected in ${svc.name}, skipping build."
+                            }
                         }
                     }
 
