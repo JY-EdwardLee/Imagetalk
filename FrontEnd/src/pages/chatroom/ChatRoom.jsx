@@ -15,6 +15,7 @@ const ChatRoom = () => {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(null);
   const participants = [
     { id: 1, name: "김싸피", isOwner: true, avatarUrl: "" },
     { id: 2, name: "이작가", isOwner: false, avatarUrl: "" },
@@ -67,6 +68,27 @@ const ChatRoom = () => {
     setInput("");
   };
 
+  const handleSendImage = (dataUrl) => {
+    if (!dataUrl || !socketRef.current) return;
+    const payload = {
+      message_id: Date.now(),
+      project_id: Number(projectId),
+      sender_id: myUserId,
+      content: dataUrl,
+      message_type: "IMAGE",
+      reply_to: null,
+      is_deleted: false,
+      is_updated: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    socketRef.current.emit("message:send", payload);
+    setMessages((prev) => [...prev, payload]);
+  };
+
+  const openImage = (src) => setSelectedImage(src);
+  const closeImage = () => setSelectedImage(null);
+
   return (
     <div className="chatroom">
       <div className="chatroom__header">
@@ -99,6 +121,7 @@ const ChatRoom = () => {
             isMine={m.sender_id === myUserId}
             name={m.sender_name}
             avatarUrl={m.sender_avatar}
+            onImageClick={openImage}
           />
         ))}
       </div>
@@ -108,9 +131,33 @@ const ChatRoom = () => {
           value={input}
           onChange={setInput}
           onSend={handleSend}
+          onSendImage={handleSendImage}
           placeholder="메시지 입력"
         />
       </div>
+
+      {selectedImage && (
+        <div
+          onClick={closeImage}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.8)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            cursor: "zoom-out",
+          }}
+        >
+          <img
+            src={selectedImage}
+            alt="preview"
+            style={{ maxWidth: "90vw", maxHeight: "90vh", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,0.6)" }}
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 };
