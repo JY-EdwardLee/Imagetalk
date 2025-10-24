@@ -10,7 +10,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
-        <Route path="/auth/google/callback" element={<GoogleCallback />} />
+        <Route path="/google/redirect" element={<GoogleCallback />} />
         <Route path="/konva-test" element={<KonvaTest />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
