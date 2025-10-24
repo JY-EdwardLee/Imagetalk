@@ -1,26 +1,28 @@
 """
-채팅 서비스 Kafka Producer
-=========================
+Kafka 메시지 전송 서비스
+=======================
 
-이 파일은 채팅 서비스에서 Kafka로 메시지를 전송하는 Producer 로직을 담당합니다.
-
-주요 기능:
-1. Kafka Producer 연결 관리
-2. 채팅 메시지 전송
-3. 사용자 이벤트 전송
-4. 시스템 이벤트 전송
-
-사용 예시:
-    from kafka_producer import ChatKafkaProducer
-    
-    producer = ChatKafkaProducer()
-    producer.send_chat_message("user123", "room1", "안녕하세요!")
-    producer.send_user_event("user_joined", "user123", "room1", "사용자가 입장했습니다.")
+Kafka로 메시지를 전송하는 서비스입니다.
 """
 
 from kafka import KafkaProducer
 from fastapi import HTTPException
-from .chat_schema import KafkaChatMessage, KafkaUserEvent
+from ..schemas.chat_schemas import Message
+from ..schemas.user_schemas import KafkaUserEvent
+from ..core.kafka_config import (
+    KAFKA_BROKER_URL,
+    KAFKA_TOPIC_CHAT,
+    KAFKA_TOPIC_USER_EVENTS,
+    KAFKA_TOPIC_SYSTEM_EVENTS,
+    KAFKA_PRODUCER_CLIENT_ID,
+    KAFKA_PRODUCER_RETRIES,
+    KAFKA_PRODUCER_BATCH_SIZE,
+    KAFKA_PRODUCER_LINGER_MS,
+    KAFKA_PRODUCER_BUFFER_MEMORY,
+    KAFKA_PRODUCER_RETRY_BACKOFF_MS,
+    KAFKA_PRODUCER_REQUEST_TIMEOUT_MS,
+    KAFKA_PRODUCER_MAX_BLOCK_MS
+)
 import json
 import logging
 from typing import Optional, Dict, Any
@@ -29,14 +31,7 @@ from typing import Optional, Dict, Any
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# 상수 정의
-KAFKA_BROKER_URL = 'localhost:9092'           # Kafka 브로커 주소
-KAFKA_TOPIC_CHAT = 'chat-messages'            # 채팅 메시지 토픽
-KAFKA_TOPIC_USER_EVENTS = 'user-events'       # 사용자 이벤트 토픽
-KAFKA_TOPIC_SYSTEM_EVENTS = 'system-events'   # 시스템 이벤트 토픽
-PRODUCER_CLIENT_ID = 'chat_producer'          # Producer 클라이언트 ID
-
-class ChatKafkaProducer:
+class KafkaService:
     """
     채팅 서비스용 Kafka Producer 클래스
     
@@ -53,25 +48,21 @@ class ChatKafkaProducer:
         """
         Kafka Producer 초기화
         
-        Kafka 브로커에 연결하고 필요한 설정을 수행합니다.
+        Kafka Producer를 생성하고 연결을 설정합니다.
         """
         try:
-            # JSON 직렬화 함수
-            def json_serializer(message):
-                """메시지를 JSON으로 직렬화"""
-                return json.dumps(message, ensure_ascii=False).encode('utf-8')
-            
-            # Kafka Producer 생성
             self.producer = KafkaProducer(
                 bootstrap_servers=KAFKA_BROKER_URL,
-                value_serializer=json_serializer,
-                client_id=PRODUCER_CLIENT_ID,
-                # 메시지 전송 보장 설정
-                acks='all',                    # 모든 복제본이 메시지를 받을 때까지 대기
-                retries=3,                     # 실패 시 3번 재시도
-                retry_backoff_ms=100,         # 재시도 간격 100ms
-                request_timeout_ms=30000,     # 요청 타임아웃 30초
-                max_block_ms=10000           # 최대 블록 시간 10초
+                client_id=KAFKA_PRODUCER_CLIENT_ID,
+                value_serializer=lambda v: json.dumps(v, ensure_ascii=False).encode('utf-8'),
+                key_serializer=lambda k: k.encode('utf-8') if k else None,
+                retries=KAFKA_PRODUCER_RETRIES,
+                batch_size=KAFKA_PRODUCER_BATCH_SIZE,
+                linger_ms=KAFKA_PRODUCER_LINGER_MS,
+                buffer_memory=KAFKA_PRODUCER_BUFFER_MEMORY,
+                retry_backoff_ms=KAFKA_PRODUCER_RETRY_BACKOFF_MS,
+                request_timeout_ms=KAFKA_PRODUCER_REQUEST_TIMEOUT_MS,
+                max_block_ms=KAFKA_PRODUCER_MAX_BLOCK_MS
             )
             
             # logger.info(f"✅ Kafka Producer 연결 성공: {KAFKA_BROKER_URL}")
@@ -88,6 +79,7 @@ class ChatKafkaProducer:
             user_id: 사용자 ID
             room_id: 채팅방 ID
             content: 메시지 내용
+            metadata: 추가 메타데이터
             
         Returns:
             bool: 전송 성공 여부
@@ -96,21 +88,20 @@ class ChatKafkaProducer:
             HTTPException: 전송 실패 시
         """
         try:
-            # 메시지 스키마 생성
-            message = KafkaChatMessage(
-                message_type="chat_message",
-                user_id=user_id,
-                room_id=room_id,
-                content=content,
-                timestamp=json.dumps({"timestamp": self._get_current_timestamp()}),
-                metadata=metadata or {}
-            )
+            # 메시지 데이터 구성
+            message_data = {
+                "user_id": user_id,
+                "room_id": room_id,
+                "content": content,
+                "timestamp": self._get_current_timestamp(),
+                "metadata": metadata or {}
+            }
             
             # Kafka로 메시지 전송
             future = self.producer.send(
                 KAFKA_TOPIC_CHAT,
-                value=message.dict(),
-                key=user_id.encode('utf-8')  # 사용자 ID를 키로 사용 (파티션 분산)
+                key=room_id,  # 파티션 키로 room_id 사용
+                value=message_data
             )
             
             # 전송 완료 대기
@@ -128,7 +119,7 @@ class ChatKafkaProducer:
         사용자 이벤트를 Kafka로 전송 (입장/퇴장 등)
         
         Args:
-            event_type: 이벤트 타입 (user_joined, user_left 등)
+            event_type: 이벤트 타입 (user_joined, user_left)
             user_id: 사용자 ID
             room_id: 채팅방 ID
             message: 이벤트 메시지
@@ -140,20 +131,20 @@ class ChatKafkaProducer:
             HTTPException: 전송 실패 시
         """
         try:
-            # 이벤트 스키마 생성
-            event = KafkaUserEvent(
-                event_type=event_type,
-                user_id=user_id,
-                room_id=room_id,
-                message=message,
-                timestamp=json.dumps({"timestamp": self._get_current_timestamp()})
-            )
+            # 이벤트 데이터 구성
+            event_data = {
+                "event_type": event_type,
+                "user_id": user_id,
+                "room_id": room_id,
+                "message": message,
+                "timestamp": self._get_current_timestamp()
+            }
             
             # Kafka로 이벤트 전송
             future = self.producer.send(
                 KAFKA_TOPIC_USER_EVENTS,
-                value=event.dict(),
-                key=f"{user_id}_{room_id}".encode('utf-8')
+                key=room_id,  # 파티션 키로 room_id 사용
+                value=event_data
             )
             
             # 전송 완료 대기
@@ -171,9 +162,9 @@ class ChatKafkaProducer:
         시스템 이벤트를 Kafka로 전송 (알림, 공지사항 등)
         
         Args:
-            event_type: 시스템 이벤트 타입
-            message: 시스템 메시지
-            room_id: 채팅방 ID (선택사항)
+            event_type: 이벤트 타입
+            message: 이벤트 메시지
+            room_id: 대상 채팅방 ID (선택사항)
             data: 추가 데이터 (선택사항)
             
         Returns:
@@ -183,8 +174,8 @@ class ChatKafkaProducer:
             HTTPException: 전송 실패 시
         """
         try:
-            # 시스템 이벤트 데이터 생성
-            system_event = {
+            # 시스템 이벤트 데이터 구성
+            system_event_data = {
                 "event_type": event_type,
                 "message": message,
                 "room_id": room_id,
@@ -195,8 +186,8 @@ class ChatKafkaProducer:
             # Kafka로 시스템 이벤트 전송
             future = self.producer.send(
                 KAFKA_TOPIC_SYSTEM_EVENTS,
-                value=system_event,
-                key=event_type.encode('utf-8')
+                key=room_id or "global",  # 파티션 키로 room_id 또는 "global" 사용
+                value=system_event_data
             )
             
             # 전송 완료 대기
@@ -233,6 +224,7 @@ class ChatKafkaProducer:
             # logger.info("✅ Kafka Producer 연결 종료")
         except Exception as e:
             # logger.error(f"❌ Kafka Producer 종료 실패: {e}")
+            pass
     
     def _get_current_timestamp(self) -> str:
         """
@@ -244,26 +236,26 @@ class ChatKafkaProducer:
         from datetime import datetime
         return datetime.now().isoformat()
 
-# 전역 Producer 인스턴스 (싱글톤 패턴)
-_chat_producer = None
+# 전역 Producer 인스턴스
+_kafka_service = None
 
-def get_chat_producer() -> ChatKafkaProducer:
+def get_kafka_service() -> KafkaService:
     """
-    전역 ChatKafkaProducer 인스턴스를 반환 (싱글톤 패턴)
+    Kafka Service 싱글톤 인스턴스 반환
     
     Returns:
-        ChatKafkaProducer: Producer 인스턴스
+        KafkaService: Kafka Service 인스턴스
     """
-    global _chat_producer
-    if _chat_producer is None:
-        _chat_producer = ChatKafkaProducer()
-    return _chat_producer
+    global _kafka_service
+    if _kafka_service is None:
+        _kafka_service = KafkaService()
+    return _kafka_service
 
-def close_chat_producer():
+def close_kafka_service():
     """
-    전역 ChatKafkaProducer 인스턴스를 종료
+    Kafka Service 연결 종료
     """
-    global _chat_producer
-    if _chat_producer is not None:
-        _chat_producer.close()
-        _chat_producer = None
+    global _kafka_service
+    if _kafka_service:
+        _kafka_service.close()
+        _kafka_service = None

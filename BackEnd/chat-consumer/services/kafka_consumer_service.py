@@ -1,42 +1,35 @@
 """
-채팅 서비스 Kafka Consumer
-=========================
+Kafka Consumer 서비스
+====================
 
-이 파일은 채팅 서비스에서 Kafka로부터 메시지를 수신하는 Consumer 로직을 담당합니다.
-
-주요 기능:
-1. Kafka Consumer 연결 관리
-2. 채팅 메시지 수신 및 처리
-3. 사용자 이벤트 수신 및 처리
-4. 시스템 이벤트 수신 및 처리
-
-사용 예시:
-    from kafka_consumer import ChatKafkaConsumer
-    
-    consumer = ChatKafkaConsumer()
-    await consumer.start_consumer()
+Kafka에서 메시지를 수신하는 서비스입니다.
 """
 
 from kafka import KafkaConsumer
 from fastapi import HTTPException
+from ..core.kafka_config import (
+    KAFKA_BROKER_URL,
+    KAFKA_TOPIC_CHAT,
+    KAFKA_TOPIC_USER_EVENTS,
+    KAFKA_TOPIC_SYSTEM_EVENTS,
+    KAFKA_CONSUMER_GROUP_ID,
+    KAFKA_CONSUMER_CLIENT_ID,
+    KAFKA_CONSUMER_AUTO_OFFSET_RESET,
+    KAFKA_CONSUMER_ENABLE_AUTO_COMMIT,
+    KAFKA_CONSUMER_SESSION_TIMEOUT_MS,
+    KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS
+)
 import json
 import asyncio
 import logging
-from typing import Dict, Any, Optional, Callable
+from typing import Dict, Any, Optional
 from datetime import datetime
 
 # 로깅 설정
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# 상수 정의
-KAFKA_BROKER_URL = 'localhost:9092'           # Kafka 브로커 주소
-KAFKA_TOPIC_CHAT = 'chat-messages'            # 채팅 메시지 토픽
-KAFKA_TOPIC_USER_EVENTS = 'user-events'       # 사용자 이벤트 토픽
-KAFKA_TOPIC_SYSTEM_EVENTS = 'system-events'   # 시스템 이벤트 토픽
-CONSUMER_GROUP_ID = 'chat-consumer-group'     # Consumer 그룹 ID
-
-class ChatKafkaConsumer:
+class KafkaConsumerService:
     """
     채팅 서비스용 Kafka Consumer 클래스
     
@@ -53,17 +46,10 @@ class ChatKafkaConsumer:
         """
         Kafka Consumer 초기화
         
-        Kafka 브로커에 연결하고 필요한 설정을 수행합니다.
+        Kafka Consumer를 생성하고 연결을 설정합니다.
         """
         self.consumer = None
         self.running = False
-        self.message_handlers = {
-            'chat_messages': self._handle_chat_message,
-            'user_events': self._handle_user_event,
-            'system_events': self._handle_system_event
-        }
-        
-        # 메시지 처리 통계
         self.stats = {
             "total_processed": 0,
             "chat_messages": 0,
@@ -73,6 +59,24 @@ class ChatKafkaConsumer:
             "last_processed": None
         }
     
+    def _json_deserializer(self, message):
+        """
+        JSON 메시지 역직렬화
+        
+        Args:
+            message: 수신된 메시지
+            
+        Returns:
+            dict: 역직렬화된 메시지 데이터
+        """
+        if message is None:
+            return None
+        try:
+            return json.loads(message.decode('utf-8'))
+        except Exception as e:
+            # logger.error(f"❌ JSON 역직렬화 실패: {e}")
+            return None
+    
     async def start_consumer(self):
         """
         Kafka Consumer 시작
@@ -80,31 +84,19 @@ class ChatKafkaConsumer:
         Consumer를 시작하고 메시지 처리를 시작합니다.
         """
         try:
-            # JSON 역직렬화 함수
-            def json_deserializer(message):
-                """메시지를 JSON으로 역직렬화"""
-                if message is None:
-                    return None
-                try:
-                    return json.loads(message.decode('utf-8'))
-                except Exception as e:
-                    # logger.error(f"❌ JSON 역직렬화 실패: {e}")
-                    return None
-            
             # Kafka Consumer 생성
             self.consumer = KafkaConsumer(
                 KAFKA_TOPIC_CHAT,
                 KAFKA_TOPIC_USER_EVENTS,
                 KAFKA_TOPIC_SYSTEM_EVENTS,
-                bootstrap_servers=[KAFKA_BROKER_URL],
-                value_deserializer=json_deserializer,
-                group_id=CONSUMER_GROUP_ID,
-                auto_offset_reset='latest',  # 가장 최근 메시지부터 읽기
-                enable_auto_commit=True,     # 자동 커밋 활성화
-                consumer_timeout_ms=1000,    # 1초 타임아웃
-                max_poll_records=10,         # 한 번에 최대 10개 메시지 처리
-                session_timeout_ms=30000,    # 세션 타임아웃 30초
-                heartbeat_interval_ms=10000  # 하트비트 간격 10초
+                bootstrap_servers=KAFKA_BROKER_URL,
+                group_id=KAFKA_CONSUMER_GROUP_ID,
+                client_id=KAFKA_CONSUMER_CLIENT_ID,
+                auto_offset_reset=KAFKA_CONSUMER_AUTO_OFFSET_RESET,
+                enable_auto_commit=KAFKA_CONSUMER_ENABLE_AUTO_COMMIT,
+                value_deserializer=self._json_deserializer,
+                session_timeout_ms=KAFKA_CONSUMER_SESSION_TIMEOUT_MS,
+                heartbeat_interval_ms=KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS
             )
             
             self.running = True
@@ -121,26 +113,20 @@ class ChatKafkaConsumer:
     
     async def _process_messages(self):
         """
-        Kafka 메시지 처리 루프
+        메시지 처리 루프
         
-        지속적으로 메시지를 수신하고 처리합니다.
+        Kafka로부터 메시지를 수신하고 처리합니다.
         """
         try:
             while self.running:
                 try:
-                    # 메시지 폴링 (1초 타임아웃)
-                    message_batch = self.consumer.poll(timeout_ms=1000)
+                    # 메시지 폴링 (5초 타임아웃)
+                    message_batch = self.consumer.poll(timeout_ms=5000)
                     
                     if message_batch:
-                        # 배치로 받은 메시지들을 처리
                         for topic_partition, messages in message_batch.items():
-                            topic = topic_partition.topic
-                            
                             for message in messages:
-                                if not self.running:
-                                    break
-                                
-                                await self._handle_message(topic, message)
+                                await self._handle_message(topic_partition.topic, message)
                     
                     # 짧은 대기 (CPU 사용량 조절)
                     await asyncio.sleep(0.1)
@@ -155,17 +141,19 @@ class ChatKafkaConsumer:
             self.stats["errors"] += 1
         finally:
             # logger.info("🛑 메시지 처리 루프 종료")
+            pass
     
     async def _handle_message(self, topic: str, message):
         """
         개별 메시지 처리
         
         Args:
-            topic: 메시지가 온 토픽
-            message: Kafka 메시지 객체
+            topic: 토픽 이름
+            message: 메시지 객체
         """
         try:
             data = message.value
+            
             if not data:
                 return
             
@@ -177,11 +165,9 @@ class ChatKafkaConsumer:
             if topic == KAFKA_TOPIC_CHAT:
                 await self._handle_chat_message(data)
                 self.stats["chat_messages"] += 1
-                
             elif topic == KAFKA_TOPIC_USER_EVENTS:
                 await self._handle_user_event(data)
                 self.stats["user_events"] += 1
-                
             elif topic == KAFKA_TOPIC_SYSTEM_EVENTS:
                 await self._handle_system_event(data)
                 self.stats["system_events"] += 1
@@ -212,7 +198,7 @@ class ChatKafkaConsumer:
             # TODO: Redis 캐시 업데이트
             # await self._update_redis_cache(data)
             
-            # TODO: 실시간 알림 처리
+            # TODO: 실시간 알림 전송
             # await self._send_realtime_notification(data)
             
             # TODO: 메시지 분석 (스팸 필터링, 키워드 추출 등)
@@ -232,9 +218,9 @@ class ChatKafkaConsumer:
         try:
             event_type = data.get("event_type", "unknown")
             user_id = data.get("user_id", "unknown")
-            room_id = data.get("room_id", "unknown")
+            project_id = data.get("room_id", "unknown")  # room_id는 project_id와 동일
             
-            # logger.info(f"👤 사용자 이벤트 처리: {event_type} - {user_id} ({room_id})")
+            # logger.info(f"👤 사용자 이벤트 처리: {event_type} - {user_id} ({project_id})")
             
             if event_type == "user_joined":
                 await self._process_user_joined(data)
@@ -258,7 +244,7 @@ class ChatKafkaConsumer:
         try:
             event_type = data.get("event_type", "unknown")
             message = data.get("message", "")
-            room_id = data.get("room_id")
+            project_id = data.get("room_id")
             
             # logger.info(f"🔔 시스템 이벤트 처리: {event_type} - {message}")
             
@@ -276,41 +262,43 @@ class ChatKafkaConsumer:
         """사용자 입장 처리"""
         try:
             user_id = data.get("user_id")
-            room_id = data.get("room_id")
+            project_id = data.get("room_id")
             
-            # logger.info(f"👋 사용자 입장: {user_id} → {room_id}")
+            # logger.info(f"👋 사용자 입장: {user_id} → {project_id}")
             
             # TODO: 사용자 온라인 상태 업데이트
             # await self._update_user_online_status(user_id, True)
             
-            # TODO: 채팅방 사용자 수 업데이트
-            # await self._update_room_user_count(room_id)
+            # TODO: 프로젝트(채팅방) 사용자 수 업데이트
+            # await self._update_project_user_count(project_id)
             
         except Exception as e:
             # logger.error(f"❌ 사용자 입장 처리 실패: {e}")
+            pass
     
     async def _process_user_left(self, data: Dict[str, Any]):
         """사용자 퇴장 처리"""
         try:
             user_id = data.get("user_id")
-            room_id = data.get("room_id")
+            project_id = data.get("room_id")
             
-            # logger.info(f"👋 사용자 퇴장: {user_id} ← {room_id}")
+            # logger.info(f"👋 사용자 퇴장: {user_id} ← {project_id}")
             
             # TODO: 사용자 오프라인 상태 업데이트
             # await self._update_user_online_status(user_id, False)
             
-            # TODO: 채팅방 사용자 수 업데이트
-            # await self._update_room_user_count(room_id)
+            # TODO: 프로젝트(채팅방) 사용자 수 업데이트
+            # await self._update_project_user_count(project_id)
             
         except Exception as e:
             # logger.error(f"❌ 사용자 퇴장 처리 실패: {e}")
+            pass
     
     async def stop_consumer(self):
         """
         Kafka Consumer 중지
         
-        Consumer를 안전하게 중지하고 리소스를 정리합니다.
+        Consumer를 안전하게 중지합니다.
         """
         try:
             self.running = False
@@ -323,51 +311,42 @@ class ChatKafkaConsumer:
             
         except Exception as e:
             # logger.error(f"❌ Kafka Consumer 종료 실패: {e}")
+            pass
     
     def get_stats(self) -> Dict[str, Any]:
         """
         Consumer 통계 반환
         
         Returns:
-            Dict[str, Any]: 처리 통계 정보
+            Dict[str, Any]: Consumer 통계 정보
         """
         return {
-            "consumer_stats": self.stats,
-            "kafka_topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_SYSTEM_EVENTS],
-            "bootstrap_servers": KAFKA_BROKER_URL,
-            "consumer_group": CONSUMER_GROUP_ID,
-            "is_running": self.running
+            "status": "running" if self.running else "stopped",
+            "stats": self.stats,
+            "kafka_broker": KAFKA_BROKER_URL,
+            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_SYSTEM_EVENTS]
         }
-    
-    def is_running(self) -> bool:
-        """
-        Consumer 실행 상태 확인
-        
-        Returns:
-            bool: 실행 중이면 True, 아니면 False
-        """
-        return self.running
 
-# 전역 Consumer 인스턴스 (싱글톤 패턴)
-_chat_consumer = None
+# 전역 Consumer 인스턴스
+_kafka_consumer = None
 
-def get_chat_consumer() -> ChatKafkaConsumer:
+def get_chat_consumer() -> KafkaConsumerService:
     """
-    전역 ChatKafkaConsumer 인스턴스를 반환 (싱글톤 패턴)
+    Kafka Consumer Service 싱글톤 인스턴스 반환
     
     Returns:
-        ChatKafkaConsumer: Consumer 인스턴스
+        KafkaConsumerService: Kafka Consumer Service 인스턴스
     """
-    global _chat_consumer
-    if _chat_consumer is None:
-        _chat_consumer = ChatKafkaConsumer()
-    return _chat_consumer
+    global _kafka_consumer
+    if _kafka_consumer is None:
+        _kafka_consumer = KafkaConsumerService()
+    return _kafka_consumer
 
 async def stop_chat_consumer():
     """
-    전역 ChatKafkaConsumer 인스턴스를 중지
+    Kafka Consumer Service 연결 종료
     """
-    global _chat_consumer
-    if _chat_consumer is not None:
-        await _chat_consumer.stop_consumer()
-        _chat_consumer = None
+    global _kafka_consumer
+    if _kafka_consumer:
+        await _kafka_consumer.stop_consumer()
+        _kafka_consumer = None

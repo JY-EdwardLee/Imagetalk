@@ -1,0 +1,27 @@
+"""
+Kafka 설정
+==========
+
+Kafka 관련 모든 설정을 정의합니다.
+"""
+
+# Kafka 브로커 설정
+KAFKA_BROKER_URL = 'localhost:9092'
+
+# Kafka 토픽 설정
+KAFKA_TOPIC_CHAT = 'chat-messages'
+KAFKA_TOPIC_USER_EVENTS = 'user-events'
+KAFKA_TOPIC_SYSTEM_EVENTS = 'system-events'
+
+# Kafka Admin Client 설정
+KAFKA_ADMIN_CLIENT_ID = 'chat_admin_client'
+
+# Kafka Producer 설정
+KAFKA_PRODUCER_CLIENT_ID = 'chat_producer'
+KAFKA_PRODUCER_RETRIES = 3
+KAFKA_PRODUCER_BATCH_SIZE = 16384
+KAFKA_PRODUCER_LINGER_MS = 10
+KAFKA_PRODUCER_BUFFER_MEMORY = 33554432
+KAFKA_PRODUCER_RETRY_BACKOFF_MS = 100
+KAFKA_PRODUCER_REQUEST_TIMEOUT_MS = 30000
+KAFKA_PRODUCER_MAX_BLOCK_MS = 10000
