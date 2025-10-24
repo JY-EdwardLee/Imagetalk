@@ -1,11 +1,6 @@
 pipeline {
     agent any
 
-	// 병렬 처리 중 하나가 실패해도 나머지는 실행
-	options {
-        parallelsAlwaysFailFast(false)
-    }
-
     environment {
         REGISTRY = "hyobin96"
     }
