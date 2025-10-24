@@ -3,7 +3,7 @@ pipeline {
 
     environment {
         REGISTRY = "hyobin96"
-        DEPLOY_HOST = "ubuntu@3.107.253.246"
+        DEPLOY_HOST = "ubuntu@3.27.249.26"
         ENV_PATH = "/opt/env"
     }
 
