@@ -15,6 +15,14 @@ from config import settings
 router = APIRouter()
 
 
+@router.get("/health")
+async def health_check():
+    """
+    Auth Service 헬스 체크
+    """
+    return {"status": "healthy", "service": "auth"}
+
+# Test login
 @router.post("/login", response_model=LoginResponse)
 async def login(
     login_data: LoginRequest,
@@ -58,15 +66,15 @@ async def login(
         )
     )
 
-
-@router.post("/google/callback", response_model=LoginResponse)
-async def google_callback(
+# code -> 백은드로 받아와서, access token 발급 -> 사용자 정보 추출.
+@router.post("/google/token", response_model=LoginResponse)
+async def google_token(
     callback_data: GoogleCallbackRequest,
     response: Response,
     db: Session = Depends(get_db)
 ):
     """
-    Google OAuth 콜백 처리 (HttpOnly Cookie)
+    Google OAuth 토큰 처리 (HttpOnly Cookie)
     
     Flow:
     1. Authorization code를 Google Access Token으로 교환
