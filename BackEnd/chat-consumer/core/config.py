@@ -24,7 +24,7 @@ async def lifespan(app: FastAPI):
     
     try:
         # Kafka Consumer 시작
-        from ..services.kafka_consumer_service import get_chat_consumer
+        from services.kafka_consumer_service import get_chat_consumer
         consumer = get_chat_consumer()
         import asyncio
         asyncio.create_task(consumer.start_consumer())
@@ -39,6 +39,6 @@ async def lifespan(app: FastAPI):
     
     # 종료 시 리소스 정리
     # logger.info("🛑 채팅 서비스 Consumer 종료 중...")
-    from ..services.kafka_consumer_service import stop_chat_consumer
+    from services.kafka_consumer_service import stop_chat_consumer
     await stop_chat_consumer()
     # logger.info("✅ 채팅 서비스 Consumer 종료 완료")

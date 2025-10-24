@@ -7,7 +7,7 @@ Kafka에서 메시지를 수신하는 서비스입니다.
 
 from kafka import KafkaConsumer
 from fastapi import HTTPException
-from ..core.kafka_config import (
+from core.kafka_config import (
     KAFKA_BROKER_URL,
     KAFKA_TOPIC_CHAT,
     KAFKA_TOPIC_USER_EVENTS,

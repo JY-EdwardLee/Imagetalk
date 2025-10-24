@@ -6,7 +6,7 @@ Consumer와 관련된 REST API 엔드포인트를 정의합니다.
 """
 
 from fastapi import APIRouter, HTTPException
-from ..services.kafka_consumer_service import get_chat_consumer, stop_chat_consumer
+from services.kafka_consumer_service import get_chat_consumer, stop_chat_consumer
 
 router = APIRouter()
 

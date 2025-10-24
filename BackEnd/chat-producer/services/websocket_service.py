@@ -1,20 +1,30 @@
 """
-WebSocket 연결 관리 서비스
-=========================
+WebSocket 서비스
+===============
 
-WebSocket 연결을 관리하는 서비스입니다.
+WebSocket 연결과 메시지 처리를 담당하는 서비스입니다.
 """
 
 from fastapi import WebSocket, HTTPException
 from typing import Dict, List, Any
 import json
 import uuid
+import logging
 from datetime import datetime
-from ..schemas.chat_schemas import WebSocketMessage, RoomInfo, ConnectionInfo
+from schemas.chat_schemas import WebSocketMessage, RoomInfo, ConnectionInfo
 
-class ConnectionService:
+# 로거 설정
+logger = logging.getLogger(__name__)
+
+class WebSocketService:
     """
-    웹소켓 연결을 관리하는 클래스
+    WebSocket 연결과 메시지 처리를 담당하는 클래스
+    
+    주요 기능:
+    - WebSocket 연결 관리
+    - 사용자별 연결 추적
+    - 메시지 브로드캐스트
+    - 연결 통계 관리
     """
     
     def __init__(self):
@@ -65,12 +75,12 @@ class ConnectionService:
                 self.room_connections[str(project_id)] = []
             self.room_connections[str(project_id)].append(connection_id)
             
-            # logger.info(f"✅ 사용자 {user_id}가 채팅방 {project_id}에 연결되었습니다. (연결 ID: {connection_id})")
+            logger.info(f"✅ 사용자 {user_id}가 채팅방 {project_id}에 연결되었습니다. (연결 ID: {connection_id})")
             
             return connection_id
             
         except Exception as e:
-            # logger.error(f"❌ 웹소켓 연결 실패: {e}")
+            logger.error(f"❌ 웹소켓 연결 실패: {e}")
             raise HTTPException(status_code=500, detail=f"연결 실패: {str(e)}")
     
     def disconnect(self, connection_id: str):
@@ -93,7 +103,7 @@ class ConnectionService:
             # 활성 연결 목록에서 제거
             del self.active_connections[connection_id]
             
-            # logger.info(f"❌ 사용자 {user_id}가 채팅방 {room_id}에서 연결을 해제했습니다.")
+            logger.info(f"❌ 사용자 {user_id}가 채팅방 {room_id}에서 연결을 해제했습니다.")
     
     async def send_personal_message(self, connection_id: str, message: dict):
         """
@@ -108,7 +118,7 @@ class ConnectionService:
             try:
                 await websocket.send_text(json.dumps(message, ensure_ascii=False))
             except Exception as e:
-                # print(f"❌ 메시지 전송 실패: {e}")
+                print(f"❌ 메시지 전송 실패: {e}")
                 pass
     
     async def broadcast_to_room(self, room_id: str, message: dict, exclude_connection: str = None):

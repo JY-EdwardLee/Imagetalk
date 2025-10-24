@@ -7,9 +7,9 @@ Kafka로 메시지를 전송하는 서비스입니다.
 
 from kafka import KafkaProducer
 from fastapi import HTTPException
-from ..schemas.chat_schemas import Message
-from ..schemas.user_schemas import KafkaUserEvent
-from ..core.kafka_config import (
+from schemas.chat_schemas import Message
+from schemas.user_schemas import KafkaUserEvent
+from core.kafka_config import (
     KAFKA_BROKER_URL,
     KAFKA_TOPIC_CHAT,
     KAFKA_TOPIC_USER_EVENTS,

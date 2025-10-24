@@ -6,9 +6,9 @@
 """
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks
-from ..services.connection_service import ConnectionService
-from ..services.kafka_service import get_kafka_service
-from ..schemas.chat_schemas import Message
+from services.websocket_service import WebSocketService
+from services.kafka_service import get_kafka_service
+from schemas.chat_schemas import Message
 
 router = APIRouter()
 
@@ -24,7 +24,7 @@ async def root():
         "service": "Chat Service (Project-based)",
         "status": "running",
         "port": 8001,
-        "active_connections": 0,  # 실제로는 ConnectionService에서 가져와야 함
+        "active_connections": 0,  # 실제로는 WebSocketService에서 가져와야 함
         "active_projects": 0,
         "kafka_topics": ["chat-messages", "user-events", "system-events"]
     }
@@ -37,7 +37,7 @@ async def health_check():
     Returns:
         dict: 서비스 상태 정보
     """
-    service = ConnectionService()
+    service = WebSocketService()
     return service.get_health_status()
 
 @router.get("/projects")
@@ -48,7 +48,7 @@ async def get_projects():
     Returns:
         dict: 프로젝트 목록
     """
-    service = ConnectionService()
+    service = WebSocketService()
     return service.get_projects()
 
 @router.get("/projects/{project_id}/users")
@@ -62,7 +62,7 @@ async def get_project_users(project_id: int):
     Returns:
         dict: 사용자 목록
     """
-    service = ConnectionService()
+    service = WebSocketService()
     users = service.get_project_users(str(project_id))
     return {
         "project_id": project_id,

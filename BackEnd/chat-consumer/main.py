@@ -15,8 +15,8 @@
 """
 
 from fastapi import FastAPI
-from .core.config import lifespan
-from .routers import consumer
+from core.config import lifespan
+from routers import consumer
 
 # FastAPI 애플리케이션 생성
 app = FastAPI(
