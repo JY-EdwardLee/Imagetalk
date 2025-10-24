@@ -12,7 +12,6 @@ from .kafka_config import (
     KAFKA_BROKER_URL, 
     KAFKA_TOPIC_CHAT, 
     KAFKA_TOPIC_USER_EVENTS, 
-    KAFKA_TOPIC_SYSTEM_EVENTS,
     KAFKA_ADMIN_CLIENT_ID
 )
 import logging
@@ -55,13 +54,6 @@ async def lifespan(app: FastAPI):
                 replication_factor=1
             ))
         
-        # 시스템 이벤트 토픽
-        if KAFKA_TOPIC_SYSTEM_EVENTS not in admin_client.list_topics():
-            topics_to_create.append(NewTopic(
-                name=KAFKA_TOPIC_SYSTEM_EVENTS,
-                num_partitions=1,
-                replication_factor=1
-            ))
         
         # 토픽 생성
         if topics_to_create:

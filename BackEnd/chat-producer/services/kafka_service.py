@@ -13,7 +13,6 @@ from core.kafka_config import (
     KAFKA_BROKER_URL,
     KAFKA_TOPIC_CHAT,
     KAFKA_TOPIC_USER_EVENTS,
-    KAFKA_TOPIC_SYSTEM_EVENTS,
     KAFKA_PRODUCER_CLIENT_ID,
     KAFKA_PRODUCER_RETRIES,
     KAFKA_PRODUCER_BATCH_SIZE,
@@ -65,10 +64,10 @@ class KafkaService:
                 max_block_ms=KAFKA_PRODUCER_MAX_BLOCK_MS
             )
             
-            # logger.info(f"✅ Kafka Producer 연결 성공: {KAFKA_BROKER_URL}")
+            logger.info(f"✅ Kafka Producer 연결 성공: {KAFKA_BROKER_URL}")
             
         except Exception as e:
-            # logger.error(f"❌ Kafka Producer 연결 실패: {e}")
+            logger.error(f"❌ Kafka Producer 연결 실패: {e}")
             raise HTTPException(status_code=500, detail=f"Kafka Producer 연결 실패: {str(e)}")
     
     def send_chat_message(self, user_id: str, room_id: str, content: str, metadata: Optional[Dict[str, Any]] = None) -> bool:
@@ -116,10 +115,14 @@ class KafkaService:
     
     def send_user_event(self, event_type: str, user_id: str, room_id: str, message: str) -> bool:
         """
-        사용자 이벤트를 Kafka로 전송 (입장/퇴장 등)
+        사용자 이벤트를 Kafka로 전송
         
         Args:
-            event_type: 이벤트 타입 (user_joined, user_left)
+            event_type: 이벤트 타입
+                - user_joined: "??님이 입장했습니다"
+                - user_left: "??님이 나갔습니다"
+                - user_invited: "??님이 초대되었습니다"
+                - user_kicked: "??님이 강퇴되었습니다"
             user_id: 사용자 ID
             room_id: 채팅방 ID
             message: 이벤트 메시지
@@ -156,49 +159,6 @@ class KafkaService:
         except Exception as e:
             # logger.error(f"❌ 사용자 이벤트 전송 실패: {e}")
             raise HTTPException(status_code=500, detail=f"사용자 이벤트 전송 실패: {str(e)}")
-    
-    def send_system_event(self, event_type: str, message: str, room_id: Optional[str] = None, data: Optional[Dict[str, Any]] = None) -> bool:
-        """
-        시스템 이벤트를 Kafka로 전송 (알림, 공지사항 등)
-        
-        Args:
-            event_type: 이벤트 타입
-            message: 이벤트 메시지
-            room_id: 대상 채팅방 ID (선택사항)
-            data: 추가 데이터 (선택사항)
-            
-        Returns:
-            bool: 전송 성공 여부
-            
-        Raises:
-            HTTPException: 전송 실패 시
-        """
-        try:
-            # 시스템 이벤트 데이터 구성
-            system_event_data = {
-                "event_type": event_type,
-                "message": message,
-                "room_id": room_id,
-                "data": data or {},
-                "timestamp": self._get_current_timestamp()
-            }
-            
-            # Kafka로 시스템 이벤트 전송
-            future = self.producer.send(
-                KAFKA_TOPIC_SYSTEM_EVENTS,
-                key=room_id or "global",  # 파티션 키로 room_id 또는 "global" 사용
-                value=system_event_data
-            )
-            
-            # 전송 완료 대기
-            record_metadata = future.get(timeout=10)
-            
-            # logger.info(f"🔔 시스템 이벤트 전송 성공: {event_type} (파티션: {record_metadata.partition})")
-            return True
-            
-        except Exception as e:
-            # logger.error(f"❌ 시스템 이벤트 전송 실패: {e}")
-            raise HTTPException(status_code=500, detail=f"시스템 이벤트 전송 실패: {str(e)}")
     
     def flush(self):
         """
@@ -239,12 +199,12 @@ class KafkaService:
 # 전역 Producer 인스턴스
 _kafka_service = None
 
-def get_kafka_service() -> KafkaService:
+def get_kafka_service():
     """
     Kafka Service 싱글톤 인스턴스 반환
     
     Returns:
-        KafkaService: Kafka Service 인스턴스
+        KafkaService: 서비스 인스턴스
     """
     global _kafka_service
     if _kafka_service is None:

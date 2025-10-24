@@ -40,6 +40,57 @@ async def health_check():
     service = WebSocketService()
     return service.get_health_status()
 
+@router.get("/test/kafka")
+async def test_kafka_connection():
+    """
+    Kafka 연결 테스트
+    
+    Returns:
+        dict: Kafka 연결 상태
+    """
+    try:
+        kafka_service = get_kafka_service()
+        return {
+            "status": "success",
+            "message": "Kafka 연결 성공",
+            "broker_url": "localhost:9092"
+        }
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": f"Kafka 연결 실패: {str(e)}",
+            "broker_url": "localhost:9092"
+        }
+
+@router.get("/test/kafka/stats")
+async def get_kafka_stats():
+    """
+    Kafka 통계 조회 (Mock 모드에서만 사용)
+    
+    Returns:
+        dict: Kafka 통계 정보
+    """
+    try:
+        kafka_service = get_kafka_service()
+        if hasattr(kafka_service, 'get_stats'):
+            stats = kafka_service.get_stats()
+            return {
+                "status": "success",
+                "message": "Kafka 통계 조회 성공",
+                "stats": stats
+            }
+        else:
+            return {
+                "status": "info",
+                "message": "실제 Kafka 서비스 사용 중 (통계 없음)",
+                "service_type": "real_kafka"
+            }
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": f"통계 조회 실패: {str(e)}"
+        }
+
 @router.get("/projects")
 async def get_projects():
     """

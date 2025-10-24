@@ -7,7 +7,7 @@
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from .kafka_config import KAFKA_BROKER_URL, KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_SYSTEM_EVENTS
+from .kafka_config import KAFKA_BROKER_URL, KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS
 import logging
 
 logger = logging.getLogger(__name__)

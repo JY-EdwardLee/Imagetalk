@@ -11,7 +11,6 @@ from core.kafka_config import (
     KAFKA_BROKER_URL,
     KAFKA_TOPIC_CHAT,
     KAFKA_TOPIC_USER_EVENTS,
-    KAFKA_TOPIC_SYSTEM_EVENTS,
     KAFKA_CONSUMER_GROUP_ID,
     KAFKA_CONSUMER_CLIENT_ID,
     KAFKA_CONSUMER_AUTO_OFFSET_RESET,
@@ -88,7 +87,6 @@ class KafkaConsumerService:
             self.consumer = KafkaConsumer(
                 KAFKA_TOPIC_CHAT,
                 KAFKA_TOPIC_USER_EVENTS,
-                KAFKA_TOPIC_SYSTEM_EVENTS,
                 bootstrap_servers=KAFKA_BROKER_URL,
                 group_id=KAFKA_CONSUMER_GROUP_ID,
                 client_id=KAFKA_CONSUMER_CLIENT_ID,
@@ -190,7 +188,7 @@ class KafkaConsumerService:
             data: 메시지 데이터
         """
         try:
-            # logger.info(f"💬 채팅 메시지 처리: {data}")
+            logger.info(f"💬 채팅 메시지 처리: {data}")
             
             # TODO: MySQL에 메시지 저장
             # await self._save_message_to_mysql(data)
@@ -203,6 +201,9 @@ class KafkaConsumerService:
             
             # TODO: 메시지 분석 (스팸 필터링, 키워드 추출 등)
             # await self._analyze_message(data)
+            
+            # 임시로 통계만 업데이트
+            self.stats["messages_processed"] += 1
             
         except Exception as e:
             # logger.error(f"❌ 채팅 메시지 처리 실패: {e}")
@@ -330,12 +331,12 @@ class KafkaConsumerService:
 # 전역 Consumer 인스턴스
 _kafka_consumer = None
 
-def get_chat_consumer() -> KafkaConsumerService:
+def get_chat_consumer():
     """
     Kafka Consumer Service 싱글톤 인스턴스 반환
     
     Returns:
-        KafkaConsumerService: Kafka Consumer Service 인스턴스
+        KafkaConsumerService: Consumer Service 인스턴스
     """
     global _kafka_consumer
     if _kafka_consumer is None:

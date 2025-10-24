@@ -17,8 +17,6 @@ API: http://localhost:8001/api/chat/*
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import HTMLResponse
 from routers import chat, websocket
 from core.config import lifespan
 import uvicorn
@@ -40,16 +38,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 정적 파일 서빙 (HTML, CSS, JS 파일)
-app.mount("/static", StaticFiles(directory="."), name="static")
-
-# 테스트 HTML 페이지 직접 서빙
-@app.get("/test_websocket.html", response_class=HTMLResponse)
-async def get_test_page():
-    """WebSocket 테스트 페이지"""
-    with open("test_websocket.html", "r", encoding="utf-8") as f:
-        content = f.read()
-    return HTMLResponse(content=content)
 
 # 라우터 등록
 app.include_router(chat.router, prefix="/chat")
