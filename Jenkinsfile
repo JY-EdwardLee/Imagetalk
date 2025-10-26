@@ -114,7 +114,7 @@ pipeline {
 												# 서비스 업데이트 시도
 												docker service update \
 													--image ${REGISTRY}/${svc.name}:${svc.hash} \
-													$ENV_ARGS \
+													\$ENV_ARGS \
 													--update-order start-first \
 													--update-parallelism 1 \
 													--update-delay 5s \
