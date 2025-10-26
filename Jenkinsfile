@@ -46,14 +46,15 @@ pipeline {
         stage('Docker Build & Deploy') {
             steps {
                 script {
-                    def services = [
-                        [name: 'chat-producer', path: 'BackEnd/chat/producer', hash: env.CHAT_PRODUCER_HASH, envCred: 'chat-producer', envFile: 'chat-producer.env', hostPort: 8081, containerPort: 8080],
-                        [name: 'chat-consumer', path: 'BackEnd/chat/consumer', hash: env.CHAT_CONSUMER_HASH, envCred: 'chat-consumer', envFile: 'chat-consumer.env', hostPort: 8082, containerPort: 8080],
-                        [name: 'media-producer', path: 'BackEnd/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080],
-                        [name: 'media-consumer', path: 'BackEnd/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080],
-                        [name: 'auth-service', path: 'BackEnd/auth-service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service', envFile: 'auth.env', hostPort: 8080, containerPort: 8080],
-                        [name: 'test', path: 'BackEnd/test', hash: env.TEST_HASH, envCred: 'test', envFile: 'test.env', hostPort: 8090, containerPort: 8080]
+					def services = [
+                        [name: 'chat-producer', path: 'BackEnd/chat/producer', hash: env.CHAT_PRODUCER_HASH, envCred: 'chat-producer', envFile: 'chat-producer.env', hostPort: 8081, containerPort: 8080, replicas: 1, network: 'image-net'],
+                        [name: 'chat-consumer', path: 'BackEnd/chat/consumer', hash: env.CHAT_CONSUMER_HASH, envCred: 'chat-consumer', envFile: 'chat-consumer.env', hostPort: 8082, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-producer', path: 'BackEnd/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-consumer', path: 'BackEnd/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'auth-service', path: 'BackEnd/auth-service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service', envFile: 'auth-service.env', hostPort: 8080, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'test', path: 'BackEnd/test', hash: env.TEST_HASH, envCred: 'test', envFile: 'test.env', hostPort: 8090, containerPort: 8080, replicas: 1, network: 'image-net']
                     ]
+
 
                     // 초기 빌드 예외 처리
                     def hasPrevCommit = sh(
@@ -89,25 +90,41 @@ pipeline {
                                             scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${svc.envFile}
                                         """
 
-                                        // 3. Swarm 배포 (update or create)
+										// 3. Swarm 배포 (update or create)
 										sh """
-											ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "
+											ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
+												# 환경 변수 파일을 파싱하여 --env-add 인자 생성
+												ENV_ARGS=""
+												while IFS="=" read -r key value || [ -n "\$key" ]; do
+													# 주석과 빈 줄 건너뛰기
+													[[ "\$key" =~ ^[[:space:]]*# ]] && continue
+													[[ -z "\$key" ]] && continue
+
+													# 앞뒤 공백 제거
+													key=\$(echo "\$key" | xargs)
+													value=\$(echo "\$value" | xargs)
+
+													ENV_ARGS="\$ENV_ARGS --env-add \${key}=\${value}"
+												done < "${ENV_PATH}/${svc.envFile}"
+
+												# 서비스 업데이트 시도
 												docker service update \
 													--image ${REGISTRY}/${svc.name}:${svc.hash} \
-													--env-file ${ENV_PATH}/${svc.envFile} \
+													\$ENV_ARGS \
 													--update-order start-first \
 													--update-parallelism 1 \
 													--update-delay 5s \
 													${svc.name} || \
+												# 서비스가 없으면 생성
 												docker service create \
 													--name ${svc.name} \
-													--replicas 2 \
-													--network image-net \
+													--replicas ${svc.replicas} \
+													--network ${svc.network} \
 													--env-file ${ENV_PATH}/${svc.envFile} \
 													--update-order start-first \
 													-p ${svc.hostPort}:${svc.containerPort} \
 													${REGISTRY}/${svc.name}:${svc.hash}
-											"
+											'
 										"""
                                     }
                                 }
