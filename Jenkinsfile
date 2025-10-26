@@ -52,7 +52,7 @@ pipeline {
                         [name: 'media-producer', path: 'BackEnd/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'media-consumer', path: 'BackEnd/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'auth-service', path: 'BackEnd/auth-service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service', envFile: 'auth-service.env', hostPort: 8080, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'test', path: 'BackEnd/test', hash: env.TEST_HASH, envCred: 'test', envFile: 'test.env', hostPort: 8090, containerPort: 8080, replicas: 1, network: 'image-net']
+                        [name: 'test', path: 'BackEnd/test', hash: env.TEST_HASH, envCred: 'test', envFile: 'test.env', hostPort: 80, containerPort: 80, replicas: 1, network: 'image-net']
                     ]
 
 
