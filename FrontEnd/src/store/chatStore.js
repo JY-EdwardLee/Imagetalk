@@ -90,18 +90,33 @@ const persistChats = (chats) => {
 const loadPlans = () => {
   try {
     const raw = localStorage.getItem("plans");
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      // One-time migration: remove previously seeded mock items by title
+      const mockTitles = new Set([
+        "싸피1 프로젝트 피드백 수정 제출",
+        "최종 수정",
+        "디자인 목업",
+        "기획 회의",
+        "기획 회의2",
+      ]);
+      const filtered = Array.isArray(parsed)
+        ? parsed.filter((p) => !mockTitles.has(p?.title))
+        : [];
+      if (filtered.length !== parsed.length) {
+        try {
+          localStorage.setItem("plans", JSON.stringify(filtered));
+        } catch (e) {
+          console.warn("Failed to persist migrated plans", e);
+        }
+      }
+      return filtered;
+    }
   } catch (e) {
     console.warn("Failed to load plans from localStorage", e);
   }
-  // 초기 더미 일정들 (project_id 없으면 전역)
-  return [
-    { id: 1, title: "싸피1 프로젝트 피드백 수정 제출", start: "2025-10-15", end: "2025-10-18", project_id: null },
-    { id: 2, title: "최종 수정", start: "2025-10-15", end: "2025-10-16", project_id: null },
-    { id: 3, title: "디자인 목업", start: "2025-10-16", end: "2025-10-17", project_id: null },
-    { id: 4, title: "기획 회의", start: "2025-10-16", end: "2025-10-16", time: "18:00", project_id: null },
-    { id: 5, title: "기획 회의2", start: "2025-10-16", end: "2025-10-16", time: "21:00", project_id: null },
-  ];
+  // 기본값: 빈 배열
+  return [];
 };
 
 const persistPlans = (plans) => {

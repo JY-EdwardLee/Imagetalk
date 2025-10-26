@@ -5,15 +5,42 @@ import RcCalendar from "../../components/Calendar"; // react-calendar 래퍼 imp
 import DailyPlanList from "./DailyPlanList";
 import PlanTab from "./PlanTab";
 import { useChatStore } from "../../store/chatStore";
+import { useUserStore } from "../../store/userStore";
 import "./PlanPage.css";
 
-const fmt = (d) => d.toISOString().slice(0, 10);
+const fmt = (d) => {
+  try {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  } catch {
+    return "";
+  }
+};
 
 const PlanPage = () => {
   const [activeTab, setActiveTab] = useState("mine"); // mine | channel | all (UI만 유지)
   const [value, setValue] = useState(new Date());
   const { projectId } = useParams();
   const pid = projectId ? Number(projectId) : null;
+  const chat = useChatStore((s) => (pid ? s.chats.find((c) => c.id === pid) : null));
+  const me = useUserStore((s) => s.me);
+  const myUserId = me?.id ?? 1;
+  const participants = useMemo(() => {
+    if (!pid) return [];
+    if (chat?.type === "dm") {
+      return [
+        { id: myUserId, name: me?.name || "나" },
+        { id: 2, name: chat?.name || "상대" },
+      ];
+    }
+    return [
+      { id: myUserId, name: me?.name || "나" },
+      { id: 2, name: "이작가" },
+      { id: 3, name: "박작가" },
+    ];
+  }, [pid, chat?.type, chat?.name, me?.id, me?.name, myUserId]);
   // 전역 plans에서 방별로 스코프
   const plans = useChatStore((s) => s.plans);
   const scopedPlans = useMemo(() => {
@@ -22,10 +49,24 @@ const PlanPage = () => {
     return plans.filter((p) => Number(p.project_id) === pid);
   }, [plans, pid]);
 
+  // activeTab에 따른 최종 표시 목록
+  const viewPlans = useMemo(() => {
+    if (activeTab === "mine") {
+      return scopedPlans.filter((p) => Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId));
+    }
+    if (activeTab === "channel") {
+      if (pid) return scopedPlans; // 방 페이지는 이미 해당 방으로 제한됨
+      // 글로벌 페이지: 채널 일정만
+      return scopedPlans.filter((p) => p.project_id != null);
+    }
+    // all
+    return scopedPlans;
+  }, [activeTab, scopedPlans, myUserId, pid]);
+
   // 날짜별 카운트 계산
   const countsMap = useMemo(() => {
     const map = {};
-    for (const p of scopedPlans) {
+    for (const p of viewPlans) {
       const start = new Date(p.start);
       const end = new Date(p.end);
       for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
@@ -34,13 +75,13 @@ const PlanPage = () => {
       }
     }
     return map;
-  }, [scopedPlans]);
+  }, [viewPlans]);
 
   // 특정 날짜에 해당하는 일정 목록
   const dayPlans = useMemo(() => {
     const key = fmt(value);
-    return scopedPlans.filter((p) => key >= p.start && key <= p.end);
-  }, [value, scopedPlans]);
+    return viewPlans.filter((p) => key >= p.start && key <= p.end);
+  }, [value, viewPlans]);
 
   // 캘린더 타일에 카운트 뱃지 추가
   const tileContent = ({ date, view }) => {
@@ -54,11 +95,11 @@ const PlanPage = () => {
   const tileClassName = ({ date, view }) => {
     if (view !== "month") return null;
     const k = fmt(date);
-    const inAnyRange = scopedPlans.some((p) => k >= p.start && k <= p.end);
+    const inAnyRange = viewPlans.some((p) => k >= p.start && k <= p.end);
     if (!inAnyRange) return null;
     // 양끝 여부로 좌/우 라운드 표현
-    const left = scopedPlans.some((p) => k === p.start);
-    const right = scopedPlans.some((p) => k === p.end);
+    const left = viewPlans.some((p) => k === p.start);
+    const right = viewPlans.some((p) => k === p.end);
     return [
       "cal-range",
       left ? "cal-range--start" : "",
@@ -79,7 +120,13 @@ const PlanPage = () => {
           />
         </div>
         <div className="plan-page__right">
-          <DailyPlanList date={value} items={dayPlans} />
+          <DailyPlanList
+            date={value}
+            items={dayPlans}
+            projectId={pid}
+            participants={participants}
+            myUserId={myUserId}
+          />
         </div>
       </div>
     </div>

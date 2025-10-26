@@ -1,13 +1,14 @@
 // 일정 생성 모달
 import { useState, useEffect } from "react";
 import "./PlanCreateModal.css";
-import Calendar from "../../components/Calendar";
 import PlanTextField from "./PlanTextField";
 
 const PlanCreateModal = ({
   isOpen = false,
   onClose = () => {},
   onSubmit = () => {},
+  participants = [], // [{id, name}]
+  myUserId = 1,
 }) => {
   const [title, setTitle] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -15,11 +16,9 @@ const PlanCreateModal = ({
   const [endDate, setEndDate] = useState("");
   const [endTime, setEndTime] = useState("");
   const [memo, setMemo] = useState("");
-  const [color, setColor] = useState("#de6969");
   const [colorTemp, setColorTemp] = useState("#de6969");
-  const [calendarFor, setCalendarFor] = useState(null); // 'start' | 'end' | null
-  const [calendarValue, setCalendarValue] = useState(new Date());
   const [allDay, setAllDay] = useState(false);
+  const [assignees, setAssignees] = useState(() => (myUserId != null ? [myUserId] : []));
 
   useEffect(() => {
     if (!isOpen) return;
@@ -40,29 +39,17 @@ const PlanCreateModal = ({
     setEndDate(base);
     // HTML time input doesn't accept 24:00; use 23:59
     setEndTime("23:59");
-  }, [allDay, startDate]);
+  }, [allDay, startDate, endDate]);
 
   if (!isOpen) return null;
 
+  const toggleAssignee = (uid) => {
+    setAssignees((prev) => (prev.includes(uid) ? prev.filter((v) => v !== uid) : [...prev, uid]));
+  };
+
   const submit = () => {
-    onSubmit({ title, startDate, startTime, endDate, endTime, memo, color });
+    onSubmit({ title, startDate, startTime, endDate, endTime, memo, color: colorTemp, assigned_to: assignees });
     onClose();
-  };
-
-  const openCalendar = (which) => {
-    setCalendarFor(which);
-    const base = which === "start" ? startDate : endDate;
-    if (base) {
-      try { setCalendarValue(new Date(base)); } catch {}
-    }
-  };
-
-  const onPickDate = (d) => {
-    const toStr = (dt) => (dt instanceof Date ? dt.toISOString().slice(0, 10) : "");
-    const picked = Array.isArray(d) ? d[0] : d;
-    if (calendarFor === "start") setStartDate(toStr(picked));
-    if (calendarFor === "end") setEndDate(toStr(picked));
-    setCalendarFor(null);
   };
 
   return (
@@ -105,8 +92,6 @@ const PlanCreateModal = ({
               className="plan-create__input"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              onFocus={() => openCalendar("start")}
-              onClick={() => openCalendar("start")}
             />
             <input
               type="time"
@@ -141,8 +126,6 @@ const PlanCreateModal = ({
               className="plan-create__input"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              onFocus={() => openCalendar("end")}
-              onClick={() => openCalendar("end")}
             />
             <input
               type="time"
@@ -163,6 +146,24 @@ const PlanCreateModal = ({
             rows={4}
           />
         </div>
+
+        {participants.length > 0 && (
+          <div className="plan-create__group">
+            <div className="plan-create__label">담당자</div>
+            <div className="plan-create__controls" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {participants.map((u) => (
+                <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="checkbox"
+                    checked={assignees.includes(u.id)}
+                    onChange={() => toggleAssignee(u.id)}
+                  />
+                  <span>{u.name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
 
         <button className="plan-create__submit" onClick={submit} type="button">
           일정 생성

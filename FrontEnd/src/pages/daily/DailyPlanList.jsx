@@ -8,19 +8,28 @@ import "./DailyPlanList.css";
 
 const formatHeader = (date) => {
   try {
-    return date.toISOString().slice(0, 10);
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   } catch {
     return "";
   }
 };
 
-const DailyPlanList = ({ date, items = [], projectId = null }) => {
+const DailyPlanList = ({ date, items = [], projectId = null, participants = [], myUserId = 1 }) => {
   const [open, setOpen] = useState(false);
   const addPlan = useChatStore((s) => s.addPlan);
 
-  const handleSubmit = ({ title, startDate, startTime, endDate /* memo, color */ }) => {
+  const handleSubmit = ({ title, startDate, startTime, endDate, assigned_to /* memo, color */ }) => {
     // 기본값 처리: 날짜가 비어 있으면 현재 선택된 date를 사용
-    const fmt = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d || "");
+    const fmt = (d) => {
+      if (!(d instanceof Date)) return d || "";
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${dd}`;
+    };
     const start = startDate || fmt(date);
     const end = endDate || start;
     const payload = {
@@ -29,6 +38,7 @@ const DailyPlanList = ({ date, items = [], projectId = null }) => {
       end,
       time: startTime || undefined,
       project_id: projectId ?? null,
+      assigned_to: Array.isArray(assigned_to) ? assigned_to : (myUserId ? [myUserId] : undefined),
     };
     addPlan(payload);
     setOpen(false);
@@ -48,6 +58,8 @@ const DailyPlanList = ({ date, items = [], projectId = null }) => {
           isOpen={open}
           onClose={() => setOpen(false)}
           onSubmit={handleSubmit}
+          participants={participants}
+          myUserId={myUserId}
         />
       )}
     </div>
