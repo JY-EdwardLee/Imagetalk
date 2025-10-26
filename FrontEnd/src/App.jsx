@@ -17,6 +17,8 @@ function App() {
         <Route path="/" element={<Login />} />
         <Route path="/chatlist" element={<ChatListPage />} />
         <Route path="/chat/:projectId" element={<ChatRoom />} />
+        <Route path="/chat/:projectId/daily" element={<PlanPage />} />
+        <Route path="/chat/:projectId/storage" element={<StoragePage />} />
         <Route path="/daily" element={<PlanPage />} />
         <Route path="/friend" element={<FriendPage />} />
         <Route path="/storage" element={<StoragePage />} />

@@ -15,6 +15,8 @@ const ProfileDetailModal = ({
   isSelf = false,
   onClose = () => {},
   onSaveSelf = () => {},
+  onDeleteFriend = () => {},
+  onStartDM = () => {},
 }) => {
   const email = user?.email || "";
   const name = user?.name || "";
@@ -109,12 +111,16 @@ const ProfileDetailModal = ({
             </div>
           ) : (
             <div className="profiledetail__actions">
-              <button className="profiledetail__btn profiledetail__btn--primary">
+              <button
+                className="profiledetail__btn profiledetail__btn--primary"
+                onClick={() => onStartDM(user)}
+              >
                 1:1 대화 시작
               </button>
               <button
                 className="profiledetail__btn"
                 style={{ color: "#e53935", borderColor: "#e53935" }}
+                onClick={() => onDeleteFriend(user?.id)}
               >
                 친구 삭제
               </button>

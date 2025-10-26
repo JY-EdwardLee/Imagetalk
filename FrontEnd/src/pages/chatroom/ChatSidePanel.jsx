@@ -1,16 +1,18 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useChatStore } from "../../store/chatStore";
 import ParticipantList from "./ParticipantList";
 import "./ChatSidePanel.css";
 
 const ChatSidePanel = ({ open, onClose, title, projectId, participants = [], myUserId }) => {
   const navigate = useNavigate();
+  const removeChat = useChatStore((s) => s.removeChat);
   const ownerId = useMemo(() => participants.find((p) => p.isOwner)?.id, [participants]);
   const isIamOwner = ownerId === myUserId;
   const panelRef = useRef(null);
 
-  const goStorage = () => navigate("/storage", { state: { projectId } });
-  const goSchedule = () => navigate("/daily", { state: { projectId } });
+  const goStorage = () => navigate(`/chat/${projectId}/storage`);
+  const goSchedule = () => navigate(`/chat/${projectId}/daily`);
 
   // Context menu state for participant actions
   const [ctxMenu, setCtxMenu] = useState(null); // {x,y,user}
@@ -30,6 +32,14 @@ const ChatSidePanel = ({ open, onClose, title, projectId, participants = [], myU
     // TODO: hook to API
     alert(`${user.name}님 강퇴`);
     setCtxMenu(null);
+  };
+
+  const handleLeave = () => {
+    const ok = window.confirm("나가면 주고받은 대화 내용과 이미지 사라질 수 있는데 괜찮으세요?");
+    if (!ok) return;
+    removeChat(projectId);
+    onClose?.();
+    navigate("/chatlist", { replace: true, state: { tab: "all" } });
   };
 
   return (
@@ -61,7 +71,7 @@ const ChatSidePanel = ({ open, onClose, title, projectId, participants = [], myU
           />
         </div>
 
-        <button className="chatpanel__leave">나가기</button>
+        <button className="chatpanel__leave" onClick={handleLeave}>나가기</button>
 
         {ctxMenu && (
           <div

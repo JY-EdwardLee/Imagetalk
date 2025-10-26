@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import { useChatStore } from "../../store/chatStore";
 import { io } from "socket.io-client";
 import ChatBubble from "./ChatBubble";
 import ChatField from "./ChatField";
@@ -7,24 +8,48 @@ import ChatSidePanel from "./ChatSidePanel";
 import "./ChatRoom.css";
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://localhost:3000";
+// Use a shared empty array to keep selector snapshots stable
+const EMPTY_MESSAGES = [];
 
 const ChatRoom = () => {
   const { projectId } = useParams();
   const location = useLocation();
-  const headerTitle = location.state?.title || `프로젝트 #${projectId}`;
-  const [messages, setMessages] = useState([]);
+  const pid = Number(projectId);
+  const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : "");
+  const messages = useChatStore((s) => {
+    const key = pid ? String(pid) : null;
+    return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
+  });
+  const chat = useChatStore((s) => s.chats.find((c) => c.id === pid));
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
-  const participants = [
-    { id: 1, name: "김싸피", isOwner: true, avatarUrl: "" },
-    { id: 2, name: "이작가", isOwner: false, avatarUrl: "" },
-    { id: 3, name: "박작가", isOwner: false, avatarUrl: "" },
-  ];
   const socketRef = useRef(null);
   const myUserId = useMemo(() => 1, []);
+  const participants = useMemo(() => {
+    if (chat?.type === "dm") {
+      return [
+        { id: myUserId, name: "김싸피", isOwner: true, avatarUrl: "" },
+        { id: 2, name: headerTitle, isOwner: false, avatarUrl: "" },
+      ];
+    }
+    return [
+      { id: 1, name: "김싸피", isOwner: true, avatarUrl: "" },
+      { id: 2, name: "이작가", isOwner: false, avatarUrl: "" },
+      { id: 3, name: "박작가", isOwner: false, avatarUrl: "" },
+    ];
+  }, [chat?.type, headerTitle, myUserId]);
 
+  // ensure message array once per pid
   useEffect(() => {
+    if (!pid) return;
+    useChatStore.getState().ensureMessages(pid);
+  }, [pid]);
+
+  // socket lifecycle effect (depend only on pid)
+  useEffect(() => {
+    if (!pid) return;
+
     const socket = io(SOCKET_URL, {
       transports: ["websocket"],
       withCredentials: true,
@@ -32,19 +57,21 @@ const ChatRoom = () => {
     socketRef.current = socket;
 
     socket.on("connect", () => {
-      socket.emit("room:join", { project_id: Number(projectId) });
+      socket.emit("room:join", { project_id: pid });
     });
 
     socket.on("message:new", (msg) => {
-      setMessages((prev) => [...prev, msg]);
+      useChatStore.getState().addMessage(pid, msg);
     });
 
     return () => {
-      socket.emit("room:leave", { project_id: Number(projectId) });
+      if (socket && socket.connected) {
+        socket.emit("room:leave", { project_id: pid });
+      }
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [projectId]);
+  }, [pid]);
 
   const handleSend = () => {
     const content = input.trim();
@@ -52,7 +79,7 @@ const ChatRoom = () => {
 
     const payload = {
       message_id: Date.now(),
-      project_id: Number(projectId),
+      project_id: pid,
       sender_id: myUserId,
       content,
       message_type: "TEXT",
@@ -64,7 +91,7 @@ const ChatRoom = () => {
     };
 
     socketRef.current.emit("message:send", payload);
-    setMessages((prev) => [...prev, payload]);
+    useChatStore.getState().addMessage(pid, payload);
     setInput("");
   };
 
@@ -72,7 +99,7 @@ const ChatRoom = () => {
     if (!dataUrl || !socketRef.current) return;
     const payload = {
       message_id: Date.now(),
-      project_id: Number(projectId),
+      project_id: pid,
       sender_id: myUserId,
       content: dataUrl,
       message_type: "IMAGE",
@@ -83,11 +110,19 @@ const ChatRoom = () => {
       updated_at: new Date().toISOString(),
     };
     socketRef.current.emit("message:send", payload);
-    setMessages((prev) => [...prev, payload]);
+    useChatStore.getState().addMessage(pid, payload);
   };
 
   const openImage = (src) => setSelectedImage(src);
   const closeImage = () => setSelectedImage(null);
+
+  if (!pid) {
+    return (
+      <div className="chatroom" style={{ padding: 16 }}>
+        잘못된 채팅방입니다. 채팅 목록에서 방을 선택해 주세요.
+      </div>
+    );
+  }
 
   return (
     <div className="chatroom">

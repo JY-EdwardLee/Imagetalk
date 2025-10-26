@@ -1,3 +1,4 @@
+import { useState } from "react";
 import "./ChatField.css";
 
 // 채팅 보내는 필드
@@ -8,8 +9,12 @@ const ChatField = ({
   onSendImage = () => {},
   placeholder = "메시지 입력",
 }) => {
+  const [isComposing, setIsComposing] = useState(false);
+
   const handleKeyDown = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    // IME(한글 등) 입력 중에는 Enter를 전송 트리거로 처리하지 않음
+    const composing = isComposing || e.isComposing || e.nativeEvent?.isComposing;
+    if (e.key === "Enter" && !e.shiftKey && !composing) {
       e.preventDefault();
       onSend();
     }
@@ -40,6 +45,8 @@ const ChatField = ({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
+        onCompositionStart={() => setIsComposing(true)}
+        onCompositionEnd={() => setIsComposing(false)}
         placeholder={placeholder}
         className="chatfield__input"
       />

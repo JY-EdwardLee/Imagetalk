@@ -1,5 +1,7 @@
 // 친구페이지 & 마이페이지
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useChatStore } from "../../store/chatStore";
 import ProfileImage from "../../components/ProfileImage";
 import ListSearchBar from "./ListSearchBar";
 import FriendList from "./FriendList";
@@ -8,6 +10,8 @@ import ProfileDetailModal from "./ProfileDetailModal";
 import "./FriendPage.css";
 
 const FriendPage = () => {
+  const navigate = useNavigate();
+  const ensureDMChat = useChatStore((s) => s.ensureDMChat);
   // 내 프로필 하드코딩(수정 가능하도록 state로 관리)
   const [me, setMe] = useState({
     id: 0,
@@ -17,7 +21,7 @@ const FriendPage = () => {
   });
 
   // 친구 목록 하드코딩
-  const [friends] = useState([
+  const [friends, setFriends] = useState([
     { id: 1, name: "이작가", email: "lee@example.com" },
     { id: 2, name: "김작가", email: "kim@example.com" },
     { id: 3, name: "박작가", email: "park@example.com" },
@@ -80,6 +84,22 @@ const FriendPage = () => {
             // data: { name, avatar }
             setMe((prev) => ({ ...prev, ...data }));
             setDetailUser(null);
+          }}
+          onDeleteFriend={(id) => {
+            if (!id) return;
+            const ok = window.confirm("친구를 삭제하시겠어요?");
+            if (!ok) return;
+            setFriends((prev) => prev.filter((f) => f.id !== id));
+            setDetailUser(null);
+          }}
+          onStartDM={(friend) => {
+            if (!friend) return;
+            // 전역 스토어에 1:1(DM) 채팅 생성/보장 후 즉시 이동
+            const chat = ensureDMChat(friend.name);
+            setDetailUser(null);
+            if (chat?.id) {
+              navigate(`/chat/${chat.id}`, { state: { title: friend.name } });
+            }
           }}
         />
       )}

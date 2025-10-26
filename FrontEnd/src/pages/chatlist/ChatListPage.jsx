@@ -4,6 +4,7 @@ import InviteModal from "./InviteModal";
 import ChatTab from "./ChatTab";
 import ChatList from "./ChatList";
 import { useMemo, useState } from "react";
+import { useChatStore } from "../../store/chatStore";
 import "./ChatListPage.css";
 
 const ChatListPage = () => {
@@ -11,38 +12,11 @@ const ChatListPage = () => {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
   // 새로운 초대 알림 여부. true면 탭 우측 메일 아이콘에 'N' 뱃지
-  const [hasNewInvite, setHasNewInvite] = useState(true);
+  const [hasNewInvite] = useState(true);
 
-  // 채팅 목록 상태 (초기 데이터 3개)
-  const [chats, setChats] = useState([
-    {
-      id: 1,
-      type: "project", // 프로젝트(채널)
-      name: "프로젝트 A",
-      lastMessage: "이미지를 보냈습니다.",
-      lastTime: "오늘 11:08",
-      lastTs: Date.now() - 1000 * 60 * 30,
-      unread: 2,
-    },
-    {
-      id: 2,
-      type: "dm", // 1:1 채팅방
-      name: "싸피1",
-      lastMessage: "피드백 부탁드립니다.",
-      lastTime: "어제",
-      lastTs: Date.now() - 1000 * 60 * 60 * 24,
-      unread: 0,
-    },
-    {
-      id: 3,
-      type: "project",
-      name: "채널-디자인",
-      lastMessage: "내일 회의 일정 공유드려요.",
-      lastTime: "어제",
-      lastTs: Date.now() - 1000 * 60 * 60 * 12,
-      unread: 7,
-    },
-  ]);
+  // 전역 채팅 스토어 사용
+  const chats = useChatStore((s) => s.chats);
+  const addProjectChat = useChatStore((s) => s.addProjectChat);
 
   const filtered = useMemo(() => {
     const base =
@@ -56,16 +30,7 @@ const ChatListPage = () => {
 
   const handleCreateProject = (payload) => {
     const { name } = payload;
-    const newItem = {
-      id: Date.now(),
-      type: "project",
-      name: name || "새 프로젝트",
-      lastMessage: "",
-      lastTime: "방금",
-      lastTs: Date.now(),
-      unread: 0,
-    };
-    setChats((prev) => [...prev, newItem]);
+    addProjectChat({ name: name || "새 프로젝트" });
     setProjectOpen(false);
   };
 
