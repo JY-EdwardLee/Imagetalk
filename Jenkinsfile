@@ -87,6 +87,7 @@ pipeline {
                                     sshagent(['deploy-server-key']) {
                                         sh """
                                         	ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${ENV_PATH}"
+                                        	ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${svc.envFile}"
                                             scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${svc.envFile}
                                         """
 
