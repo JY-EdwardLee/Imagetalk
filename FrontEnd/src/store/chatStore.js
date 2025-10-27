@@ -209,6 +209,31 @@ export const useChatStore = create((set, get) => ({
     const nextMessages = { ...messages, [pid]: [...list, msg] };
 
     // 채팅 목록의 lastMessage, lastTs 업데이트
+    const baseTs = (() => {
+      const t = msg?.created_at ? Date.parse(msg.created_at) : Date.now();
+      return isNaN(t) ? Date.now() : t;
+    })();
+    const formatLastTime = (ts) => {
+      const d = new Date(ts);
+      const now = new Date();
+      const diff = now.getTime() - ts;
+      if (diff < 60 * 1000) return "방금";
+      const ymd = (x) => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
+      const todayKey = ymd(now);
+      const yesterday = new Date(now);
+      yesterday.setDate(now.getDate() - 1);
+      const yKey = ymd(yesterday);
+      const key = ymd(d);
+      if (key === todayKey) {
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        return `${hh}:${mm}`;
+      }
+      if (key === yKey) return "어제";
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${d.getFullYear()}.${mm}.${dd}`;
+    };
     const updatedChats = chats.map((c) =>
       String(c.id) === pid
         ? {
@@ -217,8 +242,8 @@ export const useChatStore = create((set, get) => ({
               msg.message_type === "IMAGE"
                 ? "이미지를 보냈습니다."
                 : msg.content,
-            lastTime: "방금",
-            lastTs: Date.now(),
+            lastTime: formatLastTime(baseTs),
+            lastTs: baseTs,
           }
         : c,
     );

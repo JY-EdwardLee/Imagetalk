@@ -41,6 +41,47 @@ const ChatRoom = () => {
     ];
   }, [chat?.type, headerTitle, myUserId]);
 
+  const formatDateKey = (iso) => {
+    const d = new Date(iso || Date.now());
+    if (isNaN(d)) return "unknown";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const da = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${da}`;
+  };
+
+  const formatDateLabel = (iso) => {
+    const d = new Date(iso || Date.now());
+    if (isNaN(d)) return "";
+    const today = new Date();
+    const ymd = (x) => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
+    const todayKey = ymd(today);
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const yKey = ymd(yesterday);
+    const key = ymd(d);
+    if (key === todayKey) return "오늘";
+    if (key === yKey) return "어제";
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}.${mm}.${dd}`;
+  };
+
+  const renderItems = useMemo(() => {
+    const items = [];
+    let lastDay = null;
+    for (const m of messages) {
+      const baseTs = m?.created_at || m?.updated_at || null;
+      const dayKey = formatDateKey(baseTs);
+      if (dayKey !== lastDay) {
+        items.push({ type: "sep", key: `sep-${dayKey}`, label: formatDateLabel(baseTs) });
+        lastDay = dayKey;
+      }
+      items.push({ type: "msg", key: m.message_id, msg: m });
+    }
+    return items;
+  }, [messages]);
+
   // ensure message array once per pid
   useEffect(() => {
     if (!pid) return;
@@ -159,16 +200,22 @@ const ChatRoom = () => {
       </div>
 
       <div className="chatroom__body">
-        {messages.map((m) => (
-          <ChatBubble
-            key={m.message_id}
-            message={m}
-            isMine={m.sender_id === myUserId}
-            name={m.sender_name}
-            avatarUrl={m.sender_avatar}
-            onImageClick={openImage}
-          />
-        ))}
+        {renderItems.map((it) =>
+          it.type === "sep" ? (
+            <div key={it.key} className="chatroom__date-sep">
+              <span className="chatroom__date-sep-label">{it.label}</span>
+            </div>
+          ) : (
+            <ChatBubble
+              key={it.key}
+              message={it.msg}
+              isMine={it.msg.sender_id === myUserId}
+              name={it.msg.sender_name}
+              avatarUrl={it.msg.sender_avatar}
+              onImageClick={openImage}
+            />
+          ),
+        )}
       </div>
 
       <div className="chatroom__field">

@@ -49,3 +49,29 @@
   padding: 12px;
   background: #f7f7f7;
 }
+
+.chatroom__date-sep {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 12px 0;
+  color: #888;
+}
+
+.chatroom__date-sep::before,
+.chatroom__date-sep::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.chatroom__date-sep-label {
+  margin: 0 10px;
+  font-size: 12px;
+  color: #666;
+  background: rgba(255, 255, 255, 0.6);
+  padding: 2px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+}
