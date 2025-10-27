@@ -1,5 +1,6 @@
 //
 import "./ProfileImage.css";
+import { useState, useEffect } from "react";
 
 const getInitials = (name = "") => {
   const parts = name.trim().split(/\s+/);
@@ -10,14 +11,21 @@ const getInitials = (name = "") => {
 
 const ProfileImage = ({ name = "", size = 40, src = "" }) => {
   const style = { width: size, height: size };
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    // reset failure when src changes
+    setFailed(false);
+  }, [src]);
+  const hasImg = src && !failed;
   return (
     <div className="profile-image" style={style}>
-      {src ? (
+      {hasImg ? (
         <img
           className="profile-image__img"
           src={src}
           alt={name}
           style={style}
+          onError={() => setFailed(true)}
         />
       ) : (
         <span className="profile-image__text">{getInitials(name)}</span>

@@ -20,27 +20,21 @@ const ProfileDetailModal = ({
 }) => {
   const email = user?.email || "";
   const name = user?.name || "";
-  const currentAvatar = user?.avatar || "";
+  const currentImage = user?.profile_image || "";
 
   // 편집 상태(본인일 때만 사용)
   const [editName, setEditName] = useState(name);
-  const [avatar, setAvatar] = useState(currentAvatar);
-  const [objectURL, setObjectURL] = useState("");
-
-  useEffect(() => {
-    return () => {
-      if (objectURL) URL.revokeObjectURL(objectURL);
-    };
-  }, [objectURL]);
+  const [image, setImage] = useState(currentImage);
 
   const onPickFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    setAvatar(url);
-    // 기존 URL 정리
-    if (objectURL) URL.revokeObjectURL(objectURL);
-    setObjectURL(url);
+    const reader = new FileReader();
+    reader.onload = () => {
+      // 결과는 data URL (base64), 새로고침 후에도 유지 가능
+      if (typeof reader.result === "string") setImage(reader.result);
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -67,7 +61,7 @@ const ProfileDetailModal = ({
           >
             <ProfileImage
               name={isSelf ? editName : name}
-              src={isSelf ? avatar : currentAvatar}
+              src={isSelf ? image : currentImage}
               size={96}
             />
             {isSelf ? (
@@ -104,7 +98,7 @@ const ProfileDetailModal = ({
               <button className="profiledetail__btn">비밀번호 변경하기</button>
               <button
                 className="profiledetail__btn profiledetail__btn--primary"
-                onClick={() => onSaveSelf({ name: editName, avatar })}
+                onClick={() => onSaveSelf({ name: editName, profile_image: image })}
               >
                 저장
               </button>
@@ -120,7 +114,7 @@ const ProfileDetailModal = ({
               <button
                 className="profiledetail__btn"
                 style={{ color: "#e53935", borderColor: "#e53935" }}
-                onClick={() => onDeleteFriend(user?.id)}
+                onClick={() => onDeleteFriend(user?.user_id)}
               >
                 친구 삭제
               </button>

@@ -14,6 +14,7 @@ const useDrawingStore = create((set, get) => ({
    canvasScale: 1,
    canvasX: 0,
    canvasY: 0,
+   
 
    // canvas image
    canvasImageUrl: null,
