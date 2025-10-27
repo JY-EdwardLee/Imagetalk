@@ -17,7 +17,7 @@ API: http://localhost:8001/api/chat/*
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routers import chat, websocket, canvas
+from routers import chat, websocket, canvas, canvas_ws
 from core.config import lifespan
 import uvicorn
 
@@ -43,6 +43,7 @@ app.add_middleware(
 app.include_router(chat.router, prefix="/chat")
 app.include_router(websocket.router)
 app.include_router(canvas.router, prefix="/canvas")
+app.include_router(canvas_ws.router)  # 캔버스 WebSocket
 
 if __name__ == "__main__":
     """
