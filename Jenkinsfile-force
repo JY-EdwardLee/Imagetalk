@@ -106,6 +106,7 @@ pipeline {
                                             docker service update \
                                                 --with-registry-auth \
                                                 --image ${REGISTRY}/${svc.name}:${svc.hash} \
+                                                --restart-condition none \
                                                 \$ENV_ARGS \
                                                 ${svc.name} || \
                                             # 서비스가 없으면 생성
@@ -116,7 +117,7 @@ pipeline {
                                                 --network ${svc.network} \
                                                 --env-file ${ENV_PATH}/${svc.envFile} \
                                                 --update-order start-first \
-                                                --restart-condition on-failure \
+                                                --restart-condition none \
                                                 --restart-max-attempts 3 \
                                                 --restart-delay 5s \
                                                 --restart-window 20s \
