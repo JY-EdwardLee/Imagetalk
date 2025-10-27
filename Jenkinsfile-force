@@ -83,51 +83,43 @@ pipeline {
                                     """
 
                                     // 3. Swarm 배포 (update or create)
-                                    sh """
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
-                                            # 환경 변수 파일을 파싱하여 --env-add 인자 생성
-                                            ENV_ARGS=""
-                                            while IFS="=" read -r key value || [ -n "\$key" ]; do
-                                                # 주석과 빈 줄 건너뛰기
-                                                [[ "\$key" =~ ^[[:space:]]*# ]] && continue
-                                                [[ -z "\$key" ]] && continue
+                                    timeout(time: 1, unit: 'MINUTES') {
+                                        sh """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
+                                                ENV_ARGS=""
+                                                while IFS="=" read -r key value || [ -n "\$key" ]; do
+                                                    [[ "\$key" =~ ^[[:space:]]*# ]] && continue
+                                                    [[ -z "\$key" ]] && continue
+                                                    key=\$(echo "\$key" | xargs)
+                                                    value=\$(echo "\$value" | xargs)
+                                                    ENV_ARGS="\$ENV_ARGS --env-add \${key}=\${value}"
+                                                done < "${ENV_PATH}/${svc.envFile}"
 
-                                                # 앞뒤 공백 제거
-                                                key=\$(echo "\$key" | xargs)
-                                                value=\$(echo "\$value" | xargs)
-
-                                                ENV_ARGS="\$ENV_ARGS --env-add \${key}=\${value}"
-                                            done < "${ENV_PATH}/${svc.envFile}"
-
-                                            # 디버깅: ENV_ARGS 출력
-                                            echo "ENV_ARGS: \$ENV_ARGS"
-
-                                            # 서비스 업데이트 시도
-                                            docker service update \
-                                                --with-registry-auth \
-                                                --image ${REGISTRY}/${svc.name}:${svc.hash} \
-                                                --restart-condition none \
-                                                \$ENV_ARGS \
-                                                ${svc.name} || \
-                                            # 서비스가 없으면 생성
-                                            docker service create \
-                                                --with-registry-auth \
-                                                --name ${svc.name} \
-                                                --replicas ${svc.replicas} \
-                                                --network ${svc.network} \
-                                                --env-file ${ENV_PATH}/${svc.envFile} \
-                                                --update-order start-first \
-                                                --restart-condition none \
-                                                --restart-max-attempts 3 \
-                                                --restart-delay 5s \
-                                                --restart-window 20s \
-                                                --update-failure-action pause \
-                                                --update-max-failure-ratio 0.5 \
-                                                --update-monitor 10s \
-                                                -p ${svc.hostPort}:${svc.containerPort} \
-                                                ${REGISTRY}/${svc.name}:${svc.hash}
-                                        '
-                                    """
+                                                docker service update \
+                                                    --with-registry-auth \
+                                                    --image ${REGISTRY}/${svc.name}:${svc.hash} \
+                                                    --restart-condition none \
+                                                    \$ENV_ARGS \
+                                                    ${svc.name} || \
+                                                docker service create \
+                                                    --with-registry-auth \
+                                                    --name ${svc.name} \
+                                                    --replicas ${svc.replicas} \
+                                                    --network ${svc.network} \
+                                                    --env-file ${ENV_PATH}/${svc.envFile} \
+                                                    --update-order start-first \
+                                                    --restart-condition none \
+                                                    --restart-max-attempts 3 \
+                                                    --restart-delay 5s \
+                                                    --restart-window 120s \
+                                                    --update-failure-action pause \
+                                                    --update-max-failure-ratio 0.5 \
+                                                    --update-monitor 20s \
+                                                    -p ${svc.hostPort}:${svc.containerPort} \
+                                                    ${REGISTRY}/${svc.name}:${svc.hash}
+                                            '
+                                        """
+                                    }
                                 }
                             }
                         }
