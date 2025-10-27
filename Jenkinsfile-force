@@ -121,7 +121,6 @@ pipeline {
                                                 ${REGISTRY}/${svc.name}:${svc.hash}
                                         '
                                     """
-                                    }
                                 }
                             }
                         }
@@ -129,33 +128,22 @@ pipeline {
 
                     // 프론트엔드
                     parallelStages['frontend'] = {
-                        def feChanged = sh(
-                            script: "git diff --name-only ${diffTarget} | grep -E '^FrontEnd/' > /dev/null",
-                            returnStatus: true
-                        ) == 0
+                        withCredentials([file(credentialsId: 'frontend-dev', variable: 'FRONT_ENV_FILE')]) {
+                            sh "cp $FRONT_ENV_FILE FrontEnd/.env"
+                        }
 
-                        if (feChanged) {
-                            echo "Detected changes in FrontEnd, building..."
-
-                            withCredentials([file(credentialsId: 'frontend-dev', variable: 'FRONT_ENV_FILE')]) {
-                                sh "cp $FRONT_ENV_FILE FrontEnd/.env"
-                            }
-
-                            docker.image('node:20-alpine').inside {
-                                sh """
-                                    cd FrontEnd
-                                    npm i
-                                    npm run build
-                                """
-                            }
-                            sshagent(['dev-server-key']) {
-                                sh """
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -rf ${FRONT_DEPLOY_PATH}/*"
-                                        scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
-                                """
-                            }
-                        } else {
-                            echo "No changes detected in FrontEnd, skipping build and deploy."
+                        docker.image('node:20-alpine').inside {
+                            sh """
+                                cd FrontEnd
+                                npm i
+                                npm run build
+                            """
+                        }
+                        sshagent(['dev-server-key']) {
+                            sh """
+                                    ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -rf ${FRONT_DEPLOY_PATH}/*"
+                                    scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
+                            """
                         }
                     }
 
