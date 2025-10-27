@@ -104,6 +104,7 @@ pipeline {
 
                                             # 서비스 업데이트 시도
                                             docker service update \
+                                                --with-registry-auth \
                                                 --image ${REGISTRY}/${svc.name}:${svc.hash} \
                                                 \$ENV_ARGS \
                                                 --update-order start-first \
@@ -112,6 +113,7 @@ pipeline {
                                                 ${svc.name} || \
                                             # 서비스가 없으면 생성
                                             docker service create \
+                                                --with-registry-auth \
                                                 --name ${svc.name} \
                                                 --replicas ${svc.replicas} \
                                                 --network ${svc.network} \
