@@ -1,0 +1,69 @@
+from fastapi import APIRouter, BackgroundTasks, status, HTTPException, File, Form, UploadFile
+from services.media_producer import produce_media_producer_message
+from schema.message_schema import RequestMessage, ResponseMessage, ProduceMessage
+import os
+import uuid
+from datetime import datetime
+
+# router
+router = APIRouter()
+
+# endpoint
+@router.post(
+        "/media/producer/message/",
+        summary="메시지 생성",
+        response_model=ResponseMessage,
+        status_code=status.HTTP_201_CREATED)
+async def produce_message(
+    messageRequest : RequestMessage,
+    background_tasks: BackgroundTasks,
+):
+    """
+    EC2에 미디어 파일 저장 후
+    메타데이터를 kafka로 전송
+    """
+    # EC2에 미디어 파일 저장
+    try:
+        # 미디어 파일 저장 디렉토리 설정
+        media_dir = "/app/media"  # EC2 내 미디어 파일 저장 경로
+        os.makedirs(media_dir, exist_ok=True)
+        
+        # 유저 별 미디어파일 관리 디렉토리 설정
+        user_media_dir = os.path.join(media_dir, str(messageRequest.uploader_id))
+        os.makedirs(user_media_dir, exist_ok=True)
+
+        # 고유한 파일명 생성 (UUID + 원본 파일명)
+        file_extension = os.path.splitext(messageRequest.media_file.filename)[1]
+        unique_filename = f"{uuid.uuid4()}{file_extension}"
+        file_path = os.path.join(user_media_dir, unique_filename)
+        
+        # 파일 저장
+        content = await messageRequest.media_file.read()
+        with open(file_path, "wb") as f:
+            f.write(content)
+        
+        # 파일 포인터 리셋 (필요한 경우)
+        await messageRequest.media_file.seek(0)
+        
+        # 저장된 파일의 URL 생성 (EC2 서버 기준)
+        file_url = f"/media/{messageRequest.uploader_id}/{unique_filename}"
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"파일 저장 실패: {str(e)}")
+    
+    # 메타데이터 생성
+    current_time = datetime.now()
+    produce_message = ProduceMessage(
+            file_id=uuid.uuid4(),
+            project_id=messageRequest.project_id,
+            message_id=messageRequest.message_id,
+            uploader_id=messageRequest.uploader_id,
+            tag=messageRequest.tag,
+            file_url=file_url,
+            version=1,
+            file_created_at=current_time,
+            file_updated_at=current_time
+        )
+    # 메타데이터를 kafka로 전송
+    background_tasks.add_task(produce_media_producer_message, produce_message)
+    return ResponseMessage(message="파일이 성공적으로 업로드 됐습니다.")

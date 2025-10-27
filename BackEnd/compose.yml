@@ -25,7 +25,7 @@ services:
       retries: 10
 
   media-producer:
-    build: ./media-producer
+    build: ./media/media-producer
     ports:
       - "8084:8080"
     depends_on:
@@ -33,9 +33,10 @@ services:
         condition: service_healthy
 
   media-consumer:
-    build: ./media-consumer
+    build: ./media/media-consumer
     ports:
       - "8086:8080"
+    command: ["python", "-u", "consumer_script.py"]
     depends_on:
       kafka:
         condition: service_healthy

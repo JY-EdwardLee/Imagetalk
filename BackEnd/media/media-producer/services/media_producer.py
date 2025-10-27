@@ -4,7 +4,6 @@ from schema.message_schema import ProduceMessage
 from services.media_serializer import media_producer_serializer
 from core.config import config
 import json
-from datetime import datetime
 
 # connection
 producer = KafkaProducer(
@@ -13,10 +12,13 @@ producer = KafkaProducer(
     client_id=config.PRODUCER_CLIENT_ID
 )
 
-# produce media producer message
-def produce_media_producer_message(messageRequest : ProduceMessage):
+# producer 메시지 생성
+def produce_media_producer_message(produce_message : ProduceMessage):
     try:
-        producer.send(config.KAFKA_TOPIC, json.dumps({'message':messageRequest.message}))
-        producer.flush() # Ensures all messagges are sent
+        # Pydantic 모델을 dict로 변환
+        message_dict = produce_message.model_dump(mode='json')
+        # kafka 메시지 생성
+        producer.send(config.KAFKA_TOPIC, json.dumps({'message': message_dict}))
+        producer.flush() # Ensures all messages are sent
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
