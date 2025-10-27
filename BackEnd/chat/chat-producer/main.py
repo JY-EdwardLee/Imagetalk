@@ -20,6 +20,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from routers import chat, websocket, canvas, canvas_ws
 from core.config import lifespan
 import uvicorn
+import sys
+from pathlib import Path
+
+# 프로젝트 루트를 Python 경로에 추가
+sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # FastAPI 앱 생성
 app = FastAPI(

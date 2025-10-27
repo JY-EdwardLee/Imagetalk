@@ -9,7 +9,10 @@ from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from sqlalchemy.orm import selectinload
-from core.database import get_db
+from db.database import get_db
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
 from schemas.canvas_schemas import (
     MediaFileResponse, CreateCanvasRequest, CanvasRoomResponse,

@@ -8,7 +8,10 @@
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
-from core.database import get_db
+from db.database import get_db
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from models.message import Message as MessageModel
 from models.user import User
 from models.project import ProjectMember, MemberRole

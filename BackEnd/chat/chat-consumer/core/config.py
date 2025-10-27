@@ -1,8 +1,8 @@
 """
-애플리케이션 설정
+?�플리�??�션 ?�정
 ================
 
-애플리케이션의 전반적인 설정을 정의합니다.
+?�플리�??�션???�반?�인 ?�정???�의?�니??
 """
 
 from contextlib import asynccontextmanager
@@ -16,9 +16,9 @@ logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
-    """애플리케이션 설정"""
+    """?�플리�??�션 ?�정"""
     
-    # 데이터베이스 설정
+    # ?�이?�베?�스 ?�정
     DB_HOST: str = "localhost"
     DB_PORT: int = 3306
     DB_USER: str = "root"
@@ -26,16 +26,16 @@ class Settings(BaseSettings):
     DB_NAME: str = "playcon"
     DB_CHARSET: str = "utf8mb4"
     
-    # 데이터베이스 URL
+    # ?�이?�베?�스 URL
     @property
     def DATABASE_URL(self) -> str:
-        """SQLAlchemy 데이터베이스 URL 생성"""
+        """SQLAlchemy ?�이?�베?�스 URL ?�성"""
         return f"mysql+aiomysql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset={self.DB_CHARSET}"
     
-    # Kafka 설정
+    # Kafka ?�정
     KAFKA_BROKER_URL: str = "localhost:9092"
     
-    # Redis 설정 (선택사항)
+    # Redis ?�정 (?�택?�항)
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = 6379
     REDIS_PASSWORD: Optional[str] = None
@@ -45,45 +45,45 @@ class Settings(BaseSettings):
         env_file_encoding = "utf-8"
 
 
-# 전역 설정 인스턴스
+# ?�역 ?�정 ?�스?�스
 settings = Settings()
 
-# DATABASE_URL을 별도로 export
+# DATABASE_URL??별도�?export
 DATABASE_URL = settings.DATABASE_URL
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
-    FastAPI 애플리케이션 생명주기 관리
+    FastAPI ?�플리�??�션 ?�명주기 관�?
     
-    시작 시: Kafka Consumer 시작, 데이터베이스 초기화
-    종료 시: 리소스 정리
+    ?�작 ?? Kafka Consumer ?�작, ?�이?�베?�스 초기??
+    종료 ?? 리소???�리
     """
-    # logger.info("🚀 채팅 서비스 Consumer 시작 중...")
+    # logger.info("?? 채팅 ?�비??Consumer ?�작 �?..")
     
     try:
-        # 데이터베이스 초기화
-        from core.database import init_db
+        # ?�이?�베?�스 초기??
+        from db.database import init_db
         await init_db()
         
-        # Kafka Consumer 시작
+        # Kafka Consumer ?�작
         from services.kafka_consumer_service import get_chat_consumer
         consumer = get_chat_consumer()
         import asyncio
         asyncio.create_task(consumer.start_consumer())
         
-        # logger.info("✅ 채팅 서비스 Consumer가 시작되었습니다.")
+        # logger.info("??채팅 ?�비??Consumer가 ?�작?�었?�니??")
         
     except Exception as e:
-        # logger.error(f"❌ 채팅 서비스 Consumer 시작 실패: {e}")
+        # logger.error(f"??채팅 ?�비??Consumer ?�작 ?�패: {e}")
         pass
     
-    yield  # 애플리케이션 실행
+    yield  # ?�플리�??�션 ?�행
     
-    # 종료 시 리소스 정리
-    # logger.info("🛑 채팅 서비스 Consumer 종료 중...")
+    # 종료 ??리소???�리
+    # logger.info("?�� 채팅 ?�비??Consumer 종료 �?..")
     from services.kafka_consumer_service import stop_chat_consumer
     await stop_chat_consumer()
-    from core.database import close_db
+    from db.database import close_db
     await close_db()
-    # logger.info("✅ 채팅 서비스 Consumer 종료 완료")
+    # logger.info("??채팅 ?�비??Consumer 종료 ?�료")

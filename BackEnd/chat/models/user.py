@@ -1,10 +1,10 @@
 """
-사용자 관련 SQLAlchemy 모델
+?�용??관??SQLAlchemy 모델
 """
 
 from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime, Enum as SQLEnum
 from sqlalchemy.sql import func
-from core.database import Base
+from db.database import Base
 import enum
 
 
@@ -15,7 +15,7 @@ class SocialProvider(str, enum.Enum):
 
 
 class User(Base):
-    """사용자 모델"""
+    """?�용??모델"""
     __tablename__ = "users"
     
     user_id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -31,7 +31,7 @@ class User(Base):
 
 
 class UserToken(Base):
-    """사용자 토큰 모델"""
+    """?�용???�큰 모델"""
     __tablename__ = "user_token"
     
     user_token_id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -49,7 +49,7 @@ class FriendStatus(str, enum.Enum):
 
 
 class Friend(Base):
-    """친구 관계 모델"""
+    """친구 관�?모델"""
     __tablename__ = "friends"
     
     friend_id = Column(BigInteger, primary_key=True, autoincrement=True)

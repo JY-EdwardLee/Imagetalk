@@ -1,10 +1,10 @@
 """
-메시지 관련 SQLAlchemy 모델
+메시지 관??SQLAlchemy 모델
 """
 
 from sqlalchemy import Column, BigInteger, Text, Boolean, DateTime, Enum as SQLEnum
 from sqlalchemy.sql import func
-from core.database import Base
+from db.database import Base
 import enum
 
 

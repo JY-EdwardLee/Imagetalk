@@ -8,7 +8,10 @@
 from fastapi import WebSocket, WebSocketDisconnect, HTTPException, APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from core.database import get_db
+from db.database import get_db
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from models.canvas import CanvasRoom, CanvasLayer, CanvasLayerObject
 from services.websocket_service import WebSocketService
 from schemas.chat_schemas import MessageType
@@ -49,7 +52,7 @@ async def canvas_websocket_endpoint(
         connection_id = await websocket_service.connect(websocket, user_id, canvas_id)
         
         # 캔버스 정보 조회
-        from core.database import AsyncSessionLocal
+        from db.database import AsyncSessionLocal
         async with AsyncSessionLocal() as db:
             canvas_query = select(CanvasRoom).where(CanvasRoom.canvas_id == canvas_id)
             canvas_result = await db.execute(canvas_query)

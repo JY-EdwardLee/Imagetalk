@@ -70,7 +70,7 @@ async def lifespan(app: FastAPI):
     
     try:
         # 데이터베이스 초기화
-        from core.database import init_db
+        from db.database import init_db
         await init_db()
         
         # Kafka Admin Client 생성
@@ -129,6 +129,6 @@ async def lifespan(app: FastAPI):
     
     # 종료 시 리소스 정리
     # logger.info("🛑 채팅 서비스 Producer 종료 중...")
-    from core.database import close_db
+    from db.database import close_db
     await close_db()
     # logger.info("✅ 채팅 서비스 Producer 종료 완료")
