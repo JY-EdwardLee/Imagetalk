@@ -160,8 +160,8 @@ pipeline {
                             }
                             sshagent(['dev-server-key']) {
                                 sh """
-                                    ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${FRONT_DEPLOY_PATH}"
-                                    rsync -avz -e "ssh -o StrictHostKeyChecking=no" FrontEnd/dist/ ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
+                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -rf ${FRONT_DEPLOY_PATH}/*"
+                                        scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
                                 """
                             }
                         } else {
