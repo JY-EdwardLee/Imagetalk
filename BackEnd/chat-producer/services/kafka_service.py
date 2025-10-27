@@ -13,6 +13,7 @@ from core.kafka_config import (
     KAFKA_BROKER_URL,
     KAFKA_TOPIC_CHAT,
     KAFKA_TOPIC_USER_EVENTS,
+    KAFKA_TOPIC_CANVAS,
     KAFKA_PRODUCER_CLIENT_ID,
     KAFKA_PRODUCER_RETRIES,
     KAFKA_PRODUCER_BATCH_SIZE,
@@ -39,7 +40,6 @@ class KafkaService:
     주요 기능:
     - 채팅 메시지 전송
     - 사용자 이벤트 전송 (입장/퇴장)
-    - 시스템 이벤트 전송 (알림, 공지)
     - 연결 상태 관리
     """
     
@@ -185,6 +185,40 @@ class KafkaService:
         except Exception as e:
             # logger.error(f"❌ Kafka Producer 종료 실패: {e}")
             pass
+    
+    def send_canvas_event(self, event_type: str, canvas_id: str, data: Dict[str, Any]) -> bool:
+        """
+        캔버스 이벤트를 Kafka로 전송
+        
+        Args:
+            event_type: 이벤트 타입 (object_created, object_updated, object_deleted, layer_toggled)
+            canvas_id: 캔버스 ID
+            data: 이벤트 데이터
+            
+        Returns:
+            bool: 전송 성공 여부
+        """
+        try:
+            message_data = {
+                "event_type": event_type,
+                "canvas_id": canvas_id,
+                "data": data,
+                "timestamp": self._get_current_timestamp()
+            }
+            
+            future = self.producer.send(
+                KAFKA_TOPIC_CANVAS,
+                key=canvas_id,
+                value=message_data
+            )
+            
+            record_metadata = future.get(timeout=10)
+            logger.info(f"📨 캔버스 이벤트 전송 성공: {event_type} (canvas_id={canvas_id}, 파티션={record_metadata.partition})")
+            return True
+            
+        except Exception as e:
+            logger.error(f"❌ 캔버스 이벤트 전송 실패: {e}")
+            raise HTTPException(status_code=500, detail=f"캔버스 이벤트 전송 실패: {str(e)}")
     
     def _get_current_timestamp(self) -> str:
         """

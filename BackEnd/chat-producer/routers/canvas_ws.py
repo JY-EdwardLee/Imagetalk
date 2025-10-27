@@ -196,7 +196,15 @@ async def handle_create_object(
         from services.kafka_service import get_kafka_service
         kafka_service = get_kafka_service()
         
-        # TODO: Kafka 토픽으로 캔버스 이벤트 전송
+        kafka_service.send_canvas_event(
+            event_type="canvas_object_created",
+            canvas_id=str(canvas_id),
+            data={
+                "layer_id": layer_id,
+                "user_id": user_id,
+                "object_data": message_data.get("object_data")
+            }
+        )
         
         # 다른 사용자들에게 브로드캐스트
         await websocket_service.broadcast_to_room(str(canvas_id), {
@@ -220,6 +228,19 @@ async def handle_update_object(
 ):
     """객체 수정 처리"""
     try:
+        # Kafka로 이벤트 전송
+        from services.kafka_service import get_kafka_service
+        kafka_service = get_kafka_service()
+        
+        kafka_service.send_canvas_event(
+            event_type="canvas_object_updated",
+            canvas_id=str(canvas_id),
+            data={
+                "object_id": message_data.get("object_id"),
+                "object_data": message_data.get("object_data")
+            }
+        )
+        
         await websocket_service.broadcast_to_room(str(canvas_id), {
             "type": "object_updated",
             "canvas_id": canvas_id,
@@ -240,6 +261,18 @@ async def handle_delete_object(
 ):
     """객체 삭제 처리"""
     try:
+        # Kafka로 이벤트 전송
+        from services.kafka_service import get_kafka_service
+        kafka_service = get_kafka_service()
+        
+        kafka_service.send_canvas_event(
+            event_type="canvas_object_deleted",
+            canvas_id=str(canvas_id),
+            data={
+                "object_id": message_data.get("object_id")
+            }
+        )
+        
         await websocket_service.broadcast_to_room(str(canvas_id), {
             "type": "object_deleted",
             "canvas_id": canvas_id,
@@ -260,6 +293,20 @@ async def handle_toggle_layer(
 ):
     """레이어 토글 처리"""
     try:
+        # Kafka로 이벤트 전송
+        from services.kafka_service import get_kafka_service
+        kafka_service = get_kafka_service()
+        
+        kafka_service.send_canvas_event(
+            event_type="canvas_layer_toggled",
+            canvas_id=str(canvas_id),
+            data={
+                "layer_id": message_data.get("layer_id"),
+                "user_id": user_id,
+                "is_visible": message_data.get("is_visible")
+            }
+        )
+        
         await websocket_service.broadcast_to_room(str(canvas_id), {
             "type": "layer_toggled",
             "canvas_id": canvas_id,

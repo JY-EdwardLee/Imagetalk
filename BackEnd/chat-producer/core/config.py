@@ -13,7 +13,8 @@ from typing import Optional
 from .kafka_config import (
     KAFKA_BROKER_URL, 
     KAFKA_TOPIC_CHAT, 
-    KAFKA_TOPIC_USER_EVENTS, 
+    KAFKA_TOPIC_USER_EVENTS,
+    KAFKA_TOPIC_CANVAS,
     KAFKA_ADMIN_CLIENT_ID
 )
 import logging
@@ -94,6 +95,14 @@ async def lifespan(app: FastAPI):
             topics_to_create.append(NewTopic(
                 name=KAFKA_TOPIC_USER_EVENTS,
                 num_partitions=2,
+                replication_factor=1
+            ))
+        
+        # 캔버스 이벤트 토픽
+        if KAFKA_TOPIC_CANVAS not in admin_client.list_topics():
+            topics_to_create.append(NewTopic(
+                name=KAFKA_TOPIC_CANVAS,
+                num_partitions=3,
                 replication_factor=1
             ))
         

@@ -28,6 +28,16 @@ KAFKA_TOPIC_CHAT = 'chat-messages'
 #   * user_kicked: "??님이 강퇴되었습니다"
 KAFKA_TOPIC_USER_EVENTS = 'user-events'
 
+# 3. 캔버스 이벤트 토픽
+# - 용도: 캔버스 객체 생성/수정/삭제, 레이어 토글 등
+# - 소비자: chat-consumer (MySQL canvas 테이블에 저장)
+# - 이벤트 타입:
+#   * canvas_object_created: "객체 생성"
+#   * canvas_object_updated: "객체 수정"
+#   * canvas_object_deleted: "객체 삭제"
+#   * canvas_layer_toggled: "레이어 표시/숨김"
+KAFKA_TOPIC_CANVAS = 'canvas-events'
+
 # Kafka Admin Client 설정
 KAFKA_ADMIN_CLIENT_ID = 'chat_admin_client'
 
