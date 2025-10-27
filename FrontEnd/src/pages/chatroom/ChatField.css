@@ -1,0 +1,20 @@
+.chatfield {
+  display: flex;
+  gap: 8px;
+}
+
+.chatfield__input {
+  flex: 1;
+  height: 36px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 0 10px;
+}
+
+.chatfield__btn {
+  padding: 8px 12px;
+  border: 1px solid #111;
+  background: #111;
+  color: #fff;
+  border-radius: 8px;
+}
