@@ -12,9 +12,9 @@ from alembic import context
 # 프로젝트 루트를 Python path에 추가
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-# media 서비스의 Base와 database URL import
-from media.db.database import Base, SQLALCHEMY_DATABASE_URL
-import media.models  # 모든 모델 import (metadata 등록을 위해)
+# chat 서비스의 Base와 database URL import
+from chat.db.database import Base, SQLALCHEMY_DATABASE_URL
+import chat.models  # 모든 모델 import (metadata 등록을 위해)
 
 # target_metadata 설정
 target_metadata = Base.metadata

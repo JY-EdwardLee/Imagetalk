@@ -1,5 +1,5 @@
 """
-?�용??관??SQLAlchemy 모델
+사용자 관련 SQLAlchemy 모델
 """
 
 from sqlalchemy import Column, Integer, BigInteger, String, Boolean, DateTime, Enum as SQLEnum
@@ -15,7 +15,7 @@ class SocialProvider(str, enum.Enum):
 
 
 class User(Base):
-    """?�용??모델"""
+    """사용자 모델"""
     __tablename__ = "users"
     
     user_id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -31,7 +31,7 @@ class User(Base):
 
 
 class UserToken(Base):
-    """?�용???�큰 모델"""
+    """사용자 토큰 모델"""
     __tablename__ = "user_token"
     
     user_token_id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -49,7 +49,7 @@ class FriendStatus(str, enum.Enum):
 
 
 class Friend(Base):
-    """친구 관�?모델"""
+    """친구 관계 모델"""
     __tablename__ = "friends"
     
     friend_id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -57,4 +57,3 @@ class Friend(Base):
     receiver_id = Column(BigInteger, nullable=False)
     status = Column(SQLEnum(FriendStatus), default=FriendStatus.PENDING)
     created_at = Column(DateTime, server_default=func.now())
-
