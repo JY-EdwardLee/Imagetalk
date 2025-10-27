@@ -6,6 +6,7 @@ COPY package*.json ./
 
 RUN npm install
 
+# 빌드 유발
 COPY . .
 
 # 개발 서버 포트
