@@ -1,11 +1,11 @@
 from fastapi import FastAPI, BackgroundTasks
 from kafka.admin import NewTopic, KafkaAdminClient
-from .kafka_producer import produce_kafka_message
+from kafka_producer import produce_kafka_message
 from contextlib import asynccontextmanager
-from .produce_schema import ProduceMessage
+from produce_schema import ProduceMessage
 
 # Constants Section
-KAFKA_BROKER_URL = 'localhost:9092'
+KAFKA_BROKER_URL = 'kafka:9092'
 KAFKA_TOPIC = 'fastapi-topic'
 KAFKA_ADMIN_CLIENT = 'fastapi-admin-client' # 인스턴트 생성하는 ID
 
