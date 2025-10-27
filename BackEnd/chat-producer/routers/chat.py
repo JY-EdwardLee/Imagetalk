@@ -5,10 +5,19 @@
 채팅과 관련된 REST API 엔드포인트를 정의합니다.
 """
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, desc
+from core.database import get_db
+from models.message import Message as MessageModel
+from models.user import User
 from services.websocket_service import WebSocketService
 from services.kafka_service import get_kafka_service
 from schemas.chat_schemas import Message
+from typing import List, Optional
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -161,5 +170,104 @@ async def send_message_background(
         }
         
     except Exception as e:
-        # logger.error(f"❌ 메시지 전송 실패: {e}")
+        logger.error(f"❌ 메시지 전송 실패: {e}")
         raise HTTPException(status_code=500, detail=f"메시지 전송 실패: {str(e)}")
+
+
+@router.get("/projects/{project_id}/messages")
+async def get_project_messages(
+    project_id: int,
+    limit: int = Query(default=50, ge=1, le=100, description="조회할 메시지 수"),
+    offset: int = Query(default=0, ge=0, description="시작 위치"),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    특정 프로젝트의 채팅 메시지 목록 조회 (페이지네이션)
+    
+    Args:
+        project_id: 프로젝트 ID
+        limit: 조회할 메시지 수 (기본값: 50, 최대: 100)
+        offset: 시작 위치 (기본값: 0)
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 메시지 목록 및 페이징 정보
+    """
+    try:
+        # 메시지 조회 (최신순 정렬)
+        query = select(MessageModel).where(
+            MessageModel.project_id == project_id,
+            MessageModel.is_deleted == False
+        ).order_by(desc(MessageModel.created_at)).limit(limit).offset(offset)
+        
+        result = await db.execute(query)
+        messages = result.scalars().all()
+        
+        # 메시지 데이터 포맷
+        message_list = []
+        for msg in messages:
+            message_list.append({
+                "message_id": msg.message_id,
+                "sender_id": msg.sender_id,
+                "content": msg.content,
+                "message_type": msg.message_type.value if msg.message_type else "TEXT",
+                "is_updated": msg.is_updated,
+                "created_at": msg.created_at.isoformat() if msg.created_at else None,
+                "updated_at": msg.updated_at.isoformat() if msg.updated_at else None
+            })
+        
+        return {
+            "status": "success",
+            "project_id": project_id,
+            "messages": message_list,
+            "count": len(message_list),
+            "limit": limit,
+            "offset": offset
+        }
+        
+    except Exception as e:
+        logger.error(f"❌ 메시지 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"메시지 조회 실패: {str(e)}")
+
+
+@router.get("/users/{user_id}")
+async def get_user_info(
+    user_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    사용자 정보 조회
+    
+    Args:
+        user_id: 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 사용자 정보
+    """
+    try:
+        query = select(User).where(User.user_id == user_id)
+        result = await db.execute(query)
+        user = result.scalar_one_or_none()
+        
+        if not user:
+            raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다")
+        
+        return {
+            "status": "success",
+            "user": {
+                "user_id": user.user_id,
+                "email": user.email,
+                "name": user.name,
+                "nickname": user.nickname,
+                "profile_image": user.profile_image,
+                "language": user.language,
+                "social_provider": user.social_provider.value if user.social_provider else None
+            }
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 사용자 정보 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"사용자 정보 조회 실패: {str(e)}")

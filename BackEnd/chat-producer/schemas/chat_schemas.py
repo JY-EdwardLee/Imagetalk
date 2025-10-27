@@ -18,6 +18,9 @@ class MessageType(str, Enum):
     SYSTEM = "system"             # 시스템 메시지
     PING = "ping"                 # 연결 상태 확인
     PONG = "pong"                 # 연결 상태 응답
+    TYPING = "typing"             # 입력 중 표시
+    MESSAGE_UPDATE = "message_update"  # 메시지 수정
+    MESSAGE_DELETE = "message_delete"  # 메시지 삭제
 
 class Message(BaseModel):
     """

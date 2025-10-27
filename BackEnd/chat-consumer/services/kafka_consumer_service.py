@@ -18,6 +18,10 @@ from core.kafka_config import (
     KAFKA_CONSUMER_SESSION_TIMEOUT_MS,
     KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS
 )
+from core.database import AsyncSessionLocal
+from models.message import Message as MessageModel, MessageType
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 import json
 import asyncio
 import logging
@@ -190,8 +194,8 @@ class KafkaConsumerService:
         try:
             logger.info(f"💬 채팅 메시지 처리: {data}")
             
-            # TODO: MySQL에 메시지 저장
-            # await self._save_message_to_mysql(data)
+            # MySQL에 메시지 저장
+            await self._save_message_to_mysql(data)
             
             # TODO: Redis 캐시 업데이트
             # await self._update_redis_cache(data)
@@ -202,12 +206,52 @@ class KafkaConsumerService:
             # TODO: 메시지 분석 (스팸 필터링, 키워드 추출 등)
             # await self._analyze_message(data)
             
-            # 임시로 통계만 업데이트
             self.stats["messages_processed"] += 1
             
         except Exception as e:
-            # logger.error(f"❌ 채팅 메시지 처리 실패: {e}")
+            logger.error(f"❌ 채팅 메시지 처리 실패: {e}")
             self.stats["errors"] += 1
+    
+    async def _save_message_to_mysql(self, data: Dict[str, Any]):
+        """
+        채팅 메시지를 MySQL에 저장
+        
+        Args:
+            data: 메시지 데이터
+        """
+        try:
+            user_id = data.get("user_id")
+            project_id = data.get("room_id") or data.get("project_id")
+            content = data.get("content")
+            
+            if not all([user_id, project_id, content]):
+                logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: {data}")
+                return
+            
+            # DB 세션 생성
+            async with AsyncSessionLocal() as session:
+                try:
+                    # Message 모델 생성
+                    message = MessageModel(
+                        project_id=int(project_id),
+                        sender_id=int(user_id),
+                        content=content,
+                        message_type=MessageType.TEXT
+                    )
+                    
+                    # DB에 저장
+                    session.add(message)
+                    await session.commit()
+                    
+                    logger.info(f"✅ 메시지 저장 완료: project_id={project_id}, sender_id={user_id}")
+                    
+                except Exception as e:
+                    await session.rollback()
+                    logger.error(f"❌ DB 저장 실패: {e}")
+                    raise
+                    
+        except Exception as e:
+            logger.error(f"❌ MySQL 메시지 저장 실패: {e}")
     
     async def _handle_user_event(self, data: Dict[str, Any]):
         """

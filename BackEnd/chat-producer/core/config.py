@@ -8,6 +8,8 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from kafka.admin import NewTopic, KafkaAdminClient
+from pydantic_settings import BaseSettings
+from typing import Optional
 from .kafka_config import (
     KAFKA_BROKER_URL, 
     KAFKA_TOPIC_CHAT, 
@@ -18,17 +20,58 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+
+class Settings(BaseSettings):
+    """애플리케이션 설정"""
+    
+    # 데이터베이스 설정
+    DB_HOST: str = "localhost"
+    DB_PORT: int = 3306
+    DB_USER: str = "root"
+    DB_PASSWORD: str = "green78!"
+    DB_NAME: str = "playcon"
+    DB_CHARSET: str = "utf8mb4"
+    
+    # 데이터베이스 URL
+    @property
+    def DATABASE_URL(self) -> str:
+        """SQLAlchemy 데이터베이스 URL 생성"""
+        return f"mysql+aiomysql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset={self.DB_CHARSET}"
+    
+    # Kafka 설정
+    KAFKA_BROKER_URL: str = "localhost:9092"
+    
+    # Redis 설정 (선택사항)
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = 6379
+    REDIS_PASSWORD: Optional[str] = None
+    
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+
+
+# 전역 설정 인스턴스
+settings = Settings()
+
+# DATABASE_URL을 별도로 export
+DATABASE_URL = settings.DATABASE_URL
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
     FastAPI 애플리케이션 생명주기 관리
     
-    시작 시: Kafka 토픽 생성
+    시작 시: Kafka 토픽 생성, 데이터베이스 초기화
     종료 시: 리소스 정리
     """
     # logger.info("🚀 채팅 서비스 Producer 시작 중...")
     
     try:
+        # 데이터베이스 초기화
+        from core.database import init_db
+        await init_db()
+        
         # Kafka Admin Client 생성
         admin_client = KafkaAdminClient(
             bootstrap_servers=KAFKA_BROKER_URL,
@@ -77,5 +120,6 @@ async def lifespan(app: FastAPI):
     
     # 종료 시 리소스 정리
     # logger.info("🛑 채팅 서비스 Producer 종료 중...")
-    # close_chat_producer()
+    from core.database import close_db
+    await close_db()
     # logger.info("✅ 채팅 서비스 Producer 종료 완료")
