@@ -33,7 +33,7 @@ pipeline {
 					sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
 
 					// 2. 배포 서버 로그인
-					sshagent(['deploy-server-key']) {
+					sshagent(['dev-server-key']) {
 						sh """
 							ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} \
 							"echo ${DOCKER_PASS} | docker login -u ${DOCKER_USER} --password-stdin"
@@ -83,7 +83,7 @@ pipeline {
 
                                 // 2. Secret file로 env 덮어쓰기
                                 withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
-                                    sshagent(['deploy-server-key']) {
+                                    sshagent(['dev-server-key']) {
                                         sh """
                                         	ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${ENV_PATH}"
                                         	ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${svc.envFile}"
@@ -158,7 +158,7 @@ pipeline {
                                     npm run build
                                 """
                             }
-                            sshagent(['deploy-server-key']) {
+                            sshagent(['dev-server-key']) {
                                 sh """
                                     ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${FRONT_DEPLOY_PATH}"
                                     rsync -avz -e "ssh -o StrictHostKeyChecking=no" FrontEnd/dist/ ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
