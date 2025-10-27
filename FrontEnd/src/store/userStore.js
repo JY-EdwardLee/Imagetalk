@@ -17,49 +17,105 @@ const saveJSON = (key, val) => {
   }
 };
 
+// helper: normalize to ERD shape (module scope to avoid TDZ on store init)
+const normalizeUser = (u) => {
+  if (!u) return null;
+  const nowIso = new Date().toISOString();
+  return {
+    user_id: u.user_id ?? u.id ?? 0,
+    email: u.email ?? "",
+    name: u.name ?? "",
+    nickname: u.nickname ?? u.name ?? "",
+    language: u.language ?? "ko",
+    profile_image: u.profile_image ?? u.avatarUrl ?? "",
+    social_provider: u.social_provider ?? u.provider ?? "",
+    created_at: u.created_at ?? nowIso,
+    updated_at: u.updated_at ?? nowIso,
+    is_deleted: u.is_deleted ?? false,
+  };
+};
+
 export const useUserStore = create((set, get) => ({
-  me: loadJSON("user_me", {
-    id: 1,
-    name: "김싸피",
-    email: "me@example.com",
-    avatarUrl: "",
-  }),
-  friends: loadJSON("user_friends", [
-    { id: 2, name: "이작가", avatarUrl: "" },
-    { id: 3, name: "박작가", avatarUrl: "" },
-  ]),
-  profiles: loadJSON("user_profiles", {}), // { [id]: profile }
-  presence: loadJSON("user_presence", {}), // { [id]: { online, lastSeen } }
+
+  me: (() => {
+    const u = loadJSON("user_me", {
+      user_id: 1,
+      email: "me@example.com",
+      name: "김싸피",
+      nickname: "김싸피",
+      language: "ko",
+      profile_image: "",
+      social_provider: "",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      is_deleted: false,
+    });
+    return normalizeUser(u);
+  })(),
+
+  friends: (() => {
+    const arr = loadJSON("user_friends", [
+      { user_id: 2, name: "이작가", email: "", profile_image: "" },
+      { user_id: 3, name: "박작가", email: "", profile_image: "" },
+    ]);
+    return Array.isArray(arr) ? arr.map((u) => normalizeUser(u)) : [];
+  })(),
+
+  // { [user_id]: profile }
+  profiles: (() => {
+    const obj = loadJSON("user_profiles", {});
+    const out = {};
+    for (const k of Object.keys(obj)) {
+      const n = normalizeUser(obj[k]);
+      if (n?.user_id != null) out[n.user_id] = n;
+    }
+    return out;
+  })(),
+
+  // { [user_id]: { online, lastSeen } }
+  presence: loadJSON("user_presence", {}),
 
   setMe: (partial) => {
-    const next = { ...get().me, ...partial };
+    const base = { ...get().me, ...partial, updated_at: new Date().toISOString() };
+    const next = normalizeUser(base);
     set({ me: next });
     saveJSON("user_me", next);
   },
 
   addFriend: (user) => {
     const { friends } = get();
-    if (friends.some((f) => f.id === user.id)) return;
-    const next = [...friends, user];
+    const u = normalizeUser(user);
+    if (!u) return;
+    if (friends.some((f) => f.user_id === u.user_id)) return;
+    const next = [...friends, u];
     set({ friends: next });
     saveJSON("user_friends", next);
   },
 
-  removeFriend: (id) => {
-    const next = get().friends.filter((f) => f.id !== id);
+  removeFriend: (user_id) => {
+    const next = get().friends.filter((f) => f.user_id !== user_id);
     set({ friends: next });
     saveJSON("user_friends", next);
   },
 
-  setPresence: (id, presence) => {
-    const next = { ...get().presence, [id]: presence };
+  setPresence: (user_id, presence) => {
+    const next = { ...get().presence, [user_id]: presence };
     set({ presence: next });
     saveJSON("user_presence", next);
   },
 
   cacheProfile: (profile) => {
-    const next = { ...get().profiles, [profile.id]: profile };
+    const u = normalizeUser(profile);
+    if (!u) return;
+    const next = { ...get().profiles, [u.user_id]: u };
     set({ profiles: next });
     saveJSON("user_profiles", next);
+  },
+
+  softDeleteMe: () => {
+    const me = get().me;
+    const next = { ...me, is_deleted: true, updated_at: new Date().toISOString() };
+    set({ me: next });
+    saveJSON("user_me", next);
   },
 }));

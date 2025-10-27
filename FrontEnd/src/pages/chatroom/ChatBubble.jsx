@@ -44,7 +44,9 @@ const ChatBubble = ({
         {!isMine && name && <div className="bubble__meta">{name}</div>}
         <div style={{ display: "flex", alignItems: "flex-end", gap: 6 }}>
           {isMine && (
-            <div className="bubble__time">{formatTime(message?.created_at)}</div>
+            <div className="bubble__time">
+              {formatTime(message?.created_at)}
+            </div>
           )}
           <div className="bubble__body">
             {message?.message_type === "IMAGE" ? (
@@ -65,7 +67,9 @@ const ChatBubble = ({
             )}
           </div>
           {!isMine && (
-            <div className="bubble__time">{formatTime(message?.created_at)}</div>
+            <div className="bubble__time">
+              {formatTime(message?.created_at)}
+            </div>
           )}
         </div>
       </div>
@@ -74,5 +78,3 @@ const ChatBubble = ({
 };
 
 export default ChatBubble;
-
-

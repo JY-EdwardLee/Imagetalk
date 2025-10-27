@@ -209,16 +209,36 @@ export const useChatStore = create((set, get) => ({
     const nextMessages = { ...messages, [pid]: [...list, msg] };
 
     // 채팅 목록의 lastMessage, lastTs 업데이트
-    const baseTs = (() => {
-      const t = msg?.created_at ? Date.parse(msg.created_at) : Date.now();
-      return isNaN(t) ? Date.now() : t;
-    })();
+    const getMessageTimestampMs = (m) => {
+      const raw =
+        m?.created_at ??
+        m?.createdAt ??
+        m?.timestamp ??
+        m?.ts ??
+        m?.updated_at ??
+        m?.updatedAt ??
+        m?.message_id;
+      if (raw == null) return Date.now();
+      if (typeof raw === "number") {
+        // seconds vs ms
+        return raw > 1e12 ? raw : raw * 1000;
+      }
+      if (typeof raw === "string") {
+        let t = Date.parse(raw);
+        if (isNaN(t)) {
+          // try common format without 'T'
+          t = Date.parse(raw.replace(" ", "T"));
+        }
+        return isNaN(t) ? Date.now() : t;
+      }
+      return Date.now();
+    };
+    const baseTs = getMessageTimestampMs(msg);
     const formatLastTime = (ts) => {
       const d = new Date(ts);
       const now = new Date();
-      const diff = now.getTime() - ts;
-      if (diff < 60 * 1000) return "방금";
-      const ymd = (x) => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
+      const ymd = (x) =>
+        `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
       const todayKey = ymd(now);
       const yesterday = new Date(now);
       yesterday.setDate(now.getDate() - 1);
@@ -305,6 +325,16 @@ export const useChatStore = create((set, get) => ({
     return newItem;
   },
 
+  // 일정 수정 액션
+  updatePlan: (id, patch) => {
+    const { plans } = get();
+    const next = plans.map((p) =>
+      p.id === id ? { ...p, ...patch, id: p.id } : p,
+    );
+    set({ plans: next });
+    persistPlans(next);
+  },
+
   removePlan: (id) => {
     const { plans } = get();
     const next = plans.filter((p) => p.id !== id);
@@ -325,5 +355,67 @@ export const useChatStore = create((set, get) => ({
   hydrateChats: () => {
     const next = loadChats();
     set({ chats: next });
+  },
+
+  // 기존 채팅방들의 lastTime/lastTs를 각 방의 마지막 메시지 기준으로 재계산
+  recomputeChatsMeta: () => {
+    const { chats, messages } = get();
+    const getMessageTimestampMs = (m) => {
+      const raw =
+        m?.created_at ??
+        m?.createdAt ??
+        m?.timestamp ??
+        m?.ts ??
+        m?.updated_at ??
+        m?.updatedAt ??
+        m?.message_id;
+      if (raw == null) return null;
+      if (typeof raw === "number") return raw > 1e12 ? raw : raw * 1000;
+      if (typeof raw === "string") {
+        let t = Date.parse(raw);
+        if (isNaN(t)) t = Date.parse(raw.replace(" ", "T"));
+        return isNaN(t) ? null : t;
+      }
+      return null;
+    };
+    const formatLastTime = (ts) => {
+      if (!ts) return "";
+      const d = new Date(ts);
+      const now = new Date();
+      const ymd = (x) =>
+        `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
+      const todayKey = ymd(now);
+      const yesterday = new Date(now);
+      yesterday.setDate(now.getDate() - 1);
+      const yKey = ymd(yesterday);
+      const key = ymd(d);
+      if (key === todayKey) {
+        const hh = String(d.getHours()).padStart(2, "0");
+        const mm = String(d.getMinutes()).padStart(2, "0");
+        return `${hh}:${mm}`;
+      }
+      if (key === yKey) return "어제";
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${d.getFullYear()}.${mm}.${dd}`;
+    };
+
+    const updated = chats.map((c) => {
+      const pid = String(c.id);
+      const list = messages[pid] || [];
+      if (!list.length) return c;
+      const last = list[list.length - 1];
+      const ts = getMessageTimestampMs(last);
+      if (!ts) return c;
+      return {
+        ...c,
+        lastTs: ts,
+        lastTime: formatLastTime(ts),
+        lastMessage:
+          last.message_type === "IMAGE" ? "이미지를 보냈습니다." : last.content,
+      };
+    });
+    set({ chats: updated });
+    persistChats(updated);
   },
 }));
