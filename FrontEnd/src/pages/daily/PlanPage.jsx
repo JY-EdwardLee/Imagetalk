@@ -1,6 +1,6 @@
 // 일정 페이지
 import { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import RcCalendar from "../../components/Calendar"; // react-calendar 래퍼 import
 import DailyPlanList from "./DailyPlanList";
 import PlanTab from "./PlanTab";
@@ -24,7 +24,10 @@ const PlanPage = () => {
   const [value, setValue] = useState(new Date());
   const { projectId } = useParams();
   const pid = projectId ? Number(projectId) : null;
-  const chat = useChatStore((s) => (pid ? s.chats.find((c) => c.id === pid) : null));
+  const navigate = useNavigate();
+  const chat = useChatStore((s) =>
+    pid ? s.chats.find((c) => c.id === pid) : null,
+  );
   const me = useUserStore((s) => s.me);
   const myUserId = me?.id ?? 1;
   const participants = useMemo(() => {
@@ -52,7 +55,9 @@ const PlanPage = () => {
   // activeTab에 따른 최종 표시 목록
   const viewPlans = useMemo(() => {
     if (activeTab === "mine") {
-      return scopedPlans.filter((p) => Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId));
+      return scopedPlans.filter(
+        (p) => Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId),
+      );
     }
     if (activeTab === "channel") {
       if (pid) return scopedPlans; // 방 페이지는 이미 해당 방으로 제한됨
@@ -109,6 +114,35 @@ const PlanPage = () => {
 
   return (
     <div className="plan-page">
+      {pid && (
+        <div style={{ padding: 12 }}>
+          <button
+            onClick={() => navigate(-1)}
+            aria-label="뒤로가기"
+            style={{
+              border: "1px solid #e0e0e0",
+              background: "#fff",
+              borderRadius: 6,
+              padding: "6px 10px",
+              cursor: "pointer",
+            }}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#333"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polyline points="15 18 9 12 15 6"></polyline>
+              <line x1="9" y1="12" x2="21" y2="12"></line>
+            </svg>
+          </button>
+        </div>
+      )}
       <PlanTab activeTab={activeTab} onChangeTab={setActiveTab} />
       <div className="plan-page__grid">
         <div className="plan-page__left">

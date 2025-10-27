@@ -4,10 +4,20 @@ import { useChatStore } from "../../store/chatStore";
 import ParticipantList from "./ParticipantList";
 import "./ChatSidePanel.css";
 
-const ChatSidePanel = ({ open, onClose, title, projectId, participants = [], myUserId }) => {
+const ChatSidePanel = ({
+  open,
+  onClose,
+  title,
+  projectId,
+  participants = [],
+  myUserId,
+}) => {
   const navigate = useNavigate();
   const removeChat = useChatStore((s) => s.removeChat);
-  const ownerId = useMemo(() => participants.find((p) => p.isOwner)?.id, [participants]);
+  const ownerId = useMemo(
+    () => participants.find((p) => p.isOwner)?.id,
+    [participants],
+  );
   const isIamOwner = ownerId === myUserId;
   const panelRef = useRef(null);
 
@@ -35,7 +45,9 @@ const ChatSidePanel = ({ open, onClose, title, projectId, participants = [], myU
   };
 
   const handleLeave = () => {
-    const ok = window.confirm("나가면 주고받은 대화 내용과 이미지 사라질 수 있는데 괜찮으세요?");
+    const ok = window.confirm(
+      "방을 나가면 주고받은 대화 내용과 이미지가 사라집니다. 정말 나가시겠습니까?",
+    );
     if (!ok) return;
     removeChat(projectId);
     onClose?.();
@@ -45,9 +57,18 @@ const ChatSidePanel = ({ open, onClose, title, projectId, participants = [], myU
   return (
     <>
       {open && <div className="chatpanel__backdrop" onClick={onClose} />}
-      <aside className={`chatpanel ${open ? "chatpanel--open" : ""}`} ref={panelRef}>
+      <aside
+        className={`chatpanel ${open ? "chatpanel--open" : ""}`}
+        ref={panelRef}
+      >
         <div className="chatpanel__header">
-          <button className="chatpanel__back" onClick={onClose} aria-label="close">‹</button>
+          <button
+            className="chatpanel__back"
+            onClick={onClose}
+            aria-label="close"
+          >
+            ‹
+          </button>
           <div className="chatpanel__title">{title}</div>
         </div>
 
@@ -71,7 +92,9 @@ const ChatSidePanel = ({ open, onClose, title, projectId, participants = [], myU
           />
         </div>
 
-        <button className="chatpanel__leave" onClick={handleLeave}>나가기</button>
+        <button className="chatpanel__leave" onClick={handleLeave}>
+          나가기
+        </button>
 
         {ctxMenu && (
           <div
@@ -79,11 +102,17 @@ const ChatSidePanel = ({ open, onClose, title, projectId, participants = [], myU
             style={{ left: ctxMenu.x, top: ctxMenu.y }}
             onClick={(e) => e.stopPropagation()}
           >
-            <button className="chatpanel__ctx-item" onClick={() => delegateOwner(ctxMenu.user)}>
+            <button
+              className="chatpanel__ctx-item"
+              onClick={() => delegateOwner(ctxMenu.user)}
+            >
               방장 위임
             </button>
             <div className="chatpanel__divider" />
-            <button className="chatpanel__ctx-item" onClick={() => kickUser(ctxMenu.user)}>
+            <button
+              className="chatpanel__ctx-item"
+              onClick={() => kickUser(ctxMenu.user)}
+            >
               강퇴
             </button>
           </div>

@@ -1,66 +1,88 @@
 // 이미지 목록 컴포넌트
-// props:
-// - items: Array<{ id, project_id, dataUrl, created_at, sender_id }>
-// - onClickItem?: (item) => void
-// - emptyText?: string
-const ImageList = ({ items = [], onClickItem = () => {}, emptyText = "보관된 이미지가 없습니다." }) => {
+import { useMemo } from "react";
+import { useChatStore } from "../../store/chatStore";
+import "./ImageList.css";
+
+const ImageList = ({
+  items = [],
+  onClickItem = () => {},
+  emptyText = "보관된 이미지가 없습니다.",
+}) => {
+  const chats = useChatStore((s) => s.chats);
+  const nameMap = useMemo(() => {
+    const m = {};
+    chats.forEach((c) => {
+      m[String(c.id)] = c.name;
+    });
+    return m;
+  }, [chats]);
+  const grouped = useMemo(() => {
+    const sorted = [...(items || [])].sort((a, b) => {
+      const ta = new Date(a?.created_at || 0).getTime();
+      const tb = new Date(b?.created_at || 0).getTime();
+      return tb - ta;
+    });
+    const map = new Map();
+    sorted.forEach((it) => {
+      const d = new Date(it?.created_at || Date.now());
+      const key = d.toLocaleDateString();
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(it);
+    });
+    return Array.from(map.entries()).map(([date, list]) => ({ date, list }));
+  }, [items]);
   if (!items?.length) {
     return (
-      <div style={{ padding: 16, color: "#666", fontSize: 14 }}>{emptyText}</div>
+      <div style={{ padding: 16, color: "#666", fontSize: 14 }}>
+        {emptyText}
+      </div>
     );
   }
 
   return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
-        gap: 12,
-        padding: 12,
-      }}
-    >
-      {items.map((img) => (
-        <button
-          key={img.id}
-          onClick={() => onClickItem(img)}
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 8,
-            background: "#fff",
-            border: "1px solid #e0e0e0",
-            borderRadius: 8,
-            overflow: "hidden",
-            textAlign: "left",
-            cursor: "pointer",
-          }}
-        >
-          <div
-            style={{
-              aspectRatio: "1 / 1",
-              width: "100%",
-              background: "#f5f5f5",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <img
-              src={img.dataUrl}
-              alt={`img-${img.id}`}
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
-            />
+    <div>
+      {grouped.map((group) => (
+        <div key={group.date} className="date-section">
+          <div className="date-header">
+            <span className="date-header__title">{group.date}</span>
+            <div className="date-header__divider" />
           </div>
-          <div style={{ padding: "8px 10px", fontSize: 12, color: "#555" }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span style={{ color: "#888" }}>프로젝트 #{img.project_id}</span>
-              <span>{new Date(img.created_at || Date.now()).toLocaleString()}</span>
-            </div>
-            {img.sender_id != null && (
-              <div style={{ marginTop: 4, color: "#777" }}>보낸사람: {img.sender_id}</div>
-            )}
+          <div className="image-grid">
+            {group.list.map((img) => (
+              <button
+                key={img.id}
+                onClick={() => onClickItem(img)}
+                className="image-card"
+              >
+                <div className="thumb">
+                  <img
+                    src={img.dataUrl}
+                    alt={`img-${img.id}`}
+                    className="thumb-img"
+                  />
+                </div>
+                <div className="meta">
+                  <div className="meta-top">
+                    <span className="chatname">
+                      {nameMap[String(img.project_id)] || "알 수 없는 채팅방"}
+                    </span>
+                  </div>
+                  <div className="tags">
+                    {(Array.isArray(img.tags) ? img.tags : []).length > 0 ? (
+                      (img.tags || []).map((tag, idx) => (
+                        <span key={idx} className="tag-chip">
+                          #{String(tag)}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="placeholder-tag">#해시태그</span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            ))}
           </div>
-        </button>
+        </div>
       ))}
     </div>
   );

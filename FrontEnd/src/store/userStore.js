@@ -18,7 +18,12 @@ const saveJSON = (key, val) => {
 };
 
 export const useUserStore = create((set, get) => ({
-  me: loadJSON("user_me", { id: 1, name: "김싸피", email: "me@example.com", avatarUrl: "" }),
+  me: loadJSON("user_me", {
+    id: 1,
+    name: "김싸피",
+    email: "me@example.com",
+    avatarUrl: "",
+  }),
   friends: loadJSON("user_friends", [
     { id: 2, name: "이작가", avatarUrl: "" },
     { id: 3, name: "박작가", avatarUrl: "" },

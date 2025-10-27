@@ -1,5 +1,9 @@
 // 채팅 참여자 목록
-const ParticipantList = ({ participants = [], onContextMenu = () => {}, ownerId }) => {
+const ParticipantList = ({
+  participants = [],
+  onContextMenu = () => {},
+  ownerId,
+}) => {
   return (
     <ul className="participant__list">
       {participants.map((u) => (

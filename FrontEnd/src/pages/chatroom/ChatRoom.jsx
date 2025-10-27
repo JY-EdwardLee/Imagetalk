@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useChatStore } from "../../store/chatStore";
 import { io } from "socket.io-client";
 import ChatBubble from "./ChatBubble";
@@ -14,6 +14,7 @@ const EMPTY_MESSAGES = [];
 const ChatRoom = () => {
   const { projectId } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const pid = Number(projectId);
   const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : "");
   const messages = useChatStore((s) => {
@@ -113,7 +114,16 @@ const ChatRoom = () => {
     useChatStore.getState().addMessage(pid, payload);
   };
 
-  const openImage = (src) => setSelectedImage(src);
+  const openImage = (msg) => {
+    const targetId = msg?.media_id || msg?.message_id;
+    if (!targetId) return;
+    navigate(`/chat/${pid}/image/${targetId}`, {
+      state: {
+        imageSrc: msg?.file_url || msg?.content || null,
+        message: msg,
+      },
+    });
+  };
   const closeImage = () => setSelectedImage(null);
 
   if (!pid) {
@@ -188,7 +198,12 @@ const ChatRoom = () => {
           <img
             src={selectedImage}
             alt="preview"
-            style={{ maxWidth: "90vw", maxHeight: "90vh", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,0.6)" }}
+            style={{
+              maxWidth: "90vw",
+              maxHeight: "90vh",
+              borderRadius: 8,
+              boxShadow: "0 8px 24px rgba(0,0,0,0.6)",
+            }}
             onClick={(e) => e.stopPropagation()}
           />
         </div>

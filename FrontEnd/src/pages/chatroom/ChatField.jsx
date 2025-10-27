@@ -13,7 +13,8 @@ const ChatField = ({
 
   const handleKeyDown = (e) => {
     // IME(한글 등) 입력 중에는 Enter를 전송 트리거로 처리하지 않음
-    const composing = isComposing || e.isComposing || e.nativeEvent?.isComposing;
+    const composing =
+      isComposing || e.isComposing || e.nativeEvent?.isComposing;
     if (e.key === "Enter" && !e.shiftKey && !composing) {
       e.preventDefault();
       onSend();
@@ -50,7 +51,11 @@ const ChatField = ({
         placeholder={placeholder}
         className="chatfield__input"
       />
-      <button onClick={handlePickImage} className="chatfield__btn" style={{ marginRight: 8 }}>
+      <button
+        onClick={handlePickImage}
+        className="chatfield__btn"
+        style={{ marginRight: 8 }}
+      >
         이미지
       </button>
       <button onClick={onSend} className="chatfield__btn">

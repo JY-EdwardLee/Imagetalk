@@ -8,6 +8,7 @@ import PlanPage from "./pages/daily/PlanPage";
 import FriendPage from "./pages/friend/FriendPage";
 import Navbar from "./components/Navbar";
 import StoragePage from "./pages/storage/StoragePage";
+import ChatImagePage from "./pages/chatroom/ChatImagePage";
 
 function App() {
   return (
@@ -17,6 +18,7 @@ function App() {
         <Route path="/" element={<Login />} />
         <Route path="/chatlist" element={<ChatListPage />} />
         <Route path="/chat/:projectId" element={<ChatRoom />} />
+        <Route path="/chat/:projectId/image/:imageId" element={<ChatImagePage />} />
         <Route path="/chat/:projectId/daily" element={<PlanPage />} />
         <Route path="/chat/:projectId/storage" element={<StoragePage />} />
         <Route path="/daily" element={<PlanPage />} />
@@ -28,3 +30,4 @@ function App() {
 }
 
 export default App;
+

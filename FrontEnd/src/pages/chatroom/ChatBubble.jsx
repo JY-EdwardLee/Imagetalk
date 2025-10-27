@@ -1,7 +1,13 @@
 import "./ChatBubble.css";
 
 // 말풍선
-const ChatBubble = ({ message, isMine = false, name, avatarUrl, onImageClick }) => {
+const ChatBubble = ({
+  message,
+  isMine = false,
+  name,
+  avatarUrl,
+  onImageClick,
+}) => {
   return (
     <div className={`bubble ${isMine ? "bubble--right" : "bubble--left"}`}>
       {!isMine && (
@@ -32,8 +38,14 @@ const ChatBubble = ({ message, isMine = false, name, avatarUrl, onImageClick }) 
             <img
               src={message?.content}
               alt="image"
-              onClick={() => onImageClick && onImageClick(message?.content)}
-              style={{ cursor: onImageClick ? "zoom-in" : "default", maxWidth: 240, maxHeight: 240, borderRadius: 8, objectFit: "cover" }}
+              onClick={() => onImageClick && onImageClick(message)}
+              style={{
+                cursor: onImageClick ? "zoom-in" : "default",
+                maxWidth: 240,
+                maxHeight: 240,
+                borderRadius: 8,
+                objectFit: "cover",
+              }}
             />
           ) : (
             message?.content

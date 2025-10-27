@@ -1,8 +1,5 @@
 import { create } from "zustand";
 
-// Chat item shape:
-// { id, type: 'project' | 'dm', name, lastMessage, lastTime, lastTs, unread }
-
 const loadMessages = () => {
   try {
     const raw = localStorage.getItem("chat_messages");
@@ -217,7 +214,9 @@ export const useChatStore = create((set, get) => ({
         ? {
             ...c,
             lastMessage:
-              msg.message_type === "IMAGE" ? "이미지를 보냈습니다." : msg.content,
+              msg.message_type === "IMAGE"
+                ? "이미지를 보냈습니다."
+                : msg.content,
             lastTime: "방금",
             lastTs: Date.now(),
           }
@@ -237,7 +236,11 @@ export const useChatStore = create((set, get) => ({
       nextStorage = [...storageImages, imgItem];
     }
 
-    set({ messages: nextMessages, chats: updatedChats, storageImages: nextStorage });
+    set({
+      messages: nextMessages,
+      chats: updatedChats,
+      storageImages: nextStorage,
+    });
     persistMessages(nextMessages);
     persistChats(updatedChats);
     if (nextStorage !== storageImages) persistStorageImages(nextStorage);
@@ -251,9 +254,15 @@ export const useChatStore = create((set, get) => ({
     const nextChats = chats.filter((c) => String(c.id) !== pid);
     const nextMessages = { ...messages };
     if (nextMessages[pid]) delete nextMessages[pid];
-    const nextStorage = storageImages.filter((img) => String(img.project_id) !== pid);
+    const nextStorage = storageImages.filter(
+      (img) => String(img.project_id) !== pid,
+    );
 
-    set({ chats: nextChats, messages: nextMessages, storageImages: nextStorage });
+    set({
+      chats: nextChats,
+      messages: nextMessages,
+      storageImages: nextStorage,
+    });
     // persist all
     persistChats(nextChats);
     persistMessages(nextMessages);
@@ -282,7 +291,9 @@ export const useChatStore = create((set, get) => ({
     const { plans } = get();
     if (!projectId) return plans;
     const pid = Number(projectId);
-    return plans.filter((p) => p.project_id === null || Number(p.project_id) === pid);
+    return plans.filter(
+      (p) => p.project_id === null || Number(p.project_id) === pid,
+    );
   },
 
   // 로컬스토리지에서 채팅방 목록을 다시 불러와 스토어에 반영 (페이지 입장 시 동기화 용도)

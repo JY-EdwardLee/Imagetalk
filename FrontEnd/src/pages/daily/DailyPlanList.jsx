@@ -17,11 +17,23 @@ const formatHeader = (date) => {
   }
 };
 
-const DailyPlanList = ({ date, items = [], projectId = null, participants = [], myUserId = 1 }) => {
+const DailyPlanList = ({
+  date,
+  items = [],
+  projectId = null,
+  participants = [],
+  myUserId = 1,
+}) => {
   const [open, setOpen] = useState(false);
   const addPlan = useChatStore((s) => s.addPlan);
 
-  const handleSubmit = ({ title, startDate, startTime, endDate, assigned_to /* memo, color */ }) => {
+  const handleSubmit = ({
+    title,
+    startDate,
+    startTime,
+    endDate,
+    assigned_to /* memo, color */,
+  }) => {
     // 기본값 처리: 날짜가 비어 있으면 현재 선택된 date를 사용
     const fmt = (d) => {
       if (!(d instanceof Date)) return d || "";
@@ -38,7 +50,11 @@ const DailyPlanList = ({ date, items = [], projectId = null, participants = [], 
       end,
       time: startTime || undefined,
       project_id: projectId ?? null,
-      assigned_to: Array.isArray(assigned_to) ? assigned_to : (myUserId ? [myUserId] : undefined),
+      assigned_to: Array.isArray(assigned_to)
+        ? assigned_to
+        : myUserId
+          ? [myUserId]
+          : undefined,
     };
     addPlan(payload);
     setOpen(false);

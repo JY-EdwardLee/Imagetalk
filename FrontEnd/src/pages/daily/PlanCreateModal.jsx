@@ -18,7 +18,9 @@ const PlanCreateModal = ({
   const [memo, setMemo] = useState("");
   const [colorTemp, setColorTemp] = useState("#de6969");
   const [allDay, setAllDay] = useState(false);
-  const [assignees, setAssignees] = useState(() => (myUserId != null ? [myUserId] : []));
+  const [assignees, setAssignees] = useState(() =>
+    myUserId != null ? [myUserId] : [],
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -44,11 +46,22 @@ const PlanCreateModal = ({
   if (!isOpen) return null;
 
   const toggleAssignee = (uid) => {
-    setAssignees((prev) => (prev.includes(uid) ? prev.filter((v) => v !== uid) : [...prev, uid]));
+    setAssignees((prev) =>
+      prev.includes(uid) ? prev.filter((v) => v !== uid) : [...prev, uid],
+    );
   };
 
   const submit = () => {
-    onSubmit({ title, startDate, startTime, endDate, endTime, memo, color: colorTemp, assigned_to: assignees });
+    onSubmit({
+      title,
+      startDate,
+      startTime,
+      endDate,
+      endTime,
+      memo,
+      color: colorTemp,
+      assigned_to: assignees,
+    });
     onClose();
   };
 
@@ -117,7 +130,6 @@ const PlanCreateModal = ({
           </div>
         </div>
 
-
         <div className="plan-create__group">
           <div className="plan-create__label">끝</div>
           <div className="plan-create__controls">
@@ -150,9 +162,15 @@ const PlanCreateModal = ({
         {participants.length > 0 && (
           <div className="plan-create__group">
             <div className="plan-create__label">담당자</div>
-            <div className="plan-create__controls" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div
+              className="plan-create__controls"
+              style={{ display: "flex", flexDirection: "column", gap: 6 }}
+            >
               {participants.map((u) => (
-                <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <label
+                  key={u.id}
+                  style={{ display: "flex", alignItems: "center", gap: 6 }}
+                >
                   <input
                     type="checkbox"
                     checked={assignees.includes(u.id)}
