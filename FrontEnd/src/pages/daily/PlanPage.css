@@ -1,0 +1,81 @@
+.plan-page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.plan-page__grid {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 24px;
+}
+.plan-page__left {
+  border-right: 1px solid #eee;
+  padding-right: 10px;
+}
+.plan-page__right {
+  padding-left: 10px;
+}
+
+/* react-calendar 바지/범위 표시 */
+.react-calendar {
+  width: 100%;
+  font-size: 16px;
+}
+.react-calendar__tile {
+  position: relative;
+  padding: 18px 10px 30px;
+}
+.react-calendar__tile:enabled:hover {
+  background: #f7faff;
+}
+.react-calendar__tile--now {
+  background: #eef4ff;
+}
+.react-calendar__tile--active {
+  background: #e6f2ff;
+}
+/* 주(week) 사이 간격 늘리기 */
+.react-calendar__month-view__days {
+  row-gap: 12px;
+}
+
+/* 날짜 우측 상단 갯수 배지 - 둥근 알약 형태 */
+.cal-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  background: #eaf1ff;
+  color: #3b59ff;
+  border: 1px solid #d5e2ff;
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
+}
+
+/* 기간 하이라이트 - 날짜 숫자 아래 얇은 형광펜 바 */
+.cal-range::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 8px;
+  height: 6px;
+  background: rgba(65, 132, 247, 0.3);
+  border-radius: 3px;
+}
+.cal-range--start::after {
+  left: 10px;
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+}
+.cal-range--end::after {
+  right: 10px;
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}

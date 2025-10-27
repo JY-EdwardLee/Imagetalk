@@ -1,0 +1,18 @@
+.plan-tab {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.plan-tab__divider {
+  color: #bbb;
+}
+.plan-tab__item {
+  cursor: pointer;
+  font-weight: 500;
+  color: #666;
+}
+.plan-tab__item.is-active {
+  font-weight: 700;
+  color: #111;
+}
