@@ -13,9 +13,11 @@ export default function Login() {
     const stateArray = new Uint8Array(16)
     crypto.getRandomValues(stateArray)
     const state = Array.from(stateArray).map(b => b.toString(16).padStart(2, '0')).join('')
+    
     sessionStorage.setItem('oauth_state_google', state)
     setRedirectPath('/')
     setLoading(true)
+    
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,

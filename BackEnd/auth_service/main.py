@@ -10,27 +10,18 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS 설정
+# CORS 설정 (HttpOnly Cookie 사용)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
-    allow_credentials=True,
+    allow_credentials=True,  # Cookie 전송 허용 (필수!)
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Set-Cookie"]  # Cookie 헤더 노출
 )
 
-# 라우터 등록
+# 라우터 등록 (경로)
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
-
-
-@app.get("/")
-async def root():
-    return {"message": "Auth Service is running"}
-
-
-@app.get("/health")
-async def health_check():
-    return {"status": "healthy"}
 
 
 if __name__ == "__main__":

@@ -243,7 +243,7 @@ export default function CommentPanel({
                         border: '1px solid #d1d5db',
                         borderRadius: 6,
                         fontSize: 13,
-                        resize: 'vertical',
+                        resize: 'none',
                         fontFamily: 'inherit',
                         outline: 'none',
                         boxSizing: 'border-box',

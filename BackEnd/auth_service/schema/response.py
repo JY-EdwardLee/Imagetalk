@@ -17,8 +17,7 @@ class UserResponse(BaseModel):
 
 
 class LoginResponse(BaseModel):
-    """로그인 응답"""
-    access_token: str
-    token_type: str = "Bearer"
+    """로그인 응답 (HttpOnly Cookie 사용)"""
     user: UserResponse
+    message: str = "로그인 성공"
 
