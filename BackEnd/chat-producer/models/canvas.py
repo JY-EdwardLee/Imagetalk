@@ -2,7 +2,7 @@
 캔버스 관련 SQLAlchemy 모델
 """
 
-from sqlal auditorium Column, BigInteger, Integer, String, Boolean, DateTime, Text, ForeignKey, JSON
+from sqlalchemy import Column, BigInteger, Integer, String, Boolean, DateTime, Text, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from core.database import Base

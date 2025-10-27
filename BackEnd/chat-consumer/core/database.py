@@ -67,7 +67,10 @@ async def init_db():
             ChatRoom, ChatMessage,  # 채팅
             User, UserToken, Friend,  # 사용자
             Project, ProjectMember, ProjectInvite,  # 프로젝트
-            Message, MessageMention  # 메시지
+            Message, MessageMention,  # 메시지
+            # 캔버스
+            MediaFile, CanvasRoom, CanvasLayer, 
+            CanvasLayerObject, CanvasLayerComment, CanvasCommentThread
         )
         
         logger.info("✅ 데이터베이스 모델 로드 완료")

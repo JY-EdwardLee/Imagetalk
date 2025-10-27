@@ -17,6 +17,13 @@ from .project import Project, ProjectMember, ProjectInvite
 # 메시지 모델
 from .message import Message, MessageMention
 
+# 캔버스 모델
+from .canvas import (
+    MediaFile, CanvasRoom, CanvasLayer, 
+    CanvasLayerObject, CanvasLayerComment, CanvasCommentThread,
+    ObjectType
+)
+
 __all__ = [
     # 채팅
     "ChatMessage", 
@@ -32,5 +39,13 @@ __all__ = [
     # 메시지
     "Message",
     "MessageMention",
+    # 캔버스
+    "MediaFile",
+    "CanvasRoom",
+    "CanvasLayer",
+    "CanvasLayerObject",
+    "CanvasLayerComment",
+    "CanvasCommentThread",
+    "ObjectType",
 ]
 
