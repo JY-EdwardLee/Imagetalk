@@ -51,7 +51,7 @@ backend/
 3. 마이그레이션 생성
 - auth만 스캔해 리비전 생성 (auth 폴더에 저장)
 ``` bash
-    alembic -x service=auth revision -m "auth: add tables" --version-path migrations/auth --branch-label auth
+    alembic revision --autogenerate -m "Initial media schema"
 ```
 - auth만 업그레이드
 ```bash

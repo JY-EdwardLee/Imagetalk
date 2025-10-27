@@ -1,4 +1,4 @@
-from media.db import get_db
+from media.db.database import get_db
 import json
 
 

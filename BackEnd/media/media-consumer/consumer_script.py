@@ -3,7 +3,6 @@
 Kafka Consumer Script
 독립적으로 실행되는 Kafka 메시지 소비자
 """
-
 import json
 import signal
 import sysconfig

@@ -6,18 +6,19 @@ import sys
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
 from alembic import context
+from pathlib import Path
+import sys
 
 # 프로젝트 루트를 Python path에 추가
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 # media 서비스의 Base와 database URL import
-from media.db.database import Base, SQLALCHEMY_DATABASE_URL
-import media.models  # 모든 모델 import (metadata 등록을 위해)
+from media.db.database import SQLALCHEMY_DATABASE_URL, Base as MediaBase
+# 여기에 서비스별로 Base와 metadata를 동적으로 import
 
 # target_metadata 설정
-target_metadata = Base.metadata
+target_metadata = [MediaBase.metadata, ]
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -72,7 +73,7 @@ async def run_async_migrations() -> None:
     # database.py에서 가져온 URL 사용
     configuration = config.get_section(config.config_ini_section, {})
     configuration["sqlalchemy.url"] = SQLALCHEMY_DATABASE_URL
-    
+
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",
