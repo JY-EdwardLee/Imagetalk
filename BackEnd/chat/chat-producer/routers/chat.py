@@ -178,28 +178,24 @@ async def send_message_background(
 @router.get("/projects/{project_id}/messages")
 async def get_project_messages(
     project_id: int,
-    limit: int = Query(default=50, ge=1, le=100, description="조회할 메시지 수"),
-    offset: int = Query(default=0, ge=0, description="시작 위치"),
     db: AsyncSession = Depends(get_db)
 ):
     """
-    특정 프로젝트의 채팅 메시지 목록 조회 (페이지네이션)
+    특정 프로젝트의 채팅 메시지 목록 조회
     
     Args:
         project_id: 프로젝트 ID
-        limit: 조회할 메시지 수 (기본값: 50, 최대: 100)
-        offset: 시작 위치 (기본값: 0)
         db: 데이터베이스 세션
         
     Returns:
-        dict: 메시지 목록 및 페이징 정보
+        dict: 메시지 목록
     """
     try:
         # 메시지 조회 (최신순 정렬)
         query = select(MessageModel).where(
             MessageModel.project_id == project_id,
             MessageModel.is_deleted == False
-        ).order_by(desc(MessageModel.created_at)).limit(limit).offset(offset)
+        ).order_by(desc(MessageModel.created_at))
         
         result = await db.execute(query)
         messages = result.scalars().all()
@@ -240,9 +236,7 @@ async def get_project_messages(
             "status": "success",
             "project_id": project_id,
             "messages": message_list,
-            "count": len(message_list),
-            "limit": limit,
-            "offset": offset
+            "count": len(message_list)
         }
         
     except Exception as e:
