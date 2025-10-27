@@ -107,9 +107,6 @@ pipeline {
                                                 --with-registry-auth \
                                                 --image ${REGISTRY}/${svc.name}:${svc.hash} \
                                                 \$ENV_ARGS \
-                                                --update-order start-first \
-                                                --update-parallelism 1 \
-                                                --update-delay 5s \
                                                 ${svc.name} || \
                                             # 서비스가 없으면 생성
                                             docker service create \
