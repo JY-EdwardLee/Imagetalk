@@ -7,6 +7,7 @@ requires-python = ">=3.11"
 dependencies = [
     "aiomysql>=0.3.2",
     "alembic>=1.17.0",
+    "cryptg>=0.4.0",
     "fastapi[standard]>=0.119.1",
     "kafka-python-ng>=2.2.3",
     "msgpack>=1.1.2",
@@ -15,5 +16,6 @@ dependencies = [
     "pydantic-settings>=2.11.0",
     "python-dotenv>=1.1.1",
     "six>=1.17.0",
+    "sqlalchemy>=2.0.0",
     "uvicorn[standart]>=0.38.0",
 ]

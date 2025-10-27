@@ -1,0 +1,96 @@
+"""
+캔버스 관련 Pydantic 스키마
+"""
+
+from pydantic import BaseModel, Field
+from typing import Optional, List, Dict, Any
+from datetime import datetime
+
+
+class MediaFileResponse(BaseModel):
+    """미디어 파일 응답 스키마"""
+    media_id: int
+    project_id: int
+    message_id: Optional[int] = None
+    uploader_id: int
+    file_name: str
+    file_url: str
+    version: int
+    created_at: str
+
+
+class CreateCanvasRequest(BaseModel):
+    """캔버스 생성 요청 스키마"""
+    media_id: int
+    project_id: int
+
+
+class CanvasRoomResponse(BaseModel):
+    """캔버스 방 응답 스키마"""
+    canvas_id: int
+    media_id: int
+    project_id: int
+    created_by: int
+    created_at: str
+
+
+class LayerResponse(BaseModel):
+    """레이어 응답 스키마"""
+    canvas_layer_id: int
+    canvas_id: int
+    user_id: int
+    layer_name: str
+    is_visible: bool
+    created_at: str
+
+
+class LayerObjectRequest(BaseModel):
+    """레이어 객체 생성/수정 요청 스키마"""
+    object_type: str = Field(..., description="LINE, RECTANGLE, CIRCLE, PEN")
+    x: Optional[int] = None
+    y: Optional[int] = None
+    points: Optional[List[Dict[str, int]]] = None  # PEN 전용
+    fill: Optional[str] = None
+    stroke: Optional[str] = None
+    radius: Optional[int] = None  # CIRCLE 전용
+    width: Optional[int] = None  # RECT 전용
+    height: Optional[int] = None  # RECT 전용
+    z_index: int = 0
+
+
+class LayerObjectResponse(BaseModel):
+    """레이어 객체 응답 스키마"""
+    canvas_layer_object_id: int
+    canvas_layer_id: int
+    object_type: str
+    x: Optional[int] = None
+    y: Optional[int] = None
+    points: Optional[List[Dict[str, int]]] = None
+    fill: Optional[str] = None
+    stroke: Optional[str] = None
+    radius: Optional[int] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    z_index: int
+    created_at: str
+    updated_at: str
+
+
+class LayerToggleRequest(BaseModel):
+    """레이어 토글 요청 스키마"""
+    is_visible: bool
+
+
+class CanvasLayersDetailResponse(BaseModel):
+    """캔버스 레이어 상세 응답 (객체 포함)"""
+    layer: LayerResponse
+    objects: List[LayerObjectResponse]
+    object_count: int
+
+
+class CanvasFullResponse(BaseModel):
+    """캔버스 전체 정보 응답"""
+    canvas: CanvasRoomResponse
+    media: MediaFileResponse
+    layers: List[CanvasLayersDetailResponse]
+
