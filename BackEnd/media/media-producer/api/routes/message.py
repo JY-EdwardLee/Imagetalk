@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, status, HTTPException, File, Form, UploadFile
+from fastapi import APIRouter, BackgroundTasks, status, HTTPException
 from services.media_producer import produce_media_producer_message
 from schema.message_schema import RequestMessage, ResponseMessage, ProduceMessage
 import os
@@ -33,8 +33,9 @@ async def produce_message(
         os.makedirs(user_media_dir, exist_ok=True)
 
         # 고유한 파일명 생성 (UUID + 원본 파일명)
+        file_id = uuid.uuid4()
         file_extension = os.path.splitext(messageRequest.media_file.filename)[1]
-        unique_filename = f"{uuid.uuid4()}{file_extension}"
+        unique_filename = f"{file_id}{file_extension}"
         file_path = os.path.join(user_media_dir, unique_filename)
         
         # 파일 저장
@@ -54,11 +55,12 @@ async def produce_message(
     # 메타데이터 생성
     current_time = datetime.now()
     produce_message = ProduceMessage(
-            file_id=uuid.uuid4(),
+            file_id=file_id,
             project_id=messageRequest.project_id,
             message_id=messageRequest.message_id,
             uploader_id=messageRequest.uploader_id,
             tag=messageRequest.tag,
+            file_name=unique_filename,
             file_url=file_url,
             version=1,
             file_created_at=current_time,

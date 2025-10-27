@@ -2,9 +2,11 @@ from fastapi import Form, File, UploadFile
 from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
+import uuid
 
 # Produce Message Schema (Kafka로 전송할 메시지)
 class ProduceMessage(BaseModel):
+    file_id : uuid.uuid4 = Field(description="file id")
     project_id : int = Field(description="project id")
     message_id : int = Field(description="message id")
     uploader_id : int = Field(description="uploader id")

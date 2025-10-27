@@ -8,7 +8,7 @@ from sqlalchemy import (
     )
 from sqlalchemy.sql import func, text
 from sqlalchemy.orm import relationship, Mapped, mapped_column
-from .db.base import Base
+from media.db.database import Base
 
 # MediaFile 모델 정의
 class MediaFile(Base):

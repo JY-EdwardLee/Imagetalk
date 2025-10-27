@@ -1,6 +1,4 @@
-from mediafile import MediaFile
+from .mediafile import MediaFile
 
+__all__ = ["MediaFile"]
 
-__all__ = [
-    "MediaFile",
-]

@@ -1,11 +1,23 @@
 import asyncio
 from logging.config import fileConfig
+from pathlib import Path
+import sys
 
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
+
+# 프로젝트 루트를 Python path에 추가
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# media 서비스의 Base와 database URL import
+from media.db.database import Base, SQLALCHEMY_DATABASE_URL
+import media.models  # 모든 모델 import (metadata 등록을 위해)
+
+# target_metadata 설정
+target_metadata = Base.metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -15,12 +27,6 @@ config = context.config
 # This line sets up loggers basically.
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
-
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = None
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
@@ -40,9 +46,8 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=SQLALCHEMY_DATABASE_URL,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -64,9 +69,12 @@ async def run_async_migrations() -> None:
     and associate a connection with the context.
 
     """
-
+    # database.py에서 가져온 URL 사용
+    configuration = config.get_section(config.config_ini_section, {})
+    configuration["sqlalchemy.url"] = SQLALCHEMY_DATABASE_URL
+    
     connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}),
+        configuration,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
