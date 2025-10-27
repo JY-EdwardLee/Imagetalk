@@ -116,6 +116,9 @@ pipeline {
                                                 --network ${svc.network} \
                                                 --env-file ${ENV_PATH}/${svc.envFile} \
                                                 --update-order start-first \
+                                                --restart-condition on-failure \
+                                                --restart-max-attempts 3 \
+                                                --restart-delay 10s \
                                                 -p ${svc.hostPort}:${svc.containerPort} \
                                                 ${REGISTRY}/${svc.name}:${svc.hash}
                                         '
