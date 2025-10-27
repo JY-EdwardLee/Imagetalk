@@ -23,129 +23,132 @@ pipeline {
         }
 
         stage('Docker Login') {
+			steps {
+				withCredentials([usernamePassword(
+					credentialsId: 'dockerhub-token',
+					usernameVariable: 'DOCKER_USER',
+					passwordVariable: 'DOCKER_PASS'
+				)]) {
+					// 1. Jenkins 서버 로그인
+					sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
+
+					// 2. 배포 서버 로그인
+					sshagent(['dev-server-key']) {
+						sh """
+							ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} \
+							"echo ${DOCKER_PASS} | docker login -u ${DOCKER_USER} --password-stdin"
+						"""
+					}
+				}
+			}
+		}
+
+        stage('Docker Build & Deploy') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-token',
-                    usernameVariable: 'DOCKER_USER',
-                    passwordVariable: 'DOCKER_PASS'
-                )]) {
-                    sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
-                    sshagent(['dev-server-key']) {
-                        sh """
-                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} \
-                            "echo ${DOCKER_PASS} | docker login -u ${DOCKER_USER} --password-stdin"
-                        """
+                script {
+					def services = [
+                        [name: 'chat-producer', path: 'BackEnd/chat/chat-producer', hash: env.CHAT_PRODUCER_HASH, envCred: 'chat-producer-dev', envFile: 'chat-producer.env', hostPort: 8081, containerPort: 8080, replicas: 1, network: 'image-net'],
+                        [name: 'chat-consumer', path: 'BackEnd/chat/chat-consumer', hash: env.CHAT_CONSUMER_HASH, envCred: 'chat-consumer-dev', envFile: 'chat-consumer.env', hostPort: 8082, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-producer', path: 'BackEnd/media/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer-dev', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-consumer', path: 'BackEnd/media/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer-dev', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'auth-service', path: 'BackEnd/auth_service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service-dev', envFile: 'auth-service.env', hostPort: 8080, containerPort: 8080, replicas: 2, network: 'image-net'],
+                    ]
+
+
+                    // 초기 빌드 예외 처리
+                    def hasPrevCommit = sh(
+                        script: "git rev-parse HEAD~1 > /dev/null 2>&1",
+                        returnStatus: true
+                    ) == 0
+                    def diffTarget = hasPrevCommit ? "HEAD~1 HEAD" : "HEAD"
+
+                    def parallelStages = [:]
+
+                    services.each { svc ->
+                        parallelStages[svc.name] = {
+                            // 1. Build & Push
+                            sh """
+                                docker build -t ${REGISTRY}/${svc.name}:${svc.hash} -t ${REGISTRY}/${svc.name}:latest ${svc.path}
+                                docker push ${REGISTRY}/${svc.name}:${svc.hash}
+                                docker push ${REGISTRY}/${svc.name}:latest
+                            """
+
+                            // 2. Secret file로 env 덮어쓰기
+                            withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
+                                sshagent(['dev-server-key']) {
+                                    sh """
+                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${ENV_PATH}"
+                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${svc.envFile}"
+                                        scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${svc.envFile}
+                                    """
+
+                                    // 3. Swarm 배포 (update or create)
+                                    timeout(time: 1, unit: 'MINUTES') {
+                                        sh """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
+                                                ENV_ARGS=""
+                                                while IFS="=" read -r key value || [ -n "\$key" ]; do
+                                                    [[ "\$key" =~ ^[[:space:]]*# ]] && continue
+                                                    [[ -z "\$key" ]] && continue
+                                                    key=\$(echo "\$key" | xargs)
+                                                    value=\$(echo "\$value" | xargs)
+                                                    ENV_ARGS="\$ENV_ARGS --env-add \${key}=\${value}"
+                                                done < "${ENV_PATH}/${svc.envFile}"
+
+                                                docker service update \
+                                                    --with-registry-auth \
+                                                    --image ${REGISTRY}/${svc.name}:${svc.hash} \
+                                                    --restart-condition none \
+                                                    \$ENV_ARGS \
+                                                    ${svc.name} || \
+                                                docker service create \
+                                                    --with-registry-auth \
+                                                    --name ${svc.name} \
+                                                    --replicas ${svc.replicas} \
+                                                    --network ${svc.network} \
+                                                    --env-file ${ENV_PATH}/${svc.envFile} \
+                                                    --update-order start-first \
+                                                    --restart-condition none \
+                                                    --restart-max-attempts 3 \
+                                                    --restart-delay 5s \
+                                                    --restart-window 120s \
+                                                    --update-failure-action pause \
+                                                    --update-max-failure-ratio 0.5 \
+                                                    --update-monitor 20s \
+                                                    -p ${svc.hostPort}:${svc.containerPort} \
+                                                    ${REGISTRY}/${svc.name}:${svc.hash}
+                                            '
+                                        """
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
-            }
-        }
 
-        stage('chat-producer') {
-            steps {
-                script {
-                    buildAndDeploy('chat-producer', 'BackEnd/chat/chat-producer', env.CHAT_PRODUCER_HASH, 'chat-producer-dev', 'chat-producer.env', 8081, 8080, 1)
-                }
-            }
-        }
+                    // 프론트엔드
+                    parallelStages['frontend'] = {
+                        withCredentials([file(credentialsId: 'frontend-dev', variable: 'FRONT_ENV_FILE')]) {
+                            sh "cp $FRONT_ENV_FILE FrontEnd/.env"
+                        }
 
-        stage('chat-consumer') {
-            steps {
-                script {
-                    buildAndDeploy('chat-consumer', 'BackEnd/chat/chat-consumer', env.CHAT_CONSUMER_HASH, 'chat-consumer-dev', 'chat-consumer.env', 8082, 8080, 2)
-                }
-            }
-        }
-
-        stage('media-producer') {
-            steps {
-                script {
-                    buildAndDeploy('media-producer', 'BackEnd/media/media-producer', env.MEDIA_PRODUCER_HASH, 'media-producer-dev', 'media-producer.env', 8083, 8080, 2)
-                }
-            }
-        }
-
-        stage('media-consumer') {
-            steps {
-                script {
-                    buildAndDeploy('media-consumer', 'BackEnd/media/media-consumer', env.MEDIA_CONSUMER_HASH, 'media-consumer-dev', 'media-consumer.env', 8084, 8080, 2)
-                }
-            }
-        }
-
-        stage('auth-service') {
-            steps {
-                script {
-                    buildAndDeploy('auth-service', 'BackEnd/auth_service', env.AUTH_SERVICE_HASH, 'auth-service-dev', 'auth-service.env', 8080, 8080, 2)
-                }
-            }
-        }
-
-        stage('frontend') {
-            steps {
-                script {
-                    echo "Detected FrontEnd, building..."
-                    withCredentials([file(credentialsId: 'frontend-dev', variable: 'FRONT_ENV_FILE')]) {
-                        sh "cp $FRONT_ENV_FILE FrontEnd/.env"
+                        docker.image('node:20-alpine').inside {
+                            sh """
+                                cd FrontEnd
+                                npm i
+                                npm run build
+                            """
+                        }
+                        sshagent(['dev-server-key']) {
+                            sh """
+                                    ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -rf ${FRONT_DEPLOY_PATH}/*"
+                                    scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
+                            """
+                        }
                     }
-                    docker.image('node:20-alpine').inside {
-                        sh """
-                            cd FrontEnd
-                            npm i
-                            npm run build
-                        """
-                    }
-                    sshagent(['dev-server-key']) {
-                        sh """
-                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -rf ${FRONT_DEPLOY_PATH}/*"
-                            scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
-                        """
-                    }
+
+                    parallel parallelStages
                 }
             }
-        }
-    }
-}
-
-def buildAndDeploy(name, path, hash, envCred, envFile, hostPort, containerPort, replicas) {
-    sh """
-        docker build -t ${REGISTRY}/${name}:${hash} -t ${REGISTRY}/${name}:latest ${path}
-        docker push ${REGISTRY}/${name}:${hash}
-        docker push ${REGISTRY}/${name}:latest
-    """
-
-    withCredentials([file(credentialsId: envCred, variable: 'LOCAL_ENV_FILE')]) {
-        sshagent(['dev-server-key']) {
-            sh """
-                ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${ENV_PATH}"
-                ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${envFile}"
-                scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${envFile}
-                ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
-                    ENV_ARGS=""
-                    while IFS="=" read -r key value || [ -n "\$key" ]; do
-                        [[ "\$key" =~ ^[[:space:]]*# ]] && continue
-                        [[ -z "\$key" ]] && continue
-                        key=\$(echo "\$key" | xargs)
-                        value=\$(echo "\$value" | xargs)
-                        ENV_ARGS="\$ENV_ARGS --env-add \${key}=\${value}"
-                    done < "${ENV_PATH}/${envFile}"
-
-                    docker service update \
-                        --image ${REGISTRY}/${name}:${hash} \
-                        \$ENV_ARGS \
-                        --update-order start-first \
-                        --update-parallelism 1 \
-                        --update-delay 5s \
-                        ${name} || \
-                    docker service create \
-                        --name ${name} \
-                        --replicas ${replicas} \
-                        --network image-net \
-                        --env-file ${ENV_PATH}/${envFile} \
-                        --update-order start-first \
-                        -p ${hostPort}:${containerPort} \
-                        ${REGISTRY}/${name}:${hash}
-                '
-            """
         }
     }
 }
