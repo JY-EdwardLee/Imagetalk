@@ -24,6 +24,49 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+@router.get("/projects/{project_id}/media", response_model=List[MediaFileResponse])
+async def get_project_media_files(
+    project_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    프로젝트(채팅방)의 모든 이미지 목록 조회
+    
+    Args:
+        project_id: 프로젝트 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        List[MediaFileResponse]: 이미지 목록 (최신순)
+    """
+    try:
+        query = select(MediaFile).where(
+            MediaFile.project_id == project_id
+        ).order_by(MediaFile.created_at.desc())
+        
+        result = await db.execute(query)
+        media_files = result.scalars().all()
+        
+        media_list = []
+        for media in media_files:
+            media_list.append({
+                "media_id": media.media_id,
+                "project_id": media.project_id,
+                "message_id": media.message_id,
+                "uploader_id": media.uploader_id,
+                "file_name": media.file_name,
+                "file_url": media.file_url,
+                "version": media.version,
+                "created_at": media.created_at.isoformat() if media.created_at else None
+            })
+        
+        return media_list
+        
+    except Exception as e:
+        logger.error(f"❌ 이미지 목록 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"이미지 목록 조회 실패: {str(e)}")
+
+
 @router.get("/media/{media_id}", response_model=MediaFileResponse)
 async def get_media_file(
     media_id: int,

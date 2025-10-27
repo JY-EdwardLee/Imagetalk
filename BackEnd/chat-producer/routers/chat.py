@@ -11,6 +11,7 @@ from sqlalchemy import select, desc
 from core.database import get_db
 from models.message import Message as MessageModel
 from models.user import User
+from models.project import ProjectMember, MemberRole
 from services.websocket_service import WebSocketService
 from services.kafka_service import get_kafka_service
 from schemas.chat_schemas import Message
@@ -203,10 +204,13 @@ async def get_project_messages(
         result = await db.execute(query)
         messages = result.scalars().all()
         
+        # MediaFile 모델 import
+        from models.canvas import MediaFile
+        
         # 메시지 데이터 포맷
         message_list = []
         for msg in messages:
-            message_list.append({
+            message_data = {
                 "message_id": msg.message_id,
                 "sender_id": msg.sender_id,
                 "content": msg.content,
@@ -214,7 +218,23 @@ async def get_project_messages(
                 "is_updated": msg.is_updated,
                 "created_at": msg.created_at.isoformat() if msg.created_at else None,
                 "updated_at": msg.updated_at.isoformat() if msg.updated_at else None
-            })
+            }
+            
+            # 이미지 메시지인 경우 media_files 정보도 조회
+            if msg.message_type and msg.message_type.value == "IMAGE":
+                media_query = select(MediaFile).where(MediaFile.message_id == msg.message_id)
+                media_result = await db.execute(media_query)
+                media = media_result.scalar_one_or_none()
+                
+                if media:
+                    message_data["media"] = {
+                        "media_id": media.media_id,
+                        "file_name": media.file_name,
+                        "file_url": media.file_url,
+                        "version": media.version
+                    }
+            
+            message_list.append(message_data)
         
         return {
             "status": "success",
@@ -228,6 +248,63 @@ async def get_project_messages(
     except Exception as e:
         logger.error(f"❌ 메시지 조회 실패: {e}")
         raise HTTPException(status_code=500, detail=f"메시지 조회 실패: {str(e)}")
+
+
+@router.get("/projects/{project_id}/members")
+async def get_project_members(
+    project_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    프로젝트(채팅방)의 모든 멤버 목록 조회
+    
+    Args:
+        project_id: 프로젝트 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 멤버 목록 (DB에 등록된 모든 멤버)
+    """
+    try:
+        # 프로젝트 멤버 조회
+        query = select(ProjectMember).where(ProjectMember.project_id == project_id)
+        result = await db.execute(query)
+        members = result.scalars().all()
+        
+        # 사용자 정보도 함께 조회
+        member_list = []
+        for member in members:
+            # 사용자 정보 조회
+            user_query = select(User).where(User.user_id == member.user_id)
+            user_result = await db.execute(user_query)
+            user = user_result.scalar_one_or_none()
+            
+            member_data = {
+                "user_id": member.user_id,
+                "role": member.role.value if member.role else "MEMBER",
+                "joined_at": member.joined_at.isoformat() if member.joined_at else None
+            }
+            
+            if user:
+                member_data["user_info"] = {
+                    "name": user.name,
+                    "nickname": user.nickname,
+                    "profile_image": user.profile_image,
+                    "email": user.email
+                }
+            
+            member_list.append(member_data)
+        
+        return {
+            "status": "success",
+            "project_id": project_id,
+            "members": member_list,
+            "member_count": len(member_list)
+        }
+        
+    except Exception as e:
+        logger.error(f"❌ 프로젝트 멤버 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"프로젝트 멤버 조회 실패: {str(e)}")
 
 
 @router.get("/users/{user_id}")
