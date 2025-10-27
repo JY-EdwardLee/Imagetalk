@@ -52,7 +52,9 @@ function normalizeRect(r) {
 
 export default function KonvaTest() {
    const { containerRef, width, height } = useContainerSize();
-   const image = useHTMLImage(testImgUrl);
+   const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
+   const imageUrl = canvasImageUrl || testImgUrl;
+   const image = useHTMLImage(imageUrl);
    const stageRef = useRef(null);
    const transformerRef = useRef(null);
    const [selectedId, setSelectedId] = useState(null);

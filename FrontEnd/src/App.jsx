@@ -13,7 +13,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 
 function AppContent() {
    const location = useLocation();
-   const hideNavbar = location.pathname === '/konva-test';
+   const hideNavbar = location.pathname === '/konva-test' || location.pathname === '/canvas';
 
    return (
       <>
@@ -30,6 +30,7 @@ function AppContent() {
             <Route path="/login" element={<Login />} />
             <Route path="/google/redirect" element={<GoogleCallback />} />
             <Route path="/konva-test" element={<KonvaTest />} />
+            <Route path="/canvas" element={<KonvaTest />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
          </Routes>
       </>
