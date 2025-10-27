@@ -1,6 +1,6 @@
 import GoogleLogo from '../../assets/Google.png'
 
-export default function GoogleLoginButton({ onClick, className = '' }) {
+export default function GoogleLoginButton({ onClick, className = "" }) {
   return (
     <button
       type="button"
@@ -10,5 +10,5 @@ export default function GoogleLoginButton({ onClick, className = '' }) {
       <img src={GoogleLogo} alt="Google" className="h-5 w-5" />
       <span className="text-[13px] sm:text-szm">Sign in with Google</span>
     </button>
-  )
+  );
 }

@@ -1,6 +1,6 @@
 import KakaoLogo from '../../assets/Kakao.png'
 
-export default function KakaoLoginButton({ onClick, className = '' }) {
+export default function KakaoLoginButton({ onClick, className = "" }) {
   return (
     <button
       type="button"
@@ -10,5 +10,5 @@ export default function KakaoLoginButton({ onClick, className = '' }) {
       <img src={KakaoLogo} alt="Kakao" className="h-5 w-5" />
       <span>카카오 로그인</span>
     </button>
-  )
+  );
 }
