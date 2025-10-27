@@ -44,7 +44,7 @@ pipeline {
             when { changeset "BackEnd/chat/chat-producer/**" }
             steps {
                 script {
-                    buildAndDeploy('chat-producer', env.CHAT_PRODUCER_HASH, 'chat-producer-dev', 'chat-producer.env', 8081, 8080, 1)
+                    buildAndDeploy('chat-producer', 'BackEnd/chat/chat-producer', env.CHAT_PRODUCER_HASH, 'chat-producer-dev', 'chat-producer.env', 8081, 8080, 1)
                 }
             }
         }
@@ -53,7 +53,7 @@ pipeline {
             when { changeset "BackEnd/chat/chat-consumer/**" }
             steps {
                 script {
-                    buildAndDeploy('chat-consumer', env.CHAT_CONSUMER_HASH, 'chat-consumer-dev', 'chat-consumer.env', 8082, 8080, 2)
+                    buildAndDeploy('chat-consumer', 'BackEnd/chat/chat-consumer', env.CHAT_CONSUMER_HASH, 'chat-consumer-dev', 'chat-consumer.env', 8082, 8080, 2)
                 }
             }
         }
@@ -62,7 +62,7 @@ pipeline {
             when { changeset "BackEnd/media/media-producer/**" }
             steps {
                 script {
-                    buildAndDeploy('media-producer', env.MEDIA_PRODUCER_HASH, 'media-producer-dev', 'media-producer.env', 8083, 8080, 2)
+                    buildAndDeploy('media-producer', 'BackEnd/media/media-producer', env.MEDIA_PRODUCER_HASH, 'media-producer-dev', 'media-producer.env', 8083, 8080, 2)
                 }
             }
         }
@@ -71,7 +71,7 @@ pipeline {
             when { changeset "BackEnd/media/media-consumer/**" }
             steps {
                 script {
-                    buildAndDeploy('media-consumer', env.MEDIA_CONSUMER_HASH, 'media-consumer-dev', 'media-consumer.env', 8084, 8080, 2)
+                    buildAndDeploy('media-consumer', 'BackEnd/media/media-consumer', env.MEDIA_CONSUMER_HASH, 'media-consumer-dev', 'media-consumer.env', 8084, 8080, 2)
                 }
             }
         }
@@ -80,7 +80,7 @@ pipeline {
             when { changeset "BackEnd/auth_service/**" }
             steps {
                 script {
-                    buildAndDeploy('auth-service', env.AUTH_SERVICE_HASH, 'auth-service-dev', 'auth-service.env', 8080, 8080, 2)
+                    buildAndDeploy('auth-service', 'BackEnd/auth_service', env.AUTH_SERVICE_HASH, 'auth-service-dev', 'auth-service.env', 8080, 8080, 2)
                 }
             }
         }
@@ -112,9 +112,9 @@ pipeline {
     }
 }
 
-def buildAndDeploy(name, hash, envCred, envFile, hostPort, containerPort, replicas) {
+def buildAndDeploy(name, path, hash, envCred, envFile, hostPort, containerPort, replicas) {
     sh """
-        docker build -t ${REGISTRY}/${name}:${hash} -t ${REGISTRY}/${name}:latest BackEnd/${name}
+        docker build -t ${REGISTRY}/${name}:${hash} -t ${REGISTRY}/${name}:latest ${path}
         docker push ${REGISTRY}/${name}:${hash}
         docker push ${REGISTRY}/${name}:latest
     """
