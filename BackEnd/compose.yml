@@ -40,3 +40,19 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+
+  chat-producer:
+    build: ./chat/chat-producer
+    ports:
+      - "8085:8080"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  chat-consumer:
+    build: ./chat/chat-consumer
+    ports:
+      - "8087:8080"
+    depends_on:
+      kafka:
+        condition: service_healthy

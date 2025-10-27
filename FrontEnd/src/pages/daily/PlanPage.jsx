@@ -88,29 +88,44 @@ const PlanPage = () => {
     return viewPlans.filter((p) => key >= p.start && key <= p.end);
   }, [value, viewPlans]);
 
-  // 캘린더 타일에 카운트 뱃지 추가
+  // 캘린더 타일에 카운트/연속 색상 띠 렌더링
   const tileContent = ({ date, view }) => {
     if (view !== "month") return null;
     const k = fmt(date);
     const c = countsMap[k] || 0;
-    return c ? <span className="cal-badge">{c}</span> : null;
+    const dayPlans = viewPlans.filter((p) => k >= p.start && k <= p.end);
+    // 최대 3개까지만 밴드로 표시 (겹침 방지)
+    const bands = dayPlans.slice(0, 3).map((p) => ({
+      color: p.color || "#4184f7",
+      start: p.start,
+      end: p.end,
+      isStart: k === p.start,
+      isEnd: k === p.end,
+    }));
+    return (
+      <>
+        {c ? <span className="cal-badge">{c}</span> : null}
+        {bands.length > 0 && (
+          <div className="cal-bands">
+            {bands.map((b, i) => (
+              <div
+                key={i}
+                className={[
+                  "cal-band",
+                  b.isStart ? "cal-band--start" : "",
+                  b.isEnd ? "cal-band--end" : "",
+                ].join(" ")}
+                style={{ background: b.color }}
+              />
+            ))}
+          </div>
+        )}
+      </>
+    );
   };
 
-  // 기간 하이라이트 클래스 부여
-  const tileClassName = ({ date, view }) => {
-    if (view !== "month") return null;
-    const k = fmt(date);
-    const inAnyRange = viewPlans.some((p) => k >= p.start && k <= p.end);
-    if (!inAnyRange) return null;
-    // 양끝 여부로 좌/우 라운드 표현
-    const left = viewPlans.some((p) => k === p.start);
-    const right = viewPlans.some((p) => k === p.end);
-    return [
-      "cal-range",
-      left ? "cal-range--start" : "",
-      right ? "cal-range--end" : "",
-    ].join(" ");
-  };
+  // 범위 클래스는 사용하지 않음 (색상 띠로 대체)
+  const tileClassName = () => null;
 
   return (
     <div className="plan-page">

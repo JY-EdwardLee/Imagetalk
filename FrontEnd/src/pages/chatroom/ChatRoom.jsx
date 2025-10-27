@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useChatStore } from "../../store/chatStore";
+import useDrawingStore from "../../store/drawingStore";
 import { io } from "socket.io-client";
 import ChatBubble from "./ChatBubble";
 import ChatField from "./ChatField";
@@ -74,7 +75,11 @@ const ChatRoom = () => {
       const baseTs = m?.created_at || m?.updated_at || null;
       const dayKey = formatDateKey(baseTs);
       if (dayKey !== lastDay) {
-        items.push({ type: "sep", key: `sep-${dayKey}`, label: formatDateLabel(baseTs) });
+        items.push({
+          type: "sep",
+          key: `sep-${dayKey}`,
+          label: formatDateLabel(baseTs),
+        });
         lastDay = dayKey;
       }
       items.push({ type: "msg", key: m.message_id, msg: m });
@@ -156,14 +161,14 @@ const ChatRoom = () => {
   };
 
   const openImage = (msg) => {
-    const targetId = msg?.media_id || msg?.message_id;
-    if (!targetId) return;
-    navigate(`/chat/${pid}/image/${targetId}`, {
-      state: {
-        imageSrc: msg?.file_url || msg?.content || null,
-        message: msg,
-      },
-    });
+    const imageSrc = msg?.file_url || msg?.content || null;
+    if (!imageSrc) return;
+    
+    // drawingStore에 이미지 URL 저장
+    useDrawingStore.getState().setCanvasImageUrl(imageSrc);
+    
+    // KonvaTest 페이지로 이동
+    navigate("/canvas");
   };
   const closeImage = () => setSelectedImage(null);
 

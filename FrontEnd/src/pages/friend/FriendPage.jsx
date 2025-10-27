@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useChatStore } from "../../store/chatStore";
+import { useUserStore } from "../../store/userStore";
 import ProfileImage from "../../components/ProfileImage";
 import ListSearchBar from "./ListSearchBar";
 import FriendList from "./FriendList";
@@ -12,20 +13,16 @@ import "./FriendPage.css";
 const FriendPage = () => {
   const navigate = useNavigate();
   const ensureDMChat = useChatStore((s) => s.ensureDMChat);
-  // 내 프로필 하드코딩(수정 가능하도록 state로 관리)
-  const [me, setMe] = useState({
-    id: 0,
-    name: "김싸피(본인)",
-    email: "me@example.com",
-    avatar: "",
-  });
+  // 내 프로필: 전역 userStore 사용
+  const me = useUserStore((s) => s.me);
+  const setMe = useUserStore((s) => s.setMe);
 
   // 친구 목록 하드코딩
   const [friends, setFriends] = useState([
-    { id: 1, name: "이작가", email: "lee@example.com" },
-    { id: 2, name: "김작가", email: "kim@example.com" },
-    { id: 3, name: "박작가", email: "park@example.com" },
-    { id: 4, name: "사장님", email: "boss@example.com" },
+    { user_id: 1, name: "이작가", email: "lee@example.com", profile_image: "" },
+    { user_id: 2, name: "김작가", email: "kim@example.com", profile_image: "" },
+    { user_id: 3, name: "박작가", email: "park@example.com", profile_image: "" },
+    { user_id: 4, name: "사장님", email: "boss@example.com", profile_image: "" },
   ]);
 
   const [query, setQuery] = useState("");
@@ -59,7 +56,7 @@ const FriendPage = () => {
         className="friend-page__me"
         onClick={() => setDetailUser({ user: me, isSelf: true })}
       >
-        <ProfileImage name={me.name} src={me.avatar} size={36} />
+        <ProfileImage name={me?.name} src={me?.profile_image} size={36} />
         <span className="friend-page__me__name">{me.name}</span>
       </button>
 
@@ -81,15 +78,15 @@ const FriendPage = () => {
           isSelf={detailUser.isSelf}
           onClose={() => setDetailUser(null)}
           onSaveSelf={(data) => {
-            // data: { name, avatar }
-            setMe((prev) => ({ ...prev, ...data }));
+            // data: { name, profile_image } -> store 저장 및 로컬스토리지 반영
+            setMe(data);
             setDetailUser(null);
           }}
-          onDeleteFriend={(id) => {
-            if (!id) return;
+          onDeleteFriend={(user_id) => {
+            if (!user_id) return;
             const ok = window.confirm("친구를 삭제하시겠어요?");
             if (!ok) return;
-            setFriends((prev) => prev.filter((f) => f.id !== id));
+            setFriends((prev) => prev.filter((f) => f.user_id !== user_id));
             setDetailUser(null);
           }}
           onStartDM={(friend) => {

@@ -1,0 +1,61 @@
+"""
+?�로?�트 관??SQLAlchemy 모델
+"""
+
+from sqlalchemy import Column, Integer, BigInteger, String, Boolean, Text, DateTime, Enum as SQLEnum, ForeignKey, UniqueConstraint
+from sqlalchemy.sql import func
+from db.database import Base
+import enum
+
+
+class MemberRole(str, enum.Enum):
+    OWNER = 'OWNER'
+    MEMBER = 'MEMBER'
+
+
+class InviteStatus(str, enum.Enum):
+    PENDING = 'PENDING'
+    ACCEPTED = 'ACCEPTED'
+    REJECTED = 'REJECTED'
+
+
+class Project(Base):
+    """?�로?�트 모델"""
+    __tablename__ = "projects"
+    
+    project_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    name = Column(String(100), nullable=False)
+    description = Column(Text, nullable=True)
+    is_private = Column(Boolean, default=False)
+    max_members = Column(Integer, default=10)
+    owner_id = Column(BigInteger, nullable=False)
+    invite_url = Column(String(255), nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class ProjectMember(Base):
+    """?�로?�트 멤버 모델"""
+    __tablename__ = "project_members"
+    
+    project_member_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    project_id = Column(BigInteger, nullable=False)
+    user_id = Column(BigInteger, nullable=False)
+    role = Column(SQLEnum(MemberRole), default=MemberRole.MEMBER)
+    joined_at = Column(DateTime, server_default=func.now())
+    
+    __table_args__ = (
+        UniqueConstraint('project_id', 'user_id', name='unique_project_user'),
+    )
+
+
+class ProjectInvite(Base):
+    """?�로?�트 초�? 모델"""
+    __tablename__ = "project_invites"
+    
+    invite_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    project_id = Column(BigInteger, nullable=False)
+    sender_id = Column(BigInteger, nullable=False)
+    receiver_id = Column(BigInteger, nullable=False)
+    status = Column(SQLEnum(InviteStatus), default=InviteStatus.PENDING)
+    created_at = Column(DateTime, server_default=func.now())
+

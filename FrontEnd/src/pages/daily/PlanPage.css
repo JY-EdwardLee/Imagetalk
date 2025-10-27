@@ -79,3 +79,41 @@
   border-top-right-radius: 12px;
   border-bottom-right-radius: 12px;
 }
+
+/* 색상 띠: 하루에 여러 일정일 경우 최대 3개까지 표시 */
+.cal-colors {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+.cal-color {
+  height: 6px;
+  border-radius: 3px;
+}
+
+/* 연속 밴드: 같은 색상으로 기간 전체가 이어지게 보이도록 구성 */
+.cal-bands {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cal-band {
+  height: 6px;
+  border-radius: 0;
+}
+.cal-band--start {
+  border-top-left-radius: 12px;
+  border-bottom-left-radius: 12px;
+}
+.cal-band--end {
+  border-top-right-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
