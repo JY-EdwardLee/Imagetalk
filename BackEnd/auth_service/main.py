@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from api import auth_router
+from api import auth_router, friend_router
 from config import settings
 
 
@@ -22,6 +22,7 @@ app.add_middleware(
 
 # 라우터 등록 (경로)
 app.include_router(auth_router, prefix="/auth", tags=["auth"])
+app.include_router(friend_router, prefix="/auth/friends", tags=["friends"])
 
 
 if __name__ == "__main__":
