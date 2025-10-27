@@ -1,4 +1,4 @@
-import GoogleLogo from '../../assets/Google.png'
+import GoogleLogo from "../../assets/Google.png";
 
 export default function GoogleLoginButton({ onClick, className = "" }) {
   return (

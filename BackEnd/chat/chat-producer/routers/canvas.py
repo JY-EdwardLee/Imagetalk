@@ -1,0 +1,349 @@
+"""
+캔버스 관련 API 라우터
+===================
+
+캔버스(이미지 피드백)와 관련된 REST API 엔드포인트를 정의합니다.
+"""
+
+from fastapi import APIRouter, HTTPException, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, desc
+from sqlalchemy.orm import selectinload
+from db.database import get_db
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+from models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
+from schemas.canvas_schemas import (
+    MediaFileResponse, CreateCanvasRequest, CanvasRoomResponse,
+    LayerResponse, LayerObjectRequest, LayerObjectResponse,
+    LayerToggleRequest, CanvasLayersDetailResponse, CanvasFullResponse
+)
+from typing import List
+import logging
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+@router.get("/projects/{project_id}/media", response_model=List[MediaFileResponse])
+async def get_project_media_files(
+    project_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    프로젝트(채팅방)의 모든 이미지 목록 조회
+    
+    Args:
+        project_id: 프로젝트 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        List[MediaFileResponse]: 이미지 목록 (최신순)
+    """
+    try:
+        query = select(MediaFile).where(
+            MediaFile.project_id == project_id
+        ).order_by(MediaFile.created_at.desc())
+        
+        result = await db.execute(query)
+        media_files = result.scalars().all()
+        
+        media_list = []
+        for media in media_files:
+            media_list.append({
+                "media_id": media.media_id,
+                "project_id": media.project_id,
+                "message_id": media.message_id,
+                "uploader_id": media.uploader_id,
+                "file_name": media.file_name,
+                "file_url": media.file_url,
+                "version": media.version,
+                "created_at": media.created_at.isoformat() if media.created_at else None
+            })
+        
+        return media_list
+        
+    except Exception as e:
+        logger.error(f"❌ 이미지 목록 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"이미지 목록 조회 실패: {str(e)}")
+
+
+@router.get("/media/{media_id}", response_model=MediaFileResponse)
+async def get_media_file(
+    media_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    미디어 파일 정보 조회
+    
+    Args:
+        media_id: 미디어 파일 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        MediaFileResponse: 미디어 파일 정보
+    """
+    try:
+        query = select(MediaFile).where(MediaFile.media_id == media_id)
+        result = await db.execute(query)
+        media = result.scalar_one_or_none()
+        
+        if not media:
+            raise HTTPException(status_code=404, detail="미디어 파일을 찾을 수 없습니다")
+        
+        return {
+            "media_id": media.media_id,
+            "project_id": media.project_id,
+            "message_id": media.message_id,
+            "uploader_id": media.uploader_id,
+            "file_name": media.file_name,
+            "file_url": media.file_url,
+            "version": media.version,
+            "created_at": media.created_at.isoformat() if media.created_at else None
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 미디어 파일 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"미디어 파일 조회 실패: {str(e)}")
+
+
+@router.post("/create", response_model=CanvasRoomResponse)
+async def create_canvas_room(
+    request: CreateCanvasRequest,
+    user_id: int,  # TODO: 인증된 사용자 ID (쿼리 파라미터, 추후 JWT로 변경)
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    캔버스 방 생성 (이미지에 대한 피드백 방 생성)
+    
+    Args:
+        request: 캔버스 생성 요청
+        user_id: 생성자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        CanvasRoomResponse: 생성된 캔버스 정보
+    """
+    try:
+        # 미디어 파일 존재 확인
+        media_query = select(MediaFile).where(MediaFile.media_id == request.media_id)
+        media_result = await db.execute(media_query)
+        media = media_result.scalar_one_or_none()
+        
+        if not media:
+            raise HTTPException(status_code=404, detail="미디어 파일을 찾을 수 없습니다")
+        
+        # 이미 캔버스가 존재하는지 확인
+        existing_query = select(CanvasRoom).where(CanvasRoom.media_id == request.media_id)
+        existing_result = await db.execute(existing_query)
+        existing = existing_result.scalar_one_or_none()
+        
+        if existing:
+            return {
+                "canvas_id": existing.canvas_id,
+                "media_id": existing.media_id,
+                "project_id": existing.project_id,
+                "created_by": existing.created_by,
+                "created_at": existing.created_at.isoformat() if existing.created_at else None
+            }
+        
+        # 캔버스 방 생성
+        canvas = CanvasRoom(
+            media_id=request.media_id,
+            project_id=request.project_id,
+            created_by=user_id
+        )
+        
+        db.add(canvas)
+        await db.commit()
+        await db.refresh(canvas)
+        
+        logger.info(f"✅ 캔버스 방 생성 완료: canvas_id={canvas.canvas_id}, media_id={request.media_id}")
+        
+        return {
+            "canvas_id": canvas.canvas_id,
+            "media_id": canvas.media_id,
+            "project_id": canvas.project_id,
+            "created_by": canvas.created_by,
+            "created_at": canvas.created_at.isoformat() if canvas.created_at else None
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        await db.rollback()
+        logger.error(f"❌ 캔버스 방 생성 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"캔버스 방 생성 실패: {str(e)}")
+
+
+@router.get("/{canvas_id}", response_model=CanvasRoomResponse)
+async def get_canvas_room(
+    canvas_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    캔버스 방 정보 조회
+    
+    Args:
+        canvas_id: 캔버스 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        CanvasRoomResponse: 캔버스 방 정보
+    """
+    try:
+        query = select(CanvasRoom).where(CanvasRoom.canvas_id == canvas_id)
+        result = await db.execute(query)
+        canvas = result.scalar_one_or_none()
+        
+        if not canvas:
+            raise HTTPException(status_code=404, detail="캔버스 방을 찾을 수 없습니다")
+        
+        return {
+            "canvas_id": canvas.canvas_id,
+            "media_id": canvas.media_id,
+            "project_id": canvas.project_id,
+            "created_by": canvas.created_by,
+            "created_at": canvas.created_at.isoformat() if canvas.created_at else None
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 캔버스 방 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"캔버스 방 조회 실패: {str(e)}")
+
+
+@router.get("/{canvas_id}/layers", response_model=List[LayerResponse])
+async def get_canvas_layers(
+    canvas_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    캔버스 레이어 목록 조회
+    
+    Args:
+        canvas_id: 캔버스 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        List[LayerResponse]: 레이어 목록
+    """
+    try:
+        query = select(CanvasLayer).where(CanvasLayer.canvas_id == canvas_id)
+        result = await db.execute(query)
+        layers = result.scalars().all()
+        
+        layer_list = []
+        for layer in layers:
+            layer_list.append({
+                "canvas_layer_id": layer.canvas_layer_id,
+                "canvas_id": layer.canvas_id,
+                "user_id": layer.user_id,
+                "layer_name": layer.layer_name,
+                "is_visible": layer.is_visible,
+                "created_at": layer.created_at.isoformat() if layer.created_at else None
+            })
+        
+        return layer_list
+        
+    except Exception as e:
+        logger.error(f"❌ 레이어 목록 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"레이어 목록 조회 실패: {str(e)}")
+
+
+@router.get("/layers/{layer_id}/objects", response_model=List[LayerObjectResponse])
+async def get_layer_objects(
+    layer_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    레이어 객체 목록 조회
+    
+    Args:
+        layer_id: 레이어 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        List[LayerObjectResponse]: 레이어 객체 목록
+    """
+    try:
+        query = select(CanvasLayerObject).where(
+            CanvasLayerObject.canvas_layer_id == layer_id
+        ).order_by(CanvasLayerObject.z_index)
+        
+        result = await db.execute(query)
+        objects = result.scalars().all()
+        
+        object_list = []
+        for obj in objects:
+            object_list.append({
+                "canvas_layer_object_id": obj.canvas_layer_object_id,
+                "canvas_layer_id": obj.canvas_layer_id,
+                "object_type": obj.object_type,
+                "x": obj.x,
+                "y": obj.y,
+                "points": obj.points,
+                "fill": obj.fill,
+                "stroke": obj.stroke,
+                "radius": obj.radius,
+                "width": obj.width,
+                "height": obj.height,
+                "z_index": obj.z_index,
+                "created_at": obj.created_at.isoformat() if obj.created_at else None,
+                "updated_at": obj.updated_at.isoformat() if obj.updated_at else None
+            })
+        
+        return object_list
+        
+    except Exception as e:
+        logger.error(f"❌ 레이어 객체 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"레이어 객체 조회 실패: {str(e)}")
+
+
+@router.put("/layers/{layer_id}/toggle")
+async def toggle_layer_visibility(
+    layer_id: int,
+    request: LayerToggleRequest,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    레이어 표시/숨김 토글
+    
+    Args:
+        layer_id: 레이어 ID
+        request: 토글 요청 (is_visible)
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 토글 결과
+    """
+    try:
+        query = select(CanvasLayer).where(CanvasLayer.canvas_layer_id == layer_id)
+        result = await db.execute(query)
+        layer = result.scalar_one_or_none()
+        
+        if not layer:
+            raise HTTPException(status_code=404, detail="레이어를 찾을 수 없습니다")
+        
+        layer.is_visible = request.is_visible
+        await db.commit()
+        
+        return {
+            "status": "success",
+            "message": f"레이어가 {'표시' if request.is_visible else '숨김'} 처리되었습니다.",
+            "layer_id": layer_id,
+            "is_visible": request.is_visible
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        await db.rollback()
+        logger.error(f"❌ 레이어 토글 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"레이어 토글 실패: {str(e)}")
+

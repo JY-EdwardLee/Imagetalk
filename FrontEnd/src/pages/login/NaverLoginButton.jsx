@@ -1,4 +1,4 @@
-import NaverLogo from '../../assets/Naver.png'
+import NaverLogo from "../../assets/Naver.png";
 
 export default function NaverLoginButton({ onClick, className = "" }) {
   return (
