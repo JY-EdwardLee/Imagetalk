@@ -120,7 +120,7 @@ pipeline {
                                                 --restart-max-attempts 3 \
                                                 --restart-delay 5s \
                                                 --restart-window 20s \
-                                                --update-failure-action rollback \
+                                                --update-failure-action pause \
                                                 --update-max-failure-ratio 0.5 \
                                                 --update-monitor 10s \
                                                 -p ${svc.hostPort}:${svc.containerPort} \
