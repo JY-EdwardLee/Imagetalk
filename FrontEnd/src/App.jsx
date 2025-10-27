@@ -1,5 +1,3 @@
-import { Routes, Route } from "react-router-dom";
-
 import "./App.css";
 import ChatRoom from "./pages/chatroom/ChatRoom";
 import ChatListPage from "./pages/chatlist/ChatListPage";
