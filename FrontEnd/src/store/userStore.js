@@ -53,10 +53,13 @@ export const useUserStore = create((set, get) => ({
     return normalizeUser(u);
   })(),
 
+  // 친구 목록 하드코딩
   friends: (() => {
     const arr = loadJSON("user_friends", [
-      { user_id: 2, name: "이작가", email: "", profile_image: "" },
-      { user_id: 3, name: "박작가", email: "", profile_image: "" },
+      { user_id: 2, name: "이작가", email: "lee@example.com", profile_image: "https://img1.daumcdn.net/thumb/R1280x0.fwebp/?fname=http://t1.daumcdn.net/brunch/service/user/cnoC/image/KxDXKaClCSjdSQp8hrt2rDN2vVU" },
+      { user_id: 3, name: "김작가", email: "kim@example.com", profile_image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRkp6rJALpEwmvjDRzTmLZvkIvnItXqRu34BQ&s" },
+      { user_id: 4, name: "박작가", email: "park@example.com", profile_image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQQFy_4xu2FVU0ujcVLz-BMwCDn2CiQyy2kGg&s" },
+      { user_id: 5, name: "사장님", email: "boss@example.com", profile_image: "https://ilovecharacter.com/news/data/20250501/p1065572674315832_650_thum.png" },
     ]);
     return Array.isArray(arr) ? arr.map((u) => normalizeUser(u)) : [];
   })(),
@@ -69,6 +72,16 @@ export const useUserStore = create((set, get) => ({
       const n = normalizeUser(obj[k]);
       if (n?.user_id != null) out[n.user_id] = n;
     }
+    // Reconcile with current friends list to override stale avatars/names
+    try {
+      const rawFriends = loadJSON("user_friends", []);
+      if (Array.isArray(rawFriends)) {
+        for (const f of rawFriends) {
+          const nf = normalizeUser(f);
+          if (nf?.user_id != null) out[nf.user_id] = nf;
+        }
+      }
+    } catch {}
     return out;
   })(),
 

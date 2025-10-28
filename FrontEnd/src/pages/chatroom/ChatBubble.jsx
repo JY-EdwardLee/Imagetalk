@@ -51,7 +51,7 @@ const ChatBubble = ({
           <div className="bubble__body">
             {message?.message_type === "IMAGE" ? (
               <img
-                src={message?.content}
+                src={message?.file_url || message?.content}
                 alt="image"
                 onClick={() => onImageClick && onImageClick(message)}
                 style={{

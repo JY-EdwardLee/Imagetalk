@@ -5,6 +5,7 @@ import ChatTab from "./ChatTab";
 import ChatList from "./ChatList";
 import { useEffect, useMemo, useState } from "react";
 import { useChatStore } from "../../store/chatStore";
+import { useUserStore } from "../../store/userStore";
 import "./ChatListPage.css";
 
 const ChatListPage = () => {
@@ -19,6 +20,10 @@ const ChatListPage = () => {
   const messages = useChatStore((s) => s.messages);
   const recomputeChatsMeta = useChatStore((s) => s.recomputeChatsMeta);
   const addProjectChat = useChatStore((s) => s.addProjectChat);
+  const setChatParticipants = useChatStore((s) => s.setChatParticipants);
+  const me = useUserStore((s) => s.me);
+  const friends = useUserStore((s) => s.friends);
+  const profiles = useUserStore((s) => s.profiles);
 
   const filtered = useMemo(() => {
     const base =
@@ -31,8 +36,18 @@ const ChatListPage = () => {
   }, [activeTab, chats]);
 
   const handleCreateProject = (payload) => {
-    const { name } = payload;
-    addProjectChat({ name: name || "새 프로젝트" });
+    const { name, invited_user_ids } = payload || {};
+    const chat = addProjectChat({ name: name || "새 프로젝트" });
+    if (chat?.id && Array.isArray(invited_user_ids)) {
+      const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
+      const resolve = (uid) => {
+        const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
+        if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? "" };
+        return { user_id: uid, id: uid };
+      };
+      const participants = ids.map((uid) => resolve(uid));
+      setChatParticipants?.(chat.id, participants);
+    }
     setProjectOpen(false);
   };
 
@@ -82,7 +97,13 @@ const ChatListPage = () => {
         </div>
       </div>
 
-      <ChatList items={filtered} />
+      {filtered.length === 0 ? (
+        <div className="chatlist-page__empty" style={{ padding: 24, color: "#777", textAlign: "center" }}>
+          채팅이 없습니다
+        </div>
+      ) : (
+        <ChatList items={filtered} />
+      )}
 
       {inviteOpen && <InviteModal onClose={() => setInviteOpen(false)} />}
       {projectOpen && (
