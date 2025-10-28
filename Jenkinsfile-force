@@ -86,26 +86,40 @@ pipeline {
                                     timeout(time: 1, unit: 'MINUTES') {
                                         sh """
                                             ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
-                                                if docker service inspect ${svc.name} >/dev/null 2>&1; then
-                                                    # 서비스가 존재하면 update
+                                                if docker service inspect auth-service >/dev/null 2>&1; then
                                                     ENV_ARGS=""
+                                                    while IFS="=" read -r key value || [ -n "$key" ]; do
+                                                        # 주석 제거
+                                                        [[ "$key" =~ ^[[:space:]]*# ]] && continue
 
-                                                    # .env 파일을 읽어 --env-add 문자열로 변환
-                                                    while IFS="=" read -r key value; do
-                                                        [[ "\$key" =~ ^# ]] && continue
-                                                        [[ -z "\$key" ]] && continue
-                                                        key=\$(echo "\$key" | xargs)
-                                                        value=\$(echo "\$value" | xargs)
-                                                        ENV_ARGS="\$ENV_ARGS --env-add \${key}='\${value}'"
-                                                    done < "${ENV_PATH}/${svc.envFile}"
+                                                        # 공백 제거
+                                                        key=$(echo "$key" | xargs)
 
+                                                        # 키가 비어있으면 건너뛰기
+                                                        [[ -z "$key" ]] && continue
 
-                                                    # 생성된 ENV_ARGS를 적용하여 서비스 업데이트
-                                                    eval docker service update \
-                                                        --with-registry-auth \
-                                                        --image ${REGISTRY}/${svc.name}:${svc.hash} \
-                                                        \$ENV_ARGS \
-                                                        ${svc.name}
+                                                        # 값이 있으면 따옴표로 감싸서 추가
+                                                        if [[ -n "$value" ]]; then
+                                                            # 값을 따옴표로 감싸서 공백/특수문자 보호
+                                                            ENV_ARGS="$ENV_ARGS --env-add ${key}=\"${value}\""
+                                                        else
+                                                            # 값이 없으면 빈 문자열
+                                                            ENV_ARGS="$ENV_ARGS --env-add ${key}=\"\""
+                                                        fi
+                                                    done < "/opt/env.dev/auth-service.env"
+
+                                                    if [[ -n "$ENV_ARGS" ]]; then
+                                                        eval docker service update \
+                                                            --with-registry-auth \
+                                                            --image hyobin96/auth-service:575b09b \
+                                                            $ENV_ARGS \
+                                                            auth-service
+                                                    else
+                                                        docker service update \
+                                                            --with-registry-auth \
+                                                            --image hyobin96/auth-service:575b09b \
+                                                            auth-service
+                                                    fi
                                                 else
                                                     # 서비스가 없으면 create
                                                     docker service create \
