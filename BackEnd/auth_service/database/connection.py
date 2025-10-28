@@ -4,7 +4,13 @@
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
-from config import settings
+
+try:
+    # auth_service 폴더에서 직접 실행할 때
+    from config import settings
+except ImportError:
+    # BackEnd 폴더에서 alembic 등으로 실행할 때
+    from auth_service.config import settings
 
 # 데이터베이스 엔진 생성
 engine = create_engine(

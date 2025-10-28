@@ -1,7 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api import auth_router, friend_router
-from config import settings
+# 두 가지 실행 환경을 모두 지원하는 조건부 import
+try:
+    # auth_service 폴더에서 직접 실행할 때
+    from config import settings
+except ImportError:
+    # BackEnd 폴더에서 alembic 등으로 실행할 때
+    from auth_service.config import settings
 
 
 app = FastAPI(
