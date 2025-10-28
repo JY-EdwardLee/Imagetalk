@@ -49,19 +49,12 @@ backend/
     target_metadata = Base.metadata
 
 3. 마이그레이션 생성
-- auth만 스캔해 리비전 생성 (auth 폴더에 저장)
+- 스캔해 리비전 생성 (auth 폴더에 저장)
 ``` bash
-    alembic -x service=auth revision -m "auth: add tables" --version-path migrations/auth --branch-label auth
+    alembic revision --autogenerate -m "Initial media schema"
 ```
-- auth만 업그레이드
+- 업그레이드
 ```bash
-    alembic -x service=auth upgrade head
-```
-- 필요하면 전체(초기세팅 시) 한 번에 생성/업그레이드
-```bash
-    alembic revision -m "bootstrap all" --version-path migrations/auth
-    alembic revision -m "bootstrap all" --version-path migrations/user
-    alembic revision -m "bootstrap all" --version-path migrations/chat
     alembic upgrade head
 ```
 

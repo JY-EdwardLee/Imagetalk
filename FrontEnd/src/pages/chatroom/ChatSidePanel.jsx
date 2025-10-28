@@ -89,6 +89,7 @@ const ChatSidePanel = ({
             participants={participants}
             onContextMenu={handleParticipantContext}
             ownerId={ownerId}
+            myUserId={myUserId}
           />
         </div>
 
