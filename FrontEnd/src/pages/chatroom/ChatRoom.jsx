@@ -82,8 +82,13 @@ const ChatRoom = () => {
             });
             lastDay = dayKey;
          }
-         return items;
+         items.push({
+            type: 'msg',
+            key: `msg-${m.message_id}`,
+            msg: m,
+         });
       }
+      return items;
    }, [messages]);
 
    // ensure message array once per pid
