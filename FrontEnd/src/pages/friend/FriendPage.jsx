@@ -1,5 +1,5 @@
 // 친구페이지 & 마이페이지
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useChatStore } from "../../store/chatStore";
 import { useUserStore } from "../../store/userStore";
@@ -13,17 +13,29 @@ import "./FriendPage.css";
 const FriendPage = () => {
   const navigate = useNavigate();
   const ensureDMChat = useChatStore((s) => s.ensureDMChat);
+  const setChatParticipants = useChatStore((s) => s.setChatParticipants);
   // 내 프로필: 전역 userStore 사용
   const me = useUserStore((s) => s.me);
   const setMe = useUserStore((s) => s.setMe);
+  const cacheProfile = useUserStore((s) => s.cacheProfile);
+  const addFriendStore = useUserStore((s) => s.addFriend);
 
   // 친구 목록 하드코딩
   const [friends, setFriends] = useState([
-    { user_id: 1, name: "이작가", email: "lee@example.com", profile_image: "" },
-    { user_id: 2, name: "김작가", email: "kim@example.com", profile_image: "" },
-    { user_id: 3, name: "박작가", email: "park@example.com", profile_image: "" },
-    { user_id: 4, name: "사장님", email: "boss@example.com", profile_image: "" },
+    { user_id: 2, name: "이작가", email: "lee@example.com", profile_image: "https://img1.daumcdn.net/thumb/R1280x0.fwebp/?fname=http://t1.daumcdn.net/brunch/service/user/cnoC/image/KxDXKaClCSjdSQp8hrt2rDN2vVU" },
+    { user_id: 3, name: "김작가", email: "kim@example.com", profile_image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRkp6rJALpEwmvjDRzTmLZvkIvnItXqRu34BQ&s" },
+    { user_id: 4, name: "박작가", email: "park@example.com", profile_image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQQFy_4xu2FVU0ujcVLz-BMwCDn2CiQyy2kGg&s" },
+    { user_id: 5, name: "사장님", email: "boss@example.com", profile_image: "https://ilovecharacter.com/news/data/20250501/p1065572674315832_650_thum.png" },
   ]);
+
+  useEffect(() => {
+    if (Array.isArray(friends)) {
+      friends.forEach((f) => {
+        cacheProfile?.(f);
+        addFriendStore?.(f);
+      });
+    }
+  }, [friends, cacheProfile, addFriendStore]);
 
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
@@ -96,10 +108,29 @@ const FriendPage = () => {
           onStartDM={(friend) => {
             if (!friend) return;
             // 전역 스토어에 1:1(DM) 채팅 생성/보장 후 즉시 이동
-            const chat = ensureDMChat(friend.name);
+            const mePart = me
+              ? {
+                  user_id: me.user_id,
+                  id: me.user_id,
+                  name: me.name,
+                  nickname: me.nickname,
+                  profile_image: me.profile_image,
+                }
+              : null;
+            const otherPart = {
+              user_id: friend.user_id ?? friend.id,
+              id: friend.user_id ?? friend.id,
+              name: friend.name,
+              nickname: friend.nickname ?? friend.name,
+              profile_image: friend.profile_image ?? friend.avatarUrl ?? "",
+            };
+            const participants = [mePart, otherPart].filter(Boolean);
+            const chat = ensureDMChat(friend.name, undefined, participants);
             setDetailUser(null);
             if (chat?.id) {
-              navigate(`/chat/${chat.id}`, { state: { title: friend.name } });
+              // persist participants on the chat item for reliable rendering
+              setChatParticipants?.(chat.id, participants);
+              navigate(`/chat/${chat.id}`, { state: { title: friend.name, counterpart: friend, type: 'dm' } });
             }
           }}
         />

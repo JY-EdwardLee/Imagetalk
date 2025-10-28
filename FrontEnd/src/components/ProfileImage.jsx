@@ -25,6 +25,7 @@ const ProfileImage = ({ name = "", size = 40, src = "" }) => {
           src={src}
           alt={name}
           style={style}
+          referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
         />
       ) : (

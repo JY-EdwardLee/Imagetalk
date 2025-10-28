@@ -44,35 +44,7 @@ const loadChats = () => {
   } catch (e) {
     console.warn("Failed to load chats from localStorage", e);
   }
-  return [
-    {
-      id: 1,
-      type: "project",
-      name: "프로젝트 A",
-      lastMessage: "이미지를 보냈습니다.",
-      lastTime: "오늘 11:08",
-      lastTs: Date.now() - 1000 * 60 * 30,
-      unread: 2,
-    },
-    {
-      id: 2,
-      type: "dm",
-      name: "싸피1",
-      lastMessage: "피드백 부탁드립니다.",
-      lastTime: "어제",
-      lastTs: Date.now() - 1000 * 60 * 60 * 24,
-      unread: 0,
-    },
-    {
-      id: 3,
-      type: "project",
-      name: "채널-디자인",
-      lastMessage: "내일 회의 일정 공유드려요.",
-      lastTime: "어제",
-      lastTs: Date.now() - 1000 * 60 * 60 * 12,
-      unread: 7,
-    },
-  ];
+  return [];
 };
 
 const persistChats = (chats) => {
@@ -89,14 +61,6 @@ const loadPlans = () => {
     const raw = localStorage.getItem("plans");
     if (raw) {
       const parsed = JSON.parse(raw);
-      // One-time migration: remove previously seeded mock items by title
-      const mockTitles = new Set([
-        "싸피1 프로젝트 피드백 수정 제출",
-        "최종 수정",
-        "디자인 목업",
-        "기획 회의",
-        "기획 회의2",
-      ]);
       const filtered = Array.isArray(parsed)
         ? parsed.filter((p) => !mockTitles.has(p?.title))
         : [];
@@ -164,7 +128,7 @@ export const useChatStore = create((set, get) => ({
   },
 
   // 추후 DM 타입도 사용할 경우를 대비해 준비
-  addDMChat: ({ name, id }) => {
+  addDMChat: ({ name, id, participants }) => {
     if (!name) return null;
     const { chats } = get();
     const exist = chats.find((c) => c.type === "dm" && c.name === name);
@@ -177,6 +141,7 @@ export const useChatStore = create((set, get) => ({
       lastTime: "방금",
       lastTs: Date.now(),
       unread: 0,
+      participants: Array.isArray(participants) ? participants : undefined,
     };
     const next = [...chats, newItem];
     set({ chats: next });
@@ -184,11 +149,23 @@ export const useChatStore = create((set, get) => ({
     return newItem;
   },
 
-  ensureDMChat: (name, id) => {
+  ensureDMChat: (name, id, participants) => {
     const { chats } = get();
     const exist = chats.find((c) => c.type === "dm" && c.name === name);
     if (exist) return exist;
-    return get().addDMChat({ name, id });
+    return get().addDMChat({ name, id, participants });
+  },
+
+  // Set or update participants for a given chat item
+  setChatParticipants: (chatId, participants) => {
+    const { chats } = get();
+    const next = chats.map((c) =>
+      c.id === chatId
+        ? { ...c, participants: Array.isArray(participants) ? participants : undefined }
+        : c,
+    );
+    set({ chats: next });
+    persistChats(next);
   },
 
   // 메시지 관련 액션들

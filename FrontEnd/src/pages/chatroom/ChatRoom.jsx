@@ -7,6 +7,7 @@ import ChatBubble from "./ChatBubble";
 import ChatField from "./ChatField";
 import ChatSidePanel from "./ChatSidePanel";
 import "./ChatRoom.css";
+import { useUserStore } from "../../store/userStore";
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://localhost:3000";
 // Use a shared empty array to keep selector snapshots stable
@@ -27,20 +28,81 @@ const ChatRoom = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   const socketRef = useRef(null);
-  const myUserId = useMemo(() => 1, []);
+  const me = useUserStore((s) => s.me);
+  const profiles = useUserStore((s) => s.profiles);
+  const friends = useUserStore((s) => s.friends);
+  const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
+
+  const resolveById = (uidRaw) => {
+    const uid = uidRaw == null ? null : Number(uidRaw);
+    if (uid == null || isNaN(uid)) return null;
+    return profiles?.[uid] || friends?.find?.((f) => Number(f.user_id) === uid) || null;
+  };
+  const resolveByName = (n) => {
+    if (!n) return null;
+    const byFriend = friends?.find?.((f) => f.nickname === n || f.name === n);
+    if (byFriend) return byFriend;
+    if (profiles) {
+      for (const uid of Object.keys(profiles)) {
+        const p = profiles[uid];
+        if (p?.nickname === n || p?.name === n) return p;
+      }
+    }
+    return null;
+  };
+
   const participants = useMemo(() => {
     if (chat?.type === "dm") {
-      return [
-        { id: myUserId, name: "김싸피", isOwner: true, avatarUrl: "" },
-        { id: 2, name: headerTitle, isOwner: false, avatarUrl: "" },
-      ];
+      // DM: me + counterpart (prefer navigation state, then name, then recent messages)
+      const otherFromState = location.state?.counterpart;
+      const other = otherFromState || resolveByName(headerTitle) || (() => {
+        const ids = [];
+        for (let i = messages.length - 1; i >= 0 && ids.length < 2; i--) {
+          const sid = Number(messages[i]?.sender_id);
+          if (sid == null || sid === myUserId) continue;
+          if (!ids.includes(sid)) ids.push(sid);
+        }
+        return resolveById(ids[0]);
+      })();
+      const meEntry = {
+        id: Number(myUserId),
+        name: me?.nickname || me?.name || "나",
+        isOwner: true,
+        avatarUrl: me?.profile_image || "",
+        profile_image: me?.profile_image || "",
+      };
+      const otherEntry = other
+        ? {
+            id: Number(other.user_id ?? other.id),
+            name: other.nickname || other.name,
+            isOwner: false,
+            avatarUrl: other.profile_image || other.avatarUrl || "",
+            profile_image: other.profile_image || other.avatarUrl || "",
+          }
+        : null;
+      return otherEntry ? [meEntry, otherEntry] : [meEntry];
     }
-    return [
-      { id: 1, name: "김싸피", isOwner: true, avatarUrl: "" },
-      { id: 2, name: "이작가", isOwner: false, avatarUrl: "" },
-      { id: 3, name: "박작가", isOwner: false, avatarUrl: "" },
-    ];
-  }, [chat?.type, headerTitle, myUserId]);
+    // Project: derive from recent unique sender ids + include me
+    const uniq = [];
+    for (let i = messages.length - 1; i >= 0 && uniq.length < 16; i--) {
+      const sid = Number(messages[i]?.sender_id);
+      if (sid == null) continue;
+      if (!uniq.includes(sid)) uniq.push(sid);
+    }
+    // Ensure me is included
+    if (!uniq.includes(myUserId)) uniq.unshift(myUserId);
+    const out = uniq.map((uid, idx) => {
+      const u = resolveById(uid);
+      return {
+        id: Number(uid),
+        name: u?.nickname || u?.name || (Number(uid) === Number(myUserId) ? "나" : `유저${uid}`),
+        isOwner: Number(uid) === Number(myUserId),
+        avatarUrl: u?.profile_image || u?.avatarUrl || "",
+        profile_image: u?.profile_image || u?.avatarUrl || "",
+      };
+    });
+    return out;
+  }, [chat?.type, headerTitle, messages, myUserId, me, profiles, friends]);
 
   const formatDateKey = (iso) => {
     const d = new Date(iso || Date.now());

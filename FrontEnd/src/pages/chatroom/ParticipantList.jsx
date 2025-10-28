@@ -1,4 +1,5 @@
 import { useUserStore } from "../../store/userStore";
+import ProfileImage from "../../components/ProfileImage";
 
 // 채팅 참여자 목록
 const ParticipantList = ({
@@ -18,22 +19,18 @@ const ParticipantList = ({
         const prof = !isMe && uid != null ? (profiles?.[uid] || friends?.find?.((f) => f.user_id === uid)) : null;
         const displayName = isMe
           ? me?.nickname || me?.name || u.nickname || u.name
-          : prof?.nickname || prof?.name || u.nickname || u.name;
+          : u.nickname || u.name || prof?.nickname || prof?.name;
         const imgSrc = isMe
-          ? me?.profile_image || u.profile_image || u.avatarUrl
-          : prof?.profile_image || u.profile_image || u.avatarUrl;
+          ? me?.profile_image || u.profile_image 
+          : u.profile_image || prof?.profile_image;
         return (
           <li
-            key={u.id}
+            key={uid ?? displayName}
             className="participant__item"
             onContextMenu={(e) => onContextMenu(e, u)}
           >
             <div className="participant__avatar">
-              {imgSrc ? (
-                <img src={imgSrc} alt={displayName} />
-              ) : (
-                <span>{(displayName || "?").charAt(0)}</span>
-              )}
+              <ProfileImage name={displayName} src={imgSrc || ""} size={28} />
             </div>
             <div className="participant__name">
               {displayName}

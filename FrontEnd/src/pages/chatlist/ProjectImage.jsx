@@ -1,9 +1,200 @@
-// 채팅 대표표 이미지
+import { useMemo } from "react";
+import { useUserStore } from "../../store/userStore";
+import { useChatStore } from "../../store/chatStore";
 import "./ProjectImage.css";
+import ProfileImage from "../../components/ProfileImage";
 
-const ProjectImage = ({ size = 44, unread = 0 }) => {
+// 채팅 대표 이미지 (DM: 상대 프로필, 프로젝트: 2x2 그리드 최대 4명, 나 제외)
+const ProjectImage = ({
+  type = "project",
+  chatId,
+  name,
+  myUserId,
+  participants = [],
+  size = 44,
+  unread = 0,
+}) => {
+  const me = useUserStore((s) => s.me);
+  const profiles = useUserStore((s) => s.profiles);
+  const friends = useUserStore((s) => s.friends);
+  const messages = useChatStore((s) => s.messages);
+
+  const resolveUserById = (uid) => {
+    if (uid == null) return null;
+    return profiles?.[uid] || friends?.find?.((f) => f.user_id === uid) || null;
+  };
+
+  const resolveUserByName = (n) => {
+    if (!n) return null;
+    const byFriend = friends?.find?.(
+      (f) => f.nickname === n || f.name === n,
+    );
+    if (byFriend) return byFriend;
+    // search profiles map
+    if (profiles) {
+      for (const uid of Object.keys(profiles)) {
+        const p = profiles[uid];
+        if (p?.nickname === n || p?.name === n) return p;
+      }
+    }
+    return null;
+  };
+
+  const dmUser = useMemo(() => {
+    if (type !== "dm") return null;
+    const myId = myUserId ?? me?.user_id;
+    // Prefer explicit participants when provided
+    if (Array.isArray(participants) && participants.length > 0) {
+      const other = participants.find(
+        (p) => (p.user_id ?? p.id) !== myId,
+      );
+      if (other) {
+        return (
+          resolveUserById(other.user_id ?? other.id) || {
+            ...other,
+            nickname: other.nickname ?? other.name,
+            profile_image: other.profile_image ?? other.avatarUrl,
+          }
+        );
+      }
+    }
+    // Fallback: try resolve by chat name
+    const u = resolveUserByName(name);
+    return u || null;
+  }, [type, name, participants, friends, profiles, myUserId, me?.user_id]);
+
+  const projectUsers = useMemo(() => {
+    if (type !== "project") return [];
+    const myId = myUserId ?? me?.user_id;
+    // Prefer explicit participants when provided
+    if (Array.isArray(participants) && participants.length > 0) {
+      const others = participants.filter(
+        (p) => (p.user_id ?? p.id) !== myId,
+      );
+      const resolved = others
+        .map((p) => {
+          const uid = p.user_id ?? p.id;
+          return (
+            resolveUserById(uid) || {
+              ...p,
+              nickname: p.nickname ?? p.name,
+              profile_image: p.profile_image ?? p.avatarUrl,
+            }
+          );
+        })
+        .filter(Boolean)
+        .slice(0, 4);
+      return resolved;
+    }
+    // Fallback: derive from messages (recent unique senders excluding me)
+    const pid = String(chatId ?? "");
+    const list = messages?.[pid] || [];
+    const senderIds = [];
+    for (let i = list.length - 1; i >= 0 && senderIds.length < 32; i--) {
+      const sidRaw = list[i]?.sender_id;
+      const sid = sidRaw == null ? null : Number(sidRaw);
+      if (sid == null) continue;
+      if (sid === myId) continue;
+      if (!senderIds.includes(sid)) senderIds.push(sid);
+    }
+    return senderIds
+      .map((uid) => resolveUserById(uid))
+      .filter(Boolean)
+      .slice(0, 4);
+  }, [type, participants, chatId, messages, profiles, friends, myUserId, me?.user_id]);
+
+  const renderInitial = (displayName) => (
+    <span>{(displayName || "?").charAt(0)}</span>
+  );
+
+  const cellStyle = {
+    width: "50%",
+    height: "50%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  };
+
+  const imgStyle = { width: "100%", height: "100%", objectFit: "cover" };
+
   return (
-    <div className="project-image" style={{ width: size, height: size }}>
+    <div className="project-image" style={{ width: size, height: size, position: "relative" }}>
+      {type === "dm" ? (
+        <div style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <ProfileImage
+            name={dmUser?.nickname || dmUser?.name || name}
+            src={dmUser?.profile_image || ""}
+            size={size}
+          />
+        </div>
+      ) : (
+        (() => {
+          const count = projectUsers.length;
+          const wrapStyle = { width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", position: "relative" };
+          const renderAvatar = (u, key, stylePx) => {
+            const displayName = u?.nickname || u?.name || name;
+            const sz = stylePx.size;
+            const pos = stylePx.pos;
+            return (
+              <div key={key} style={{ position: "absolute", left: pos.left, right: pos.right, top: pos.top, bottom: pos.bottom }}>
+                <ProfileImage name={displayName} src={u?.profile_image || ""} size={sz} />
+              </div>
+            );
+          };
+
+          if (count <= 1) {
+            // Single other participant (rare in project). Fill whole area.
+            return (
+              <div style={wrapStyle}>
+                {projectUsers[0]
+                  ? renderAvatar(projectUsers[0], 0, { size: size, pos: { left: 0, top: 0 } })
+                  : null}
+              </div>
+            );
+          }
+          if (count === 2) {
+            // Two avatars diagonal layout (approx like the sample):
+            // top-left and bottom-right, each ~70% size with slight overlap
+            const sz = 0.7; // 70%
+            const px = Math.round(size * sz);
+            return (
+              <div style={wrapStyle}>
+                {renderAvatar(projectUsers[0], 0, { size: px, pos: { left: 0, top: 0 } })}
+                {renderAvatar(projectUsers[1], 1, { size: px, pos: { right: 0, bottom: 0 } })}
+              </div>
+            );
+          }
+          if (count === 3) {
+            // Triangle layout: one at top-center, two at bottom left/right, each ~58%
+            const sz = 0.58;
+            const px = Math.round(size * sz);
+            return (
+              <div style={wrapStyle}>
+                <div style={{ position: "absolute", left: "50%", transform: "translateX(-50%)", top: 0 }}>
+                  <ProfileImage name={projectUsers[0]?.nickname || projectUsers[0]?.name || name} src={projectUsers[0]?.profile_image || ""} size={px} />
+                </div>
+                {renderAvatar(projectUsers[1], 1, { size: px, pos: { left: 0, bottom: 0 } })}
+                {renderAvatar(projectUsers[2], 2, { size: px, pos: { right: 0, bottom: 0 } })}
+              </div>
+            );
+          }
+          // 4 or more: 2x2 grid of first 4
+          return (
+            <div style={{ width: "100%", height: "100%", display: "flex", flexWrap: "wrap", borderRadius: 8, overflow: "hidden" }}>
+              {[0, 1, 2, 3].map((idx) => {
+                const u = projectUsers[idx];
+                const displayName = u?.nickname || u?.name;
+                return (
+                  <div key={idx} style={cellStyle}>
+                    <ProfileImage name={displayName || name} src={u?.profile_image || ""} size={Math.floor(size / 2)} />
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()
+      )}
       {unread > 0 && <span className="project-image__badge">{unread}</span>}
     </div>
   );
