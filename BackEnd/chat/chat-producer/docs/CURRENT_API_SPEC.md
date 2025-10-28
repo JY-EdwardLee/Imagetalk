@@ -1,7 +1,7 @@
-# 📚 PlayCon Chat API 명세서 (현재 구현 상태)
+# 📚 PlayCon Chat API 명세서 (최신 버전)
 
-**버전**: 1.0.0  
-**기준일**: 2025-10-28  
+**버전**: 2.0.0  
+**업데이트일**: 2025-10-28  
 **Base URL**: `http://localhost:8001` (로컬), `https://dev.ssafy-playcon.co.kr` (배포)
 
 ---
@@ -10,30 +10,36 @@
 
 ### ✅ **완료된 기능**
 
-- **REST API**: 채팅 메시지 조회, 프로젝트 멤버 조회
-- **WebSocket**: 실시간 채팅
-- **Kafka**: 메시지 큐잉
-- **DB 저장**: chat_messages 테이블에 저장
+- **WebSocket 중심**: 모든 메시지가 WebSocket으로 처리
+- **텍스트 메시지**: 즉시 브로드캐스트 + 비동기 DB 저장
+- **이미지 메시지**: 동기 처리 (media-producer 호출, 캔버스 생성, DB 저장)
+- **실시간 채팅**: WebSocket 기반 양방향 통신
+- **캔버스 API**: 미디어 파일 관리, 캔버스 생성, 레이어 관리
+- **Kafka**: 메시지 큐잉 및 이벤트 처리
+- **DB 저장**: messages 테이블에 저장 (실제 DB 테이블명)
 
-### ❌ **아직 미구현**
+### 🔧 **인증 방식**
 
-- 캔버스 API (구조만 있음, 로직 미완성)
-- 이미지 업로드 API
-- 메시지 수정/삭제 API
+- **JWT 토큰**: Authorization 헤더에 `Bearer <token>` 형식으로 전달
+- **자동 사용자 추출**: JWT 토큰에서 `user_id` 자동 추출
 
 ---
 
-## 1. 채팅 API
+## 1. 채팅 API (`/chat`)
 
-### 1.1 채팅방 목록 조회
+### 1.1 프로젝트 목록 조회
 
-**엔드포인트**: `GET /chatrooms`
+**엔드포인트**: `GET /chat/projects`
 
-**설명**: 사용자가 속한 모든 채팅방 목록을 조회합니다. 각 채팅방의 최근 메시지와 기본 정보를 포함합니다.
+**설명**: 사용자가 속한 모든 프로젝트(채팅방) 목록을 조회합니다. JWT 토큰에서 사용자 ID를 자동 추출합니다.
 
-**파라미터**:
+**인증**: JWT 토큰 필요
 
-- `user_id` (query, required): 사용자 ID
+**헤더**:
+
+```
+Authorization: Bearer <jwt-token>
+```
 
 **응답 예시**:
 
@@ -41,7 +47,7 @@
 {
   "status": "success",
   "user_id": 4,
-  "chatrooms": [
+  "projects": [
     {
       "project_id": 1,
       "project_name": "프로젝트 A",
@@ -57,29 +63,11 @@
         "created_at": "2025-01-28T10:30:00"
       },
       "has_image": false,
-      "unread_count": 3,
-      "joined_at": "2025-01-28T09:00:00"
-    },
-    {
-      "project_id": 2,
-      "project_name": "프로젝트 B",
-      "project_description": "이미지 프로젝트",
-      "owner_id": 5,
-      "member_count": 3,
-      "last_message": {
-        "message_id": 124,
-        "sender_id": 5,
-        "content": "이미지 업로드",
-        "message_type": "IMAGE",
-        "canvas_id": 456,
-        "created_at": "2025-01-28T11:00:00"
-      },
-      "has_image": true,
       "unread_count": 0,
-      "joined_at": "2025-01-28T08:00:00"
+      "joined_at": "2025-01-28T09:00:00"
     }
   ],
-  "total_count": 2
+  "total_count": 1
 }
 ```
 
@@ -105,7 +93,7 @@
 
 **엔드포인트**: `GET /chat/projects/{project_id}/messages`
 
-**설명**: 채팅방의 이전 메시지를 조회합니다. **실제 DB의 `messages` 테이블에서 조회**합니다.
+**설명**: 특정 프로젝트의 모든 채팅 메시지를 조회합니다. **실제 DB의 `messages` 테이블에서 조회**합니다.
 
 **파라미터**:
 
@@ -131,7 +119,7 @@
     {
       "message_id": 2,
       "sender_id": 123,
-      "content": "이미지 업로드",
+      "content": "https://dev.ssafy-playcon.co.kr/media/123/image_20251028_132500.png",
       "message_type": "IMAGE",
       "canvas_id": 456,
       "is_updated": false,
@@ -139,8 +127,8 @@
       "updated_at": null,
       "media": {
         "media_id": 789,
-        "file_name": "image.png",
-        "file_url": "https://example.com/image.png",
+        "file_name": "image_20251028_132500.png",
+        "file_url": "https://dev.ssafy-playcon.co.kr/media/123/image_20251028_132500.png",
         "version": 1
       }
     }
@@ -154,12 +142,18 @@
 - `message_id`: 메시지 고유 ID
 - `sender_id`: 발신자 사용자 ID
 - `content`: 메시지 내용
+  - **텍스트 메시지**: 실제 텍스트 내용
+  - **이미지 메시지**: EC2에서 생성된 실제 이미지 URL (예: `https://dev.ssafy-playcon.co.kr/media/123/image.png`)
 - `message_type`: 메시지 타입 (`TEXT`, `IMAGE`, `NOTICE`)
 - `canvas_id`: 캔버스 ID (이미지 메시지인 경우, 텍스트 메시지는 `null`)
 - `is_updated`: 메시지 수정 여부
 - `created_at`: 생성 시간
 - `updated_at`: 수정 시간
-- `media`: 이미지 메시지인 경우 미디어 정보 (선택적)
+- `media`: 이미지 메시지인 경우 미디어 파일 상세 정보 (선택적)
+  - `media_id`: 미디어 파일 ID
+  - `file_name`: 원본 파일명
+  - `file_url`: 실제 이미지 URL
+  - `version`: 파일 버전
 
 **프론트엔드 구분 로직**:
 
@@ -167,15 +161,22 @@
 // 텍스트 메시지
 if (message.message_type === "TEXT" && message.canvas_id === null) {
   // 텍스트 메시지 표시
+  displayTextMessage(message.content);
 }
 
 // 이미지 메시지 (캔버스 페이지 이동 가능)
 if (message.message_type === "IMAGE" && message.canvas_id !== null) {
-  // 이미지 클릭 시 캔버스 페이지로 이동: /canvas/{canvas_id}
+  // 이미지 표시 (content에 실제 이미지 URL이 있음)
+  displayImageMessage(message.content); // https://dev.ssafy-playcon.co.kr/media/123/image.png
+
+  // 이미지 클릭 시 캔버스 페이지로 이동
+  imageElement.onclick = () => {
+    window.location.href = `/canvas/${message.canvas_id}`;
+  };
 }
 ```
 
-**테이블**: `messages` (대소문자 구분)
+**테이블**: `messages`
 
 ---
 
@@ -199,23 +200,23 @@ if (message.message_type === "IMAGE" && message.canvas_id !== null) {
     {
       "user_id": 123,
       "role": "OWNER",
-      "joined_at": "2025-10-28T08:00:00",
+      "joined_at": "2025-10-28T13:00:00",
       "user_info": {
-        "name": "홍길동",
-        "nickname": "gil-dong",
-        "profile_image": "https://...",
-        "email": "hong@example.com"
+        "name": "Alice",
+        "nickname": "alice",
+        "profile_image": "http://example.com/alice.jpg",
+        "email": "alice@example.com"
       }
     },
     {
       "user_id": 456,
       "role": "MEMBER",
-      "joined_at": "2025-10-28T09:00:00",
+      "joined_at": "2025-10-28T13:05:00",
       "user_info": {
-        "name": "김철수",
-        "nickname": "chul-soo",
-        "profile_image": "https://...",
-        "email": "kim@example.com"
+        "name": "Bob",
+        "nickname": "bob",
+        "profile_image": "http://example.com/bob.jpg",
+        "email": "bob@example.com"
       }
     }
   ],
@@ -227,201 +228,629 @@ if (message.message_type === "IMAGE" && message.canvas_id !== null) {
 
 ---
 
-### 1.4 테스트용 메시지 전송
+### 1.3 사용자 정보 조회
 
-**엔드포인트**: `POST /chat/send-message`
+**엔드포인트**: `GET /chat/users/{user_id}`
 
-**설명**: Kafka를 통해 메시지를 전송합니다 (테스트용).
+**설명**: 특정 사용자의 기본 정보를 조회합니다.
+
+**파라미터**:
+
+- `user_id` (path, required): 사용자 ID
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "user": {
+    "user_id": 123,
+    "name": "Alice",
+    "nickname": "alice",
+    "profile_image": "http://example.com/alice.jpg",
+    "email": "alice@example.com"
+  }
+}
+```
+
+**테이블**: `users`
+
+---
+
+## 2. 캔버스 API (`/canvas`)
+
+### 2.1 미디어 파일 조회 (프로젝트별)
+
+**엔드포인트**: `GET /canvas/projects/{project_id}/media`
+
+**설명**: 특정 프로젝트에 업로드된 모든 미디어 파일 목록을 조회합니다.
+
+**파라미터**:
+
+- `project_id` (path, required): 프로젝트 ID
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "project_id": 1,
+  "media_files": [
+    {
+      "media_id": 1,
+      "file_name": "image1.png",
+      "file_url": "http://example.com/image1.png",
+      "uploader_id": 123,
+      "version": 1,
+      "created_at": "2025-10-28T10:00:00"
+    }
+  ],
+  "count": 1
+}
+```
+
+**테이블**: `media_files`
+
+---
+
+### 2.2 특정 미디어 파일 조회
+
+**엔드포인트**: `GET /canvas/media/{media_id}`
+
+**설명**: 특정 미디어 파일의 상세 정보를 조회합니다.
+
+**파라미터**:
+
+- `media_id` (path, required): 미디어 파일 ID
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "media_file": {
+    "media_id": 1,
+    "project_id": 1,
+    "message_id": 101,
+    "uploader_id": 123,
+    "file_name": "image1.png",
+    "file_url": "http://example.com/image1.png",
+    "version": 1,
+    "created_at": "2025-10-28T10:00:00"
+  }
+}
+```
+
+**테이블**: `media_files`
+
+---
+
+### 2.3 캔버스 방 생성
+
+**엔드포인트**: `POST /canvas/create`
+
+**설명**: 새로운 캔버스 방을 생성합니다. (이미지 메시지 업로드 시 자동 생성)
+
+**요청 바디**:
+
+```json
+{
+  "media_id": 1,
+  "project_id": 1,
+  "creator_id": 123,
+  "title": "새로운 캔버스"
+}
+```
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "message": "캔버스 방 생성 완료",
+  "canvas_id": 1
+}
+```
+
+**테이블**: `canvas_rooms`
+
+---
+
+### 2.4 캔버스 방 정보 조회
+
+**엔드포인트**: `GET /canvas/{canvas_id}`
+
+**설명**: 특정 캔버스 방의 상세 정보를 조회합니다.
+
+**파라미터**:
+
+- `canvas_id` (path, required): 캔버스 ID
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "canvas_room": {
+    "canvas_id": 1,
+    "media_id": 1,
+    "creator_id": 123,
+    "project_id": 1,
+    "title": "새로운 캔버스",
+    "is_active": true,
+    "created_at": "2025-10-28T10:00:00",
+    "media_file": {
+      "media_id": 1,
+      "file_url": "http://example.com/image1.png"
+    }
+  }
+}
+```
+
+**테이블**: `canvas_rooms`, `media_files`
+
+---
+
+### 2.5 캔버스 레이어 목록 조회
+
+**엔드포인트**: `GET /canvas/{canvas_id}/layers`
+
+**설명**: 특정 캔버스 방의 모든 레이어 목록을 조회합니다.
+
+**파라미터**:
+
+- `canvas_id` (path, required): 캔버스 ID
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "canvas_id": 1,
+  "layers": [
+    {
+      "canvas_layer_id": 1,
+      "user_id": 123,
+      "layer_name": "Alice's Layer",
+      "is_visible": true,
+      "created_at": "2025-10-28T10:05:00"
+    }
+  ],
+  "count": 1
+}
+```
+
+**테이블**: `canvas_layers`
+
+---
+
+### 2.6 레이어 객체 목록 조회
+
+**엔드포인트**: `GET /canvas/layers/{layer_id}/objects`
+
+**설명**: 특정 레이어에 속한 모든 객체 목록을 조회합니다.
+
+**파라미터**:
+
+- `layer_id` (path, required): 레이어 ID
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "canvas_layer_id": 1,
+  "objects": [
+    {
+      "canvas_layer_object_id": 1,
+      "object_type": "LINE",
+      "x": 10,
+      "y": 20,
+      "points": null,
+      "fill": null,
+      "stroke": "#FF0000",
+      "radius": null,
+      "width": null,
+      "height": null,
+      "z_index": 0,
+      "created_at": "2025-10-28T10:10:00",
+      "updated_at": "2025-10-28T10:10:00"
+    }
+  ],
+  "count": 1
+}
+```
+
+**테이블**: `canvas_layer_objects`
+
+---
+
+### 2.7 레이어 가시성 토글
+
+**엔드포인트**: `PUT /canvas/layers/{layer_id}/toggle`
+
+**설명**: 특정 레이어의 가시성(`is_visible`)을 토글합니다.
+
+**파라미터**:
+
+- `layer_id` (path, required): 레이어 ID
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "message": "레이어 가시성 토글 완료",
+  "canvas_layer_id": 1,
+  "is_visible": false
+}
+```
+
+**테이블**: `canvas_layers`
+
+---
+
+## 3. WebSocket API
+
+### 3.1 실시간 채팅
+
+**엔드포인트**: `WS /ws`
+
+**설명**: 실시간 채팅을 위한 WebSocket 연결입니다.
+
+**연결 URL**:
+
+```
+ws://localhost:8001/ws?user_id=123&project_id=456
+```
 
 **파라미터**:
 
 - `user_id` (query, required): 사용자 ID
 - `project_id` (query, required): 프로젝트 ID
-- `content` (query, required): 메시지 내용
 
-**예시**:
+**메시지 형식**:
 
-```bash
-POST /chat/send-message?user_id=123&project_id=1&content=안녕하세요
-```
-
-**응답**:
-
-```json
-{
-  "message": "메시지가 백그라운드에서 전송됩니다.",
-  "status": "success",
-  "user_id": 123,
-  "project_id": 1,
-  "content": "안녕하세요"
-}
-```
-
----
-
-### 1.4 서비스 정보 조회
-
-**엔드포인트**: `GET /chat/`
-
-**응답**:
-
-```json
-{
-  "service": "Chat Service (Project-based)",
-  "status": "running",
-  "port": 8001,
-  "active_connections": 0,
-  "active_projects": 0,
-  "kafka_topics": ["chat-messages", "user-events", "system-events"]
-}
-```
-
----
-
-### 1.5 헬스 체크
-
-**엔드포인트**: `GET /chat/health`
-
-**응답**:
-
-```json
-{
-  "status": "healthy",
-  "active_connections": 0,
-  "active_projects": 0,
-  "projects": []
-}
-```
-
----
-
-## 2. WebSocket API
-
-### 2.1 실시간 채팅
-
-**엔드포인트**: `WS /ws?user_id={user_id}&project_id={project_id}`
-
-**설명**: 실시간 채팅을 위한 WebSocket 연결입니다.
-
-**연결 예시**:
-
-```javascript
-const ws = new WebSocket("ws://localhost:8001/ws?user_id=123&project_id=1");
-```
-
-**메시지 전송**:
+**클라이언트 → 서버**:
 
 ```json
 {
   "type": "message",
-  "content": "안녕하세요!"
+  "content": "안녕하세요!",
+  "message_type": "TEXT"
 }
 ```
 
-**수신 메시지 타입**:
+```json
+{
+  "type": "message",
+  "message_type": "IMAGE",
+  "image_data": {
+    "base64": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...",
+    "file_extension": "png",
+    "file_name": "image.png"
+  }
+}
+```
+
+**서버 → 클라이언트**:
+
+```json
+{
+  "type": "connection_established",
+  "message": "채팅 서버에 연결되었습니다.",
+  "user_id": 123,
+  "project_id": 456,
+  "timestamp": "2025-10-28T13:30:00"
+}
+```
+
+```json
+{
+  "type": "message",
+  "user_id": 123,
+  "room_id": "456",
+  "content": "안녕하세요!",
+  "message_type": "TEXT",
+  "canvas_id": null,
+  "message_id": 789,
+  "timestamp": "2025-10-28T13:30:00"
+}
+```
+
+```json
+{
+  "type": "image_processing",
+  "message": "이미지 처리 중...",
+  "timestamp": "2025-10-28T13:30:00"
+}
+```
+
+```json
+{
+  "type": "message",
+  "user_id": 123,
+  "room_id": "456",
+  "content": "https://dev.ssafy-playcon.co.kr/media/123/image_20251028_132500.png",
+  "message_type": "IMAGE",
+  "canvas_id": 456,
+  "message_id": 790,
+  "timestamp": "2025-10-28T13:31:00"
+}
+```
+
+```json
+{
+  "type": "user_joined",
+  "user_id": 124,
+  "message": "사용자 124가 입장했습니다.",
+  "timestamp": "2025-10-28T13:30:00"
+}
+```
+
+**이벤트 타입**:
 
 - `connection_established`: 연결 성공
 - `message`: 채팅 메시지
-- `user_joined`: 사용자 입장 알림
-- `user_left`: 사용자 퇴장 알림
-- `pong`: Ping 응답
-
-**동작 흐름**:
-
-1. WebSocket 연결 시 Kafka로 `user_joined` 이벤트 전송
-2. 메시지 전송 시 Kafka로 `chat-messages` 토픽에 전송
-3. chat-consumer가 Kafka에서 받아서 DB(`messages` 테이블)에 저장
-4. 같은 채팅방의 모든 사용자에게 실시간 브로드캐스트
+- `image_processing`: 이미지 처리 중 (이미지 메시지 전용)
+- `user_joined`: 사용자 입장
+- `user_left`: 사용자 퇴장
+- `error`: 오류 메시지
 
 ---
 
-## 3. 데이터 흐름
+### 3.2 실시간 캔버스 피드백
 
-### 메시지 전송 흐름
+**엔드포인트**: `WS /canvas/ws/{canvas_id}`
+
+**설명**: 실시간 캔버스 피드백을 위한 WebSocket 연결입니다.
+
+**연결 URL**:
 
 ```
-[프론트엔드] → WebSocket → [chat-producer]
-                                      ↓
-                                   [Kafka]
-                                      ↓
-                              [chat-consumer]
-                                      ↓
-                                  [MySQL DB]
-                               (messages 테이블)
+ws://localhost:8001/canvas/ws/123
 ```
 
-### 실제 DB 테이블
+**파라미터**:
 
-- **`messages`** (대소문자 구분): 채팅 메시지 저장
+- `canvas_id` (path, required): 캔버스 ID
 
-  - `message_id`, `project_id`, `sender_id`, `content`, `message_type`, `created_at` 등
+**메시지 형식**:
 
-- **`chat_messages`** (다른 테이블, 현재 사용 안 함)
-  - 실제로는 사용하지 않음
-  - WebSocket에서 받은 메시지는 `messages` 테이블에 저장됨
+**클라이언트 → 서버**:
+
+```json
+{
+  "type": "create_object",
+  "object_type": "LINE",
+  "x": 10,
+  "y": 20,
+  "stroke": "#FF0000"
+}
+```
+
+```json
+{
+  "type": "update_object",
+  "object_id": 1,
+  "x": 15,
+  "y": 25
+}
+```
+
+```json
+{
+  "type": "delete_object",
+  "object_id": 1
+}
+```
+
+```json
+{
+  "type": "toggle_layer",
+  "layer_id": 1
+}
+```
+
+**서버 → 클라이언트**:
+
+```json
+{
+  "type": "object_created",
+  "object_id": 1,
+  "user_id": 123,
+  "object_type": "LINE",
+  "x": 10,
+  "y": 20,
+  "stroke": "#FF0000",
+  "timestamp": "2025-10-28T13:30:00"
+}
+```
+
+**이벤트 타입**:
+
+- `object_created`: 객체 생성
+- `object_updated`: 객체 수정
+- `object_deleted`: 객체 삭제
+- `layer_toggled`: 레이어 가시성 변경
+- `user_joined`: 사용자 입장
+- `user_left`: 사용자 퇴장
 
 ---
 
-## 4. 테스트 방법
+## 4. 에러 응답
 
-### 1. Swagger UI
+### 4.1 공통 에러 형식
+
+```json
+{
+  "detail": "에러 메시지"
+}
+```
+
+### 4.2 HTTP 상태 코드
+
+- `200`: 성공
+- `400`: 잘못된 요청
+- `401`: 인증 실패 (JWT 토큰 없음 또는 유효하지 않음)
+- `404`: 리소스를 찾을 수 없음
+- `500`: 서버 내부 오류
+
+### 4.3 인증 에러 예시
+
+```json
+{
+  "detail": "Authorization 헤더가 필요합니다"
+}
+```
+
+```json
+{
+  "detail": "토큰이 만료되었습니다"
+}
+```
+
+---
+
+## 5. 데이터베이스 스키마
+
+### 5.1 주요 테이블
+
+- `messages`: 채팅 메시지
+- `projects`: 프로젝트 정보
+- `project_members`: 프로젝트 멤버
+- `users`: 사용자 정보
+- `media_files`: 미디어 파일
+- `canvas_rooms`: 캔버스 방
+- `canvas_layers`: 캔버스 레이어
+- `canvas_layer_objects`: 캔버스 레이어 객체
+
+### 5.2 메시지 타입
+
+- `TEXT`: 텍스트 메시지
+- `IMAGE`: 이미지 메시지 (캔버스 연결됨)
+- `NOTICE`: 시스템 알림
+
+---
+
+## 6. 개발 가이드
+
+### 6.1 Swagger UI 접속
 
 ```
 http://localhost:8001/docs
 ```
 
-### 2. 메시지 전송 테스트
+### 6.2 JWT 토큰 설정
 
-```bash
-curl -X POST "http://localhost:8001/chat/send-message?user_id=123&project_id=1&content=테스트"
+Swagger UI에서 "Authorize" 버튼 클릭 후:
+
+```
+Bearer <your-jwt-token>
 ```
 
-### 3. 메시지 조회 테스트
+### 6.3 WebSocket 테스트
 
-```bash
-curl "http://localhost:8001/chat/projects/1/messages"
-```
+WebSocket은 Swagger UI에서 직접 테스트할 수 없으므로 별도 도구 사용:
 
-### 4. WebSocket 테스트
+- 브라우저 개발자 도구
+- Postman
+- WebSocket 테스트 도구
+
+### 6.4 프론트엔드 연동 예시
 
 ```javascript
-const ws = new WebSocket("ws://localhost:8001/ws?user_id=123&project_id=1");
-ws.onmessage = (e) => console.log(JSON.parse(e.data));
+// 프로젝트 목록 조회
+const response = await fetch("/chat/projects", {
+  headers: {
+    Authorization: "Bearer " + token,
+  },
+});
+const data = await response.json();
+
+// WebSocket 연결
+const ws = new WebSocket("ws://localhost:8001/ws?user_id=123&project_id=456");
+
+// 텍스트 메시지 전송 (즉시 브로드캐스트)
+ws.send(
+  JSON.stringify({
+    type: "message",
+    content: "안녕하세요!",
+    message_type: "TEXT",
+  })
+);
+
+// 이미지 메시지 전송 (동기 처리)
+const fileInput = document.getElementById("imageInput");
+const file = fileInput.files[0];
+
+if (file) {
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const base64 = e.target.result;
+
+    ws.send(
+      JSON.stringify({
+        type: "message",
+        message_type: "IMAGE",
+        image_data: {
+          base64: base64,
+          file_extension: file.name.split(".").pop(),
+          file_name: file.name,
+        },
+      })
+    );
+  };
+  reader.readAsDataURL(file);
+}
+
+// WebSocket 메시지 수신 처리
+ws.onmessage = function (event) {
+  const data = JSON.parse(event.data);
+
+  switch (data.type) {
+    case "message":
+      if (data.message_type === "TEXT") {
+        displayTextMessage(data.content);
+      } else if (data.message_type === "IMAGE") {
+        displayImageMessage(data.content, data.canvas_id);
+      }
+      break;
+    case "image_processing":
+      showLoadingMessage(data.message);
+      break;
+    case "error":
+      showErrorMessage(data.message);
+      break;
+  }
+};
 ```
 
 ---
 
-## 5. 주의사항
+## 7. 변경 사항 (v2.0.0)
 
-### ⚠️ **중요한 점**
+### 7.1 제거된 API
 
-1. **테이블 이름**: `messages`를 사용 (소문자)
-2. **Kafka 토픽**: `chat-messages` (실제 DB 저장용)
-3. **WebSocket**: 실시간 통신만 담당, DB 저장은 chat-consumer가 처리
-4. **프로젝트 ID**: 실제 DB의 `project_id` 값을 사용해야 함
+- ~~`GET /chat/chatrooms`~~ - 하위 호환성용 (제거됨)
+- ~~`POST /chat/send-message`~~ - REST API 방식 (WebSocket으로 대체)
+- ~~`POST /chat/upload-image`~~ - REST API 방식 (WebSocket으로 대체)
 
-### 📝 **프론트엔드 개발 시 주의**
+### 7.2 변경된 API
 
-- WebSocket 연결은 `project_id=1`이 실제 DB에 존재해야 함
-- 메시지는 WebSocket으로 전송하면 자동으로 DB에 저장됨
-- 이전 메시지는 REST API로 조회 가능
+- `GET /chat/projects` - JWT 토큰 기반 인증으로 변경
 
----
+### 7.3 추가된 기능
 
-## 6. 환경 설정
-
-### 로컬 개발
-
-- DB: `15.134.72.103:8080` (서버 MySQL)
-- Kafka: `localhost:9093` (로컬 Kafka)
-- Redis: 연결 실패 (추후 인프라팀 협의 필요)
-
-### 배포 환경
-
-- DB: `infra_mysql:3306` (Jenkins Credentials)
-- Kafka: `infra_kafka:9092` (Jenkins Credentials)
-- Redis: `infra_redis:6379` (Jenkins Credentials)
+- **WebSocket 중심 설계**: 모든 메시지가 WebSocket으로 처리
+- **텍스트 메시지**: 즉시 브로드캐스트 + 비동기 DB 저장
+- **이미지 메시지**: 동기 처리 (Base64 → media-producer → 캔버스 생성)
+- **실시간 피드백**: 이미지 처리 중 로딩 메시지
+- **완전한 캔버스 API**: 미디어 파일 관리, 캔버스 생성, 레이어 관리
+- **실시간 캔버스 피드백 WebSocket**
 
 ---
 
-**프론트엔드 연동 시 이 문서를 기준으로 개발하시면 됩니다!**
+**문서 작성자**: Backend Team  
+**최종 업데이트**: 2025-10-28  
+**문서 버전**: 2.0.0
