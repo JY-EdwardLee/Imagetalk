@@ -15,4 +15,10 @@ class settings(BaseSettings):
     PRODUCER_CLIENT_ID: str = 'media-consumer-client'
     KAFKA_ADMIN_CLIENT: str = 'media-consumer-admin-client'
 
+    DB_HOST: str = 'localhost'
+    DB_PORT: int = 3306
+    DB_USER: str = 'root'
+    DB_PASSWORD: str = '!ssafy1304'
+    DB_NAME: str = 'local'
+
 settings = settings()

@@ -69,3 +69,7 @@ async def produce_message(
     # 메타데이터를 kafka로 전송
     background_tasks.add_task(produce_media_producer_message, produce_message)
     return ResponseMessage(message="파일이 성공적으로 업로드 됐습니다.")
+
+@router.post("/media/producer/test/", summary="테스트")
+async def test():
+    return {"message": "test"}

@@ -1,6 +1,8 @@
-from media.db.database import get_db
+import sys
+import os
 import json
 
+from db.database import get_db
 
 def process_message(message):
     """

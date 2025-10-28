@@ -25,6 +25,8 @@ class MediaFile(Base):
 
 class CanvasRoom(Base):
     """캔버스 방 모델"""
+    __tablename__ = "canvas_rooms"
+    
     canvas_id = Column(BigInteger, primary_key=True, autoincrement=True)
     project_id = Column(BigInteger, nullable=False, index=True)
     created_by = Column(BigInteger, nullable=False)
@@ -39,7 +41,7 @@ class CanvasLayer(Base):
     __tablename__ = "canvas_layers"
     
     canvas_layer_id = Column(BigInteger, primary_key=True, autoincrement=True)
-    canvas_id = Column(BigInteger, ForeignKey("canvas_rooms.canvas_id"), nullable=False<｜place▁holder▁no▁442｜>, index=True)
+    canvas_id = Column(BigInteger, ForeignKey("canvas_rooms.canvas_id"), nullable=False, index=True)
     user_id = Column(BigInteger, nullable=False, index=True)
     layer_name = Column(String(100), nullable=False)
     is_visible = Column(Boolean, default=True)

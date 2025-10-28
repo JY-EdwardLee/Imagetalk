@@ -36,7 +36,6 @@ services:
     build: ./media/media-consumer
     ports:
       - "8086:8080"
-    command: ["python", "-u", "consumer_script.py"]
     depends_on:
       kafka:
         condition: service_healthy

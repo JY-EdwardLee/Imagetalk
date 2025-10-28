@@ -3,7 +3,7 @@ from json import loads
 from asyncio import Event
 import json
 import asyncio
-from core.config import config
+from core.config import settings
 from services.media_service import process_message
 
 # serializer
@@ -18,11 +18,11 @@ def json_deserializer(message):
 
 def create_kafka_consumer():
     consumer = KafkaConsumer(
-        config.KAFKA_TOPIC,
-        bootstrap_servers=[config.KAFKA_BROKER_URL],
+        settings.KAFKA_TOPIC,
+        bootstrap_servers=[settings.KAFKA_BROKER_URL],
         auto_offset_reset='earliest', # 가장 앞에서부터 메시지를 가져온다.
         enable_auto_commit=True,
-        group_id=config.PRODUCER_CLIENT_ID,  # Using PRODUCER_CLIENT_ID as consumer group
+        group_id=settings.PRODUCER_CLIENT_ID,  # Using PRODUCER_CLIENT_ID as consumer group
         value_deserializer=json_deserializer
     )
     return consumer
