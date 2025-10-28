@@ -85,19 +85,18 @@ pipeline {
                                     // 3. Swarm 배포 (update or create)
                                     timeout(time: 1, unit: 'MINUTES') {
                                         sh """
-                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "
                                                 if docker service inspect ${svc.name} >/dev/null 2>&1; then
-                                                    # 서비스가 존재하면 update
-                                                    ENV_ARGS=""
-                                                    while IFS="=" read -r key value || [ -n "\$key" ]; do
-                                                        [[ "\$key" =~ ^[[:space:]]*# ]] && continue
-                                                        [[ -z "\$key" ]] && continue
-                                                        key=\$(echo "\$key" | xargs)
-                                                        value=\$(echo "\$value" | xargs)
-                                                        ENV_ARGS="\$ENV_ARGS --env-add \${key}=\${value}"
-                                                    done < "${ENV_PATH}/${svc.envFile}"
+                                                    ENV_ARGS=\"\"
+                                                    while IFS=\"=\" read -r key value || [ -n \"\$key\" ]; do
+                                                        [[ \"\$key\" =~ ^[[:space:]]*# ]] && continue
+                                                        [[ -z \"\$key\" ]] && continue
+                                                        key=\$(echo \"\$key\" | xargs)
+                                                        value=\$(echo \"\$value\" | xargs)
+                                                        ENV_ARGS=\"\$ENV_ARGS --env-add \${key}=\${value}\"
+                                                    done < \"${ENV_PATH}/${svc.envFile}\"
 
-                                                    eval docker service update \
+                                                    docker service update \
                                                         --with-registry-auth \
                                                         --image ${REGISTRY}/${svc.name}:${svc.hash} \
                                                         \$ENV_ARGS \
@@ -119,7 +118,7 @@ pipeline {
                                                         -p ${svc.hostPort}:${svc.containerPort} \
                                                         ${REGISTRY}/${svc.name}:${svc.hash}
                                                 fi
-                                            '
+                                            "
                                         """
                                     }
                                 }
