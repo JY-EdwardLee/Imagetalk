@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     DB_LOCAL : str = 'local'
     DB_HOST: str = 'host.docker.internal'
-    DB_PORT: int = 3306
+    DB_PORT: str = '3306'
     DB_USER: str = 'root'
     DB_PASSWORD: str = '!ssafy1304'
     DB_NAME: str = 'local'
