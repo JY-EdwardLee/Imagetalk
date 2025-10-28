@@ -64,44 +64,26 @@ const ProjectImage = ({
   }, [type, name, participants, friends, profiles, myUserId, me?.user_id]);
 
   const projectUsers = useMemo(() => {
-    if (type !== "project") return [];
-    const myId = myUserId ?? me?.user_id;
-    // Prefer explicit participants when provided
-    if (Array.isArray(participants) && participants.length > 0) {
-      const others = participants.filter(
-        (p) => (p.user_id ?? p.id) !== myId,
-      );
-      const resolved = others
-        .map((p) => {
-          const uid = p.user_id ?? p.id;
-          return (
-            resolveUserById(uid) || {
-              ...p,
-              nickname: p.nickname ?? p.name,
-              profile_image: p.profile_image ?? p.avatarUrl,
-            }
-          );
-        })
-        .filter(Boolean)
-        .slice(0, 4);
-      return resolved;
-    }
-    // Fallback: derive from messages (recent unique senders excluding me)
-    const pid = String(chatId ?? "");
-    const list = messages?.[pid] || [];
-    const senderIds = [];
-    for (let i = list.length - 1; i >= 0 && senderIds.length < 32; i--) {
-      const sidRaw = list[i]?.sender_id;
-      const sid = sidRaw == null ? null : Number(sidRaw);
-      if (sid == null) continue;
-      if (sid === myId) continue;
-      if (!senderIds.includes(sid)) senderIds.push(sid);
-    }
-    return senderIds
-      .map((uid) => resolveUserById(uid))
+    const myId = Number(myUserId ?? me?.user_id);
+    if (type === "dm") return [];
+    // Show only invited participants passed via props; exclude me
+    const invited = Array.isArray(participants) ? participants : [];
+    const resolved = invited
+      .map((p) => {
+        const uid = Number(p.user_id ?? p.id);
+        if (!uid || uid === myId) return null;
+        // Do not override with store; use incoming data only
+        return {
+          user_id: uid,
+          name: p.name ?? p.nickname ?? "",
+          nickname: p.nickname ?? p.name ?? "",
+          profile_image: p.profile_image ?? "",
+        };
+      })
       .filter(Boolean)
       .slice(0, 4);
-  }, [type, participants, chatId, messages, profiles, friends, myUserId, me?.user_id]);
+    return resolved;
+  }, [type, participants, myUserId, me?.user_id]);
 
   const renderInitial = (displayName) => (
     <span>{(displayName || "?").charAt(0)}</span>
@@ -121,7 +103,7 @@ const ProjectImage = ({
   return (
     <div className="project-image" style={{ width: size, height: size, position: "relative" }}>
       {type === "dm" ? (
-        <div style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ width: "100%", height: "100%", borderRadius: Math.max(12, Math.round(size * 0.22)), overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: "#f6f6f6" }}>
           <ProfileImage
             name={dmUser?.nickname || dmUser?.name || name}
             src={dmUser?.profile_image || ""}
@@ -138,7 +120,17 @@ const ProjectImage = ({
             const pos = stylePx.pos;
             return (
               <div key={key} style={{ position: "absolute", left: pos.left, right: pos.right, top: pos.top, bottom: pos.bottom }}>
-                <ProfileImage name={displayName} src={u?.profile_image || ""} size={sz} />
+                <div style={{
+                  width: sz,
+                  height: sz,
+                  borderRadius: Math.max(10, Math.round(sz * 0.22)),
+                  overflow: "hidden",
+                  border: "2px solid #fff",
+                  boxSizing: "border-box",
+                  background: "#f2f2f2",
+                }}>
+                  <ProfileImage name={displayName} src={u?.profile_image || ""} size={sz} />
+                </div>
               </div>
             );
           };
@@ -172,7 +164,17 @@ const ProjectImage = ({
             return (
               <div style={wrapStyle}>
                 <div style={{ position: "absolute", left: "50%", transform: "translateX(-50%)", top: 0 }}>
-                  <ProfileImage name={projectUsers[0]?.nickname || projectUsers[0]?.name || name} src={projectUsers[0]?.profile_image || ""} size={px} />
+                  <div style={{
+                    width: px,
+                    height: px,
+                    borderRadius: Math.max(10, Math.round(px * 0.22)),
+                    overflow: "hidden",
+                    border: "2px solid #fff",
+                    boxSizing: "border-box",
+                    background: "#f2f2f2",
+                  }}>
+                    <ProfileImage name={projectUsers[0]?.nickname || projectUsers[0]?.name || name} src={projectUsers[0]?.profile_image || ""} size={px} />
+                  </div>
                 </div>
                 {renderAvatar(projectUsers[1], 1, { size: px, pos: { left: 0, bottom: 0 } })}
                 {renderAvatar(projectUsers[2], 2, { size: px, pos: { right: 0, bottom: 0 } })}
@@ -187,7 +189,17 @@ const ProjectImage = ({
                 const displayName = u?.nickname || u?.name;
                 return (
                   <div key={idx} style={cellStyle}>
-                    <ProfileImage name={displayName || name} src={u?.profile_image || ""} size={Math.floor(size / 2)} />
+                    <div style={{
+                      width: "90%",
+                      height: "90%",
+                      borderRadius: 12,
+                      overflow: "hidden",
+                      border: "2px solid #fff",
+                      boxSizing: "border-box",
+                      background: "#f2f2f2",
+                    }}>
+                      <ProfileImage name={displayName || name} src={u?.profile_image || ""} size={Math.floor(size / 2)} />
+                    </div>
                   </div>
                 );
               })}

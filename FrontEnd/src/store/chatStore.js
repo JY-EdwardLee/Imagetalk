@@ -13,8 +13,26 @@ const loadMessages = () => {
 const persistMessages = (messages) => {
   try {
     localStorage.setItem("chat_messages", JSON.stringify(messages));
+    return;
   } catch (e) {
-    console.warn("Failed to persist chat messages to localStorage", e);
+    console.warn("Failed to persist chat messages to localStorage (first attempt)", e);
+  }
+  // Fallback: strip heavy image contents and retry
+  try {
+    const light = {};
+    for (const key of Object.keys(messages || {})) {
+      const arr = Array.isArray(messages[key]) ? messages[key] : [];
+      light[key] = arr.map((m) => {
+        if (m?.message_type === "IMAGE") {
+          const { content, file_url, ...rest } = m || {};
+          return { ...rest, has_image: true };
+        }
+        return m;
+      });
+    }
+    localStorage.setItem("chat_messages", JSON.stringify(light));
+  } catch (e2) {
+    console.warn("Failed to persist chat messages to localStorage (light retry)", e2);
   }
 };
 
@@ -31,8 +49,25 @@ const loadStorageImages = () => {
 const persistStorageImages = (images) => {
   try {
     localStorage.setItem("storage_images", JSON.stringify(images));
+    return;
   } catch (e) {
-    console.warn("Failed to persist storage images to localStorage", e);
+    console.warn("Failed to persist storage images to localStorage (first attempt)", e);
+  }
+  // Fallback: cap the number of images and retry
+  try {
+    let capList = Array.isArray(images) ? images.slice(-100) : [];
+    while (capList.length > 0) {
+      try {
+        localStorage.setItem("storage_images", JSON.stringify(capList));
+        return;
+      } catch {
+        capList = capList.slice(Math.ceil(capList.length / 2)); // shrink by half and retry
+      }
+    }
+    // If all else fails, store empty list
+    localStorage.setItem("storage_images", JSON.stringify([]));
+  } catch (e2) {
+    console.warn("Failed to persist storage images to localStorage (capped retry)", e2);
   }
 };
 
@@ -110,8 +145,8 @@ export const useChatStore = create((set, get) => ({
       type: "project",
       name,
       lastMessage: "",
-      lastTime: "방금",
-      lastTs: Date.now(),
+      lastTime: "",
+      lastTs: 0,
       unread: 0,
     };
     const next = [...chats, newItem];
@@ -138,8 +173,8 @@ export const useChatStore = create((set, get) => ({
       type: "dm",
       name,
       lastMessage: "",
-      lastTime: "방금",
-      lastTs: Date.now(),
+      lastTime: "",
+      lastTs: 0,
       unread: 0,
       participants: Array.isArray(participants) ? participants : undefined,
     };
@@ -245,13 +280,17 @@ export const useChatStore = create((set, get) => ({
         : c,
     );
 
-    // 보관함: 이미지 메시지면 저장
+    // 보관함: 이미지 메시지면 저장 (내가 속한 채팅방만)
     let nextStorage = storageImages;
-    if (msg.message_type === "IMAGE") {
+    const isMember = chats.some((c) => String(c.id) === pid);
+    if (msg.message_type === "IMAGE" && isMember) {
+      const imageSrc = msg.file_url || msg.content;
+      const fallbackId = msg.message_id ?? Date.now();
       const imgItem = {
-        id: msg.message_id,
+        id: fallbackId,
         project_id: Number(projectId),
-        dataUrl: msg.content,
+        dataUrl: imageSrc,
+        file_url: msg.file_url ?? null,
         created_at: msg.created_at,
         sender_id: msg.sender_id,
       };
@@ -331,6 +370,7 @@ export const useChatStore = create((set, get) => ({
   // 로컬스토리지에서 채팅방 목록을 다시 불러와 스토어에 반영 (페이지 입장 시 동기화 용도)
   hydrateChats: () => {
     const next = loadChats();
+    // 보관함 이미지는 여기서 정리하지 않음 (DM 이미지가 초기 로드 시 사라지는 문제 방지)
     set({ chats: next });
   },
 
@@ -380,7 +420,13 @@ export const useChatStore = create((set, get) => ({
     const updated = chats.map((c) => {
       const pid = String(c.id);
       const list = messages[pid] || [];
-      if (!list.length) return c;
+      if (!list.length)
+        return {
+          ...c,
+          lastTs: 0,
+          lastTime: "",
+          lastMessage: "",
+        };
       const last = list[list.length - 1];
       const ts = getMessageTimestampMs(last);
       if (!ts) return c;

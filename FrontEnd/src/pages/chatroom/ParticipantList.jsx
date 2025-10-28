@@ -10,19 +10,17 @@ const ParticipantList = ({
 }) => {
   const me = useUserStore((s) => s.me);
   const profiles = useUserStore((s) => s.profiles);
-  const friends = useUserStore((s) => s.friends);
   return (
     <ul className="participant__list">
       {participants.map((u) => {
         const isMe = u.id === myUserId || u.user_id === myUserId;
         const uid = u.user_id ?? u.id;
-        const prof = !isMe && uid != null ? (profiles?.[uid] || friends?.find?.((f) => f.user_id === uid)) : null;
         const displayName = isMe
           ? me?.nickname || me?.name || u.nickname || u.name
-          : u.nickname || u.name || prof?.nickname || prof?.name;
+          : u.nickname || u.name;
         const imgSrc = isMe
-          ? me?.profile_image || u.profile_image 
-          : u.profile_image || prof?.profile_image;
+          ? me?.profile_image || u.profile_image || u.avatarUrl
+          : u.profile_image;
         return (
           <li
             key={uid ?? displayName}

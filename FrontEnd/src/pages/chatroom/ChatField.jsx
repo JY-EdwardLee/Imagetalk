@@ -31,9 +31,32 @@ const ChatField = ({
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = reader.result;
-        if (typeof dataUrl === "string") {
-          onSendImage(dataUrl, file);
-        }
+        if (typeof dataUrl !== "string") return;
+        // Compress via canvas
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxW = 1280;
+            const maxH = 1280;
+            let { width, height } = img;
+            if (width > maxW || height > maxH) {
+              const ratio = Math.min(maxW / width, maxH / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+            const compressed = canvas.toDataURL("image/jpeg", 0.82);
+            onSendImage(compressed || dataUrl, file);
+          } catch {
+            onSendImage(dataUrl, file);
+          }
+        };
+        img.onerror = () => onSendImage(dataUrl, file);
+        img.src = dataUrl;
       };
       reader.readAsDataURL(file);
     };

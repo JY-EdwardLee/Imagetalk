@@ -1,5 +1,7 @@
 // 채팅 생성 모달
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useUserStore } from "../../store/userStore";
+import ProfileImage from "../../components/ProfileImage";
 import "./ProjectCreateModal.css";
 
 const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
@@ -8,6 +10,25 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const [isPrivate, setIsPrivate] = useState(true);
   const [maxMembers, setMaxMembers] = useState(10);
   const [email, setEmail] = useState("");
+  const friends = useUserStore((s) => s.friends);
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState([]); // user_id[]
+
+  const filteredFriends = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!Array.isArray(friends)) return [];
+    if (!q) return friends;
+    return friends.filter((f) =>
+      (f.nickname || f.name || "").toLowerCase().includes(q) ||
+      (f.email || "").toLowerCase().includes(q),
+    );
+  }, [friends, query]);
+
+  const toggleSelect = (uid) => {
+    setSelected((prev) =>
+      prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid],
+    );
+  };
 
   const handleCreate = () => {
     const cappedMax = Math.min(Number(maxMembers) || 10, 10);
@@ -17,6 +38,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
       is_private: !!isPrivate,
       max_members: cappedMax,
       email: email.trim() || undefined,
+      invited_user_ids: selected,
     });
     onClose();
   };
@@ -92,7 +114,54 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
           </div>
 
           <div className="project-modal__friends">
-            친구 목록 영역(추후 연동)
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <label className="project-modal__label" style={{ margin: 0 }}>친구 선택</label>
+              <div style={{ fontSize: 12, color: "#666" }}>선택 {selected.length}명</div>
+            </div>
+            <input
+              className="project-modal__input"
+              placeholder="이름/이메일 검색"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 10, maxHeight: 220, overflowY: "auto" }}>
+              {filteredFriends.map((f) => {
+                const sel = selected.includes(f.user_id);
+                return (
+                  <button
+                    type="button"
+                    key={f.user_id}
+                    onClick={() => toggleSelect(f.user_id)}
+                    className="project-modal__friendchip"
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: 8,
+                      borderRadius: 10,
+                      border: sel ? "2px solid #4f46e5" : "1px solid #ddd",
+                      background: sel ? "#eef2ff" : "#fff",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <ProfileImage name={f.nickname || f.name} src={f.profile_image || ""} size={28} />
+                    <div style={{ textAlign: "left", overflow: "hidden" }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                        {f.nickname || f.name}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#777", whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                        {f.email || ""}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+              {filteredFriends.length === 0 && (
+                <div style={{ gridColumn: "1 / -1", textAlign: "center", color: "#888", padding: 16 }}>
+                  친구가 없습니다
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="project-modal__actions">

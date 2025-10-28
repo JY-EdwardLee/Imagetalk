@@ -23,6 +23,7 @@ const ChatRoom = () => {
     const key = pid ? String(pid) : null;
     return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
   });
+  const storageImages = useChatStore((s) => s.storageImages);
   const chat = useChatStore((s) => s.chats.find((c) => c.id === pid));
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -82,25 +83,30 @@ const ChatRoom = () => {
         : null;
       return otherEntry ? [meEntry, otherEntry] : [meEntry];
     }
-    // Project: derive from recent unique sender ids + include me
-    const uniq = [];
-    for (let i = messages.length - 1; i >= 0 && uniq.length < 16; i--) {
-      const sid = Number(messages[i]?.sender_id);
-      if (sid == null) continue;
-      if (!uniq.includes(sid)) uniq.push(sid);
-    }
-    // Ensure me is included
-    if (!uniq.includes(myUserId)) uniq.unshift(myUserId);
-    const out = uniq.map((uid, idx) => {
-      const u = resolveById(uid);
+    // Project: use invited participants provided on chat item and ensure 'me' is included
+    const base = Array.isArray(chat?.participants) ? chat.participants : [];
+    const out = base.map((p) => {
+      const uid = Number(p.user_id ?? p.id);
+      const nm = p.nickname || p.name || "";
+      const img = p.profile_image || p.avatarUrl || "";
       return {
-        id: Number(uid),
-        name: u?.nickname || u?.name || (Number(uid) === Number(myUserId) ? "나" : `유저${uid}`),
-        isOwner: Number(uid) === Number(myUserId),
-        avatarUrl: u?.profile_image || u?.avatarUrl || "",
-        profile_image: u?.profile_image || u?.avatarUrl || "",
+        id: uid,
+        name: nm,
+        isOwner: false,
+        avatarUrl: img,
+        profile_image: img,
       };
     });
+    const hasMe = out.some((u) => Number(u.id) === Number(myUserId));
+    if (!hasMe) {
+      out.unshift({
+        id: Number(myUserId),
+        name: me?.nickname || me?.name || "나",
+        isOwner: true,
+        avatarUrl: me?.profile_image || "",
+        profile_image: me?.profile_image || "",
+      });
+    }
     return out;
   }, [chat?.type, headerTitle, messages, myUserId, me, profiles, friends]);
 
@@ -133,6 +139,11 @@ const ChatRoom = () => {
   const renderItems = useMemo(() => {
     const items = [];
     let lastDay = null;
+    // Build a map for quick lookup of stored images by message_id
+    const imgMap = new Map();
+    for (const it of Array.isArray(storageImages) ? storageImages : []) {
+      if (it && it.id != null) imgMap.set(Number(it.id), it);
+    }
     for (const m of messages) {
       const baseTs = m?.created_at || m?.updated_at || null;
       const dayKey = formatDateKey(baseTs);
@@ -144,10 +155,34 @@ const ChatRoom = () => {
         });
         lastDay = dayKey;
       }
-      items.push({ type: "msg", key: m.message_id, msg: m });
+      // If image message has no inline content (e.g., stripped due to quota), restore from storage
+      let msg = m;
+      if (m?.message_type === "IMAGE" && (!m.content || typeof m.content !== "string")) {
+        let rec = imgMap.get(Number(m.message_id));
+        if (!rec) {
+          // Fallback: find by same project and nearest created_at
+          const targetTs = Date.parse(m?.created_at || m?.updated_at || "") || 0;
+          let best = null;
+          let bestDiff = Infinity;
+          for (const it of Array.isArray(storageImages) ? storageImages : []) {
+            if (Number(it.project_id) !== Number(pid)) continue;
+            const ts = Date.parse(it.created_at || "") || 0;
+            const diff = Math.abs(ts - targetTs);
+            if (diff < bestDiff) {
+              best = it;
+              bestDiff = diff;
+            }
+          }
+          rec = best;
+        }
+        if (rec?.dataUrl) {
+          msg = { ...m, content: rec.dataUrl, file_url: rec.file_url || rec.dataUrl };
+        }
+      }
+      items.push({ type: "msg", key: m.message_id, msg });
     }
     return items;
-  }, [messages]);
+  }, [messages, storageImages]);
 
   // ensure message array once per pid
   useEffect(() => {
