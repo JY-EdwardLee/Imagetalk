@@ -63,7 +63,13 @@ export default function SocialCallback() {
             setUser(data.user);
             setAuthenticated(true);
             setLoading(false);
-            setStatus('ok');
+
+            // 신규 회원이면 이메일 설정 페이지로 이동
+            if (data.is_new_user) {
+               setStatus('new_user');
+            } else {
+               setStatus('ok');
+            }
 
             // State 정리
             sessionStorage.removeItem(`oauth_state_${provider}`);
@@ -83,6 +89,13 @@ export default function SocialCallback() {
          const t = setTimeout(() => navigate('/login', { replace: true }), 2000);
          return () => clearTimeout(t);
       }
+      if (status === 'new_user') {
+         const t = setTimeout(() => navigate('/setup-email', { 
+            replace: true,
+            state: { email: useAuthStore.getState().user?.email || '' }
+         }), 800);
+         return () => clearTimeout(t);
+      }
       if (status === 'ok') {
          const t = setTimeout(() => navigate(redirectPath || '/', { replace: true }), 800);
          return () => clearTimeout(t);
@@ -98,6 +111,17 @@ export default function SocialCallback() {
       };
       return names[provider] || provider;
    };
+
+   if (status === 'new_user') {
+      return (
+         <div className="min-h-screen flex items-center justify-center bg-gray-100">
+            <div className="w-full max-w-sm rounded-2xl p-8 shadow-md bg-white text-center">
+               <div className="text-lg font-semibold">회원가입 완료! 🎉</div>
+               <div className="mt-2 text-sm text-gray-600">이메일 설정 페이지로 이동 중...</div>
+            </div>
+         </div>
+      );
+   }
 
    if (status === 'ok') {
       return (
