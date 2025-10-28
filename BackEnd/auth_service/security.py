@@ -6,7 +6,13 @@ JWT 토큰 생성 및 검증
 from datetime import datetime, timedelta
 from typing import Optional, Dict
 import jwt
-from config import settings
+# 두 가지 실행 환경을 모두 지원하는 조건부 import
+try:
+    # auth_service 폴더에서 직접 실행할 때
+    from config import settings
+except ImportError:
+    # BackEnd 폴더에서 alembic 등으로 실행할 때
+    from auth_service.config import settings
 
 
 def create_access_token(data: dict, expires_hours: int = 24) -> str:

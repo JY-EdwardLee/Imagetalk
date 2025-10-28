@@ -1,5 +1,7 @@
 from pydantic_settings import BaseSettings
 from typing import List
+import os
+from pathlib import Path
 
 
 class Settings(BaseSettings):
@@ -35,9 +37,16 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str
     
     class Config:
-        env_file = ".env"
+        # 여러 위치에서 .env 파일을 찾도록 설정 (Jenkins CI/CD 호환)
+        env_file = [
+            Path(__file__).parent / ".env",  # auth_service/.env (로컬 개발)
+            Path(__file__).parent.parent / ".env",  # BackEnd/.env (Jenkins)
+            ".env",  # 현재 작업 디렉토리 (fallback)
+        ]
         env_file_encoding = "utf-8"
         case_sensitive = True
+        # 환경변수가 .env 파일보다 우선순위를 가지도록 설정
+        env_prefix = ""  # 접두사 없이 직접 환경변수 사용
 
 
 settings = Settings()

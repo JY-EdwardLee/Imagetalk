@@ -42,7 +42,7 @@ class CanvasLayer(Base):
     __tablename__ = "canvas_layers"
     
     canvas_layer_id = Column(BigInteger, primary_key=True, autoincrement=True)
-    canvas_id = Column(BigInteger, ForeignKey("canvas_rooms.canvas_id"), nullable=False<｜place▁holder▁no▁442｜>, index=True)
+    canvas_id = Column(BigInteger, ForeignKey("canvas_rooms.canvas_id"), nullable=False, index=True)
     user_id = Column(BigInteger, nullable=False, index=True)
     layer_name = Column(String(100), nullable=False)
     is_visible = Column(Boolean, default=True)
@@ -101,7 +101,7 @@ class CanvasLayerComment(Base):
 
 
 class CanvasCommentThread(Base):
-    """캔버스 말풍선 댓글(스레드) 모델"""
+    """캔버스 말풍선원댓글(스레드) 모델"""
     __tablename__ = "canvas_comment_threads"
     
     thread_id = Column(BigInteger, primary_key=True, autoincrement=True)

@@ -10,7 +10,13 @@ from service import AuthService
 from service.google_oauth_service import GoogleOAuthService
 from service.user_service import UserService
 from security import create_access_token
-from config import settings
+# 두 가지 실행 환경을 모두 지원하는 조건부 import
+try:
+    # auth_service 폴더에서 직접 실행할 때
+    from config import settings
+except ImportError:
+    # BackEnd 폴더에서 alembic 등으로 실행할 때
+    from auth_service.config import settings
 
 router = APIRouter()
 
