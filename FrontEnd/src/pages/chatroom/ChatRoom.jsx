@@ -75,12 +75,15 @@ const ChatRoom = () => {
          const baseTs = m?.created_at || m?.updated_at || null;
          const dayKey = formatDateKey(baseTs);
          if (dayKey !== lastDay) {
-            items.push({ type: 'sep', key: `sep-${dayKey}`, label: formatDateLabel(baseTs) });
+            items.push({
+               type: 'sep',
+               key: `sep-${dayKey}`,
+               label: formatDateLabel(baseTs),
+            });
             lastDay = dayKey;
          }
-         items.push({ type: 'msg', key: m.message_id, msg: m });
+         return items;
       }
-      return items;
    }, [messages]);
 
    // ensure message array once per pid

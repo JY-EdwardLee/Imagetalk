@@ -13,11 +13,11 @@ pipeline {
             steps {
                 checkout scm
                 script {
-                    env.CHAT_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/producer", returnStdout: true).trim()
-                    env.CHAT_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/consumer", returnStdout: true).trim()
-                    env.MEDIA_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media-producer", returnStdout: true).trim()
-                    env.MEDIA_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media-consumer", returnStdout: true).trim()
-                    env.AUTH_SERVICE_HASH   = sh(script: "git log -1 --pretty=format:%h -- BackEnd/auth-service", returnStdout: true).trim()
+                    env.CHAT_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/chat-producer", returnStdout: true).trim()
+                    env.CHAT_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/chat-consumer", returnStdout: true).trim()
+                    env.MEDIA_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media/media-producer", returnStdout: true).trim()
+                    env.MEDIA_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media/media-consumer", returnStdout: true).trim()
+                    env.AUTH_SERVICE_HASH   = sh(script: "git log -1 --pretty=format:%h -- BackEnd/auth_service", returnStdout: true).trim()
                 }
             }
         }
@@ -47,11 +47,11 @@ pipeline {
             steps {
                 script {
 					def services = [
-                        [name: 'chat-producer', path: 'BackEnd/chat/producer', hash: env.CHAT_PRODUCER_HASH, envCred: 'chat-producer-dev', envFile: 'chat-producer.env', hostPort: 8081, containerPort: 8080, replicas: 1, network: 'image-net'],
-                        [name: 'chat-consumer', path: 'BackEnd/chat/consumer', hash: env.CHAT_CONSUMER_HASH, envCred: 'chat-consumer-dev', envFile: 'chat-consumer.env', hostPort: 8082, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'media-producer', path: 'BackEnd/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer-dev', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'media-consumer', path: 'BackEnd/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer-dev', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'auth-service', path: 'BackEnd/auth-service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service-dev', envFile: 'auth-service.env', hostPort: 8080, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'chat-producer', path: 'BackEnd/chat/chat-producer', hash: env.CHAT_PRODUCER_HASH, envCred: 'chat-producer-dev', envFile: 'chat-producer.env', hostPort: 8081, containerPort: 8080, replicas: 1, network: 'image-net'],
+                        [name: 'chat-consumer', path: 'BackEnd/chat/chat-consumer', hash: env.CHAT_CONSUMER_HASH, envCred: 'chat-consumer-dev', envFile: 'chat-consumer.env', hostPort: 8082, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-producer', path: 'BackEnd/media/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer-dev', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-consumer', path: 'BackEnd/media/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer-dev', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'auth-service', path: 'BackEnd/auth_service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service-dev', envFile: 'auth-service.env', hostPort: 8080, containerPort: 8080, replicas: 2, network: 'image-net'],
                     ]
 
 

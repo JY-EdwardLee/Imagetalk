@@ -72,11 +72,10 @@ const StoragePage = () => {
           </button>
         )}
         <h2 className="storage-title">
-          
           {pid
             ? `${chats.find((c) => Number(c.id) === Number(pid))?.name || ""}의 `
             : ""}
-          보관함 
+          보관함
         </h2>
         <input
           value={query}

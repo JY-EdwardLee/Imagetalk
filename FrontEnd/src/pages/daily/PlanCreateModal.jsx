@@ -7,8 +7,10 @@ const PlanCreateModal = ({
   isOpen = false,
   onClose = () => {},
   onSubmit = () => {},
-  participants = [], // [{id, name}]
+  participants = [],
   myUserId = 1,
+  initial = null,
+  submitLabel = "일정 생성",
 }) => {
   const [title, setTitle] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -30,6 +32,24 @@ const PlanCreateModal = ({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!initial) return;
+    setTitle(initial.title || "");
+    setStartDate(initial.start || "");
+    setStartTime(initial.time || "");
+    setEndDate(initial.end || initial.start || "");
+    setEndTime("");
+    setMemo(initial.memo || "");
+    setColorTemp(initial.color || "#de6969");
+    setAllDay(!initial.time);
+    if (Array.isArray(initial.assigned_to)) {
+      setAssignees(initial.assigned_to);
+    } else if (myUserId != null) {
+      setAssignees([myUserId]);
+    }
+  }, [isOpen, initial, myUserId]);
 
   // Keep end date/time synced when all-day is enabled
   useEffect(() => {
@@ -53,6 +73,7 @@ const PlanCreateModal = ({
 
   const submit = () => {
     onSubmit({
+      id: initial?.id,
       title,
       startDate,
       startTime,
@@ -184,7 +205,7 @@ const PlanCreateModal = ({
         )}
 
         <button className="plan-create__submit" onClick={submit} type="button">
-          일정 생성
+          {submitLabel}
         </button>
       </div>
     </div>
