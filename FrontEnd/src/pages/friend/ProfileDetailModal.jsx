@@ -20,10 +20,11 @@ const ProfileDetailModal = ({
 }) => {
   const email = user?.email || "";
   const name = user?.name || "";
+  const nickname = user?.nickname || name;
   const currentImage = user?.profile_image || "";
 
   // 편집 상태(본인일 때만 사용)
-  const [editName, setEditName] = useState(name);
+  const [editNickname, setEditNickname] = useState(nickname);
   const [image, setImage] = useState(currentImage);
 
   const onPickFile = (e) => {
@@ -60,7 +61,7 @@ const ProfileDetailModal = ({
             }}
           >
             <ProfileImage
-              name={isSelf ? editName : name}
+              name={isSelf ? editNickname : nickname}
               src={isSelf ? image : currentImage}
               size={96}
             />
@@ -68,12 +69,12 @@ const ProfileDetailModal = ({
               <input
                 className="profiledetail__input"
                 placeholder="닉네임"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
+                value={editNickname}
+                onChange={(e) => setEditNickname(e.target.value)}
                 style={{ textAlign: "center" }}
               />
             ) : (
-              <div style={{ fontWeight: 700 }}>{name}</div>
+              <div style={{ fontWeight: 700 }}>{nickname}</div>
             )}
             {isSelf && (
               <label
@@ -98,7 +99,7 @@ const ProfileDetailModal = ({
               <button className="profiledetail__btn">비밀번호 변경하기</button>
               <button
                 className="profiledetail__btn profiledetail__btn--primary"
-                onClick={() => onSaveSelf({ name: editName, profile_image: image })}
+                onClick={() => onSaveSelf({ nickname: editNickname, profile_image: image })}
               >
                 저장
               </button>
