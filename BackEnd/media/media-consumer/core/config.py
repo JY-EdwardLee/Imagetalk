@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
 # Config 클래스 정의
-class settings(BaseSettings):
+class Settings(BaseSettings):
     # 환경변수 주입
     model_config = SettingsConfigDict(
         env_file='.env',
@@ -11,14 +11,15 @@ class settings(BaseSettings):
     )
     # Constants Section
     KAFKA_BROKER_URL: str = 'kafka:9092'
-    KAFKA_TOPIC: str = 'media-topic'
-    PRODUCER_CLIENT_ID: str = 'media-consumer-client'
+    KAFKA_TOPIC: str = 'media-producer-topic'
+    PRODUCER_CLIENT_ID: str = 'media-consumer-producer-client'
+    CONSUMER_GROUP_ID: str = 'media-consumer-group'
     KAFKA_ADMIN_CLIENT: str = 'media-consumer-admin-client'
 
-    DB_HOST: str = 'localhost'
+    DB_HOST: str = 'host.docker.internal'
     DB_PORT: int = 3306
     DB_USER: str = 'root'
     DB_PASSWORD: str = '!ssafy1304'
     DB_NAME: str = 'local'
 
-settings = settings()
+settings = Settings()

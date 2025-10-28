@@ -10,7 +10,6 @@ import sys
 import os
 
 from core.config import settings
-from services.media_service import process_message
 from services.media_polling import create_kafka_consumer, poll_consumer
 
 # 전역 변수로 consumer 관리

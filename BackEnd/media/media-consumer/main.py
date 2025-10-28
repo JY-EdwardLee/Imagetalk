@@ -16,15 +16,15 @@ if scripts_dir not in sys.path:
 
 try:
     import consumer_script
-    print("✅ consumer_script imported successfully", flush=True)
+    print("컨슈머 스크립트 임포트 성공", flush=True)
 except ImportError as e:
     consumer_script = None
-    print(f"❌ consumer_script not found: {e}", flush=True)
-    print(f"Looking in: {scripts_dir}", flush=True)
+    print(f"컨슈머 스크립트 임포트 중 에러가 발생했습니다.: {e}", flush=True)
+    print(f"탐색하는 경로: {scripts_dir}", flush=True)
     if os.path.exists(scripts_dir):
-        print(f"Scripts directory contents: {os.listdir(scripts_dir)}", flush=True)
+        print(f"탐색하는 경로 내 파일: {os.listdir(scripts_dir)}", flush=True)
     else:
-        print("Scripts directory does not exist", flush=True)
+        print("탐색하는 경로가 존재하지 않습니다.", flush=True)
 
 # 로깅 설정 - Docker 콘솔에 출력되도록
 logging.basicConfig(

@@ -11,7 +11,7 @@ class Config(BaseSettings):
     )
 
     KAFKA_BROKER_URL: str = 'kafka:9092'
-    KAFKA_TOPIC: str = 'media-producerw-topic'
+    KAFKA_TOPIC: str = 'media-producer-topic'
     PRODUCER_CLIENT_ID: str = 'media-producer-producer-client'
     KAFKA_ADMIN_CLIENT: str = 'media-producer-admin-client'
 

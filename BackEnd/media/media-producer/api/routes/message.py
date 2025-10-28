@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, status, HTTPException
+from fastapi import APIRouter, BackgroundTasks, status, HTTPException, Depends, File, UploadFile
 from services.media_producer import produce_media_producer_message
 from schema.message_schema import RequestMessage, ResponseMessage, ProduceMessage
 import os
@@ -15,8 +15,9 @@ router = APIRouter()
         response_model=ResponseMessage,
         status_code=status.HTTP_201_CREATED)
 async def produce_message(
-    messageRequest : RequestMessage,
-    background_tasks: BackgroundTasks,
+    messageRequest : RequestMessage = Depends(RequestMessage.as_form),
+    media_file : UploadFile = File(..., description="media file"),
+    background_tasks: BackgroundTasks = BackgroundTasks(),
 ):
     """
     EC2에 미디어 파일 저장 후
@@ -34,17 +35,17 @@ async def produce_message(
 
         # 고유한 파일명 생성 (UUID + 원본 파일명)
         file_id = uuid.uuid4()
-        file_extension = os.path.splitext(messageRequest.media_file.filename)[1]
+        file_extension = os.path.splitext(media_file.filename)[1]
         unique_filename = f"{file_id}{file_extension}"
         file_path = os.path.join(user_media_dir, unique_filename)
         
         # 파일 저장
-        content = await messageRequest.media_file.read()
+        content = await media_file.read()
         with open(file_path, "wb") as f:
             f.write(content)
         
         # 파일 포인터 리셋 (필요한 경우)
-        await messageRequest.media_file.seek(0)
+        await media_file.seek(0)
         
         # 저장된 파일의 URL 생성 (EC2 서버 기준)
         file_url = f"/media/{messageRequest.uploader_id}/{unique_filename}"
@@ -67,9 +68,10 @@ async def produce_message(
             file_updated_at=current_time
         )
     # 메타데이터를 kafka로 전송
-    background_tasks.add_task(produce_media_producer_message, produce_message)
+    background_tasks.add_task(produce_media_producer_message, produce_message=produce_message)
     return ResponseMessage(message="파일이 성공적으로 업로드 됐습니다.")
 
 @router.post("/media/producer/test/", summary="테스트")
-async def test():
+async def test(background_tasks: BackgroundTasks = BackgroundTasks()):
+    background_tasks.add_task(produce_media_producer_message, produce_message={"message" : "test"})
     return {"message": "test"}
