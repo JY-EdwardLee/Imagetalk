@@ -73,6 +73,20 @@ async def lifespan(app: FastAPI):
         from chat.db.database import init_db
         await init_db()
         
+        # Redis 초기화
+        try:
+            # chat 디렉토리를 Python path에 추가
+            chat_dir = Path(__file__).parent.parent.parent
+            if str(chat_dir) not in sys.path:
+                sys.path.insert(0, str(chat_dir))
+            
+            import redis_service
+            await redis_service.init_redis()
+            logger.info("✅ Redis 연결 성공")
+        except Exception as e:
+            logger.error(f"❌ Redis 연결 실패: {e}")
+            pass
+        
         # Kafka Consumer 시작
         from services.kafka_consumer_service import get_chat_consumer
         consumer = get_chat_consumer()
@@ -89,6 +103,15 @@ async def lifespan(app: FastAPI):
     
     # 종료 시 리소스 정리
     # logger.info("🛑 채팅 서비스 Consumer 종료 중...")
+    
+    # Redis 연결 종료
+    try:
+        import redis_service
+        await redis_service.close_redis()
+    except Exception as e:
+        logger.error(f"❌ Redis 종료 실패: {e}")
+        pass
+    
     from services.kafka_consumer_service import stop_chat_consumer
     await stop_chat_consumer()
     from chat.db.database import close_db
