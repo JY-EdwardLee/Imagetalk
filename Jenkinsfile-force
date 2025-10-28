@@ -98,7 +98,6 @@ pipeline {
                                                 docker service update \
                                                     --with-registry-auth \
                                                     --image ${REGISTRY}/${svc.name}:${svc.hash} \
-                                                    --restart-condition none \
                                                     \$ENV_ARGS \
                                                     ${svc.name} || \
                                                 docker service create \
@@ -107,8 +106,6 @@ pipeline {
                                                     --replicas ${svc.replicas} \
                                                     --network ${svc.network} \
                                                     --env-file ${ENV_PATH}/${svc.envFile} \
-                                                    --update-order start-first \
-                                                    --restart-condition none \
                                                     --restart-max-attempts 3 \
                                                     --restart-delay 5s \
                                                     --restart-window 120s \
