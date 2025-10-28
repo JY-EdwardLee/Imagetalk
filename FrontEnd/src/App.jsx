@@ -1,11 +1,43 @@
-import './App.css'
-import Login from './pages/Login.jsx'
+import './App.css';
+import ChatRoom from './pages/chatroom/ChatRoom';
+import ChatListPage from './pages/chatlist/ChatListPage';
+import PlanPage from './pages/daily/PlanPage';
+import FriendPage from './pages/friend/FriendPage';
+import Navbar from './components/Navbar';
+import StoragePage from './pages/storage/StoragePage';
+import ChatImagePage from './pages/chatroom/ChatImagePage';
+import Login from './pages/login/Login.jsx';
+import GoogleCallback from './pages/login/GoogleCallback.jsx';
+import KonvaTest from './pages/canvas/KonvaTest.jsx';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 
-function App() {
+function AppContent() {
+   const location = useLocation();
+   const hideNavbar = location.pathname === '/konva-test' || location.pathname === '/canvas';
 
-  return (
-    <Login />
-  )
+   return (
+      <>
+         {!hideNavbar && <Navbar />}
+         <Routes>
+            <Route path="/chatlist" element={<ChatListPage />} />
+            <Route path="/chat/:projectId" element={<ChatRoom />} />
+            <Route path="/chat/:projectId/image/:imageId" element={<ChatImagePage />} />
+            <Route path="/chat/:projectId/daily" element={<PlanPage />} />
+            <Route path="/chat/:projectId/storage" element={<StoragePage />} />
+            <Route path="/daily" element={<PlanPage />} />
+            <Route path="/friend" element={<FriendPage />} />
+            <Route path="/storage" element={<StoragePage />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/google/redirect" element={<GoogleCallback />} />
+            <Route path="/konva-test" element={<KonvaTest />} />
+            <Route path="/canvas" element={<KonvaTest />} />
+            <Route path="*" element={<Navigate to="/login" replace />} />
+         </Routes>
+      </>
+   );
 }
 
-export default App
+function App() {
+   return <AppContent />;
+}
+export default App;

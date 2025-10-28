@@ -1,0 +1,162 @@
+// 하루 일정 리스트
+import { useState } from "react";
+import { useChatStore } from "../../store/chatStore";
+import DailyPlan from "./DailyPlan";
+import PlanAddButton from "./PlanAddButton";
+import PlanCreateModal from "./PlanCreateModal";
+import PlanDetailModal from "./PlanDetailModal";
+import "./DailyPlanList.css";
+
+const formatHeader = (date) => {
+  try {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  } catch {
+    return "";
+  }
+};
+
+const DailyPlanList = ({
+  date,
+  items = [],
+  projectId = null,
+  participants = [],
+  myUserId = 1,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const addPlan = useChatStore((s) => s.addPlan);
+  const updatePlan = useChatStore((s) => s.updatePlan);
+  const removePlan = useChatStore((s) => s.removePlan);
+
+  const handleSubmit = ({
+    title,
+    startDate,
+    startTime,
+    endDate,
+    assigned_to,
+    memo,
+    color,
+  }) => {
+    // 기본값 처리: 날짜가 비어 있으면 현재 선택된 date를 사용
+    const fmt = (d) => {
+      if (!(d instanceof Date)) return d || "";
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${dd}`;
+    };
+    const start = startDate || fmt(date);
+    const end = endDate || start;
+    const payload = {
+      title: title?.trim() || "새 일정",
+      start,
+      end,
+      time: startTime || undefined,
+      memo: memo || "",
+      color: color || undefined,
+      project_id: projectId ?? null,
+      assigned_to: Array.isArray(assigned_to)
+        ? assigned_to
+        : myUserId
+          ? [myUserId]
+          : undefined,
+    };
+    addPlan(payload);
+    setOpen(false);
+  };
+
+  const handleEditSubmit = ({
+    id,
+    title,
+    startDate,
+    startTime,
+    endDate,
+    assigned_to,
+    memo,
+    color,
+  }) => {
+    if (!id && !selected) return;
+    const fmt = (d) =>
+      d instanceof Date
+        ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+        : d || "";
+    const start = startDate || selected?.start || fmt(date);
+    const end = endDate || start;
+    updatePlan(id || selected.id, {
+      title: title?.trim() || selected?.title || "일정",
+      start,
+      end,
+      time: startTime ?? selected?.time,
+      memo: memo ?? selected?.memo,
+      color: color ?? selected?.color,
+      assigned_to: Array.isArray(assigned_to)
+        ? assigned_to
+        : selected?.assigned_to,
+    });
+    setEditOpen(false);
+    setDetailOpen(false);
+  };
+
+  return (
+    <div className="daily-list">
+      <div className="daily-list__header">{formatHeader(date)} 일정</div>
+      <div className="daily-list__items">
+        {items.map((p) => (
+          <DailyPlan
+            key={p.id}
+            plan={p}
+            onClick={(pl) => {
+              setSelected(pl);
+              setDetailOpen(true);
+            }}
+          />
+        ))}
+      </div>
+      <PlanAddButton onClick={() => setOpen(true)} />
+      {open && (
+        <PlanCreateModal
+          isOpen={open}
+          onClose={() => setOpen(false)}
+          onSubmit={handleSubmit}
+          participants={participants}
+          myUserId={myUserId}
+        />
+      )}
+      {detailOpen && (
+        <PlanDetailModal
+          isOpen={detailOpen}
+          plan={selected}
+          onClose={() => setDetailOpen(false)}
+          onEdit={() => setEditOpen(true)}
+          onDelete={() => {
+            if (selected) {
+              const ok = window.confirm(`'${selected.title || "일정"}'을 삭제할까요?`);
+              if (ok) {
+                removePlan(selected.id);
+                setDetailOpen(false);
+              }
+            }
+          }}
+        />
+      )}
+      {editOpen && selected && (
+        <PlanCreateModal
+          isOpen={editOpen}
+          onClose={() => setEditOpen(false)}
+          onSubmit={handleEditSubmit}
+          participants={participants}
+          myUserId={myUserId}
+          initial={selected}
+          submitLabel="수정하기"
+        />
+      )}
+    </div>
+  );
+};
+
+export default DailyPlanList;

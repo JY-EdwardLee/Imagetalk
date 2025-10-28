@@ -1,0 +1,40 @@
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-list__row {
+  display: flex;
+  align-items: center;
+  padding: 10px 8px;
+  border-radius: 8px;
+  border: 1px solid #eee;
+}
+
+.chat-list__spacer {
+  width: 12px;
+}
+
+.chat-list__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chat-list__title {
+  font-weight: 700;
+  font-size: 16px;
+  color: #111;
+}
+
+.chat-list__last {
+  color: #555;
+  font-size: 14px;
+}
+
+.chat-list__time {
+  margin-left: auto;
+  color: #777;
+  font-size: 12px;
+}

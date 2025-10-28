@@ -1,0 +1,112 @@
+"""
+캔버스 관련 SQLAlchemy 모델
+"""
+
+from sqlalchemy import Column, BigInteger, Integer, String, Boolean, DateTime, Text, ForeignKey, JSON
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+from chat.db.database import Base
+import enum
+
+
+class MediaFile(Base):
+    """미디어 파일 모델"""
+    __tablename__ = "media_files"
+    
+    media_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    project_id = Column(BigInteger, nullable=False, index=True)
+    message_id = Column(BigInteger, nullable=True, index=True)
+    uploader_id = Column(BigInteger, nullable=False)
+    file_name = Column(String(255), nullable=False)
+    file_url = Column(String(255), nullable=False)
+    version = Column(Integer, default=1)
+    created_at = Column(DateTime, server_default=func.now())
+
+
+class CanvasRoom(Base):
+    """캔버스 방 모델"""
+    canvas_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    project_id = Column(BigInteger, nullable=False, index=True)
+    created_by = Column(BigInteger, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+    
+    # 관계 설정
+    layers = relationship("CanvasLayer", back_populates="canvas_room", cascade="all, delete-orphan")
+
+
+class CanvasLayer(Base):
+    """캔버스 레이어 모델 (유저별)"""
+    __tablename__ = "canvas_layers"
+    
+    canvas_layer_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    canvas_id = Column(BigInteger, ForeignKey("canvas_rooms.canvas_id"), nullable=False<｜place▁holder▁no▁442｜>, index=True)
+    user_id = Column(BigInteger, nullable=False, index=True)
+    layer_name = Column(String(100), nullable=False)
+    is_visible = Column(Boolean, default=True)
+    created_at = Column(DateTime, server_default=func.now())
+    
+    # 관계 설정
+    canvas_room = relationship("CanvasRoom", back_populates="layers")
+    objects = relationship("CanvasLayerObject", back_populates="layer", cascade="all, delete-orphan")
+    comments = relationship("CanvasLayerComment", back_populates="layer", cascade="all, delete-orphan")
+
+
+class ObjectType(str, enum.Enum):
+    LINE = 'LINE'
+    RECTANGLE = 'RECTANGLE'
+    CIRCLE = 'CIRCLE'
+    PEN = 'PEN'
+
+
+class CanvasLayerObject(Base):
+    """캔버스 레이어 객체 모델"""
+    __tablename__ = "canvas_layer_objects"
+    
+    canvas_layer_object_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    canvas_layer_id = Column(BigInteger, ForeignKey("canvas_layers.canvas_layer_id"), nullable=False, index=True)
+    object_type = Column(String(20), nullable=False)  # LINE, RECTANGLE, CIRCLE, PEN
+    x = Column(Integer, nullable=True)
+    y = Column(Integer, nullable=True)
+    points = Column(JSON, nullable=True)  # PEN 전용 점들 배열
+    fill = Column(String(20), nullable=True)
+    stroke = Column(String(20), nullable=True)
+    radius = Column(Integer, nullable=True)  # CIRCLE 전용
+    width = Column(Integer, nullable=True)  # RECT 전용
+    height = Column(Integer, nullable=True)  # RECT 전용
+    z_index = Column(Integer, default=0)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    
+    # 관계 설정
+    layer = relationship("CanvasLayer", back_populates="objects")
+
+
+class CanvasLayerComment(Base):
+    """캔버스 레이어 말풍선 모델"""
+    __tablename__ = "canvas_layer_comments"
+    
+    layer_comment_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    canvas_layer_id = Column(BigInteger, ForeignKey("canvas_layers.canvas_layer_id"), nullable=False, index=True)
+    x = Column(Integer, nullable=False)
+    y = Column(Integer, nullable=False)
+    creator_id = Column(BigInteger, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+    
+    # 관계 설정
+    layer = relationship("CanvasLayer", back_populates="comments")
+    threads = relationship("CanvasCommentThread", back_populates="comment", cascade="all, delete-orphan")
+
+
+class CanvasCommentThread(Base):
+    """캔버스 말풍선 댓글(스레드) 모델"""
+    __tablename__ = "canvas_comment_threads"
+    
+    thread_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    layer_comment_id = Column(BigInteger, ForeignKey("canvas_layer_comments.layer_comment_id"), nullable=False, index=True)
+    user_id = Column(BigInteger, nullable=False)
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    
+    # 관계 설정
+    comment = relationship("CanvasLayerComment", back_populates="threads")
