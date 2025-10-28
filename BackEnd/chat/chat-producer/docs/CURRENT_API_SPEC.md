@@ -10,11 +10,13 @@
 
 ### ✅ **완료된 기능**
 
-- **REST API**: 프로젝트 목록 조회, 메시지 조회, 멤버 조회, 이미지 업로드
-- **WebSocket**: 실시간 채팅, 실시간 캔버스 피드백
+- **WebSocket 중심**: 모든 메시지가 WebSocket으로 처리
+- **텍스트 메시지**: 즉시 브로드캐스트 + 비동기 DB 저장
+- **이미지 메시지**: 동기 처리 (media-producer 호출, 캔버스 생성, DB 저장)
+- **실시간 채팅**: WebSocket 기반 양방향 통신
+- **캔버스 API**: 미디어 파일 관리, 캔버스 생성, 레이어 관리
 - **Kafka**: 메시지 큐잉 및 이벤트 처리
 - **DB 저장**: messages 테이블에 저장 (실제 DB 테이블명)
-- **캔버스 API**: 미디어 파일 관리, 캔버스 생성, 레이어 관리
 
 ### 🔧 **인증 방식**
 
@@ -226,54 +228,7 @@ if (message.message_type === "IMAGE" && message.canvas_id !== null) {
 
 ---
 
-### 1.4 이미지 업로드
-
-**엔드포인트**: `POST /chat/upload-image`
-
-**설명**: 이미지를 업로드하고 자동으로 캔버스를 생성합니다. Messages 테이블에 먼저 저장한 후 실제 `message_id`를 사용하여 처리합니다.
-
-**인증**: JWT 토큰 필요
-
-**헤더**:
-
-```
-Authorization: Bearer <jwt-token>
-```
-
-**요청 형식**: `multipart/form-data`
-
-**파라미터**:
-
-- `image_file` (file, required): 업로드할 이미지 파일
-- `project_id` (form, required): 프로젝트 ID
-
-**응답 예시**:
-
-```json
-{
-  "status": "success",
-  "message": "이미지 업로드 및 캔버스 생성 완료",
-  "data": {
-    "image_url": "https://dev.ssafy-playcon.co.kr/media/123/image_20251028_132500.png",
-    "canvas_id": 456,
-    "message_id": 789,
-    "project_id": 1
-  }
-}
-```
-
-**처리 과정**:
-
-1. Messages 테이블에 임시 메시지 저장
-2. media-producer로 이미지 전송
-3. 캔버스 자동 생성 (MediaFile, CanvasRoom, CanvasLayer)
-4. Messages 테이블 업데이트 (content, canvas_id)
-
-**테이블**: `messages`, `media_files`, `canvas_rooms`, `canvas_layers`
-
----
-
-### 1.5 사용자 정보 조회
+### 1.3 사용자 정보 조회
 
 **엔드포인트**: `GET /chat/users/{user_id}`
 
@@ -569,14 +524,12 @@ ws://localhost:8001/ws?user_id=123&project_id=456
 ```json
 {
   "type": "message",
-  "content": "https://dev.ssafy-playcon.co.kr/media/123/image_20251028_132500.png",
-  "message_type": "IMAGE"
-}
-```
-
-```json
-{
-  "type": "ping"
+  "message_type": "IMAGE",
+  "image_data": {
+    "base64": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...",
+    "file_extension": "png",
+    "file_name": "image.png"
+  }
 }
 ```
 
@@ -607,6 +560,14 @@ ws://localhost:8001/ws?user_id=123&project_id=456
 
 ```json
 {
+  "type": "image_processing",
+  "message": "이미지 처리 중...",
+  "timestamp": "2025-10-28T13:30:00"
+}
+```
+
+```json
+{
   "type": "message",
   "user_id": 123,
   "room_id": "456",
@@ -631,9 +592,9 @@ ws://localhost:8001/ws?user_id=123&project_id=456
 
 - `connection_established`: 연결 성공
 - `message`: 채팅 메시지
+- `image_processing`: 이미지 처리 중 (이미지 메시지 전용)
 - `user_joined`: 사용자 입장
 - `user_left`: 사용자 퇴장
-- `pong`: 연결 상태 확인 응답
 - `error`: 오류 메시지
 
 ---
@@ -810,7 +771,7 @@ const data = await response.json();
 // WebSocket 연결
 const ws = new WebSocket("ws://localhost:8001/ws?user_id=123&project_id=456");
 
-// 텍스트 메시지 전송
+// 텍스트 메시지 전송 (즉시 브로드캐스트)
 ws.send(
   JSON.stringify({
     type: "message",
@@ -819,17 +780,50 @@ ws.send(
   })
 );
 
-// 이미지 메시지 처리 (이미지 업로드 후)
-// 이미지 업로드 API 호출 후 받은 image_url을 사용
-const imageUrl =
-  "https://dev.ssafy-playcon.co.kr/media/123/image_20251028_132500.png";
-ws.send(
-  JSON.stringify({
-    type: "message",
-    content: imageUrl,
-    message_type: "IMAGE",
-  })
-);
+// 이미지 메시지 전송 (동기 처리)
+const fileInput = document.getElementById("imageInput");
+const file = fileInput.files[0];
+
+if (file) {
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const base64 = e.target.result;
+
+    ws.send(
+      JSON.stringify({
+        type: "message",
+        message_type: "IMAGE",
+        image_data: {
+          base64: base64,
+          file_extension: file.name.split(".").pop(),
+          file_name: file.name,
+        },
+      })
+    );
+  };
+  reader.readAsDataURL(file);
+}
+
+// WebSocket 메시지 수신 처리
+ws.onmessage = function (event) {
+  const data = JSON.parse(event.data);
+
+  switch (data.type) {
+    case "message":
+      if (data.message_type === "TEXT") {
+        displayTextMessage(data.content);
+      } else if (data.message_type === "IMAGE") {
+        displayImageMessage(data.content, data.canvas_id);
+      }
+      break;
+    case "image_processing":
+      showLoadingMessage(data.message);
+      break;
+    case "error":
+      showErrorMessage(data.message);
+      break;
+  }
+};
 ```
 
 ---
@@ -839,18 +833,21 @@ ws.send(
 ### 7.1 제거된 API
 
 - ~~`GET /chat/chatrooms`~~ - 하위 호환성용 (제거됨)
-- ~~`POST /chat/send-message`~~ - 테스트용 메시지 전송 (제거됨)
+- ~~`POST /chat/send-message`~~ - REST API 방식 (WebSocket으로 대체)
+- ~~`POST /chat/upload-image`~~ - REST API 방식 (WebSocket으로 대체)
 
 ### 7.2 변경된 API
 
 - `GET /chat/projects` - JWT 토큰 기반 인증으로 변경
-- `POST /chat/upload-image` - 실제 DB ID 사용으로 변경
 
 ### 7.3 추가된 기능
 
-- 이미지 업로드 시 자동 캔버스 생성
-- 실시간 캔버스 피드백 WebSocket
-- 완전한 캔버스 API 구현
+- **WebSocket 중심 설계**: 모든 메시지가 WebSocket으로 처리
+- **텍스트 메시지**: 즉시 브로드캐스트 + 비동기 DB 저장
+- **이미지 메시지**: 동기 처리 (Base64 → media-producer → 캔버스 생성)
+- **실시간 피드백**: 이미지 처리 중 로딩 메시지
+- **완전한 캔버스 API**: 미디어 파일 관리, 캔버스 생성, 레이어 관리
+- **실시간 캔버스 피드백 WebSocket**
 
 ---
 
