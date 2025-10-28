@@ -12,12 +12,34 @@ from alembic import context
 # 프로젝트 루트를 Python path에 추가
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-# media 서비스의 Base와 database URL import
-from media.db.database import Base, SQLALCHEMY_DATABASE_URL
-import media.models  # 모든 모델 import (metadata 등록을 위해)
+# chat 서비스의 Base와 database URL import
+from chat.db.database import Base, SQLALCHEMY_DATABASE_URL
+import chat.models  # 모든 모델 import (metadata 등록을 위해)
 
-# target_metadata 설정
-target_metadata = Base.metadata
+# ============== auth_service 추가 시작 ==============
+# auth_service의 Base와 config import
+from auth_service.database.orm import Base as AuthBase
+from auth_service.config import settings as auth_settings
+
+# auth_service의 모든 모델 import (metadata 등록을 위해)
+# User, Friend 모델이 이미 auth_service.database.orm에 정의되어 있음
+from auth_service.database.orm import User, Friend
+
+# 두 서비스의 metadata 병합
+from sqlalchemy import MetaData
+combined_metadata = MetaData()
+
+# media 서비스의 테이블들 추가
+for table in Base.metadata.tables.values():
+    table.to_metadata(combined_metadata)
+
+# auth_service의 테이블들 추가
+for table in AuthBase.metadata.tables.values():
+    table.to_metadata(combined_metadata)
+# ============== auth_service 추가 끝 ==============
+
+# target_metadata 설정 (병합된 metadata 사용)
+target_metadata = combined_metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
