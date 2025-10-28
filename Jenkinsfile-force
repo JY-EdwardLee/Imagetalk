@@ -87,40 +87,18 @@ pipeline {
                                         sh """
                                             ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
                                                 if docker service inspect ${svc.name} >/dev/null 2>&1; then
-                                                    ENV_ARGS=""
-                                                    while IFS="=" read -r key value || [ -n "\$key" ]; do
-                                                        [[ "\$key" =~ ^[[:space:]]*# ]] && continue
-                                                        [[ -z "\$key" ]] && continue
-
-                                                        key=\$(echo "\$key" | xargs)
-                                                        value=\$(echo "\$value" | xargs)
-
-                                                        if [[ -n "\$value" ]]; then
-                                                            ENV_ARGS="\$ENV_ARGS --env-add \${key}=\"\${value}\""
-                                                        else
-                                                            ENV_ARGS="\$ENV_ARGS --env-add \${key}=\"\""
-                                                        fi
-                                                    done < "${ENV_PATH}/${svc.envFile}"
-
-                                                    if [[ -n "\$ENV_ARGS" ]]; then
-                                                        eval docker service update \
-                                                            --with-registry-auth \
-                                                            --image ${REGISTRY}/${svc.name}:${svc.hash} \
-                                                            \$ENV_ARGS \
-                                                            ${svc.name}
-                                                    else
-                                                        docker service update \
-                                                            --with-registry-auth \
-                                                            --image ${REGISTRY}/${svc.name}:${svc.hash} \
-                                                            ${svc.name}
-                                                    fi
+                                                    docker service update \
+                                                        --force \
+                                                        --with-registry-auth \
+                                                        --image ${REGISTRY}/${svc.name}:${svc.hash} \
+                                                        ${svc.name}
                                                 else
                                                     docker service create \
                                                         --with-registry-auth \
                                                         --name ${svc.name} \
                                                         --replicas ${svc.replicas} \
+                                                        --mount type=bind,source=/opt/env.dev/${envFile},destination=/app/.env \
                                                         --network ${svc.network} \
-                                                        --env-file ${ENV_PATH}/${svc.envFile} \
                                                         --restart-max-attempts 3 \
                                                         --restart-delay 5s \
                                                         --restart-window 120s \
