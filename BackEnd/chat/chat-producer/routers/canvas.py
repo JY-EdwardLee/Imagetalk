@@ -9,11 +9,16 @@ from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
 from sqlalchemy.orm import selectinload
-from db.database import get_db
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-from models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
+
+# BackEnd 디렉토리를 Python path에 추가
+project_root = Path(__file__).parent.parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+from chat.db.database import get_db
+from chat.models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
 from schemas.canvas_schemas import (
     MediaFileResponse, CreateCanvasRequest, CanvasRoomResponse,
     LayerResponse, LayerObjectRequest, LayerObjectResponse,

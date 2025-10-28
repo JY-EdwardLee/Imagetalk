@@ -1,8 +1,8 @@
 """
-Kafka Consumer ?�비??
+Kafka Consumer 서비스
 ====================
 
-Kafka?�서 메시지�??�신?�는 ?�비?�입?�다.
+Kafka에서 메시지를 수신하는 서비스입니다.
 """
 
 from kafka import KafkaConsumer
@@ -18,8 +18,16 @@ from core.kafka_config import (
     KAFKA_CONSUMER_SESSION_TIMEOUT_MS,
     KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS
 )
-from db.database import AsyncSessionLocal
-from models.message import Message as MessageModel, MessageType
+import sys
+from pathlib import Path
+
+# BackEnd 디렉토리를 Python path에 추가
+project_root = Path(__file__).parent.parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+from chat.db.database import AsyncSessionLocal
+from chat.models.message import Message as MessageModel, MessageType
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 import json
@@ -28,28 +36,28 @@ import logging
 from typing import Dict, Any, Optional
 from datetime import datetime
 
-# 로깅 ?�정
+# 로깅 설정
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 class KafkaConsumerService:
     """
-    채팅 ?�비?�용 Kafka Consumer ?�래??
+    채팅 서비스용 Kafka Consumer 클래스
     
-    ???�래?�는 채팅 ?�비?�에??발생?�는 모든 ?�벤?��? Kafka로�????�신?�니??
+    이 클래스는 채팅 서비스에서 발생하는 모든 이벤트를 Kafka로부터 수신합니다.
     
     주요 기능:
-    - 채팅 메시지 ?�신 �?처리
-    - ?�용???�벤???�신 �?처리 (?�장/?�장)
-    - ?�스???�벤???�신 �?처리 (?�림, 공�?)
-    - ?�결 ?�태 관�?
+    - 채팅 메시지 수신 및 처리
+    - 사용자 이벤트 수신 및 처리 (입장/퇴장)
+    - 시스템 이벤트 수신 및 처리 (알림, 공지 등)
+    - 연결 상태 관리
     """
     
     def __init__(self):
         """
-        Kafka Consumer 초기??
+        Kafka Consumer 초기화
         
-        Kafka Consumer�??�성?�고 ?�결???�정?�니??
+        Kafka Consumer를 생성하고 연결을 설정합니다.
         """
         self.consumer = None
         self.running = False
@@ -64,30 +72,30 @@ class KafkaConsumerService:
     
     def _json_deserializer(self, message):
         """
-        JSON 메시지 ??��?�화
+        JSON 메시지 역직렬화
         
         Args:
-            message: ?�신??메시지
+            message: 수신된 메시지
             
         Returns:
-            dict: ??��?�화??메시지 ?�이??
+            dict: 역직렬화된 메시지 데이터
         """
         if message is None:
             return None
         try:
             return json.loads(message.decode('utf-8'))
         except Exception as e:
-            # logger.error(f"??JSON ??��?�화 ?�패: {e}")
+            logger.error(f"❌ JSON 역직렬화 실패: {e}")
             return None
     
     async def start_consumer(self):
         """
-        Kafka Consumer ?�작
+        Kafka Consumer 시작
         
-        Consumer�??�작?�고 메시지 처리�??�작?�니??
+        Consumer를 시작하고 메시지 처리를 시작합니다.
         """
         try:
-            # Kafka Consumer ?�성
+            # Kafka Consumer 생성
             self.consumer = KafkaConsumer(
                 KAFKA_TOPIC_CHAT,
                 KAFKA_TOPIC_USER_EVENTS,
@@ -102,27 +110,27 @@ class KafkaConsumerService:
             )
             
             self.running = True
-            # logger.info(f"??Kafka Consumer ?�작 ?�공: {KAFKA_BROKER_URL}")
-            # logger.info(f"?�� 구독 ?�픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_SYSTEM_EVENTS}")
+            logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
+            logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}")
             
-            # 메시지 처리 루프 ?�작
+            # 메시지 처리 루프 시작
             await self._process_messages()
             
         except Exception as e:
-            # logger.error(f"??Kafka Consumer ?�작 ?�패: {e}")
+            logger.error(f"❌ Kafka Consumer 시작 실패: {e}")
             self.running = False
-            raise HTTPException(status_code=500, detail=f"Kafka Consumer ?�작 ?�패: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Kafka Consumer 시작 실패: {str(e)}")
     
     async def _process_messages(self):
         """
         메시지 처리 루프
         
-        Kafka로�???메시지�??�신?�고 처리?�니??
+        Kafka로부터 메시지를 수신하고 처리합니다.
         """
         try:
             while self.running:
                 try:
-                    # 메시지 ?�링 (5�??�?�아??
+                    # 메시지 폴링 (5초 타임아웃)
                     message_batch = self.consumer.poll(timeout_ms=5000)
                     
                     if message_batch:
@@ -130,27 +138,26 @@ class KafkaConsumerService:
                             for message in messages:
                                 await self._handle_message(topic_partition.topic, message)
                     
-                    # 짧�? ?��?(CPU ?�용??조절)
+                    # 짧은 대기 (CPU 사용률 조절)
                     await asyncio.sleep(0.1)
                     
                 except Exception as e:
-                    # logger.error(f"??메시지 ?�링 �??�류: {e}")
+                    logger.error(f"❌ 메시지 폴링 중 오류: {e}")
                     self.stats["errors"] += 1
-                    await asyncio.sleep(1)  # ?�류 ??1�??��?
+                    await asyncio.sleep(1)  # 오류 후 1초 대기
                     
         except Exception as e:
-            # logger.error(f"??메시지 처리 루프 ?�류: {e}")
+            logger.error(f"❌ 메시지 처리 루프 오류: {e}")
             self.stats["errors"] += 1
         finally:
-            # logger.info("?�� 메시지 처리 루프 종료")
-            pass
+            logger.info("🛑 메시지 처리 루프 종료")
     
     async def _handle_message(self, topic: str, message):
         """
         개별 메시지 처리
         
         Args:
-            topic: ?�픽 ?�름
+            topic: 토픽 이름
             message: 메시지 객체
         """
         try:
@@ -161,27 +168,24 @@ class KafkaConsumerService:
             
             timestamp = datetime.now()
             
-            # logger.info(f"?�� 메시지 ?�신: {topic} - {data}")
+            logger.info(f"📨 메시지 수신: {topic} - {data}")
             
-            # ?�픽�?메시지 처리
+            # 토픽별 메시지 처리
             if topic == KAFKA_TOPIC_CHAT:
                 await self._handle_chat_message(data)
                 self.stats["chat_messages"] += 1
             elif topic == KAFKA_TOPIC_USER_EVENTS:
                 await self._handle_user_event(data)
                 self.stats["user_events"] += 1
-            elif topic == KAFKA_TOPIC_SYSTEM_EVENTS:
-                await self._handle_system_event(data)
-                self.stats["system_events"] += 1
             
-            # ?�계 ?�데?�트
+            # 통계 업데이트
             self.stats["total_processed"] += 1
             self.stats["last_processed"] = timestamp.isoformat()
             
-            # logger.info(f"??메시지 처리 ?�료: {topic}")
+            logger.info(f"✅ 메시지 처리 완료: {topic}")
             
         except Exception as e:
-            # logger.error(f"??메시지 처리 ?�패: {e}")
+            logger.error(f"❌ 메시지 처리 실패: {e}")
             self.stats["errors"] += 1
     
     async def _handle_chat_message(self, data: Dict[str, Any]):
@@ -189,35 +193,29 @@ class KafkaConsumerService:
         채팅 메시지 처리
         
         Args:
-            data: 메시지 ?�이??
+            data: 메시지 데이터
         """
         try:
-            logger.info(f"?�� 채팅 메시지 처리: {data}")
+            logger.info(f"📨 채팅 메시지 처리: {data}")
             
-            # MySQL??메시지 ?�??
+            # MySQL에 메시지 저장
             await self._save_message_to_mysql(data)
             
-            # TODO: Redis 캐시 ?�데?�트
+            # TODO: Redis 캐시 업데이트
             # await self._update_redis_cache(data)
             
-            # TODO: ?�시�??�림 ?�송
-            # await self._send_realtime_notification(data)
-            
-            # TODO: 메시지 분석 (?�팸 ?�터�? ?�워??추출 ??
-            # await self._analyze_message(data)
-            
-            self.stats["messages_processed"] += 1
+            self.stats["chat_messages"] += 1
             
         except Exception as e:
-            logger.error(f"??채팅 메시지 처리 ?�패: {e}")
+            logger.error(f"❌ 채팅 메시지 처리 실패: {e}")
             self.stats["errors"] += 1
     
     async def _save_message_to_mysql(self, data: Dict[str, Any]):
         """
-        채팅 메시지�?MySQL???�??
+        채팅 메시지를 MySQL에 저장
         
         Args:
-            data: 메시지 ?�이??
+            data: 메시지 데이터
         """
         try:
             user_id = data.get("user_id")
@@ -225,13 +223,12 @@ class KafkaConsumerService:
             content = data.get("content")
             
             if not all([user_id, project_id, content]):
-                logger.warning(f"?�️ ?�수 ?�이?��? ?�락?�었?�니?? {data}")
+                logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: {data}")
                 return
             
-            # DB ?�션 ?�성
             async with AsyncSessionLocal() as session:
                 try:
-                    # Message 모델 ?�성
+                    # Message 모델 생성
                     message = MessageModel(
                         project_id=int(project_id),
                         sender_id=int(user_id),
@@ -239,148 +236,115 @@ class KafkaConsumerService:
                         message_type=MessageType.TEXT
                     )
                     
-                    # DB???�??
+                    # DB에 저장
                     session.add(message)
                     await session.commit()
                     
-                    logger.info(f"??메시지 ?�???�료: project_id={project_id}, sender_id={user_id}")
+                    logger.info(f"✅ 메시지 저장 완료: project_id={project_id}, sender_id={user_id}")
                     
                 except Exception as e:
                     await session.rollback()
-                    logger.error(f"??DB ?�???�패: {e}")
+                    logger.error(f"❌ DB 저장 실패: {e}")
                     raise
                     
         except Exception as e:
-            logger.error(f"??MySQL 메시지 ?�???�패: {e}")
+            logger.error(f"❌ MySQL 메시지 저장 실패: {e}")
     
     async def _handle_user_event(self, data: Dict[str, Any]):
         """
-        ?�용???�벤??처리 (?�장/?�장 ??
+        사용자 이벤트 처리 (입장/퇴장 등)
         
         Args:
-            data: ?�벤???�이??
+            data: 이벤트 데이터
         """
         try:
             event_type = data.get("event_type", "unknown")
             user_id = data.get("user_id", "unknown")
-            project_id = data.get("room_id", "unknown")  # room_id??project_id?� ?�일
+            project_id = data.get("room_id", "unknown")
             
-            # logger.info(f"?�� ?�용???�벤??처리: {event_type} - {user_id} ({project_id})")
+            logger.info(f"📨 사용자 이벤트 처리: {event_type} - {user_id} ({project_id})")
             
             if event_type == "user_joined":
                 await self._process_user_joined(data)
             elif event_type == "user_left":
                 await self._process_user_left(data)
             
-            # TODO: ?�용???�동 로그 ?�??
-            # await self._log_user_activity(data)
-            
         except Exception as e:
-            # logger.error(f"???�용???�벤??처리 ?�패: {e}")
-            self.stats["errors"] += 1
-    
-    async def _handle_system_event(self, data: Dict[str, Any]):
-        """
-        ?�스???�벤??처리 (?�림, 공�??�항 ??
-        
-        Args:
-            data: ?�스???�벤???�이??
-        """
-        try:
-            event_type = data.get("event_type", "unknown")
-            message = data.get("message", "")
-            project_id = data.get("room_id")
-            
-            # logger.info(f"?�� ?�스???�벤??처리: {event_type} - {message}")
-            
-            # TODO: ?�스???�림 처리
-            # await self._process_system_notification(data)
-            
-            # TODO: 관리자 ?�림
-            # await self._notify_administrators(data)
-            
-        except Exception as e:
-            # logger.error(f"???�스???�벤??처리 ?�패: {e}")
+            logger.error(f"❌ 사용자 이벤트 처리 실패: {e}")
             self.stats["errors"] += 1
     
     async def _process_user_joined(self, data: Dict[str, Any]):
-        """?�용???�장 처리"""
+        """사용자 입장 처리"""
         try:
             user_id = data.get("user_id")
             project_id = data.get("room_id")
             
-            # logger.info(f"?�� ?�용???�장: {user_id} ??{project_id}")
+            logger.info(f"📨 사용자 입장: {user_id} in {project_id}")
             
-            # TODO: ?�용???�라???�태 ?�데?�트
+            # TODO: 사용자 온라인 상태 업데이트
             # await self._update_user_online_status(user_id, True)
             
-            # TODO: ?�로?�트(채팅�? ?�용?????�데?�트
-            # await self._update_project_user_count(project_id)
-            
         except Exception as e:
-            # logger.error(f"???�용???�장 처리 ?�패: {e}")
+            logger.error(f"❌ 사용자 입장 처리 실패: {e}")
             pass
     
     async def _process_user_left(self, data: Dict[str, Any]):
-        """?�용???�장 처리"""
+        """사용자 퇴장 처리"""
         try:
             user_id = data.get("user_id")
             project_id = data.get("room_id")
             
-            # logger.info(f"?�� ?�용???�장: {user_id} ??{project_id}")
+            logger.info(f"📨 사용자 퇴장: {user_id} in {project_id}")
             
-            # TODO: ?�용???�프?�인 ?�태 ?�데?�트
+            # TODO: 사용자 오프라인 상태 업데이트
             # await self._update_user_online_status(user_id, False)
             
-            # TODO: ?�로?�트(채팅�? ?�용?????�데?�트
-            # await self._update_project_user_count(project_id)
-            
         except Exception as e:
-            # logger.error(f"???�용???�장 처리 ?�패: {e}")
+            logger.error(f"❌ 사용자 퇴장 처리 실패: {e}")
             pass
     
     async def stop_consumer(self):
         """
-        Kafka Consumer 중�?
+        Kafka Consumer 중지
         
-        Consumer�??�전?�게 중�??�니??
+        Consumer를 안전하게 중지합니다.
         """
         try:
             self.running = False
             
             if self.consumer:
                 self.consumer.close()
-                # logger.info("??Kafka Consumer ?�결 종료")
+                logger.info("✅ Kafka Consumer 연결 종료")
             
-            # logger.info("?�� Kafka Consumer가 중�??�었?�니??")
+            logger.info("🛑 Kafka Consumer가 중지되었습니다.")
             
         except Exception as e:
-            # logger.error(f"??Kafka Consumer 종료 ?�패: {e}")
+            logger.error(f"❌ Kafka Consumer 종료 실패: {e}")
             pass
     
     def get_stats(self) -> Dict[str, Any]:
         """
-        Consumer ?�계 반환
+        Consumer 통계 반환
         
         Returns:
-            Dict[str, Any]: Consumer ?�계 ?�보
+            Dict[str, Any]: Consumer 통계 정보
         """
         return {
             "status": "running" if self.running else "stopped",
             "stats": self.stats,
             "kafka_broker": KAFKA_BROKER_URL,
-            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_SYSTEM_EVENTS]
+            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS]
         }
 
-# ?�역 Consumer ?�스?�스
+# 전역 Consumer 인스턴스
 _kafka_consumer = None
 
 def get_chat_consumer():
     """
-    Kafka Consumer Service ?��????�스?�스 반환
+    Kafka Consumer Service 싱글톤 인스턴스 반환
     
     Returns:
-        KafkaConsumerService: Consumer Service ?�스?�스
+        KafkaConsumerService: Consumer Service 인스턴스
     """
     global _kafka_consumer
     if _kafka_consumer is None:
@@ -389,7 +353,7 @@ def get_chat_consumer():
 
 async def stop_chat_consumer():
     """
-    Kafka Consumer Service ?�결 종료
+    Kafka Consumer Service 연결 종료
     """
     global _kafka_consumer
     if _kafka_consumer:

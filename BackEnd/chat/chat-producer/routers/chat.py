@@ -8,13 +8,19 @@
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
-from db.database import get_db
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-from models.message import Message as MessageModel
-from models.user import User
-from models.project import ProjectMember, MemberRole
+
+# BackEnd 디렉토리를 Python path에 추가
+project_root = Path(__file__).parent.parent.parent.parent  # BackEnd
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+# 절대 경로로 import
+from chat.db.database import get_db
+from chat.models.message import Message as MessageModel
+from chat.models.user import User
+from chat.models.project import ProjectMember, MemberRole
 from services.websocket_service import WebSocketService
 from services.kafka_service import get_kafka_service
 from schemas.chat_schemas import Message
@@ -204,7 +210,7 @@ async def get_project_messages(
         messages = result.scalars().all()
         
         # MediaFile 모델 import
-        from models.canvas import MediaFile
+        from chat.models.canvas import MediaFile
         
         # 메시지 데이터 포맷
         message_list = []
