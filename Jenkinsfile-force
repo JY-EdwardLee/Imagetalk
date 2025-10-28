@@ -4,7 +4,7 @@ pipeline {
     environment {
         REGISTRY = "hyobin96"
         DEPLOY_HOST = "ubuntu@3.34.94.22"
-        ENV_PATH = "/opt/env.dev"
+        ENV_PATH = "/home/ubuntu/env.dev"
         FRONT_DEPLOY_PATH = "/home/ubuntu/gateway/share/nginx/react"
     }
 
@@ -77,8 +77,8 @@ pipeline {
                             withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
                                 sshagent(['prod-server-key']) {
                                     sh """
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "sudo mkdir -p ${ENV_PATH}"
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "sudo rm -f ${ENV_PATH}/${svc.envFile}"
+                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${ENV_PATH}"
+                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${svc.envFile}"
                                         scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${svc.envFile}
                                     """
 
@@ -97,7 +97,7 @@ pipeline {
                                                         --with-registry-auth \
                                                         --name ${svc.name} \
                                                         --replicas ${svc.replicas} \
-                                                        --mount type=bind,source=/opt/env.dev/${svc.envFile},destination=/app/.env \
+                                                        --mount type=bind,source=${ENV_PATH}/${svc.envFile},destination=/app/.env \
                                                         --network ${svc.network} \
                                                         --restart-max-attempts 3 \
                                                         --restart-delay 5s \
