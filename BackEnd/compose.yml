@@ -7,11 +7,8 @@ services:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      # advertised.listeners: Kafka가 클라이언트에게 "내 주소는 여기야"라고 알려주는 주소
-      # - localhost:9092로 설정하면 로컬 개발(uv run)과 Docker 배포 모두에서 동작함
-      # - Docker 네트워크에서도 localhost는 자기 자신을 의미하므로 문제없음
-      # - 이전값 kafka:9092에서는 로컬 Python이 kafka DNS를 찾지 못해 에러 발생
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      # kafka에 연결되면 이 주소를 가지고 producer와 consumer가 통신을 한다.
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
