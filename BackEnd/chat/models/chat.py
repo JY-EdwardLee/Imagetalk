@@ -8,7 +8,7 @@
 from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from db.database import Base
+from chat.db.database import Base
 
 
 class ChatRoom(Base):
