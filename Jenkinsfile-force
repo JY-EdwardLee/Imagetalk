@@ -86,42 +86,35 @@ pipeline {
                                     timeout(time: 1, unit: 'MINUTES') {
                                         sh """
                                             ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
-                                                if docker service inspect auth-service >/dev/null 2>&1; then
+                                                if docker service inspect ${svc.name} >/dev/null 2>&1; then
                                                     ENV_ARGS=""
-                                                    while IFS="=" read -r key value || [ -n "$key" ]; do
-                                                        # 주석 제거
-                                                        [[ "$key" =~ ^[[:space:]]*# ]] && continue
+                                                    while IFS="=" read -r key value || [ -n "\$key" ]; do
+                                                        [[ "\$key" =~ ^[[:space:]]*# ]] && continue
+                                                        [[ -z "\$key" ]] && continue
 
-                                                        # 공백 제거
-                                                        key=$(echo "$key" | xargs)
+                                                        key=\$(echo "\$key" | xargs)
+                                                        value=\$(echo "\$value" | xargs)
 
-                                                        # 키가 비어있으면 건너뛰기
-                                                        [[ -z "$key" ]] && continue
-
-                                                        # 값이 있으면 따옴표로 감싸서 추가
-                                                        if [[ -n "$value" ]]; then
-                                                            # 값을 따옴표로 감싸서 공백/특수문자 보호
-                                                            ENV_ARGS="$ENV_ARGS --env-add ${key}=\"${value}\""
+                                                        if [[ -n "\$value" ]]; then
+                                                            ENV_ARGS="\$ENV_ARGS --env-add \${key}=\"\${value}\""
                                                         else
-                                                            # 값이 없으면 빈 문자열
-                                                            ENV_ARGS="$ENV_ARGS --env-add ${key}=\"\""
+                                                            ENV_ARGS="\$ENV_ARGS --env-add \${key}=\"\""
                                                         fi
-                                                    done < "/opt/env.dev/auth-service.env"
+                                                    done < "${ENV_PATH}/${svc.envFile}"
 
-                                                    if [[ -n "$ENV_ARGS" ]]; then
+                                                    if [[ -n "\$ENV_ARGS" ]]; then
                                                         eval docker service update \
                                                             --with-registry-auth \
-                                                            --image hyobin96/auth-service:575b09b \
-                                                            $ENV_ARGS \
-                                                            auth-service
+                                                            --image ${REGISTRY}/${svc.name}:${svc.hash} \
+                                                            \$ENV_ARGS \
+                                                            ${svc.name}
                                                     else
                                                         docker service update \
                                                             --with-registry-auth \
-                                                            --image hyobin96/auth-service:575b09b \
-                                                            auth-service
+                                                            --image ${REGISTRY}/${svc.name}:${svc.hash} \
+                                                            ${svc.name}
                                                     fi
                                                 else
-                                                    # 서비스가 없으면 create
                                                     docker service create \
                                                         --with-registry-auth \
                                                         --name ${svc.name} \
