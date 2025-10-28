@@ -92,18 +92,11 @@ pipeline {
 
                                                     # .env 파일을 읽어 --env-add 문자열로 변환
                                                     while IFS="=" read -r key value; do
-                                                        # 앞뒤 공백 제거
-                                                        key=$(echo "$key" | xargs)
-                                                        value=$(echo "$value" | xargs)
-
-                                                        # 주석 또는 빈 key 제외
-                                                        [[ "$key" =~ ^# ]] && continue
-                                                        [[ -z "$key" ]] && continue
-
-                                                        # value가 없을 경우도 제외
-                                                        [[ -z "$value" ]] && continue
-
-                                                        ENV_ARGS="$ENV_ARGS --env-add ${key}='${value}'"
+                                                        [[ "\$key" =~ ^# ]] && continue
+                                                        [[ -z "\$key" ]] && continue
+                                                        key=\$(echo "\$key" | xargs)
+                                                        value=\$(echo "\$value" | xargs)
+                                                        ENV_ARGS="\$ENV_ARGS --env-add \${key}='\${value}'"
                                                     done < "${ENV_PATH}/${svc.envFile}"
 
 
