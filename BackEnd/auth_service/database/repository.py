@@ -5,7 +5,7 @@
 
 from sqlalchemy.orm import Session
 from typing import Optional
-from database.orm import User
+from .orm import User
 
 
 class UserRepository:

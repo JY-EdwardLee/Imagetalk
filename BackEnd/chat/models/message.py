@@ -1,10 +1,10 @@
 """
-메시지 관??SQLAlchemy 모델
+메시지 관련 SQLAlchemy 모델
 """
 
 from sqlalchemy import Column, BigInteger, Text, Boolean, DateTime, Enum as SQLEnum
 from sqlalchemy.sql import func
-from db.database import Base
+from chat.db.database import Base
 import enum
 
 
@@ -38,4 +38,3 @@ class MessageMention(Base):
     message_id = Column(BigInteger, nullable=False)
     mentioned_user_id = Column(BigInteger, nullable=False)
     created_at = Column(DateTime, server_default=func.now())
-

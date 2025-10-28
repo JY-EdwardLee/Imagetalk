@@ -1,10 +1,10 @@
 """
-?�로?�트 관??SQLAlchemy 모델
+프로젝트 관련 SQLAlchemy 모델
 """
 
 from sqlalchemy import Column, Integer, BigInteger, String, Boolean, Text, DateTime, Enum as SQLEnum, ForeignKey, UniqueConstraint
 from sqlalchemy.sql import func
-from db.database import Base
+from chat.db.database import Base
 import enum
 
 
@@ -20,7 +20,7 @@ class InviteStatus(str, enum.Enum):
 
 
 class Project(Base):
-    """?�로?�트 모델"""
+    """프로젝트 모델"""
     __tablename__ = "projects"
     
     project_id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -34,7 +34,7 @@ class Project(Base):
 
 
 class ProjectMember(Base):
-    """?�로?�트 멤버 모델"""
+    """프로젝트 멤버 모델"""
     __tablename__ = "project_members"
     
     project_member_id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -49,7 +49,7 @@ class ProjectMember(Base):
 
 
 class ProjectInvite(Base):
-    """?�로?�트 초�? 모델"""
+    """프로젝트 초대 모델"""
     __tablename__ = "project_invites"
     
     invite_id = Column(BigInteger, primary_key=True, autoincrement=True)
@@ -58,4 +58,3 @@ class ProjectInvite(Base):
     receiver_id = Column(BigInteger, nullable=False)
     status = Column(SQLEnum(InviteStatus), default=InviteStatus.PENDING)
     created_at = Column(DateTime, server_default=func.now())
-

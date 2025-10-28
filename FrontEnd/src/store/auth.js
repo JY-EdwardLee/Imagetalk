@@ -13,4 +13,3 @@ export const useAuthStore = create((set) => ({
   setRedirectPath: (p) => set({ redirectPath: p || "/" }),
   logout: () => set({ isAuthenticated: false, user: null }),
 }));
-

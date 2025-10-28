@@ -56,8 +56,12 @@ const FriendPage = () => {
         className="friend-page__me"
         onClick={() => setDetailUser({ user: me, isSelf: true })}
       >
-        <ProfileImage name={me?.name} src={me?.profile_image} size={36} />
-        <span className="friend-page__me__name">{me.name}</span>
+        <ProfileImage
+          name={me?.nickname || me?.name}
+          src={me?.profile_image}
+          size={36}
+        />
+        <span className="friend-page__me__name">{me.nickname || me.name}</span>
       </button>
 
       <hr />
