@@ -113,6 +113,8 @@ pipeline {
                                     }
                                 }
                             }
+                            // 4. Remove Image
+                            sh "docker rmi -f ${REGISTRY}/${svc.name}:latest || true"
                         }
                     }
 
@@ -135,6 +137,9 @@ pipeline {
                                     scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
                             """
                         }
+
+                        // 이미지 삭제
+                        sh "docker rmi -f node:20-alpine || true"
                     }
 
                     parallel parallelStages
