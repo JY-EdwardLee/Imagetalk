@@ -77,8 +77,8 @@ pipeline {
                             withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
                                 sshagent(['prod-server-key']) {
                                     sh """
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${ENV_PATH}"
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${svc.envFile}"
+                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "sudo mkdir -p ${ENV_PATH}"
+                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "sudo rm -f ${ENV_PATH}/${svc.envFile}"
                                         scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${svc.envFile}
                                     """
 
