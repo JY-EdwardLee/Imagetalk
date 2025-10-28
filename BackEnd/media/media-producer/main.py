@@ -1,6 +1,7 @@
 from fastapi import FastAPI, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from kafka.admin import NewTopic, KafkaAdminClient
+from kafka.errors import TopicAlreadyExistsError
 from services.media_producer import produce_media_producer_message
 from contextlib import asynccontextmanager
 from schema.message_schema import ProduceMessage
@@ -15,7 +16,7 @@ async def lifespan(app : FastAPI):
         bootstrap_servers=config.KAFKA_BROKER_URL,
         client_id=config.KAFKA_ADMIN_CLIENT
     )
-    if not config.KAFKA_TOPIC in admin_client.list_topics():       # topic이 없을 때
+    try:
         admin_client.create_topics(                         # 새 topic 생성
             new_topics=[
                 NewTopic(
@@ -26,6 +27,9 @@ async def lifespan(app : FastAPI):
             ],
             validate_only=False
         )
+        print(f"Topic '{config.KAFKA_TOPIC}' created successfully")
+    except TopicAlreadyExistsError:
+        print(f"Topic '{config.KAFKA_TOPIC}' already exists, skipping creation")
         # admin_client.delete_topics(topics=[KAFAKA_TOPIC]) # topic 삭제
     yield # seperation point
 

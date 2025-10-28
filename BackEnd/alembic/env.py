@@ -6,8 +6,9 @@ import sys
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
 from alembic import context
+from pathlib import Path
+import sys
 
 # 프로젝트 루트를 Python path에 추가
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -66,7 +67,7 @@ def run_migrations_offline() -> None:
     This configures the context with just a URL
     and not an Engine, though an Engine is acceptable
     here as well.  By skipping the Engine creation
-    we don't even need a DBAPI to be available.
+    we don't even need a DBAPI to be ait vailable.
 
     Calls to context.execute() here emit the given string to the
     script output.
@@ -98,7 +99,7 @@ async def run_async_migrations() -> None:
     # database.py에서 가져온 URL 사용
     configuration = config.get_section(config.config_ini_section, {})
     configuration["sqlalchemy.url"] = SQLALCHEMY_DATABASE_URL
-    
+
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",

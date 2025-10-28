@@ -51,7 +51,7 @@ backend/
 3. 마이그레이션 생성
 - 스캔해 리비전 생성 (auth 폴더에 저장)
 ``` bash
-    alembic revision --autogenerate -m "Initial media schema"
+    alembic revision --autogenerate -m "Initial media schema" <- 여기는 직접 입력
 ```
 - 업그레이드
 ```bash

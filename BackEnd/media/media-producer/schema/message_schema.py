@@ -1,15 +1,16 @@
-from fastapi import Form, File, UploadFile
+from fastapi import Form
 from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
-import uuid
+from uuid import UUID
 
 # Produce Message Schema (Kafka로 전송할 메시지)
 class ProduceMessage(BaseModel):
-    file_id : uuid.uuid4 = Field(description="file id")
+    file_id : UUID = Field(description="file id")
     project_id : int = Field(description="project id")
     message_id : int = Field(description="message id")
     uploader_id : int = Field(description="uploader id")
+    tag : str = Field(description="tag")
     file_name : str = Field(description="media type")
     file_url : Optional[str] = Field(default=None, description="media url")
     version : Optional[int] = Field(default=1, description="media version")
@@ -18,11 +19,25 @@ class ProduceMessage(BaseModel):
 
 # request Schema (메타데이터만)
 class RequestMessage(BaseModel):
-    media_file : UploadFile = File(..., description="media file")
-    project_id : int = Form(description="project id")
-    message_id : int = Form(description="message id")
-    uploader_id : int = Form(description="uploader id")
-    tag : str = Form(description="media type")
+    project_id : int
+    message_id : int
+    uploader_id : int
+    tag : str 
+
+    @classmethod
+    def as_form(
+        cls,
+        project_id: int = Form(..., description="project id"),
+        message_id: int = Form(..., description="message id"),
+        uploader_id: int = Form(..., description="uploader id"),
+        tag: str = Form(..., description="tag")
+    ):
+        return cls(
+            project_id=project_id,
+            message_id=message_id,
+            uploader_id=uploader_id,
+            tag=tag,
+        )
 
 # response Schema
 class ResponseMessage(BaseModel):
