@@ -25,7 +25,83 @@
 
 ## 1. 채팅 API
 
-### 1.1 채팅 메시지 조회
+### 1.1 채팅방 목록 조회
+
+**엔드포인트**: `GET /chatrooms`
+
+**설명**: 사용자가 속한 모든 채팅방 목록을 조회합니다. 각 채팅방의 최근 메시지와 기본 정보를 포함합니다.
+
+**파라미터**:
+
+- `user_id` (query, required): 사용자 ID
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "user_id": 4,
+  "chatrooms": [
+    {
+      "project_id": 1,
+      "project_name": "프로젝트 A",
+      "project_description": "설명",
+      "owner_id": 4,
+      "member_count": 5,
+      "last_message": {
+        "message_id": 123,
+        "sender_id": 4,
+        "content": "안녕하세요",
+        "message_type": "TEXT",
+        "canvas_id": null,
+        "created_at": "2025-01-28T10:30:00"
+      },
+      "has_image": false,
+      "unread_count": 3,
+      "joined_at": "2025-01-28T09:00:00"
+    },
+    {
+      "project_id": 2,
+      "project_name": "프로젝트 B",
+      "project_description": "이미지 프로젝트",
+      "owner_id": 5,
+      "member_count": 3,
+      "last_message": {
+        "message_id": 124,
+        "sender_id": 5,
+        "content": "이미지 업로드",
+        "message_type": "IMAGE",
+        "canvas_id": 456,
+        "created_at": "2025-01-28T11:00:00"
+      },
+      "has_image": true,
+      "unread_count": 0,
+      "joined_at": "2025-01-28T08:00:00"
+    }
+  ],
+  "total_count": 2
+}
+```
+
+**응답 필드 설명**:
+
+- `project_id`: 프로젝트(채팅방) ID
+- `project_name`: 프로젝트 이름
+- `project_description`: 프로젝트 설명
+- `owner_id`: 프로젝트 소유자 ID
+- `member_count`: 멤버 수
+- `last_message`: 최근 메시지 정보 (없으면 `null`)
+- `has_image`: 최근 메시지가 이미지인지 여부
+- `unread_count`: 읽지 않은 메시지 개수 (현재는 0으로 고정)
+- `joined_at`: 사용자가 프로젝트에 참여한 시간
+
+**정렬**: 최근 메시지 시간순으로 내림차순 정렬
+
+**테이블**: `project_members`, `projects`, `messages`
+
+---
+
+### 1.2 채팅 메시지 조회
 
 **엔드포인트**: `GET /chat/projects/{project_id}/messages`
 
@@ -103,7 +179,7 @@ if (message.message_type === "IMAGE" && message.canvas_id !== null) {
 
 ---
 
-### 1.2 프로젝트 멤버 조회
+### 1.3 프로젝트 멤버 조회
 
 **엔드포인트**: `GET /chat/projects/{project_id}/members`
 
@@ -151,7 +227,7 @@ if (message.message_type === "IMAGE" && message.canvas_id !== null) {
 
 ---
 
-### 1.3 테스트용 메시지 전송
+### 1.4 테스트용 메시지 전송
 
 **엔드포인트**: `POST /chat/send-message`
 
