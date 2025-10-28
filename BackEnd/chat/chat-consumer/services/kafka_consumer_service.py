@@ -27,7 +27,7 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from chat.db.database import AsyncSessionLocal
-from chat.models.message import Message as MessageModel, MessageType
+from chat.models.chat import ChatMessage
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 import json
@@ -228,19 +228,18 @@ class KafkaConsumerService:
             
             async with AsyncSessionLocal() as session:
                 try:
-                    # Message 모델 생성
-                    message = MessageModel(
-                        project_id=int(project_id),
-                        sender_id=int(user_id),
-                        content=content,
-                        message_type=MessageType.TEXT
+                    # ChatMessage 모델 생성
+                    message = ChatMessage(
+                        room_id=int(project_id),
+                        user_id=int(user_id),
+                        message=content
                     )
                     
                     # DB에 저장
                     session.add(message)
                     await session.commit()
                     
-                    logger.info(f"✅ 메시지 저장 완료: project_id={project_id}, sender_id={user_id}")
+                    logger.info(f"✅ 메시지 저장 완료: room_id={project_id}, user_id={user_id}")
                     
                 except Exception as e:
                     await session.rollback()

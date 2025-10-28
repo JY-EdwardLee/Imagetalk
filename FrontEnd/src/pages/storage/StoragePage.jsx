@@ -30,7 +30,7 @@ const StoragePage = () => {
       : images;
 
     if (topTab === "MINE") {
-      base = base.filter((img) => Number(img.sender_id) === Number(me?.id));
+      base = base.filter((img) => Number(img.sender_id) === Number(me?.user_id));
     } else if (topTab === "BOOKMARK") {
       base = base.filter((img) => img.bookmarked === true);
     }
@@ -45,7 +45,7 @@ const StoragePage = () => {
           .toLowerCase()
           .includes(q),
     );
-  }, [images, query, effectivePid, topTab, me?.id]);
+  }, [images, query, effectivePid, topTab, me?.user_id]);
 
   return (
     <div className="storage-page">

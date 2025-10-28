@@ -1,46 +1,114 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useChatStore } from '../../store/chatStore';
-import useDrawingStore from '../../store/drawingStore';
-import { io } from 'socket.io-client';
-import ChatBubble from './ChatBubble';
-import ChatField from './ChatField';
-import ChatSidePanel from './ChatSidePanel';
-import './ChatRoom.css';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useChatStore } from "../../store/chatStore";
+import useDrawingStore from "../../store/drawingStore";
+import { io } from "socket.io-client";
+import ChatBubble from "./ChatBubble";
+import ChatField from "./ChatField";
+import ChatSidePanel from "./ChatSidePanel";
+import "./ChatRoom.css";
+import { useUserStore } from "../../store/userStore";
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
 // Use a shared empty array to keep selector snapshots stable
 const EMPTY_MESSAGES = [];
 
 const ChatRoom = () => {
-   const { projectId } = useParams();
-   const location = useLocation();
-   const navigate = useNavigate();
-   const pid = Number(projectId);
-   const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : '');
-   const messages = useChatStore(s => {
-      const key = pid ? String(pid) : null;
-      return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
-   });
-   const chat = useChatStore(s => s.chats.find(c => c.id === pid));
-   const [input, setInput] = useState('');
-   const [menuOpen, setMenuOpen] = useState(false);
-   const [selectedImage, setSelectedImage] = useState(null);
-   const socketRef = useRef(null);
-   const myUserId = useMemo(() => 1, []);
-   const participants = useMemo(() => {
-      if (chat?.type === 'dm') {
-         return [
-            { id: myUserId, name: '김싸피', isOwner: true, avatarUrl: '' },
-            { id: 2, name: headerTitle, isOwner: false, avatarUrl: '' },
-         ];
+  const { projectId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pid = Number(projectId);
+  const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : "");
+  const messages = useChatStore((s) => {
+    const key = pid ? String(pid) : null;
+    return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
+  });
+  const storageImages = useChatStore((s) => s.storageImages);
+  const chat = useChatStore((s) => s.chats.find((c) => c.id === pid));
+  const [input, setInput] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const socketRef = useRef(null);
+  const me = useUserStore((s) => s.me);
+  const profiles = useUserStore((s) => s.profiles);
+  const friends = useUserStore((s) => s.friends);
+  const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
+
+  const resolveById = (uidRaw) => {
+    const uid = uidRaw == null ? null : Number(uidRaw);
+    if (uid == null || isNaN(uid)) return null;
+    return profiles?.[uid] || friends?.find?.((f) => Number(f.user_id) === uid) || null;
+  };
+  const resolveByName = (n) => {
+    if (!n) return null;
+    const byFriend = friends?.find?.((f) => f.nickname === n || f.name === n);
+    if (byFriend) return byFriend;
+    if (profiles) {
+      for (const uid of Object.keys(profiles)) {
+        const p = profiles[uid];
+        if (p?.nickname === n || p?.name === n) return p;
       }
-      return [
-         { id: 1, name: '김싸피', isOwner: true, avatarUrl: '' },
-         { id: 2, name: '이작가', isOwner: false, avatarUrl: '' },
-         { id: 3, name: '박작가', isOwner: false, avatarUrl: '' },
-      ];
-   }, [chat?.type, headerTitle, myUserId]);
+    }
+    return null;
+  };
+
+  const participants = useMemo(() => {
+    if (chat?.type === "dm") {
+      // DM: me + counterpart (prefer navigation state, then name, then recent messages)
+      const otherFromState = location.state?.counterpart;
+      const other = otherFromState || resolveByName(headerTitle) || (() => {
+        const ids = [];
+        for (let i = messages.length - 1; i >= 0 && ids.length < 2; i--) {
+          const sid = Number(messages[i]?.sender_id);
+          if (sid == null || sid === myUserId) continue;
+          if (!ids.includes(sid)) ids.push(sid);
+        }
+        return resolveById(ids[0]);
+      })();
+      const meEntry = {
+        id: Number(myUserId),
+        name: me?.nickname || me?.name || "나",
+        isOwner: true,
+        avatarUrl: me?.profile_image || "",
+        profile_image: me?.profile_image || "",
+      };
+      const otherEntry = other
+        ? {
+            id: Number(other.user_id ?? other.id),
+            name: other.nickname || other.name,
+            isOwner: false,
+            avatarUrl: other.profile_image || other.avatarUrl || "",
+            profile_image: other.profile_image || other.avatarUrl || "",
+          }
+        : null;
+      return otherEntry ? [meEntry, otherEntry] : [meEntry];
+    }
+    // Project: use invited participants provided on chat item and ensure 'me' is included
+    const base = Array.isArray(chat?.participants) ? chat.participants : [];
+    const out = base.map((p) => {
+      const uid = Number(p.user_id ?? p.id);
+      const nm = p.nickname || p.name || "";
+      const img = p.profile_image || p.avatarUrl || "";
+      return {
+        id: uid,
+        name: nm,
+        isOwner: false,
+        avatarUrl: img,
+        profile_image: img,
+      };
+    });
+    const hasMe = out.some((u) => Number(u.id) === Number(myUserId));
+    if (!hasMe) {
+      out.unshift({
+        id: Number(myUserId),
+        name: me?.nickname || me?.name || "나",
+        isOwner: true,
+        avatarUrl: me?.profile_image || "",
+        profile_image: me?.profile_image || "",
+      });
+    }
+    return out;
+  }, [chat?.type, headerTitle, messages, myUserId, me, profiles, friends]);
 
    const formatDateKey = iso => {
       const d = new Date(iso || Date.now());
@@ -68,28 +136,53 @@ const ChatRoom = () => {
       return `${d.getFullYear()}.${mm}.${dd}`;
    };
 
-   const renderItems = useMemo(() => {
-      const items = [];
-      let lastDay = null;
-      for (const m of messages) {
-         const baseTs = m?.created_at || m?.updated_at || null;
-         const dayKey = formatDateKey(baseTs);
-         if (dayKey !== lastDay) {
-            items.push({
-               type: 'sep',
-               key: `sep-${dayKey}`,
-               label: formatDateLabel(baseTs),
-            });
-            lastDay = dayKey;
-         }
-         items.push({
-            type: 'msg',
-            key: `msg-${m.message_id}`,
-            msg: m,
-         });
+  const renderItems = useMemo(() => {
+    const items = [];
+    let lastDay = null;
+    // Build a map for quick lookup of stored images by message_id
+    const imgMap = new Map();
+    for (const it of Array.isArray(storageImages) ? storageImages : []) {
+      if (it && it.id != null) imgMap.set(Number(it.id), it);
+    }
+    for (const m of messages) {
+      const baseTs = m?.created_at || m?.updated_at || null;
+      const dayKey = formatDateKey(baseTs);
+      if (dayKey !== lastDay) {
+        items.push({
+          type: "sep",
+          key: `sep-${dayKey}`,
+          label: formatDateLabel(baseTs),
+        });
+        lastDay = dayKey;
       }
-      return items;
-   }, [messages]);
+      // If image message has no inline content (e.g., stripped due to quota), restore from storage
+      let msg = m;
+      if (m?.message_type === "IMAGE" && (!m.content || typeof m.content !== "string")) {
+        let rec = imgMap.get(Number(m.message_id));
+        if (!rec) {
+          // Fallback: find by same project and nearest created_at
+          const targetTs = Date.parse(m?.created_at || m?.updated_at || "") || 0;
+          let best = null;
+          let bestDiff = Infinity;
+          for (const it of Array.isArray(storageImages) ? storageImages : []) {
+            if (Number(it.project_id) !== Number(pid)) continue;
+            const ts = Date.parse(it.created_at || "") || 0;
+            const diff = Math.abs(ts - targetTs);
+            if (diff < bestDiff) {
+              best = it;
+              bestDiff = diff;
+            }
+          }
+          rec = best;
+        }
+        if (rec?.dataUrl) {
+          msg = { ...m, content: rec.dataUrl, file_url: rec.file_url || rec.dataUrl };
+        }
+      }
+      items.push({ type: "msg", key: m.message_id, msg });
+    }
+    return items;
+  }, [messages, storageImages]);
 
    // ensure message array once per pid
    useEffect(() => {
