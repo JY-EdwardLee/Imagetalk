@@ -3,8 +3,8 @@ pipeline {
 
     environment {
         REGISTRY = "hyobin96"
-        DEPLOY_HOST = "ubuntu@15.134.72.103"
-        ENV_PATH = "/opt/env.dev"
+        DEPLOY_HOST = "ubuntu@3.34.94.22"
+        ENV_PATH = "/opt/env"
         FRONT_DEPLOY_PATH = "/home/ubuntu/gateway/share/nginx/react"
     }
 
@@ -33,7 +33,7 @@ pipeline {
 					sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
 
 					// 2. 배포 서버 로그인
-					sshagent(['dev-server-key']) {
+					sshagent(['prod-server-key']) {
 						sh """
 							ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} \
 							"echo ${DOCKER_PASS} | docker login -u ${DOCKER_USER} --password-stdin"
@@ -47,11 +47,11 @@ pipeline {
             steps {
                 script {
 					def services = [
-                        [name: 'chat-producer', path: 'BackEnd/chat/chat-producer', hash: env.CHAT_PRODUCER_HASH, envCred: 'chat-producer-dev', envFile: 'chat-producer.env', hostPort: 8081, containerPort: 8080, replicas: 1, network: 'image-net'],
-                        [name: 'chat-consumer', path: 'BackEnd/chat/chat-consumer', hash: env.CHAT_CONSUMER_HASH, envCred: 'chat-consumer-dev', envFile: 'chat-consumer.env', hostPort: 8082, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'media-producer', path: 'BackEnd/media/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer-dev', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'media-consumer', path: 'BackEnd/media/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer-dev', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'auth-service', path: 'BackEnd/auth_service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service-dev', envFile: 'auth-service.env', hostPort: 8085, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'chat-producer', path: 'BackEnd/chat/chat-producer', hash: env.CHAT_PRODUCER_HASH, envCred: 'chat-producer', envFile: 'chat-producer.env', hostPort: 8081, containerPort: 8080, replicas: 1, network: 'image-net'],
+                        [name: 'chat-consumer', path: 'BackEnd/chat/chat-consumer', hash: env.CHAT_CONSUMER_HASH, envCred: 'chat-consumer', envFile: 'chat-consumer.env', hostPort: 8082, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-producer', path: 'BackEnd/media/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-consumer', path: 'BackEnd/media/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'auth-service', path: 'BackEnd/auth_service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service', envFile: 'auth-service.env', hostPort: 8085, containerPort: 8080, replicas: 2, network: 'image-net'],
                     ]
 
 
@@ -138,7 +138,7 @@ pipeline {
                                 npm run build
                             """
                         }
-                        sshagent(['dev-server-key']) {
+                        sshagent(['prod-server-key']) {
                             sh """
                                     ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -rf ${FRONT_DEPLOY_PATH}/*"
                                     scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
