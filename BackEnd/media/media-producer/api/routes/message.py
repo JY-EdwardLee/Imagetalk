@@ -10,7 +10,7 @@ router = APIRouter()
 
 # endpoint
 @router.post(
-        "/media/producer/message/",
+        "/api/media/producer/message/",
         summary="메시지 생성",
         response_model=ResponseMessage,
         status_code=status.HTTP_201_CREATED)
@@ -71,7 +71,7 @@ async def produce_message(
     background_tasks.add_task(produce_media_producer_message, produce_message=produce_message)
     return ResponseMessage(message="파일이 성공적으로 업로드 됐습니다.")
 
-@router.post("/media/producer/test/", summary="테스트")
+@router.post("/api/media/producer/test/", summary="테스트")
 async def test(background_tasks: BackgroundTasks = BackgroundTasks()):
     background_tasks.add_task(produce_media_producer_message, produce_message={"message" : "test"})
     return {"message": "test"}
