@@ -8,7 +8,7 @@ export default function Login() {
    const setRedirectPath = useAuthStore(s => s.setRedirectPath);
    const handleGoogle = () => {
       const clientId = import.meta.env.VITE_GOOGLE_AUTH_CLIENT_ID;
-      const redirectUri = import.meta.env.VITE_GOOGLE_REDIRECT_URI;
+      const redirectUri = import.meta.env.VITE_GOOGLE_REDIRECT_URI || `${window.location.origin}/google/redirect`;
       const scope =
          import.meta.env.VITE_GOOGLE_SCOPE ||
          'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
@@ -36,7 +36,7 @@ export default function Login() {
    };
    const handleKakao = () => {
       const clientId = import.meta.env.VITE_KAKAO_REST_API_KEY;
-      const redirectUri = import.meta.env.VITE_KAKAO_REDIRECT_URI;
+      const redirectUri = import.meta.env.VITE_KAKAO_REDIRECT_URI || `${window.location.origin}/kakao/redirect`;
       const stateArray = new Uint8Array(16);
       crypto.getRandomValues(stateArray);
       const state = Array.from(stateArray)
@@ -54,7 +54,7 @@ export default function Login() {
    };
    const handleNaver = () => {
       const clientId = import.meta.env.VITE_NAVER_CLIENT_ID;
-      const redirectUri = import.meta.env.VITE_NAVER_REDIRECT_URI;
+      const redirectUri = import.meta.env.VITE_NAVER_REDIRECT_URI || `${window.location.origin}/naver/redirect`;
       const stateArray = new Uint8Array(16);
       crypto.getRandomValues(stateArray);
       const state = Array.from(stateArray)
@@ -64,9 +64,10 @@ export default function Login() {
       setRedirectPath('/');
       setLoading(true);
       const params = new URLSearchParams({
+         response_type: 'code',
          client_id: clientId,
          redirect_uri: redirectUri,
-         response_type: 'code',
+         state: state,
       });
       window.location.href = `https://nid.naver.com/oauth2.0/authorize?${params.toString()}`;
    };
