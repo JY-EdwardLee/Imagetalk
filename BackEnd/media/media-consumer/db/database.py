@@ -14,13 +14,22 @@ MYSQL_SERVER = os.getenv("MYSQL_SERVER")
 MYSQL_PORT = os.getenv("MYSQL_PORT")
 MYSQL_DB = os.getenv("MYSQL_DB")
 
-# 데이터베이스 URL
-if settings.DB_HOST == 'host.docker.internal':
-    SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
-else:
-    SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{MYSQL_USER}:{MYSQL_PASSWORD}@{MYSQL_SERVER}:{MYSQL_PORT}/{MYSQL_DB}"
+# 데이터베이스 URL 생성
+print(f"DB_HOST: {settings.DB_HOST}")
+print(f"Environment variables - MYSQL_USER: {MYSQL_USER}, MYSQL_SERVER: {MYSQL_SERVER}")
 
-   
+# 우선순위: settings > 환경변수
+if settings.DB_HOST and settings.DB_USER and settings.DB_PASSWORD:
+    # settings 값이 모두 있으면 settings 사용
+    SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
+    print(f"Using settings-based DB URL: mysql+aiomysql://{settings.DB_USER}:***@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}")
+elif MYSQL_USER and MYSQL_PASSWORD and MYSQL_SERVER and MYSQL_PORT and MYSQL_DB:
+    # 환경변수가 모두 있으면 환경변수 사용
+    SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{MYSQL_USER}:{MYSQL_PASSWORD}@{MYSQL_SERVER}:{MYSQL_PORT}/{MYSQL_DB}"
+    print(f"Using env-based DB URL: mysql+aiomysql://{MYSQL_USER}:***@{MYSQL_SERVER}:{MYSQL_PORT}/{MYSQL_DB}")
+else:
+    # 둘 다 불완전하면 에러
+    raise ValueError(f"Database configuration incomplete. Settings: DB_HOST={settings.DB_HOST}, DB_USER={settings.DB_USER}. Env: MYSQL_USER={MYSQL_USER}, MYSQL_SERVER={MYSQL_SERVER}")
 
 engine = create_async_engine(
     SQLALCHEMY_DATABASE_URL,
