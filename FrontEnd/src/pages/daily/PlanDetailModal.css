@@ -1,0 +1,22 @@
+.plan-detail__label {
+  width: 48px;
+  color: #666;
+  font-weight: 600;
+}
+.plan-detail__controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.plan-detail__actions {
+  display: flex;
+  gap: 12px;
+}
+.plan-detail__time--hidden {
+  visibility: hidden;
+}
+.plan-detail__delete {
+  background: #fff;
+  color: #333;
+  border: 1px solid #ddd;
+}

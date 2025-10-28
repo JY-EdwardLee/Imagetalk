@@ -52,7 +52,8 @@ const ChatImagePage = () => {
       <div style={{ display: "flex", justifyContent: "center" }}>
         <img
           src={imageData.dataUrl}
-          alt={`image-${imageId}`}ㅣ
+          alt={`image-${imageId}`}
+          ㅣ
           style={{ maxWidth: "90vw", maxHeight: "80vh", borderRadius: 8 }}
         />
       </div>

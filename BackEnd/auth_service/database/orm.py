@@ -2,7 +2,7 @@
 SQLAlchemy ORM 모델
 """
 
-from sqlalchemy import Column, BigInteger, String, DateTime, Boolean, Enum
+from sqlalchemy import Column, BigInteger, String, DateTime, Boolean, Enum, ForeignKey, UniqueConstraint
 from sqlalchemy.sql import func
 from sqlalchemy.ext.declarative import declarative_base
 import enum
@@ -13,6 +13,12 @@ Base = declarative_base()
 class SocialProvider(str, enum.Enum):
     """소셜 로그인 제공자"""
     google = "google"
+
+
+class FriendStatus(str, enum.Enum):
+    """친구 요청 상태"""
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
 
 
 class User(Base):
@@ -49,3 +55,32 @@ class User(Base):
             "is_deleted": self.is_deleted
         }
 
+
+class Friend(Base):
+    """친구 관계 모델"""
+    
+    __tablename__ = "friends"
+    
+    friend_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    requester_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), nullable=False)
+    receiver_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), nullable=False)
+    status = Column(Enum(FriendStatus), default=FriendStatus.PENDING, nullable=False)
+    created_at = Column(DateTime, default=func.now())
+    
+    # 중복 친구 요청 방지
+    __table_args__ = (
+        UniqueConstraint('requester_id', 'receiver_id', name='unique_friend'),
+    )
+    
+    def __repr__(self):
+        return f"<Friend(friend_id={self.friend_id}, requester_id={self.requester_id}, receiver_id={self.receiver_id}, status={self.status})>"
+    
+    def to_dict(self):
+        """모델을 딕셔너리로 변환"""
+        return {
+            "friend_id": self.friend_id,
+            "requester_id": self.requester_id,
+            "receiver_id": self.receiver_id,
+            "status": self.status.value if self.status else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None
+        }

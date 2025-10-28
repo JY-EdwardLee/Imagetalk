@@ -1,5 +1,5 @@
 """
-인증 서비스 (비즈니스 로직)
+테스트 로그인 로직
 """
 
 from sqlalchemy.orm import Session

@@ -7,11 +7,16 @@ const formatRange = (start, end, time) => {
   return `${start} ~ ${end}`;
 };
 
-const DailyPlan = ({ plan }) => {
+const DailyPlan = ({ plan, onClick = () => {} }) => {
   if (!plan) return null;
   const { title, start, end, time } = plan;
   return (
-    <div className="daily-plan">
+    <div
+      className="daily-plan"
+      onClick={() => onClick(plan)}
+      role="button"
+      style={{ cursor: "pointer" }}
+    >
       <div className="daily-plan__main">
         <div className="daily-plan__title">{title}</div>
         <div className="daily-plan__date">{formatRange(start, end, time)}</div>

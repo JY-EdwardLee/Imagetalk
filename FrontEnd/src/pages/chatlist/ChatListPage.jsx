@@ -3,7 +3,7 @@ import ProjectCreateModal from "./ProjectCreateModal";
 import InviteModal from "./InviteModal";
 import ChatTab from "./ChatTab";
 import ChatList from "./ChatList";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useChatStore } from "../../store/chatStore";
 import "./ChatListPage.css";
 
@@ -16,6 +16,8 @@ const ChatListPage = () => {
 
   // 전역 채팅 스토어 사용
   const chats = useChatStore((s) => s.chats);
+  const messages = useChatStore((s) => s.messages);
+  const recomputeChatsMeta = useChatStore((s) => s.recomputeChatsMeta);
   const addProjectChat = useChatStore((s) => s.addProjectChat);
 
   const filtered = useMemo(() => {
@@ -33,6 +35,16 @@ const ChatListPage = () => {
     addProjectChat({ name: name || "새 프로젝트" });
     setProjectOpen(false);
   };
+
+  // 메시지 변경 시 각 채팅방의 lastTime/lastTs를 최신 메시지 기준으로 재계산
+  useEffect(() => {
+    recomputeChatsMeta();
+  }, [messages, recomputeChatsMeta]);
+
+  // 최초 마운트 시에도 한번 재계산하여 저장된 '방금' 등의 값을 정정
+  useEffect(() => {
+    recomputeChatsMeta();
+  }, []);
 
   return (
     <div className="chatlist-page">
