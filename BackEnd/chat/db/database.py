@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 # 환경 변수 설정 (기본값 제공)
+# - 로컬 개발: localhost, root, green78! (로컬 MySQL 사용)
+# - 배포 환경: infra_mysql, cKXBB57OSG (Jenkins Credentials에서 환경 변수로 설정)
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = os.getenv("DB_PORT", "3306")
 DB_USER = os.getenv("DB_USER", "root")
@@ -75,7 +77,7 @@ async def init_db():
     """
     try:
         # 모델들을 import하여 Base.metadata에 등록
-        from models import (
+        from chat.models import (
             # Chat
             ChatRoom, ChatMessage,
             # User
