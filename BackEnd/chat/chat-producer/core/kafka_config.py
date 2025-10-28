@@ -12,10 +12,10 @@ import os
 load_dotenv()
 
 # Kafka 브로커 설정
-# - 기본값: 서버 Kafka 사용 (로컬 개발)
-# - .env로 오버라이드 가능 (예: localhost:9093로 로컬 Kafka 사용)
+# - 기본값: 로컬 Kafka (localhost:9093)
+# - .env로 오버라이드 가능
 # - 배포 환경: infra_kafka:9092 (Jenkins Credentials에서 환경 변수로 설정)
-KAFKA_BROKER_URL = os.getenv('KAFKA_BROKER_URL', '15.134.72.103:9092')
+KAFKA_BROKER_URL = os.getenv('KAFKA_BROKER_URL', 'localhost:9093')
 
 # Kafka 토픽 설정
 # ================
