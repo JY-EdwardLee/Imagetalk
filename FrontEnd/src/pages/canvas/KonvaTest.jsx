@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva';
 import testImgUrl from '../../assets/7.5M.jpg';
 import penCursor from '../../assets/free-icon-pen-1250615.png';
@@ -35,9 +35,7 @@ function useHTMLImage(src) {
       image.crossOrigin = 'anonymous';
       image.src = src;
       image.onload = () => setImg(image);
-      return () => {
-         setImg(null);
-      };
+      return () => setImg(null);
    }, [src]);
    return img;
 }
@@ -55,6 +53,7 @@ export default function KonvaTest() {
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
    const imageUrl = canvasImageUrl || testImgUrl;
    const image = useHTMLImage(imageUrl);
+
    const stageRef = useRef(null);
    const transformerRef = useRef(null);
    const [selectedId, setSelectedId] = useState(null);
@@ -103,6 +102,26 @@ export default function KonvaTest() {
    const offsetX = (width - CANVAS_W * scale) / 2;
    const offsetY = (height - CANVAS_H * scale) / 2;
 
+   // ★ NEW: 이미지가 캔버스 안에 들어가도록 맞춘 "기본 배치 스케일"
+   const imgFitScale = useMemo(() => {
+      if (!image) return 1;
+      return Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
+   }, [image]);
+
+   // ★ NEW: 기본 배치 상태에서 화면에 그려지는 이미지 크기
+   const baseDisplayW = useMemo(() => (image ? image.width * imgFitScale : 0), [image, imgFitScale]);
+   const baseDisplayH = useMemo(() => (image ? image.height * imgFitScale : 0), [image, imgFitScale]);
+
+   // ★ NEW: 원본 픽셀과 디스플레이 DPR을 고려한 최대 줌 배율
+   const MAX_CANVAS_SCALE = useMemo(() => {
+      if (!image || baseDisplayW === 0 || baseDisplayH === 0) return 3; // fallback
+      const dpr = window.devicePixelRatio || 1;
+      const maxScaleW = (image.width * dpr) / baseDisplayW;
+      const maxScaleH = (image.height * dpr) / baseDisplayH;
+      // 최소 1배, 최대값은 두 축 중 작은 값으로 제한
+      return Math.max(1, Math.min(maxScaleW, maxScaleH));
+   }, [image, baseDisplayW, baseDisplayH]);
+
    useEffect(() => {
       if (tool === 'select' && selectedId && transformerRef.current) {
          const stage = stageRef.current;
@@ -131,12 +150,13 @@ export default function KonvaTest() {
 
       const scaleBy = 1.1;
       const newScale = e.evt.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
-      const clampedScale = Math.max(1, Math.min(3, newScale));
+      // ★ NEW: 최대 배율을 원본 픽셀×DPR 기반으로 제한
+      const clampedScale = Math.max(1, Math.min(MAX_CANVAS_SCALE, newScale));
 
       let newX = pointer.x - mousePointTo.x * clampedScale;
       let newY = pointer.y - mousePointTo.y * clampedScale;
 
-      // Apply boundary constraints
+      // 경계 처리
       if (clampedScale <= 1) {
          newX = 0;
          newY = 0;
@@ -179,7 +199,6 @@ export default function KonvaTest() {
    const handleMouseDown = e => {
       if (!image) return;
 
-      // Hand tool: start panning
       if (tool === 'hand') {
          setIsPanning(true);
          const stage = stageRef.current;
@@ -193,7 +212,6 @@ export default function KonvaTest() {
          return;
       }
 
-      // Comment tool: create new comment thread
       if (tool === 'comment') {
          const pos = getPointerPos();
          if (pos.x >= 0 && pos.x <= CANVAS_W && pos.y >= 0 && pos.y <= CANVAS_H) {
@@ -205,7 +223,6 @@ export default function KonvaTest() {
          return;
       }
 
-      // Select tool: check if clicked on empty area
       if (tool === 'select') {
          const clickedOnEmpty = e.target === e.target.getStage() || e.target === e.target.getLayer();
          if (clickedOnEmpty) {
@@ -214,12 +231,10 @@ export default function KonvaTest() {
          return;
       }
 
-      // Close comment panel/inline input if clicking on empty area
       const clickedOnEmpty = e.target === e.target.getStage() || e.target === e.target.getLayer();
       if (clickedOnEmpty) {
          if (activeThreadId) setActiveThreadId(null);
          if (inlineInputThreadId) {
-            // 댓글이 없는 스레드는 삭제
             const thread = commentThreads.find(t => t.id === inlineInputThreadId);
             if (thread && thread.comments.length === 0) {
                deleteCommentThread(inlineInputThreadId);
@@ -229,14 +244,11 @@ export default function KonvaTest() {
          }
       }
 
-      // Eraser tool: handled by onClick on shapes
-      if (tool === 'eraser') {
-         return;
-      }
+      if (tool === 'eraser') return;
 
       const pos = getPointerPos();
-      // Boundary check is already done in getPointerPos with clamping
       if (pos.x < 0 || pos.x > CANVAS_W || pos.y < 0 || pos.y > CANVAS_H) return;
+
       if (tool === 'pen') {
          const line = {
             id: `line_${Date.now()}`,
@@ -282,7 +294,6 @@ export default function KonvaTest() {
    };
 
    const handleMouseMove = () => {
-      // Hand tool: panning
       if (tool === 'hand' && isPanning) {
          const stage = stageRef.current;
          if (stage) {
@@ -290,17 +301,13 @@ export default function KonvaTest() {
             let newX = pos.x - panStart.x;
             let newY = pos.y - panStart.y;
 
-            // Calculate the scaled canvas dimensions
             const scaledWidth = width * canvasScale;
             const scaledHeight = height * canvasScale;
 
-            // Limit panning to keep canvas within view
-            // Don't allow panning if not zoomed in
             if (canvasScale <= 1) {
                newX = 0;
                newY = 0;
             } else {
-               // Ensure canvas doesn't move beyond its boundaries
                const maxX = 0;
                const minX = width - scaledWidth;
                const maxY = 0;
@@ -318,7 +325,6 @@ export default function KonvaTest() {
       if (!isDrawing) return;
       const pos = getPointerPos();
 
-      // Check if pointer is outside canvas bounds
       if (pos.x <= 0 || pos.x >= CANVAS_W || pos.y <= 0 || pos.y >= CANVAS_H) {
          handleMouseUp();
          return;
@@ -348,7 +354,6 @@ export default function KonvaTest() {
    };
 
    const handleMouseUp = () => {
-      // Hand tool: stop panning
       if (tool === 'hand' && isPanning) {
          setIsPanning(false);
          return;
@@ -381,6 +386,7 @@ export default function KonvaTest() {
             scaleY={canvasScale}
             x={canvasX}
             y={canvasY}
+            pixelRatio={window.devicePixelRatio || 2}
             style={{
                background: '#eee',
                cursor:
@@ -418,24 +424,28 @@ export default function KonvaTest() {
                      <KonvaImage
                         listening={false}
                         image={image}
+                        // contain 배치
                         x={(() => {
-                           const imgScale = Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
+                           const imgScale = imgFitScale; // ★ NEW: 재계산 제거
                            return (CANVAS_W - image.width * imgScale) / 2;
                         })()}
                         y={(() => {
-                           const imgScale = Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
+                           const imgScale = imgFitScale; // ★ NEW
                            return (CANVAS_H - image.height * imgScale) / 2;
                         })()}
                         width={(() => {
-                           const imgScale = Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
+                           const imgScale = imgFitScale; // ★ NEW
                            return image.width * imgScale;
                         })()}
                         height={(() => {
-                           const imgScale = Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
+                           const imgScale = imgFitScale; // ★ NEW
                            return image.height * imgScale;
                         })()}
+                        // 이미지 선명도 향상을 위해 false로 설정
+                        imageSmoothingEnabled={false}
                      />
                   )}
+
                   {shapes.map(s => {
                      const isSelected = s.id === selectedId;
                      if (s.type === 'line') {
@@ -450,6 +460,7 @@ export default function KonvaTest() {
                               lineCap={s.lineCap}
                               lineJoin={s.lineJoin}
                               globalCompositeOperation={s.globalCompositeOperation}
+                              strokeScaleEnabled={false} // ★ NEW: 확대 시 선두께 고정
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
@@ -484,6 +495,7 @@ export default function KonvaTest() {
                               height={Math.abs(norm.height)}
                               stroke={s.stroke}
                               strokeWidth={s.strokeWidth}
+                              strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
@@ -514,6 +526,7 @@ export default function KonvaTest() {
                               radius={Math.max(0, s.radius)}
                               stroke={s.stroke}
                               strokeWidth={s.strokeWidth}
+                              strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
@@ -536,6 +549,7 @@ export default function KonvaTest() {
                      }
                      return null;
                   })}
+
                   {tool === 'select' && selectedId && (
                      <Transformer
                         ref={transformerRef}
@@ -548,6 +562,7 @@ export default function KonvaTest() {
                         }}
                      />
                   )}
+
                   {draftShape && draftShape.type === 'rect' && (
                      <Rect
                         x={normalizeRect(draftShape).x}
@@ -556,6 +571,7 @@ export default function KonvaTest() {
                         height={Math.abs(normalizeRect(draftShape).height)}
                         stroke={draftShape.stroke}
                         strokeWidth={draftShape.strokeWidth}
+                        strokeScaleEnabled={false} // ★ NEW
                      />
                   )}
                   {draftShape && draftShape.type === 'circle' && (
@@ -565,6 +581,7 @@ export default function KonvaTest() {
                         radius={Math.max(0, draftShape.radius)}
                         stroke={draftShape.stroke}
                         strokeWidth={draftShape.strokeWidth}
+                        strokeScaleEnabled={false} // ★ NEW
                      />
                   )}
 
@@ -635,6 +652,7 @@ export default function KonvaTest() {
                </Group>
             </Layer>
          </Stage>
+
          <DrawingToolbar
             tool={tool}
             onToolChange={setTool}
@@ -652,7 +670,6 @@ export default function KonvaTest() {
                const thread = commentThreads.find(t => t.id === inlineInputThreadId);
                if (!thread) return null;
 
-               // Calculate screen position for the inline input
                const screenX = (thread.x * scale + offsetX) * canvasScale + canvasX;
                const screenY = (thread.y * scale + offsetY) * canvasScale + canvasY;
 
@@ -662,11 +679,9 @@ export default function KonvaTest() {
                      onSubmit={text => {
                         addComment(thread.id, text);
                         setInlineInputThreadId(null);
-                        // 첫 댓글 작성 시에는 패널을 열지 않음
                         console.log('[COMMENT:inline-submit]', { threadId: thread.id, text });
                      }}
                      onCancel={() => {
-                        // 댓글이 없으면 스레드 삭제
                         if (thread.comments.length === 0) {
                            deleteCommentThread(thread.id);
                            console.log('[COMMENT:delete-empty]', { threadId: thread.id });
@@ -685,16 +700,13 @@ export default function KonvaTest() {
                const thread = commentThreads.find(t => t.id === activeThreadId);
                if (!thread) return null;
 
-               // Calculate screen position for the comment panel
                const screenX = (thread.x * scale + offsetX) * canvasScale + canvasX;
                const screenY = (thread.y * scale + offsetY) * canvasScale + canvasY;
 
-               // Position panel to the right of the marker, or left if too close to edge
                const panelWidth = 320;
-               const panelHeight = 500; // 예상 패널 최대 높이
+               const panelHeight = 500;
                const panelX = screenX + 40 > width - panelWidth ? screenX - panelWidth - 20 : screenX + 20;
 
-               // 패널이 화면 아래로 잘리지 않도록 위치 조정
                let panelY = screenY - 50;
                if (panelY + panelHeight > height - 20) {
                   panelY = height - panelHeight - 20;
