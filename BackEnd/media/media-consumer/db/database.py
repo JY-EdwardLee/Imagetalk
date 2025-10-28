@@ -15,12 +15,12 @@ DB_NAME = os.getenv("DB_NAME")
 DB_USER = os.getenv("DB_USER")
 
 # 데이터베이스 URL
-if settings.DB_HOST == 'host.docker.internal':
+if settings.DB_LOCAL == 'local':
     SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://root:!ssafy1304@host.docker.internal:3306/local"
 else:
-    SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{DB_USER}:{DB_PASSWORD}@{DB_SERVER}:{DB_PORT}/{DB_NAME}"
+    SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
+    print(SQLALCHEMY_DATABASE_URL)
 
-   
 
 engine = create_async_engine(
     SQLALCHEMY_DATABASE_URL,
