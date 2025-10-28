@@ -419,19 +419,19 @@ export default function KonvaTest() {
                         listening={false}
                         image={image}
                         x={(() => {
-                           const imgScale = Math.max(CANVAS_W / image.width, CANVAS_H / image.height);
+                           const imgScale = Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
                            return (CANVAS_W - image.width * imgScale) / 2;
                         })()}
                         y={(() => {
-                           const imgScale = Math.max(CANVAS_W / image.width, CANVAS_H / image.height);
+                           const imgScale = Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
                            return (CANVAS_H - image.height * imgScale) / 2;
                         })()}
                         width={(() => {
-                           const imgScale = Math.max(CANVAS_W / image.width, CANVAS_H / image.height);
+                           const imgScale = Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
                            return image.width * imgScale;
                         })()}
                         height={(() => {
-                           const imgScale = Math.max(CANVAS_W / image.width, CANVAS_H / image.height);
+                           const imgScale = Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
                            return image.height * imgScale;
                         })()}
                      />
