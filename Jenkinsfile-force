@@ -86,21 +86,25 @@ pipeline {
                                     timeout(time: 1, unit: 'MINUTES') {
                                         sh """
                                             ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
-                                                if docker service inspect ${svc.name} > /dev/null 2>&1; then
-                                                    # 모든 쉘 변수는 \\ 로 이스케이프
+                                                if docker service inspect ${svc.name} >/dev/null 2>&1; then
+                                                    # 서비스가 존재하면 update
                                                     ENV_ARGS=""
+
+                                                    # .env 파일을 읽어 --env-add 문자열로 변환
                                                     while IFS="=" read -r key value; do
-                                                        [[ "\\"\$key\\"" =~ ^# ]] && continue
-                                                        [[ -z "\\"\$key\\"" ]] && continue
-                                                        key=\\$(echo "\\"\$key\\"" | xargs)
-                                                        value=\\$(echo "\\"\$value\\"" | xargs)
-                                                        ENV_ARGS="\\"\$ENV_ARGS\\" --env-add \\"\${key}\\"='"\\"\${value}\\"'"
+                                                        [[ "\$key" =~ ^# ]] && continue
+                                                        [[ -z "\$key" ]] && continue
+                                                        key=\$(echo "\$key" | xargs)
+                                                        value=\$(echo "\$value" | xargs)
+                                                        ENV_ARGS="\$ENV_ARGS --env-add \${key}='\${value}'"
                                                     done < "${ENV_PATH}/${svc.envFile}"
 
-                                                    eval docker service update \\
-                                                        --with-registry-auth \\
-                                                        --image ${REGISTRY}/${svc.name}:${svc.hash} \\
-                                                        \\$ENV_ARGS \\
+
+                                                    # 생성된 ENV_ARGS를 적용하여 서비스 업데이트
+                                                    eval docker service update \
+                                                        --with-registry-auth \
+                                                        --image ${REGISTRY}/${svc.name}:${svc.hash} \
+                                                        \$ENV_ARGS \
                                                         ${svc.name}
                                                 else
                                                     # 서비스가 없으면 create
