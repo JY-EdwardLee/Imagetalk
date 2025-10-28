@@ -220,6 +220,7 @@ async def get_project_messages(
                 "sender_id": msg.sender_id,
                 "content": msg.content,
                 "message_type": msg.message_type.value if msg.message_type else "TEXT",
+                "canvas_id": msg.canvas_id,
                 "is_updated": msg.is_updated,
                 "created_at": msg.created_at.isoformat() if msg.created_at else None,
                 "updated_at": msg.updated_at.isoformat() if msg.updated_at else None
