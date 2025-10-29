@@ -106,8 +106,8 @@ pipeline {
                                     def envChanged = sh(
                                         script: """
                                             ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
-                                                localHash=$(sha256sum ${tmpPath} | awk "{print \\$1}")
-                                                remoteHash=$(sha256sum ${remoteEnvPath} 2>/dev/null | awk "{print \\$1}" || echo "")
+                                                localHash=$(sha256sum ${tmpPath} | awk "{print \\\$1}")
+                                                remoteHash=$(sha256sum ${remoteEnvPath} 2>/dev/null | awk "{print \\\$1}" || echo "")
                                                 if [ "$localHash" != "$remoteHash" ]; then
                                                     rm -f ${remoteEnvPath}
                                                     mv ${tmpPath} ${remoteEnvPath}
