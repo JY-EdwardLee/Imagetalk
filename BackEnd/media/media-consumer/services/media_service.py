@@ -60,6 +60,7 @@ async def save_to_database(data):
                 project_id=message_data.get("project_id", 1),  # 기본값 1
                 message_id=message_data.get("message_id", 1),  # 기본값 1  
                 uploader_id=message_data.get("uploader_id"),
+                tag=message_data.get("tag", ""),
                 file_name=message_data.get("file_name", "unknown"),
                 file_url=message_data.get("file_url", ""),
                 version=message_data.get("version", 1)

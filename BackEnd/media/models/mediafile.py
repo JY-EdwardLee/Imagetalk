@@ -19,6 +19,7 @@ class MediaFile(Base):
     uploader_id : Mapped[int] = mapped_column(Integer, nullable=False)
     file_name : Mapped[String] = mapped_column(String(255), nullable=False)
     file_url : Mapped[String] = mapped_column(String(255), nullable=False)
+    tag : Mapped[String] = mapped_column(String(255), nullable=True)
     version : Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
