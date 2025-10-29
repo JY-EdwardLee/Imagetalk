@@ -8,7 +8,7 @@ SQLAlchemy 모델들
 # 채팅 모델 (삭제됨 - 실제로는 Project, Message 모델 사용)
 
 # 사용자 모델
-from .user import User, UserToken, Friend
+from .user import User, UserToken
 
 # 프로젝트 모델
 from .project import Project, ProjectMember, ProjectInvite
@@ -23,11 +23,13 @@ from .canvas import (
     ObjectType
 )
 
+# 친구 모델
+from .friend import Friend, FriendStatus
+
 __all__ = [
     # 사용자
     "User",
     "UserToken", 
-    "Friend",
     # 프로젝트 (채팅방 역할)
     "Project",
     "ProjectMember",
@@ -43,5 +45,8 @@ __all__ = [
     "CanvasLayerComment",
     "CanvasCommentThread",
     "ObjectType",
+    # 친구
+    "Friend",
+    "FriendStatus",
 ]
 
