@@ -14,6 +14,7 @@ class SocialProvider(str, enum.Enum):
     """소셜 로그인 제공자"""
     google = "google"
     kakao = "kakao"
+    naver = "naver"
 
 
 class FriendStatus(str, enum.Enum):
@@ -36,7 +37,13 @@ class User(Base):
     created_at = Column(DateTime, default=func.now())
     updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
     social_provider = Column(Enum(SocialProvider), nullable=False)
+    social_id = Column(String(100), nullable=False)  # 소셜 제공자의 고유 ID
     is_deleted = Column(Boolean, default=False)
+    
+    # social_provider + social_id 조합을 unique constraint로 설정
+    __table_args__ = (
+        UniqueConstraint('social_provider', 'social_id', name='unique_social_account'),
+    )
     
     def __repr__(self):
         return f"<User(user_id={self.user_id}, email={self.email}, nickname={self.nickname})>"
@@ -53,6 +60,7 @@ class User(Base):
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "social_provider": self.social_provider.value if self.social_provider else None,
+            "social_id": self.social_id,
             "is_deleted": self.is_deleted
         }
 

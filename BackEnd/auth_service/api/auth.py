@@ -5,10 +5,11 @@
 from fastapi import APIRouter, Depends, Response, Request, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db, UserTokenRepository, UserRepository, User
-from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse
+from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, NaverCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse
 from service import AuthService
 from service.google_oauth_service import GoogleOAuthService
 from service.kakao_oauth_service import KakaoOAuthService
+from service.naver_oauth_service import NaverOAuthService
 from service.user_service import UserService
 from security import create_access_token, create_refresh_token, get_refresh_token_expiration, verify_token
 from dependencies import get_current_user
@@ -50,9 +51,9 @@ async def login(
     # Service Layer에서 로그인 처리
     access_token, user = AuthService.login(login_data.email, db)
     
-    # Refresh Token 생성 및 DB 저장
+    # Refresh Token 생성 및 DB 저장 (기존 토큰 자동 삭제)
     refresh_token = create_refresh_token(user.user_id)
-    UserTokenRepository.create(
+    UserTokenRepository.create_or_update(
         db=db,
         user_id=user.user_id,
         refresh_token=refresh_token,
@@ -124,9 +125,9 @@ async def google_token(
         expires_hours=24
     )
     
-    # 4. Refresh Token 생성 및 DB 저장
+    # 4. Refresh Token 생성 및 DB 저장 (기존 토큰 자동 삭제)
     refresh_token = create_refresh_token(user.user_id)
-    UserTokenRepository.create(
+    UserTokenRepository.create_or_update(
         db=db,
         user_id=user.user_id,
         refresh_token=refresh_token,
@@ -199,9 +200,87 @@ async def kakao_token(
         expires_hours=24
     )
     
-    # 4. Refresh Token 생성 및 DB 저장
+    # 4. Refresh Token 생성 및 DB 저장 (기존 토큰 자동 삭제)
     refresh_token = create_refresh_token(user.user_id)
-    UserTokenRepository.create(
+    UserTokenRepository.create_or_update(
+        db=db,
+        user_id=user.user_id,
+        refresh_token=refresh_token,
+        expired_at=get_refresh_token_expiration()
+    )
+    
+    # 5. HttpOnly Cookie에 Access Token 저장
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,           # JavaScript 접근 차단 (XSS 방어)
+        secure=not settings.DEBUG,  # HTTPS에서만 전송 (production)
+        samesite="lax",          # CSRF 방어
+        max_age=86400,           # 24시간 (초 단위)
+        path="/"                 # 모든 경로에서 사용
+    )
+    
+    # 6. HttpOnly Cookie에 Refresh Token 저장
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite="lax",
+        max_age=604800,          # 7일 (초 단위)
+        path="/"
+    )
+    
+    # 7. 응답 (사용자 정보 + 신규 회원 여부)
+    return LoginResponse(
+        user=UserResponse(
+            user_id=user.user_id,
+            email=user.email,
+            name=user.name,
+            nickname=user.nickname,
+            language=user.language,
+            profile_image=user.profile_image,
+            social_provider=user.social_provider.value
+        ),
+        is_new_user=is_new_user
+    )
+
+
+@router.post("/naver/token", response_model=LoginResponse)
+async def naver_token(
+    callback_data: NaverCallbackRequest,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+    """
+    Naver OAuth 토큰 처리 (HttpOnly Cookie)
+    
+    Flow:
+    1. Authorization code를 Naver Access Token으로 교환
+    2. Access Token으로 Naver에서 사용자 정보 조회
+    3. DB에서 사용자 조회 또는 생성
+    4. JWT Access Token 발급
+    5. HttpOnly Cookie에 JWT 저장
+    6. 사용자 정보만 반환
+    """
+    # 1. Naver OAuth 처리 (code + state → user info)
+    naver_user_info = NaverOAuthService.process_oauth_callback(
+        callback_data.code,
+        callback_data.state
+    )
+    
+    # 2. 사용자 조회 또는 생성
+    user, is_new_user = UserService.get_or_create_naver_user(db, naver_user_info)
+    
+    # 3. JWT Access Token 발급
+    access_token = create_access_token(
+        data={"user_id": user.user_id},
+        expires_hours=24
+    )
+    
+    # 4. Refresh Token 생성 및 DB 저장 (기존 토큰 자동 삭제)
+    refresh_token = create_refresh_token(user.user_id)
+    UserTokenRepository.create_or_update(
         db=db,
         user_id=user.user_id,
         refresh_token=refresh_token,

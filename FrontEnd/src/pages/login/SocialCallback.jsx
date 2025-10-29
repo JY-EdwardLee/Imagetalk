@@ -43,13 +43,19 @@ export default function SocialCallback() {
          // 백엔드로 code 전송하여 JWT 및 사용자 정보 받기
          try {
             const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
+            
+            // 네이버는 state도 함께 전송
+            const requestBody = provider === 'naver' 
+               ? { code, state: returnedState }
+               : { code };
+            
             const response = await fetch(`${apiBaseUrl}/auth/${provider}/token`, {
                method: 'POST',
                credentials: 'include',
                headers: {
                   'Content-Type': 'application/json',
                },
-               body: JSON.stringify({ code }),
+               body: JSON.stringify(requestBody),
             });
 
             if (!response.ok) {
