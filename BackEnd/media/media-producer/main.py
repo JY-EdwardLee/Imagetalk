@@ -1,12 +1,10 @@
 import logging
-from fastapi import FastAPI, BackgroundTasks
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from kafka.admin import NewTopic, KafkaAdminClient
 from kafka.errors import TopicAlreadyExistsError
-from services.media_producer import produce_media_producer_message
 from services.kafka_singleton import kafka_producer_singleton
 from contextlib import asynccontextmanager
-from schema.message_schema import ProduceMessage
 from core.config import config
 from api.routes.message import router
 
