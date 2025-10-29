@@ -26,9 +26,9 @@ project_root = Path(__file__).parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from chat.db.database import AsyncSessionLocal
-from chat.models.message import Message as MessageModel
-from chat.models.canvas import MediaFile, CanvasRoom
+from db.database import AsyncSessionLocal
+from models.message import Message as MessageModel
+from models.canvas import MediaFile, CanvasRoom
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 import json

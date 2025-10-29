@@ -76,7 +76,7 @@ async def lifespan(app: FastAPI):
         if str(project_root) not in sys.path:
             sys.path.insert(0, str(project_root))
         
-        from chat.db.database import init_db
+        from db.database import init_db
         await init_db()
         
         # Redis 초기화
@@ -120,6 +120,6 @@ async def lifespan(app: FastAPI):
     
     from services.kafka_consumer_service import stop_chat_consumer
     await stop_chat_consumer()
-    from chat.db.database import close_db
+    from db.database import close_db
     await close_db()
     # logger.info("✅ 채팅 서비스 Consumer 종료 완료")

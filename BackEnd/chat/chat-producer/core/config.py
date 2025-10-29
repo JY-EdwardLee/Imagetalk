@@ -83,7 +83,7 @@ async def lifespan(app: FastAPI):
         if str(project_root) not in sys.path:
             sys.path.insert(0, str(project_root))
         
-        from chat.db.database import init_db
+        from db.database import init_db
         await init_db()
         
         # Redis 초기화
@@ -165,6 +165,6 @@ async def lifespan(app: FastAPI):
         logger.error(f"❌ Redis 종료 실패: {e}")
         pass
     
-    from chat.db.database import close_db
+        from db.database import close_db
     await close_db()
     # logger.info("✅ 채팅 서비스 Producer 종료 완료")
