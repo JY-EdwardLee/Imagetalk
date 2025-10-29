@@ -59,7 +59,14 @@ async def lifespan(app : FastAPI):
     except Exception as e:
         logger.error(f"KafkaProducer 종료 중 오류: {e}")
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    title="Media Producer",
+    description="Media Producer API",
+    version="1.0.0",
+    docs_url="/api/media/docs",
+    redoc_url="/api/media/redoc",
+    lifespan=lifespan
+    )
 
 # CORS 설정
 app.add_middleware(

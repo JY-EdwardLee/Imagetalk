@@ -67,12 +67,26 @@ pipeline {
                     services.each { svc ->
                         parallelStages[svc.name] = {
                             // 1. Build & Push
-                            sh """
-                                docker pull ${REGISTRY}/${svc.name}:latest || true
-                                docker build --cache-from ${REGISTRY}/${svc.name}:latest -t ${REGISTRY}/${svc.name}:${svc.hash} -t ${REGISTRY}/${svc.name}:latest ${svc.path}
-                                docker push ${REGISTRY}/${svc.name}:${svc.hash}
-                                docker push ${REGISTRY}/${svc.name}:latest
-                            """
+                            // 같은 image가 dockerhub에 존재하는지 확인하는 함수
+                            def imageExists = sh(
+                                script: "docker manifest inspect ${REGISTRY}/${svc.name}:${svc.hash} > /dev/null 2>&1",
+                                returnStatus: true
+                            ) == 0
+
+                            // 같은 image가 dockerhub에 이미 존재한다면 생략
+                            if (!imageExists) {
+                                sh """
+                                    docker pull ${REGISTRY}/${svc.name}:latest || true
+                                    docker build --cache-from ${REGISTRY}/${svc.name}:latest \
+                                        -t ${REGISTRY}/${svc.name}:${svc.hash} \
+                                        -t ${REGISTRY}/${svc.name}:latest ${svc.path}
+                                    docker push ${REGISTRY}/${svc.name}:${svc.hash}
+                                    docker push ${REGISTRY}/${svc.name}:latest
+                                """
+                            } else {
+                                echo "Image ${REGISTRY}/${svc.name}:${svc.hash} already exists. Skipping build."
+                            }
+
 
                             // 2. Secret file로 env 덮어쓰기
                             withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
@@ -135,8 +149,7 @@ pipeline {
 
                         sshagent(['dev-server-key']) {
                             sh """
-                                    ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -rf ${FRONT_DEPLOY_PATH}/*"
-                                    scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
+                                    rsync -avz --delete -e "ssh -o StrictHostKeyChecking=no" FrontEnd/dist/ ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
                             """
                         }
 
