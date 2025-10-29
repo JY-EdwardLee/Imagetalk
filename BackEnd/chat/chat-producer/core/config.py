@@ -26,11 +26,11 @@ class Settings(BaseSettings):
     """애플리케이션 설정"""
     
     # 데이터베이스 설정
-    DB_HOST: str = "localhost"
-    DB_PORT: int = 3306
-    DB_USER: str = "root"
-    DB_PASSWORD: str = "green78!"
-    DB_NAME: str = "playcon"
+    DB_HOST: str
+    DB_PORT: int
+    DB_USER: str
+    DB_PASSWORD: str
+    DB_NAME: str
     DB_CHARSET: str = "utf8mb4"
     
     # 데이터베이스 URL
@@ -40,12 +40,18 @@ class Settings(BaseSettings):
         return f"mysql+aiomysql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset={self.DB_CHARSET}"
     
     # Kafka 설정
-    KAFKA_BROKER_URL: str = "localhost:9092"
+    KAFKA_BROKER_URL: str
     
-    # Redis 설정 (선택사항)
-    REDIS_HOST: str = "localhost"
-    REDIS_PORT: int = 6379
+    # Redis 설정
+    REDIS_HOST: str
+    REDIS_PORT: int
     REDIS_PASSWORD: Optional[str] = None
+    REDIS_DB: int
+    
+    # JWT 설정 (auth_service와 호환성을 위해 추가)
+    SECRET_KEY: str
+    ALGORITHM: str
+    ACCESS_TOKEN_EXPIRE_MINUTES: int
     
     class Config:
         env_file = ".env"
@@ -77,8 +83,22 @@ async def lifespan(app: FastAPI):
         if str(project_root) not in sys.path:
             sys.path.insert(0, str(project_root))
         
-        from chat.db.database import init_db
+        from db.database import init_db
         await init_db()
+        
+        # Redis 초기화
+        try:
+            # chat 디렉토리를 Python path에 추가
+            chat_dir = Path(__file__).parent.parent.parent
+            if str(chat_dir) not in sys.path:
+                sys.path.insert(0, str(chat_dir))
+            
+            import redis_service
+            await redis_service.init_redis()
+            logger.info("✅ Redis 연결 성공")
+        except Exception as e:
+            logger.error(f"❌ Redis 연결 실패: {e}")
+            pass
         
         # Kafka Admin Client 생성
         admin_client = KafkaAdminClient(
@@ -136,6 +156,15 @@ async def lifespan(app: FastAPI):
     
     # 종료 시 리소스 정리
     # logger.info("🛑 채팅 서비스 Producer 종료 중...")
-    from chat.db.database import close_db
+    
+    # Redis 연결 종료
+    try:
+        import redis_service
+        await redis_service.close_redis()
+    except Exception as e:
+        logger.error(f"❌ Redis 종료 실패: {e}")
+        pass
+    
+        from db.database import close_db
     await close_db()
     # logger.info("✅ 채팅 서비스 Producer 종료 완료")

@@ -3,8 +3,8 @@ pipeline {
 
     environment {
         REGISTRY = "hyobin96"
-        DEPLOY_HOST = "ubuntu@15.134.72.103"
-        ENV_PATH = "/opt/env.dev"
+        DEPLOY_HOST = "ubuntu@3.34.94.22"
+        ENV_PATH = "/home/ubuntu/env.dev"
         FRONT_DEPLOY_PATH = "/home/ubuntu/gateway/share/nginx/react"
     }
 
@@ -83,45 +83,38 @@ pipeline {
                                     """
 
                                     // 3. Swarm 배포 (update or create)
-                                    timeout(time: 1, unit: 'MINUTES') {
+                                    timeout(time: 2, unit: 'MINUTES') {
                                         sh """
                                             ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
-                                                ENV_ARGS=""
-                                                while IFS="=" read -r key value || [ -n "\$key" ]; do
-                                                    [[ "\$key" =~ ^[[:space:]]*# ]] && continue
-                                                    [[ -z "\$key" ]] && continue
-                                                    key=\$(echo "\$key" | xargs)
-                                                    value=\$(echo "\$value" | xargs)
-                                                    ENV_ARGS="\$ENV_ARGS --env-add \${key}=\${value}"
-                                                done < "${ENV_PATH}/${svc.envFile}"
-
-                                                docker service update \
-                                                    --with-registry-auth \
-                                                    --image ${REGISTRY}/${svc.name}:${svc.hash} \
-                                                    --restart-condition none \
-                                                    \$ENV_ARGS \
-                                                    ${svc.name} || \
-                                                docker service create \
-                                                    --with-registry-auth \
-                                                    --name ${svc.name} \
-                                                    --replicas ${svc.replicas} \
-                                                    --network ${svc.network} \
-                                                    --env-file ${ENV_PATH}/${svc.envFile} \
-                                                    --update-order start-first \
-                                                    --restart-condition none \
-                                                    --restart-max-attempts 3 \
-                                                    --restart-delay 5s \
-                                                    --restart-window 120s \
-                                                    --update-failure-action pause \
-                                                    --update-max-failure-ratio 0.5 \
-                                                    --update-monitor 20s \
-                                                    -p ${svc.hostPort}:${svc.containerPort} \
-                                                    ${REGISTRY}/${svc.name}:${svc.hash}
+                                                if docker service inspect ${svc.name} >/dev/null 2>&1; then
+                                                    docker service update \
+                                                        --force \
+                                                        --with-registry-auth \
+                                                        --image ${REGISTRY}/${svc.name}:${svc.hash} \
+                                                        ${svc.name}
+                                                else
+                                                    docker service create \
+                                                        --with-registry-auth \
+                                                        --name ${svc.name} \
+                                                        --replicas ${svc.replicas} \
+                                                        --mount type=bind,source=${ENV_PATH}/${svc.envFile},destination=/app/.env \
+                                                        --network ${svc.network} \
+                                                        --restart-max-attempts 3 \
+                                                        --restart-delay 5s \
+                                                        --restart-window 120s \
+                                                        --update-failure-action pause \
+                                                        --update-max-failure-ratio 0.5 \
+                                                        --update-monitor 20s \
+                                                        -p ${svc.hostPort}:${svc.containerPort} \
+                                                        ${REGISTRY}/${svc.name}:${svc.hash}
+                                                fi
                                             '
                                         """
                                     }
                                 }
                             }
+                            // 4. Remove Image
+                            sh "docker rmi -f ${REGISTRY}/${svc.name}:latest || true"
                         }
                     }
 
@@ -144,6 +137,9 @@ pipeline {
                                     scp -o StrictHostKeyChecking=no -r FrontEnd/dist/* ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
                             """
                         }
+
+                        // 이미지 삭제
+                        sh "docker rmi -f node:20-alpine || true"
                     }
 
                     parallel parallelStages

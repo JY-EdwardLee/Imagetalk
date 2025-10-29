@@ -9,7 +9,10 @@
 }
 
 .project-modal {
-  width: 420px;
+  width: 700px;
+  max-width: 92vw;
+  max-height: 85vh;
+  overflow: auto;
   background: #fff;
   border-radius: 10px;
   padding: 16px;

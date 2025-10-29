@@ -5,7 +5,7 @@
 from sqlalchemy import Column, BigInteger, Integer, String, Boolean, DateTime, Text, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from chat.db.database import Base
+from db.database import Base
 import enum
 
 
@@ -28,6 +28,7 @@ class CanvasRoom(Base):
     __tablename__ = "canvas_rooms"
     
     canvas_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    media_id = Column(BigInteger, ForeignKey("media_files.media_id"), nullable=False, index=True)
     project_id = Column(BigInteger, nullable=False, index=True)
     created_by = Column(BigInteger, nullable=False)
     created_at = Column(DateTime, server_default=func.now())
@@ -100,7 +101,7 @@ class CanvasLayerComment(Base):
 
 
 class CanvasCommentThread(Base):
-    """캔버스 말풍선 댓글(스레드) 모델"""
+    """캔버스 말풍선원댓글(스레드) 모델"""
     __tablename__ = "canvas_comment_threads"
     
     thread_id = Column(BigInteger, primary_key=True, autoincrement=True)

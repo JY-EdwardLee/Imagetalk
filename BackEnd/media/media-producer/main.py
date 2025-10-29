@@ -73,7 +73,7 @@ app.add_middleware(
 )
 
 # health check
-@app.get("/")
+@app.get("/api/media/")
 async def health_check():
     return {"status": "ok"}
 

@@ -26,9 +26,10 @@ project_root = Path(__file__).parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from chat.db.database import AsyncSessionLocal
-from chat.models.message import Message as MessageModel, MessageType
-from sqlalchemy import select
+from db.database import AsyncSessionLocal
+from models.message import Message as MessageModel
+from models.canvas import MediaFile, CanvasRoom
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 import json
 import asyncio
@@ -228,19 +229,25 @@ class KafkaConsumerService:
             
             async with AsyncSessionLocal() as session:
                 try:
-                    # Message 모델 생성
+                    # MessageModel 생성 (messages 테이블)
                     message = MessageModel(
                         project_id=int(project_id),
                         sender_id=int(user_id),
                         content=content,
-                        message_type=MessageType.TEXT
+                        message_type="TEXT",  # 기본값, 이미지인 경우 나중에 업데이트
+                        canvas_id=None,  # 이미지인 경우 나중에 업데이트
+                        is_deleted=False,
+                        is_updated=False
                     )
                     
                     # DB에 저장
                     session.add(message)
                     await session.commit()
+                    await session.refresh(message)
                     
-                    logger.info(f"✅ 메시지 저장 완료: project_id={project_id}, sender_id={user_id}")
+                    logger.info(f"✅ 메시지 저장 완료: project_id={project_id}, sender_id={user_id}, message_id={message.message_id}")
+                    
+                    # 이미지 처리 로직 제거 - WebSocket에서 이미 처리됨
                     
                 except Exception as e:
                     await session.rollback()

@@ -5,8 +5,9 @@ Chat 공유 데이터베이스 설정
 공유 데이터베이스 연결 및 세션 관리
 """
 
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
+from sqlalchemy import text
 from dotenv import load_dotenv
 import os
 import logging
@@ -17,6 +18,8 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 # 환경 변수 설정 (기본값 제공)
+# - 로컬 개발: localhost, root, green78! (로컬 MySQL 사용)
+# - 배포 환경: infra_mysql, cKXBB57OSG (Jenkins Credentials에서 환경 변수로 설정)
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = os.getenv("DB_PORT", "3306")
 DB_USER = os.getenv("DB_USER", "root")
@@ -74,6 +77,14 @@ async def init_db():
     MySQL에서 테이블이 이미 생성되어 있으므로 모델만 import합니다.
     """
     try:
+        # MySQL 연결 테스트
+        logger.info(f"🔗 MySQL 연결 시도: {DB_HOST}:{DB_PORT}/{DB_NAME}")
+        
+        # 연결 테스트
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+            logger.info(f"✅ MySQL 연결 성공: {DB_HOST}:{DB_PORT}/{DB_NAME}")
+        
         # 모델들을 import하여 Base.metadata에 등록
         from models import (
             # Chat
@@ -93,7 +104,8 @@ async def init_db():
         
         logger.info("✅ 데이터베이스 모델 로드 완료")
     except Exception as e:
-        logger.error(f"❌ 데이터베이스 모델 로드 실패: {e}")
+        logger.error(f"❌ 데이터베이스 연결 실패: {e}")
+        logger.error(f"❌ 연결 정보: {DB_HOST}:{DB_PORT}/{DB_NAME}")
 
 async def close_db():
     """

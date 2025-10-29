@@ -22,8 +22,10 @@ from auth_service.database.orm import Base as AuthBase
 from auth_service.database import *
 # ============== chat_service ==============
 # chat 서비스의 모델들을 먼저 import하여 Base.metadata에 등록
-from chat.models import *
-from chat.db.database import Base as ChatBase
+# chat-consumer 디렉토리를 Python path에 추가 (하이픈 때문에 직접 import 불가)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "chat" / "chat-consumer"))
+from models import *
+from db.database import Base as ChatBase
 
 # 두 서비스의 metadata 병합
 from sqlalchemy import MetaData

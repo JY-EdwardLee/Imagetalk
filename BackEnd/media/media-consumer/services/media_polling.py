@@ -39,20 +39,16 @@ async def poll_consumer(consumer: KafkaConsumer, stop_event: asyncio.Event = Non
     
     try:
         while not stop_event.is_set():
-            print("다시 폴링을 시도합니다...")
             records = consumer.poll(timeout_ms=5000, max_records=500) # timeout, max_records
             if records:
-                print(f"Received {len(records)} record batches")
                 for topic_partition, messages in records.items():
-                    print(f"Processing {len(messages)} messages from {topic_partition}")
                     for message in messages:
                         # process_message 함수 호출로 메시지 처리
-                        print("Consuming message...")
                         print(f"Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}")
                         print(f"Key: {message.key}, Value: {message.value}")
                         await process_message(message)
             else:
-                print("No messages received, continuing to poll...")
+                print("메시지가 없습니다. 다시 폴링을 시도합니다...")
             await asyncio.sleep(1)
     except Exception as e:
         print(f"에러가 발생했습니다 : {e}")

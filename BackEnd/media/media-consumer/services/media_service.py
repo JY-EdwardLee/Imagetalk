@@ -34,6 +34,7 @@ async def save_to_database(data):
     데이터베이스에 미디어 파일 정보 저장
     """
     async with async_session_factory() as session:
+        print(f"데이터베이스 저장 - {data}")
         try:
             # 메시지 데이터에서 필요한 정보 추출
             # 실제 데이터 구조에 맞게 수정 필요

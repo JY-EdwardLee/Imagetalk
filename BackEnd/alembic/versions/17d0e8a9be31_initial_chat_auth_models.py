@@ -132,7 +132,7 @@ def upgrade() -> None:
     sa.Column('profile_image', sa.String(length=255), nullable=True),
     sa.Column('created_at', sa.DateTime(), server_default=sa.text('now()'), nullable=True),
     sa.Column('updated_at', sa.DateTime(), server_default=sa.text('now()'), nullable=True),
-    sa.Column('social_provider', sa.Enum('GOOGLE', 'KAKAO', 'NAVER', name='socialprovider'), nullable=False),
+    sa.Column('social_provider', sa.Enum('google', 'kakao', 'naver', name='socialprovider'), nullable=False),
     sa.Column('is_deleted', sa.Boolean(), nullable=True),
     sa.PrimaryKeyConstraint('user_id'),
     sa.UniqueConstraint('email')

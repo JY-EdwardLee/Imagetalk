@@ -5,8 +5,17 @@ Kafka 설정
 Kafka 관련 모든 설정을 정의합니다.
 """
 
+from dotenv import load_dotenv
+import os
+
+# .env 파일에서 환경 변수 로드
+load_dotenv()
+
 # Kafka 브로커 설정
-KAFKA_BROKER_URL = 'localhost:9092'
+# - 기본값: 로컬 Kafka (localhost:9093)
+# - .env로 오버라이드 가능
+# - 배포 환경: infra_kafka:9092 (Jenkins Credentials에서 환경 변수로 설정)
+KAFKA_BROKER_URL = os.getenv('KAFKA_BROKER_URL', 'localhost:9093')
 
 # Kafka 토픽 설정
 # ================
