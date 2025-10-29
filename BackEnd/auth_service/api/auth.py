@@ -2,14 +2,15 @@
 인증 API 엔드포인트
 """
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Response, Request, HTTPException
 from sqlalchemy.orm import Session
-from database import get_db
-from schema import LoginRequest, GoogleCallbackRequest, LoginResponse, UserResponse
+from database import get_db, UserTokenRepository
+from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse
 from service import AuthService
 from service.google_oauth_service import GoogleOAuthService
+from service.kakao_oauth_service import KakaoOAuthService
 from service.user_service import UserService
-from security import create_access_token
+from security import create_access_token, create_refresh_token, get_refresh_token_expiration, verify_token
 # 두 가지 실행 환경을 모두 지원하는 조건부 import
 try:
     # auth_service 폴더에서 직접 실행할 때
@@ -48,7 +49,16 @@ async def login(
     # Service Layer에서 로그인 처리
     access_token, user = AuthService.login(login_data.email, db)
     
-    # HttpOnly Cookie에 JWT 저장
+    # Refresh Token 생성 및 DB 저장
+    refresh_token = create_refresh_token(user.user_id)
+    UserTokenRepository.create(
+        db=db,
+        user_id=user.user_id,
+        refresh_token=refresh_token,
+        expired_at=get_refresh_token_expiration()
+    )
+    
+    # HttpOnly Cookie에 Access Token 저장
     response.set_cookie(
         key="access_token",
         value=access_token,
@@ -57,6 +67,17 @@ async def login(
         samesite="lax",          # CSRF 방어
         max_age=86400,           # 24시간 (초 단위)
         path="/"                 # 모든 경로에서 사용
+    )
+    
+    # HttpOnly Cookie에 Refresh Token 저장
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite="lax",
+        max_age=604800,          # 7일 (초 단위)
+        path="/"
     )
     
     # 응답 (사용자 정보만)
@@ -102,7 +123,16 @@ async def google_token(
         expires_hours=24
     )
     
-    # 4. HttpOnly Cookie에 JWT 저장
+    # 4. Refresh Token 생성 및 DB 저장
+    refresh_token = create_refresh_token(user.user_id)
+    UserTokenRepository.create(
+        db=db,
+        user_id=user.user_id,
+        refresh_token=refresh_token,
+        expired_at=get_refresh_token_expiration()
+    )
+    
+    # 5. HttpOnly Cookie에 Access Token 저장
     response.set_cookie(
         key="access_token",
         value=access_token,
@@ -113,7 +143,18 @@ async def google_token(
         path="/"                 # 모든 경로에서 사용
     )
     
-    # 5. 응답 (사용자 정보만)
+    # 6. HttpOnly Cookie에 Refresh Token 저장
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite="lax",
+        max_age=604800,          # 7일 (초 단위)
+        path="/"
+    )
+    
+    # 7. 응답 (사용자 정보만)
     return LoginResponse(
         user=UserResponse(
             user_id=user.user_id,
@@ -127,16 +168,153 @@ async def google_token(
     )
 
 
+@router.post("/kakao/token", response_model=LoginResponse)
+async def kakao_token(
+    callback_data: KakaoCallbackRequest,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+    """
+    Kakao OAuth 토큰 처리 (HttpOnly Cookie)
+    
+    Flow:
+    1. Authorization code를 Kakao Access Token으로 교환
+    2. Access Token으로 Kakao에서 사용자 정보 조회
+    3. DB에서 사용자 조회 또는 생성
+    4. JWT Access Token 발급
+    5. HttpOnly Cookie에 JWT 저장
+    6. 사용자 정보만 반환
+    """
+    # 1. Kakao OAuth 처리 (code → user info)
+    kakao_user_info = KakaoOAuthService.process_oauth_callback(callback_data.code)
+    
+    # 2. 사용자 조회 또는 생성
+    user = UserService.get_or_create_kakao_user(db, kakao_user_info)
+    
+    # 3. JWT Access Token 발급
+    access_token = create_access_token(
+        data={"user_id": user.user_id},
+        expires_hours=24
+    )
+    
+    # 4. Refresh Token 생성 및 DB 저장
+    refresh_token = create_refresh_token(user.user_id)
+    UserTokenRepository.create(
+        db=db,
+        user_id=user.user_id,
+        refresh_token=refresh_token,
+        expired_at=get_refresh_token_expiration()
+    )
+    
+    # 5. HttpOnly Cookie에 Access Token 저장
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,           # JavaScript 접근 차단 (XSS 방어)
+        secure=not settings.DEBUG,  # HTTPS에서만 전송 (production)
+        samesite="lax",          # CSRF 방어
+        max_age=86400,           # 24시간 (초 단위)
+        path="/"                 # 모든 경로에서 사용
+    )
+    
+    # 6. HttpOnly Cookie에 Refresh Token 저장
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite="lax",
+        max_age=604800,          # 7일 (초 단위)
+        path="/"
+    )
+    
+    # 7. 응답 (사용자 정보만)
+    return LoginResponse(
+        user=UserResponse(
+            user_id=user.user_id,
+            email=user.email,
+            name=user.name,
+            nickname=user.nickname,
+            language=user.language,
+            profile_image=user.profile_image,
+            social_provider=user.social_provider.value
+        )
+    )
+
+
+@router.post("/refresh", response_model=TokenRefreshResponse)
+async def refresh_token(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db)
+):
+    """
+    Access Token 갱신
+    
+    Flow:
+    1. Cookie에서 Refresh Token 추출
+    2. DB에서 Refresh Token 검증
+    3. 새로운 Access Token 발급
+    4. HttpOnly Cookie에 새 Access Token 저장
+    """
+    # 1. Cookie에서 Refresh Token 추출
+    refresh_token = request.cookies.get("refresh_token")
+    
+    if not refresh_token:
+        raise HTTPException(
+            status_code=401,
+            detail="Refresh Token이 없습니다."
+        )
+    
+    # 2. DB에서 Refresh Token 검증
+    user_token = UserTokenRepository.get_by_token(db, refresh_token)
+    
+    if not user_token:
+        raise HTTPException(
+            status_code=401,
+            detail="유효하지 않거나 만료된 Refresh Token입니다."
+        )
+    
+    # 3. 새로운 Access Token 발급
+    new_access_token = create_access_token(
+        data={"user_id": user_token.user_id},
+        expires_hours=24
+    )
+    
+    # 4. HttpOnly Cookie에 새 Access Token 저장
+    response.set_cookie(
+        key="access_token",
+        value=new_access_token,
+        httponly=True,
+        secure=not settings.DEBUG,
+        samesite="lax",
+        max_age=86400,  # 24시간
+        path="/"
+    )
+    
+    return TokenRefreshResponse(message="토큰 갱신 성공")
+
+
 @router.post("/logout")
-async def logout(response: Response):
+async def logout(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db)
+):
     """
     로그아웃
     
-    HttpOnly Cookie 삭제
+    1. Cookie에서 Refresh Token 추출
+    2. DB에서 Refresh Token 삭제
+    3. HttpOnly Cookie 삭제
     """
-    response.delete_cookie(
-        key="access_token",
-        path="/"
-    )
+    # Refresh Token 삭제 (DB)
+    refresh_token = request.cookies.get("refresh_token")
+    if refresh_token:
+        UserTokenRepository.delete_by_token(db, refresh_token)
+    
+    # Cookie 삭제
+    response.delete_cookie(key="access_token", path="/")
+    response.delete_cookie(key="refresh_token", path="/")
     
     return {"message": "로그아웃 성공"}

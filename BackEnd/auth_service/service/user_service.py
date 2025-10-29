@@ -46,4 +46,41 @@ class UserService:
         db.refresh(new_user)
         
         return new_user
+    
+    @staticmethod
+    def get_or_create_kakao_user(db: Session, kakao_user_info: Dict) -> User:
+        """
+        Kakao 사용자 정보로 DB에서 조회 또는 생성
+        
+        Args:
+            db: 데이터베이스 세션
+            kakao_user_info: Kakao에서 받은 사용자 정보
+            
+        Returns:
+            User: 사용자 객체
+        """
+        email = kakao_user_info.get("email")
+        
+        # 1. 기존 사용자 조회
+        user = UserRepository.get_by_email(db, email)
+        
+        if user:
+            # 기존 사용자 반환
+            return user
+        
+        # 2. 신규 사용자 생성
+        new_user = User(
+            email=email,
+            name=kakao_user_info.get("name", email.split("@")[0]),
+            nickname=kakao_user_info.get("name", email.split("@")[0]),
+            language="Korean",  # 기본값
+            profile_image=kakao_user_info.get("picture"),
+            social_provider=SocialProvider.kakao
+        )
+        
+        db.add(new_user)
+        db.commit()
+        db.refresh(new_user)
+        
+        return new_user
 

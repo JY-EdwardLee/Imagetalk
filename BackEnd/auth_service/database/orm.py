@@ -13,6 +13,7 @@ Base = declarative_base()
 class SocialProvider(str, enum.Enum):
     """소셜 로그인 제공자"""
     google = "google"
+    kakao = "kakao"
 
 
 class FriendStatus(str, enum.Enum):
@@ -82,5 +83,30 @@ class Friend(Base):
             "requester_id": self.requester_id,
             "receiver_id": self.receiver_id,
             "status": self.status.value if self.status else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None
+        }
+
+
+class UserToken(Base):
+    """사용자 토큰 모델 (Refresh Token 저장)"""
+    
+    __tablename__ = "user_token"
+    
+    user_token_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    user_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), nullable=False)
+    refresh_token = Column(String(500), nullable=False, unique=True)
+    expired_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=func.now())
+    
+    def __repr__(self):
+        return f"<UserToken(user_token_id={self.user_token_id}, user_id={self.user_id})>"
+    
+    def to_dict(self):
+        """모델을 딕셔너리로 변환"""
+        return {
+            "user_token_id": self.user_token_id,
+            "user_id": self.user_id,
+            "refresh_token": self.refresh_token,
+            "expired_at": self.expired_at.isoformat() if self.expired_at else None,
             "created_at": self.created_at.isoformat() if self.created_at else None
         }

@@ -23,6 +23,11 @@ class LoginResponse(BaseModel):
     message: str = "로그인 성공"
 
 
+class TokenRefreshResponse(BaseModel):
+    """토큰 갱신 응답"""
+    message: str = "토큰 갱신 성공"
+
+
 class SearchUserResponse(BaseModel):
     """사용자 검색 응답"""
     user_id: int
