@@ -2,8 +2,6 @@
 #    uv export --no-hashes -o requirements.txt
 aiomysql==0.3.2
     # via backend
-redis==5.0.1
-    # via backend
 alembic==1.17.0
     # via backend
 annotated-types==0.7.0
