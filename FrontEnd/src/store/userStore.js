@@ -56,8 +56,8 @@ export const useUserStore = create((set, get) => ({
   // 친구 목록 하드코딩
   friends: (() => {
     const arr = loadJSON("user_friends", [
-      { user_id: 2, name: "이작가", email: "lee@example.com", profile_image: "https://img1.daumcdn.net/thumb/R1280x0.fwebp/?fname=http://t1.daumcdn.net/brunch/service/user/cnoC/image/KxDXKaClCSjdSQp8hrt2rDN2vVU" },
-      { user_id: 3, name: "김작가", email: "kim@example.com", profile_image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRkp6rJALpEwmvjDRzTmLZvkIvnItXqRu34BQ&s" },
+      { user_id: 2, name: "강민우", email: "lee@example.com", profile_image: "/src/assets/강민우.png"},
+      { user_id: 3, name: "박유현", email: "kim@example.com", profile_image: "/src/assets/박유현.png" },
       { user_id: 4, name: "박작가", email: "park@example.com", profile_image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQQFy_4xu2FVU0ujcVLz-BMwCDn2CiQyy2kGg&s" },
       { user_id: 5, name: "사장님", email: "boss@example.com", profile_image: "https://ilovecharacter.com/news/data/20250501/p1065572674315832_650_thum.png" },
     ]);

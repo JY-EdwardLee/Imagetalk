@@ -374,6 +374,37 @@ export const useChatStore = create((set, get) => ({
     set({ chats: next });
   },
 
+  // 백엔드 /chat/projects 응답으로 프로젝트 채팅 목록을 병합/갱신
+  hydrateProjects: (projects) => {
+    const { chats } = get();
+    const incoming = Array.isArray(projects) ? projects : [];
+    // Build a map for quick lookup of existing project chats by id
+    const byId = new Map();
+    for (const c of chats) {
+      if (c?.type === 'project') byId.set(Number(c.id), c);
+    }
+    const updatedProjects = incoming.map((p) => {
+      const pid = Number(p.project_id);
+      const exist = byId.get(pid);
+      const lastMsg = p?.last_message;
+      const lastMessage = lastMsg?.message_type === 'IMAGE' ? '이미지를 보냈습니다.' : (lastMsg?.content || '');
+      return {
+        id: pid,
+        type: 'project',
+        name: p?.project_name || `프로젝트 #${pid}`,
+        lastMessage,
+        lastTime: exist?.lastTime || '',
+        lastTs: exist?.lastTs || 0,
+        unread: Number(p?.unread_count) || 0,
+        participants: exist?.participants,
+      };
+    });
+    const others = chats.filter((c) => c?.type !== 'project');
+    const next = [...others, ...updatedProjects];
+    set({ chats: next });
+    persistChats(next);
+  },
+
   // 기존 채팅방들의 lastTime/lastTs를 각 방의 마지막 메시지 기준으로 재계산
   recomputeChatsMeta: () => {
     const { chats, messages } = get();
