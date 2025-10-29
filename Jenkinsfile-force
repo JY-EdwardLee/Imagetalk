@@ -96,25 +96,30 @@ pipeline {
                             withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
                                 sshagent(['dev-server-key']) {
                                     def remoteEnvPath = "${ENV_PATH}/${svc.envFile}"
+                                    def tmpPath = "${remoteEnvPath}.tmp"
 
-                                    // 같은 CRLF 방식으로 모두 변환
+                                    sh """
+                                        scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${tmpPath}
+                                    """
+
+                                    // 서버 내에서 비교 및 교체
                                     def envChanged = sh(
                                         script: """
-                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "cat ${remoteEnvPath} 2>/dev/null || echo ''" \
-                                                | tr -d '\\r' > /tmp/remote_env
-                                            tr -d '\\r' < $LOCAL_ENV_FILE > /tmp/local_env_clean
-                                            diff -q /tmp/local_env_clean /tmp/remote_env >/dev/null 2>&1
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
+                                                localHash=\$(sha256sum ${tmpPath} | awk "{print \\\$1}")
+                                                remoteHash=\$(sha256sum ${remoteEnvPath} 2>/dev/null | awk "{print \\\$1}" || echo "")
+                                                if [ "\$localHash" != "\$remoteHash" ]; then
+                                                    rm -f ${remoteEnvPath}
+                                                    mv ${tmpPath} ${remoteEnvPath}
+                                                    echo changed
+                                                else
+                                                    rm -f ${tmpPath}
+                                                    echo same
+                                                fi
+                                            '
                                         """,
-                                        returnStatus: true
-                                    ) != 0
-
-                                    if (envChanged) {
-                                        sh """
-                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${svc.envFile}"
-                                            scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${svc.envFile}
-                                        """
-                                    }
-
+                                        returnStdout: true
+                                    ).trim() == "changed"
 
                                     def serviceExists = sh(
                                         script: """
@@ -170,7 +175,7 @@ pipeline {
                                             """
                                         }
                                         else {
-                                            echo "No update needed for ${svc.name}."
+                                            echo "No update needed for ${svc.name}. envChanged=${envChanged}, currentImage=${currentImage}"
                                         }
                                     }
                                 }
