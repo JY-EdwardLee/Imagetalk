@@ -30,10 +30,8 @@ from db.database import Base as ChatBase
 
 # ============== schedule_service ==============
 # schedule 서비스의 모델들을 먼저 import하여 Base.metadata에 등록
-# schedule-consumer 디렉토리를 Python path에 추가 (하이픈 때문에 직접 import 불가)
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "schedule" / "schedule-consumer"))
-from models import *
-from db.database import Base as ScheduleBase
+from schedule.schedule_consumer.models import *
+from schedule.schedule_consumer.db.database import Base as ScheduleBase
 
 
 # 모든 서비스의 metadata 병합
