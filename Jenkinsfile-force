@@ -115,6 +115,7 @@ pipeline {
                                         """
                                     }
 
+
                                     def serviceExists = sh(
                                         script: """
                                         ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "docker service inspect ${svc.name} >/dev/null 2>&1"
@@ -128,6 +129,8 @@ pipeline {
                                         """,
                                         returnStdout: true
                                         ).trim() : ""
+
+                                    echo "envChanged=${envChanged}  currentImage=${currentImage} != ${REGISTRY}/${svc.name}:${svc.hash}"
 
                                     // 3. Swarm 배포 (update or create)
                                     timeout(time: 2, unit: 'MINUTES') {
