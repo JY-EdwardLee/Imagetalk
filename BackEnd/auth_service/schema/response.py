@@ -20,6 +20,7 @@ class UserResponse(BaseModel):
 class LoginResponse(BaseModel):
     """로그인 응답 (HttpOnly Cookie 사용)"""
     user: UserResponse
+    is_new_user: bool = False
     message: str = "로그인 성공"
 
 
@@ -73,4 +74,10 @@ class FriendListResponse(BaseModel):
 class MessageResponse(BaseModel):
     """일반 메시지 응답"""
     message: str
+
+
+class SetupEmailResponse(BaseModel):
+    """이메일 설정 응답"""
+    email: str
+    message: str = "이메일 설정 성공"
 

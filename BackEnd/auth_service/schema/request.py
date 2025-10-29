@@ -38,3 +38,8 @@ class AcceptFriendRequest(BaseModel):
 class RefreshTokenRequest(BaseModel):
     """토큰 갱신 요청"""
     pass  # Refresh Token은 HttpOnly Cookie에서 자동 추출
+
+
+class SetupEmailRequest(BaseModel):
+    """이메일 설정 요청"""
+    email: EmailStr

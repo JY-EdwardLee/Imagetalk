@@ -45,6 +45,31 @@ class UserRepository:
             User.user_id == user_id,
             User.is_deleted == False
         ).first()
+    
+    @staticmethod
+    def update_email(db: Session, user_id: int, new_email: str) -> Optional[User]:
+        """
+        사용자 이메일 업데이트
+        
+        Args:
+            db: 데이터베이스 세션
+            user_id: 사용자 ID
+            new_email: 새 이메일 주소
+            
+        Returns:
+            업데이트된 User 객체 또는 None
+        """
+        user = db.query(User).filter(
+            User.user_id == user_id,
+            User.is_deleted == False
+        ).first()
+        
+        if user:
+            user.email = new_email
+            db.commit()
+            db.refresh(user)
+            return user
+        return None
 
 
 class UserTokenRepository:

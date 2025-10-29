@@ -4,13 +4,14 @@
 
 from fastapi import APIRouter, Depends, Response, Request, HTTPException
 from sqlalchemy.orm import Session
-from database import get_db, UserTokenRepository
-from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse
+from database import get_db, UserTokenRepository, UserRepository, User
+from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse
 from service import AuthService
 from service.google_oauth_service import GoogleOAuthService
 from service.kakao_oauth_service import KakaoOAuthService
 from service.user_service import UserService
 from security import create_access_token, create_refresh_token, get_refresh_token_expiration, verify_token
+from dependencies import get_current_user
 # 두 가지 실행 환경을 모두 지원하는 조건부 import
 try:
     # auth_service 폴더에서 직접 실행할 때
@@ -115,7 +116,7 @@ async def google_token(
     google_user_info = GoogleOAuthService.process_oauth_callback(callback_data.code)
     
     # 2. 사용자 조회 또는 생성
-    user = UserService.get_or_create_google_user(db, google_user_info)
+    user, is_new_user = UserService.get_or_create_google_user(db, google_user_info)
     
     # 3. JWT Access Token 발급
     access_token = create_access_token(
@@ -154,7 +155,7 @@ async def google_token(
         path="/"
     )
     
-    # 7. 응답 (사용자 정보만)
+    # 7. 응답 (사용자 정보 + 신규 회원 여부)
     return LoginResponse(
         user=UserResponse(
             user_id=user.user_id,
@@ -164,7 +165,8 @@ async def google_token(
             language=user.language,
             profile_image=user.profile_image,
             social_provider=user.social_provider.value
-        )
+        ),
+        is_new_user=is_new_user
     )
 
 
@@ -189,7 +191,7 @@ async def kakao_token(
     kakao_user_info = KakaoOAuthService.process_oauth_callback(callback_data.code)
     
     # 2. 사용자 조회 또는 생성
-    user = UserService.get_or_create_kakao_user(db, kakao_user_info)
+    user, is_new_user = UserService.get_or_create_kakao_user(db, kakao_user_info)
     
     # 3. JWT Access Token 발급
     access_token = create_access_token(
@@ -228,7 +230,7 @@ async def kakao_token(
         path="/"
     )
     
-    # 7. 응답 (사용자 정보만)
+    # 7. 응답 (사용자 정보 + 신규 회원 여부)
     return LoginResponse(
         user=UserResponse(
             user_id=user.user_id,
@@ -238,7 +240,8 @@ async def kakao_token(
             language=user.language,
             profile_image=user.profile_image,
             social_provider=user.social_provider.value
-        )
+        ),
+        is_new_user=is_new_user
     )
 
 
@@ -318,3 +321,47 @@ async def logout(
     response.delete_cookie(key="refresh_token", path="/")
     
     return {"message": "로그아웃 성공"}
+
+
+@router.patch("/setup-email", response_model=SetupEmailResponse)
+async def setup_email(
+    email_data: SetupEmailRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    이메일 설정/수정
+    
+    Flow:
+    1. 현재 로그인한 사용자 확인 (JWT 토큰)
+    2. 이메일 중복 확인
+    3. 사용자 이메일 업데이트
+    4. 업데이트된 이메일 반환
+    """
+    # 1. 이메일 중복 확인 (다른 사용자가 이미 사용 중인지)
+    existing_user = UserRepository.get_by_email(db, email_data.email)
+    
+    if existing_user and existing_user.user_id != current_user.user_id:
+        raise HTTPException(
+            status_code=400,
+            detail="이미 사용 중인 이메일입니다."
+        )
+    
+    # 2. 이메일 업데이트
+    updated_user = UserRepository.update_email(
+        db=db,
+        user_id=current_user.user_id,
+        new_email=email_data.email
+    )
+    
+    if not updated_user:
+        raise HTTPException(
+            status_code=500,
+            detail="이메일 업데이트에 실패했습니다."
+        )
+    
+    # 3. 응답
+    return SetupEmailResponse(
+        email=updated_user.email,
+        message="이메일 설정 성공"
+    )

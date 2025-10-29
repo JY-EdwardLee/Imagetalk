@@ -106,9 +106,8 @@ class KakaoOAuthService:
             # 이메일 확인 (선택 동의 항목이므로 없을 수 있음)
             email = kakao_account.get("email")
             if not email:
-                # 이메일이 없으면 카카오 ID로 임시 이메일 생성
-                kakao_id = user_data.get("id")
-                email = f"kakao_{kakao_id}@kakao.user"
+                # 이메일이 없으면 빈 값으로 반환
+                email = ""
             
             # 표준화된 사용자 정보 반환
             user_info = {
