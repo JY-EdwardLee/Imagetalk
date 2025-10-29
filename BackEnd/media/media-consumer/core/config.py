@@ -10,8 +10,6 @@ class Settings(BaseSettings):
         # 여러 .env 파일 경로 시도 (Jenkins credentials 포함)
         env_file=[
             '.env',  # 기본 경로
-            '/var/jenkins_home/workspace/.env',  # Jenkins workspace
-            os.getenv('LOCAL_ENV_FILE', '.env'),  # Jenkins에서 제공하는 경로
         ],
         env_file_encoding='utf-8',
         case_sensitive=True,
