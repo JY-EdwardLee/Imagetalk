@@ -3,8 +3,8 @@ import os
 import json
 import asyncio
 
-from db.database import get_db, async_session_factory
-from models.mediafile import MediaFile
+from db import async_session_factory
+from models.schedule import Schedule
 
 async def process_message(message):
     """
@@ -56,7 +56,7 @@ async def save_to_database(data):
             # 받은 데이터 로깅
             print(f"추출된 message_data: {message_data}")
             
-            media_file = MediaFile(
+            schedule = Schedule(
                 project_id=message_data.get("project_id", 1),  # 기본값 1
                 user_id=message_data.get("user_id", 1),  # 기본값 1  
                 name=message_data.get("name", "None"),
@@ -67,20 +67,20 @@ async def save_to_database(data):
                 updated_at=message_data.get("updated_at", "None")
             )
             
-            print(f"MediaFile 객체 생성 완료:")
-            print(f"  - name: {media_file.name}")
-            print(f"  - description: {media_file.description}")
-            print(f"  - start_date: {media_file.start_date}")
-            print(f"  - end_date: {media_file.end_date}")
-            print(f"  - project_id: {media_file.project_id}")
-            print(f"  - user_id: {media_file.user_id}")
-            print(f"  - created_at: {media_file.created_at}")
-            print(f"  - updated_at: {media_file.updated_at}")
+            print(f"Schedule 객체 생성 완료:")
+            print(f"  - name: {schedule.name}")
+            print(f"  - description: {schedule.description}")
+            print(f"  - start_date: {schedule.start_date}")
+            print(f"  - end_date: {schedule.end_date}")
+            print(f"  - project_id: {schedule.project_id}")
+            print(f"  - user_id: {schedule.user_id}")
+            print(f"  - created_at: {schedule.created_at}")
+            print(f"  - updated_at: {schedule.updated_at}")
             
-            session.add(media_file)
+            session.add(schedule)
             await session.commit()
-            await session.refresh(media_file)
-            print(f"데이터베이스 저장 완료: {media_file.id}")
+            await session.refresh(schedule)
+            print(f"데이터베이스 저장 완료: {schedule.id}")
             
         except Exception as e:
             print(f"데이터베이스 저장 중 오류: {e}")

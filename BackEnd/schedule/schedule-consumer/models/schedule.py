@@ -6,7 +6,7 @@ from sqlalchemy import (
     )
 from sqlalchemy.sql import func
 from sqlalchemy.orm import Mapped, mapped_column
-from media.db.database import Base
+from db.database import Base
 
 # MediaFile 모델 정의
 class Schedule(Base):

@@ -14,6 +14,8 @@ scripts_dir = os.path.join(current_dir, 'scripts')
 if scripts_dir not in sys.path:
     sys.path.insert(0, scripts_dir)
 
+import consumer_script
+
 try:
     import consumer_script
     print("컨슈머 스크립트 임포트 성공", flush=True)

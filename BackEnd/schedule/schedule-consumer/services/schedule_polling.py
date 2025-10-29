@@ -4,7 +4,7 @@ from asyncio import Event
 import json
 import asyncio
 from core.config import settings
-from services.media_service import process_message
+from services.schedule_service import process_message
 
 # serializer
 def json_deserializer(message):
