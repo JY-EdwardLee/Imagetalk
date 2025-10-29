@@ -20,6 +20,12 @@ class KakaoCallbackRequest(BaseModel):
     code: str
 
 
+class NaverCallbackRequest(BaseModel):
+    """Naver OAuth 콜백 요청"""
+    code: str
+    state: str
+
+
 class SearchUserByEmailRequest(BaseModel):
     """이메일로 사용자 검색 요청"""
     email: EmailStr

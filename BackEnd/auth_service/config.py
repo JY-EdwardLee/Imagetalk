@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     KAKAO_CLIENT_SECRET: str
     KAKAO_REDIRECT_URI: str
     
+    # 소셜 로그인 설정 (Naver)
+    NAVER_CLIENT_ID: str
+    NAVER_CLIENT_SECRET: str
+    NAVER_REDIRECT_URI: str
+    
     class Config:
         # 여러 위치에서 .env 파일을 찾도록 설정 (Jenkins CI/CD 호환)
         env_file = [

@@ -14,6 +14,7 @@ class SocialProvider(str, enum.Enum):
     """소셜 로그인 제공자"""
     google = "google"
     kakao = "kakao"
+    naver = "naver"
 
 
 class FriendStatus(str, enum.Enum):
