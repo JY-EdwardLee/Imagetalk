@@ -12,9 +12,9 @@ class Config(BaseSettings):
     )
 
     KAFKA_BROKER_URL: str ='kafka:9092'
-    KAFKA_TOPIC: str = 'media-producer-topic'
-    PRODUCER_CLIENT_ID: str = 'media-producer-producer-client'
-    KAFKA_ADMIN_CLIENT: str = 'media-producer-admin-client'
+    KAFKA_TOPIC: str = 'schedule-producer-topic'
+    PRODUCER_CLIENT_ID: str = 'schedule-producer-producer-client'
+    KAFKA_ADMIN_CLIENT: str = 'schedule-producer-admin-client'
     
     DB_HOST: str = 'host.docker.internal'
     DB_PORT: int = 3306
@@ -22,12 +22,11 @@ class Config(BaseSettings):
     DB_USER: str = 'root'
     DB_PASSWORD: str = '!ssafy1304'
 
-    
 
     def log_config_values(self):
         """설정 값들을 로그로 출력"""
         logger = logging.getLogger(__name__)
-        logger.info("=== Media Producer Configuration ===")
+        logger.info("=== Schedule Producer Configuration ===")
         logger.info(f"KAFKA_BROKER_URL: {self.KAFKA_BROKER_URL}")
         logger.info(f"KAFKA_TOPIC: {self.KAFKA_TOPIC}")
         logger.info(f"PRODUCER_CLIENT_ID: {self.PRODUCER_CLIENT_ID}")

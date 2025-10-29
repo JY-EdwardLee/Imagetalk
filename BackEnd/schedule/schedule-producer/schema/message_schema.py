@@ -2,7 +2,6 @@ from fastapi import Form
 from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
-from uuid import UUID
 
 # Produce Message Schema (Kafka로 전송할 메시지)
 class ProduceMessage(BaseModel):

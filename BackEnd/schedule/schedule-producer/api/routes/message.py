@@ -20,7 +20,7 @@ async def produce_message(
     
     # 메타데이터를 kafka로 전송
     background_tasks.add_task(produce_schedule_message, produce_message=produce_message)
-    return ResponseMessage(message="파일이 성공적으로 업로드 됐습니다.")
+    return ResponseMessage(message="일정이 성공적으로 등록됐습니다.")
 
 @router.post("/api/schedule/producer/test/", summary="테스트")
 async def test(background_tasks: BackgroundTasks = BackgroundTasks()):
