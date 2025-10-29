@@ -36,21 +36,17 @@ from models import *
 from db.database import Base as ScheduleBase
 
 
-# 두 서비스의 metadata 병합
+# 모든 서비스의 metadata 병합
 from sqlalchemy import MetaData
 combined_metadata = MetaData()
 
-# media 서비스의 테이블들 추가
-for table in MediaBase.metadata.tables.values():
-    table.to_metadata(combined_metadata)
+# 모든 Base 클래스들을 리스트로 관리
+service_bases = [MediaBase, AuthBase, ChatBase, ScheduleBase]
 
-# auth_service의 테이블들 추가
-for table in AuthBase.metadata.tables.values():
-    table.to_metadata(combined_metadata)
-
-# chat_service의 테이블들 추가
-for table in ChatBase.metadata.tables.values():
-    table.to_metadata(combined_metadata)
+# 반복문으로 깔끔하게 처리
+for base in service_bases:
+    for table in base.metadata.tables.values():
+        table.to_metadata(combined_metadata)
 
 print(f"Combined metadata tables: {list(combined_metadata.tables.keys())}")
 
