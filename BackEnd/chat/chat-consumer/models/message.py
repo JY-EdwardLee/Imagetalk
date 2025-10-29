@@ -23,6 +23,7 @@ class Message(Base):
     sender_id = Column(BigInteger, nullable=False)
     content = Column(Text, nullable=True)
     message_type = Column(SQLEnum(MessageType), default=MessageType.TEXT)
+    canvas_id = Column(BigInteger, nullable=True)  # 캔버스 ID 추가
     reply_to = Column(BigInteger, nullable=True)
     is_deleted = Column(Boolean, default=False)
     is_updated = Column(Boolean, default=False)
