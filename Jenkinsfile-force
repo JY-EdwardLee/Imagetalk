@@ -100,10 +100,10 @@ pipeline {
                                     // 같은 CRLF 방식으로 모두 변환
                                     def envChanged = sh(
                                         script: """
-                                            dos2unix $LOCAL_ENV_FILE >/dev/null 2>&1 || true
-                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} 'cat ${remoteEnvPath} 2>/dev/null || echo ""' > /tmp/remote_env
-                                            dos2unix /tmp/remote_env >/dev/null 2>&1 || true
-                                            diff -q /tmp/remote_env $LOCAL_ENV_FILE >/dev/null 2>&1
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "cat ${remoteEnvPath} 2>/dev/null || echo ''" \
+                                                | tr -d '\\r' > /tmp/remote_env
+                                            tr -d '\\r' < $LOCAL_ENV_FILE > /tmp/local_env_clean
+                                            diff -q /tmp/local_env_clean /tmp/remote_env >/dev/null 2>&1
                                         """,
                                         returnStatus: true
                                     ) != 0
