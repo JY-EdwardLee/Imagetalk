@@ -57,7 +57,7 @@ services:
             condition: service_healthy
 
    schedule-producer:
-      build: ./schedule/schedule-producer
+      build: ./schedule/schedule_producer
       ports:
          - '8088:8080'
       depends_on:
@@ -65,7 +65,7 @@ services:
             condition: service_healthy
 
    schedule-consumer:
-      build: ./schedule/schedule-consumer
+      build: ./schedule/schedule_consumer
       ports:
          - '8089:8080'
       depends_on:
