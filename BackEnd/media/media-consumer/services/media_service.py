@@ -16,7 +16,20 @@ async def process_message(message):
         return
     print("메시지가 있습니다.")
     try:
-        data = json.loads(message.value)
+        # message.value 타입 확인 및 처리
+        print(f"message.value 타입: {type(message.value)}")
+        print(f"message.value 내용: {message.value}")
+        
+        if isinstance(message.value, dict):
+            # 이미 dict 타입인 경우
+            data = message.value
+        elif isinstance(message.value, (str, bytes)):
+            # 문자열이나 바이트인 경우 JSON 파싱
+            data = json.loads(message.value)
+        else:
+            print(f"지원하지 않는 message.value 타입: {type(message.value)}")
+            return
+            
         msg_content = data.get("message", "")
         print(f"메시지 처리 - 토픽: {message.topic}, 키: {message.key}, 내용: {msg_content}")
         if msg_content == "test":
