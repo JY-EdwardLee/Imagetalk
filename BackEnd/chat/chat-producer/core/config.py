@@ -93,12 +93,20 @@ async def lifespan(app: FastAPI):
             if str(chat_dir) not in sys.path:
                 sys.path.insert(0, str(chat_dir))
             
-            import redis_service
-            await redis_service.init_redis()
-            logger.info("✅ Redis 연결 성공")
+            # redis_service 모듈 import 시도
+            try:
+                import redis_service
+                await redis_service.init_redis()
+                logger.info("✅ Redis 연결 성공")
+            except ImportError as e:
+                logger.warning(f"⚠️ redis_service 모듈을 찾을 수 없습니다: {e}")
+                logger.warning("⚠️ Redis 기능이 비활성화됩니다.")
+            except Exception as e:
+                logger.error(f"❌ Redis 연결 실패: {e}")
+                logger.warning("⚠️ Redis 기능이 비활성화됩니다.")
         except Exception as e:
-            logger.error(f"❌ Redis 연결 실패: {e}")
-            pass
+            logger.error(f"❌ Redis 초기화 실패: {e}")
+            logger.warning("⚠️ Redis 기능이 비활성화됩니다.")
         
         # Kafka Admin Client 생성
         admin_client = KafkaAdminClient(
@@ -159,12 +167,25 @@ async def lifespan(app: FastAPI):
     
     # Redis 연결 종료
     try:
-        import redis_service
-        await redis_service.close_redis()
+        import sys
+        from pathlib import Path
+        
+        # chat 디렉토리를 Python path에 추가
+        chat_dir = Path(__file__).parent.parent.parent
+        if str(chat_dir) not in sys.path:
+            sys.path.insert(0, str(chat_dir))
+        
+        try:
+            import redis_service
+            await redis_service.close_redis()
+            logger.info("✅ Redis 연결 종료 완료")
+        except ImportError:
+            logger.warning("⚠️ redis_service 모듈을 찾을 수 없습니다. 종료를 건너뜁니다.")
+        except Exception as e:
+            logger.error(f"❌ Redis 종료 실패: {e}")
     except Exception as e:
         logger.error(f"❌ Redis 종료 실패: {e}")
-        pass
     
-        from db.database import close_db
+    from db.database import close_db
     await close_db()
     # logger.info("✅ 채팅 서비스 Producer 종료 완료")
