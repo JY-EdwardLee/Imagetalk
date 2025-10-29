@@ -6,7 +6,7 @@
 from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import datetime
-from .orm import User, UserToken
+from .orm import User, UserToken, SocialProvider
 
 
 class UserRepository:
@@ -47,6 +47,25 @@ class UserRepository:
         ).first()
     
     @staticmethod
+    def get_by_social_account(db: Session, social_provider: SocialProvider, social_id: str) -> Optional[User]:
+        """
+        소셜 계정으로 사용자 조회
+        
+        Args:
+            db: 데이터베이스 세션
+            social_provider: 소셜 로그인 제공자 (google, kakao, naver)
+            social_id: 소셜 제공자의 고유 ID
+            
+        Returns:
+            User 객체 또는 None
+        """
+        return db.query(User).filter(
+            User.social_provider == social_provider,
+            User.social_id == social_id,
+            User.is_deleted == False
+        ).first()
+    
+    @staticmethod
     def update_email(db: Session, user_id: int, new_email: str) -> Optional[User]:
         """
         사용자 이메일 업데이트
@@ -76,9 +95,10 @@ class UserTokenRepository:
     """사용자 토큰 데이터 접근 클래스"""
     
     @staticmethod
-    def create(db: Session, user_id: int, refresh_token: str, expired_at: datetime) -> UserToken:
+    def create_or_update(db: Session, user_id: int, refresh_token: str, expired_at: datetime) -> UserToken:
         """
-        Refresh Token 생성
+        Refresh Token 생성 또는 업데이트
+        사용자당 하나의 Refresh Token만 유지 (기존 토큰 삭제 후 새로 생성)
         
         Args:
             db: 데이터베이스 세션
@@ -89,6 +109,10 @@ class UserTokenRepository:
         Returns:
             UserToken 객체
         """
+        # 기존 토큰 삭제
+        db.query(UserToken).filter(UserToken.user_id == user_id).delete()
+        
+        # 새 토큰 생성
         user_token = UserToken(
             user_id=user_id,
             refresh_token=refresh_token,

@@ -1,6 +1,6 @@
 # 📚 PlayCon Chat API 명세서 (최신 버전)
 
-**버전**: 2.1.0  
+**버전**: 2.2.0  
 **업데이트일**: 2025-10-29  
 **Base URL**: `http://localhost:8001` (로컬), `https://dev.ssafy-playcon.co.kr` (배포)
 
@@ -57,6 +57,9 @@ GET /chat/projects/1
       "project_id": 1,
       "project_name": "프로젝트 A",
       "project_description": "설명",
+      "chat_type": "group", // 채팅방 타입 (group: 단체, direct: 1대1)
+      "is_private": false,
+      "max_members": 10,
       "owner_id": 4,
       "member_count": 5,
       "last_message": {
@@ -81,8 +84,11 @@ GET /chat/projects/1
 - `project_id`: 프로젝트(채팅방) ID
 - `project_name`: 프로젝트 이름
 - `project_description`: 프로젝트 설명
+- `chat_type`: 채팅방 타입 (`group`: 단체 프로젝트, `direct`: 1대1 채팅)
+- `is_private`: 비공개 여부 (`true`: 1대1 채팅, `false`: 단체 프로젝트)
+- `max_members`: 최대 멤버 수
 - `owner_id`: 프로젝트 소유자 ID
-- `member_count`: 멤버 수
+- `member_count`: 현재 멤버 수
 - `last_message`: 최근 메시지 정보 (없으면 `null`)
 - `has_image`: 최근 메시지가 이미지인지 여부
 - `unread_count`: 읽지 않은 메시지 개수 (현재는 0으로 고정)
@@ -233,7 +239,112 @@ if (message.message_type === "IMAGE" && message.canvas_id !== null) {
 
 ---
 
-### 1.3 사용자 정보 조회
+### 1.4 친구 목록 조회
+
+**엔드포인트**: `GET /chat/friends`
+
+**설명**: 사용자의 친구 목록을 조회합니다.
+
+**인증**: 없음 (user_id 직접 전달)
+
+**파라미터**:
+
+- `user_id` (query, required): 사용자 ID
+
+**요청 예시**:
+
+```
+GET /chat/friends?user_id=1
+```
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "friends": [
+    {
+      "user_id": 2,
+      "name": "Bob",
+      "nickname": "bob",
+      "profile_image": "https://example.com/bob.jpg"
+    },
+    {
+      "user_id": 3,
+      "name": "Carol",
+      "nickname": "carol",
+      "profile_image": "https://example.com/carol.jpg"
+    }
+  ],
+  "count": 2
+}
+```
+
+**응답 필드 설명**:
+
+- `user_id`: 친구의 사용자 ID
+- `name`: 친구의 실제 이름
+- `nickname`: 친구의 닉네임
+- `profile_image`: 친구의 프로필 이미지 URL
+
+**테이블**: `friends`, `users`
+
+---
+
+### 1.5 1대1 채팅방 생성
+
+**엔드포인트**: `POST /chat/direct-chat`
+
+**설명**: 친구와의 1대1 채팅방을 생성합니다. 기존 채팅방이 있으면 기존 채팅방을 반환합니다.
+
+**인증**: 없음 (user_id 직접 전달)
+
+**파라미터**:
+
+- `friend_id` (body, required): 친구 ID
+- `user_id` (query, required): 현재 사용자 ID
+
+**요청 예시**:
+
+```
+POST /chat/direct-chat?user_id=1
+Content-Type: application/json
+
+{
+  "friend_id": 2
+}
+```
+
+**응답 예시**:
+
+```json
+{
+  "status": "success",
+  "project_id": 2,
+  "name": "Alice & Bob",
+  "is_existing": false
+}
+```
+
+**응답 필드 설명**:
+
+- `project_id`: 생성된 또는 기존 프로젝트 ID
+- `name`: 채팅방 이름 (사용자 이름 조합)
+- `is_existing`: 기존 채팅방인지 여부
+
+**에러 응답**:
+
+```json
+{
+  "detail": "친구 관계가 아닙니다."
+}
+```
+
+**테이블**: `friends`, `projects`, `project_members`, `users`
+
+---
+
+### 1.6 사용자 정보 조회
 
 **엔드포인트**: `GET /chat/users/{user_id}`
 
@@ -515,149 +626,225 @@ http://localhost:8001/socket.io/
 const socket = io("http://localhost:8001");
 ```
 
-**이벤트 형식**:
+**필수 Query 파라미터**:
 
-**클라이언트 → 서버**:
+| 파라미터   | 설명                |
+| ---------- | ------------------- |
+| user_id    | 사용자 ID           |
+| project_id | 채팅방(프로젝트) ID |
+
+## 💬 채팅 이벤트
+
+### 1️⃣ 클라이언트 → 서버
+
+| 이벤트명           | 설명                        |
+| ------------------ | --------------------------- |
+| `join_room`        | 채팅방 입장 (단체 프로젝트) |
+| `join_direct_chat` | 1대1 채팅방 입장            |
+| `leave_room`       | 채팅방 퇴장                 |
+| `send_message`     | 메시지 전송 (TEXT / IMAGE)  |
+
+### ✅ 예시: 단체 프로젝트 방 입장
 
 ```javascript
-// 방 입장 (프로젝트 1번 채팅방에 입장)
 socket.emit("join_room", {
-  room: "1", // project_id (프로젝트 ID)
-  user_info: {
-    user_id: 1, // 사용자 ID
-    name: "Alice", // 사용자 이름
-  },
-});
-
-// 텍스트 메시지 전송 (프로젝트 1번 채팅방에 메시지 전송)
-socket.emit("send_message", {
-  room: "1", // project_id (프로젝트 ID)
-  message_data: {
-    content: "안녕하세요!", // 메시지 내용
-    user_id: 1, // 발신자 사용자 ID
-    message_type: "TEXT", // 메시지 타입
-    timestamp: "2025-10-29T14:04:50.559337", // 전송 시간
-  },
-});
-
-// 이미지 메시지 전송 (프로젝트 1번 채팅방에 이미지 전송)
-socket.emit("send_message", {
-  room: "1", // project_id (프로젝트 ID)
-  message_data: {
-    content: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...", // Base64 이미지 데이터
-    user_id: 1, // 발신자 사용자 ID
-    message_type: "IMAGE", // 메시지 타입
-    timestamp: "2025-10-29T14:04:50.559337", // 전송 시간
-  },
-});
-
-// 방 퇴장 (프로젝트 1번 채팅방에서 퇴장)
-socket.emit("leave_room", {
-  room: "1", // project_id (프로젝트 ID)
+  room: "1", // project_id
+  user_info: { user_id: 1, name: "Alice" },
 });
 ```
 
-**서버 → 클라이언트**:
+### ✅ 예시: 1대1 채팅방 입장
 
 ```javascript
-// 사용자 입장 알림 (다른 사용자가 프로젝트 채팅방에 입장했을 때)
-socket.on("user_joined", (data) => {
-  console.log("사용자 입장:", data);
-  // {
-  //   user_id: 2,                    // 입장한 사용자 ID
-  //   sid: 'abc123',                // Socket.IO 세션 ID
-  //   timestamp: '2025-10-29T14:04:50.559337'  // 입장 시간
-  // }
-});
-
-// 사용자 퇴장 알림 (다른 사용자가 프로젝트 채팅방에서 퇴장했을 때)
-socket.on("user_left", (data) => {
-  console.log("사용자 퇴장:", data);
-  // {
-  //   sid: 'abc123',                // 퇴장한 사용자의 Socket.IO 세션 ID
-  //   timestamp: '2025-10-29T14:04:50.559337'  // 퇴장 시간
-  // }
-});
-
-// 채팅 메시지 수신 (프로젝트 채팅방에서 새 메시지가 올 때)
-socket.on("chat_message", (data) => {
-  console.log("새 메시지:", data);
-
-  // 텍스트 메시지
-  if (data.message_type === "TEXT") {
-    // {
-    //   content: "안녕하세요!",        // 메시지 내용
-    //   user_id: 2,                   // 발신자 사용자 ID
-    //   message_type: "TEXT",         // 메시지 타입
-    //   timestamp: "2025-10-29T14:04:50.559337"  // 전송 시간
-    // }
-  }
-
-  // 이미지 메시지
-  if (data.message_type === "IMAGE") {
-    // {
-    //   content: "https://dev.ssafy-playcon.co.kr/media/123/image.png", // 이미지 URL
-    //   user_id: 2,                   // 발신자 사용자 ID
-    //   message_type: "IMAGE",        // 메시지 타입
-    //   canvas_id: 456,               // 생성된 캔버스 ID
-    //   timestamp: "2025-10-29T14:04:50.559337"  // 전송 시간
-    // }
-  }
-});
-
-// 이미지 처리 중 알림
-socket.on("image_processing", (data) => {
-  console.log("이미지 처리 중:", data);
-  // {
-  //   message: "이미지 처리 중...",   // 처리 상태 메시지
-  //   timestamp: "2025-10-29T14:04:50.559337"  // 시간
-  // }
-});
-
-// 이미지 처리 오류
-socket.on("image_error", (data) => {
-  console.log("이미지 처리 오류:", data);
-  // {
-  //   message: "이미지 처리 실패",   // 오류 메시지
-  //   timestamp: "2025-10-29T14:04:50.559337"  // 시간
-  // }
-});
-
-// 방 사용자 목록 (프로젝트 채팅방에 있는 사용자 목록)
-socket.on("room_users", (data) => {
-  console.log("방 사용자 목록:", data);
-  // {
-  //   room: '1',                    // project_id (프로젝트 ID)
-  //   users: [                     // 현재 접속 중인 사용자 목록
-  //     {
-  //       user_id: 1,              // 사용자 ID
-  //       name: 'Alice',           // 사용자 이름
-  //       sid: 'abc123',           // Socket.IO 세션 ID
-  //       connected_at: '2025-10-29T14:04:50.559337'  // 접속 시간
-  //     },
-  //     {
-  //       user_id: 2,              // 사용자 ID
-  //       name: 'Bob',             // 사용자 이름
-  //       sid: 'def456',           // Socket.IO 세션 ID
-  //       connected_at: '2025-10-29T14:04:51.123456'  // 접속 시간
-  //     }
-  //   ],
-  //   count: 2                     // 현재 접속 중인 사용자 수
-  // }
+socket.emit("join_direct_chat", {
+  user_id: 1, // 현재 사용자 ID
+  friend_id: 2, // 친구 ID
+  name: "Alice", // 사용자 이름
 });
 ```
 
-**이벤트 타입**:
+### ✅ 예시: 텍스트 메시지 전송
 
-- `connect`: 연결 성공
-- `disconnect`: 연결 해제
-- `join_room`: 방 입장
-- `leave_room`: 방 퇴장
-- `send_message`: 메시지 전송
-- `user_joined`: 사용자 입장 알림
-- `user_left`: 사용자 퇴장 알림
-- `chat_message`: 채팅 메시지 수신
-- `room_users`: 방 사용자 목록
+```javascript
+socket.emit("send_message", {
+  room: "1",
+  message_data: {
+    user_id: 1,
+    message_type: "TEXT",
+    content: "안녕하세요!",
+    timestamp: new Date().toISOString(),
+  },
+});
+```
+
+### ✅ 예시: 이미지 메시지 전송
+
+```javascript
+socket.emit("send_message", {
+  room: "1",
+  message_data: {
+    user_id: 1,
+    message_type: "IMAGE",
+    content: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...", // base64
+    file_name: "image.png",
+    file_extension: "png",
+    timestamp: new Date().toISOString(),
+  },
+});
+```
+
+### ✅ 예시: 방 퇴장
+
+```javascript
+socket.emit("leave_room", { room: "1" });
+```
+
+---
+
+### 2️⃣ 서버 → 클라이언트
+
+| 이벤트명             | 설명                                   |
+| -------------------- | -------------------------------------- |
+| `user_joined`        | 사용자가 방에 입장함                   |
+| `user_left`          | 사용자가 방을 나감                     |
+| `room_users`         | 현재 방의 접속자 목록                  |
+| `chat_message`       | 새 메시지 수신 (TEXT / IMAGE / NOTICE) |
+| `image_processing`   | 이미지 처리 중 상태 알림               |
+| `image_error`        | 이미지 처리 실패 알림                  |
+| `joined_direct_chat` | 1대1 채팅방 입장 확인                  |
+
+---
+
+### 📩 응답 예시
+
+### ✅ (1) 연결 성공
+
+```json
+{
+  "type": "connection_established",
+  "message": "채팅 서버에 연결되었습니다.",
+  "user_id": 1,
+  "project_id": 1,
+  "timestamp": "2025-10-29T14:30:00Z"
+}
+```
+
+### ✅ (2) 텍스트 메시지 수신
+
+```json
+{
+  "type": "message",
+  "user_id": 1,
+  "room_id": "1",
+  "content": "안녕하세요!",
+  "message_type": "TEXT",
+  "canvas_id": null,
+  "message_id": 101,
+  "timestamp": "2025-10-29T14:30:02Z",
+  "user_info": {
+    "user_id": 1,
+    "name": "Alice",
+    "nickname": "alice",
+    "profile_image": "https://example.com/alice.jpg",
+    "email": "alice@example.com"
+  }
+}
+```
+
+### ✅ (3) 이미지 처리 중
+
+```json
+{
+  "type": "image_processing",
+  "message": "이미지 업로드 중...",
+  "timestamp": "2025-10-29T14:30:05Z"
+}
+```
+
+### ✅ (4) 이미지 처리 완료 (프론트가 보여줄 최종 응답)
+
+```json
+{
+  "type": "message",
+  "user_id": 1,
+  "room_id": "1",
+  "content": "https://dev.ssafy-playcon.co.kr/media/1/image_20251029_143006.png",
+  "message_type": "IMAGE",
+  "canvas_id": 1,
+  "message_id": 102,
+  "timestamp": "2025-10-29T14:30:06Z",
+  "user_info": {
+    "user_id": 1,
+    "name": "Alice",
+    "nickname": "alice",
+    "profile_image": "https://example.com/alice.jpg",
+    "email": "alice@example.com"
+  }
+}
+```
+
+> 🖼️ content 필드에 업로드된 이미지의 URL이 담겨옵니다.
+>
+> 이 URL을 그대로 `<img src="...">`로 표시하면 됩니다.
+
+### ❌ (5) 이미지 처리 실패
+
+```json
+{
+  "type": "error",
+  "message": "이미지 처리 실패: 파일 용량 초과",
+  "timestamp": "2025-10-29T14:30:07Z"
+}
+```
+
+### 👋 (6) 사용자 입장
+
+```json
+{
+  "type": "user_joined",
+  "user_id": 2,
+  "message": "사용자 bob이 입장했습니다.",
+  "timestamp": "2025-10-29T14:30:10Z"
+}
+```
+
+### 🚪 (7) 사용자 퇴장
+
+```json
+{
+  "type": "user_left",
+  "user_id": 2,
+  "message": "사용자 bob이 퇴장했습니다.",
+  "timestamp": "2025-10-29T14:35:00Z"
+}
+```
+
+### 💬 (8) 1대1 채팅방 입장 확인
+
+```json
+{
+  "type": "joined_direct_chat",
+  "room": "direct_1_2",
+  "friend_id": 2,
+  "timestamp": "2025-10-29T14:30:15Z"
+}
+```
+
+## 🧾 이벤트 요약표
+
+| 이벤트               | 방향              | 설명                  | 필수 파라미터                  |
+| -------------------- | ----------------- | --------------------- | ------------------------------ |
+| `join_room`          | 클라이언트 → 서버 | 단체 프로젝트 방 입장 | `room`, `user_info`            |
+| `join_direct_chat`   | 클라이언트 → 서버 | 1대1 채팅방 입장      | `user_id`, `friend_id`, `name` |
+| `leave_room`         | 클라이언트 → 서버 | 방 퇴장               | `room`                         |
+| `send_message`       | 클라이언트 → 서버 | 메시지 전송           | `room`, `message_data`         |
+| `user_joined`        | 서버 → 클라이언트 | 사용자 입장 알림      | -                              |
+| `user_left`          | 서버 → 클라이언트 | 사용자 퇴장 알림      | -                              |
+| `chat_message`       | 서버 → 클라이언트 | 새 메시지 수신        | -                              |
+| `image_processing`   | 서버 → 클라이언트 | 이미지 처리 중        | -                              |
+| `image_error`        | 서버 → 클라이언트 | 이미지 처리 실패      | -                              |
+| `joined_direct_chat` | 서버 → 클라이언트 | 1대1 채팅방 입장 확인 | -                              |
+| `room_users`         | 서버 → 클라이언트 | 방 사용자 목록        | -                              |
 
 ---
 
@@ -745,9 +932,10 @@ socket.on("canvas_update", (data) => {
 ### 5.1 주요 테이블
 
 - `messages`: 채팅 메시지
-- `projects`: 프로젝트 정보
+- `projects`: 프로젝트 정보 (채팅방 + 1대1 채팅방)
 - `project_members`: 프로젝트 멤버
 - `users`: 사용자 정보
+- `friends`: 친구 관계
 - `media_files`: 미디어 파일
 - `canvas_rooms`: 캔버스 방
 - `canvas_layers`: 캔버스 레이어
@@ -800,39 +988,98 @@ const socket = io("http://localhost:8001");
 socket.on("connect", () => {
   console.log("Socket.IO 연결 성공!");
 
-  // 프로젝트 1번 채팅방에 입장
+  // 단체 프로젝트 채팅방에 입장
   socket.emit("join_room", {
-    room: "1", // project_id (프로젝트 ID)
-    user_info: {
-      user_id: 1, // 사용자 ID
-      name: "Alice", // 사용자 이름
-    },
+    room: "1", // project_id
+    user_info: { user_id: 1, name: "Alice" },
+  });
+
+  // 또는 1대1 채팅방에 입장
+  socket.emit("join_direct_chat", {
+    user_id: 1, // 현재 사용자 ID
+    friend_id: 2, // 친구 ID
+    name: "Alice", // 사용자 이름
   });
 });
 
 // 메시지 수신
 socket.on("chat_message", (data) => {
   console.log("새 메시지:", data);
-  displayMessage(data);
+
+  // 텍스트 메시지
+  if (data.message_type === "TEXT") {
+    displayTextMessage(data);
+    // 사용자 정보 활용
+    console.log(`발신자: ${data.user_info.name} (${data.user_info.nickname})`);
+    console.log(`프로필 이미지: ${data.user_info.profile_image}`);
+  }
+
+  // 이미지 메시지
+  if (data.message_type === "IMAGE") {
+    displayImageMessage(data);
+    // 사용자 정보 활용
+    console.log(`발신자: ${data.user_info.name} (${data.user_info.nickname})`);
+    console.log(`프로필 이미지: ${data.user_info.profile_image}`);
+
+    // 이미지 클릭 시 캔버스 페이지로 이동
+    imageElement.onclick = () => {
+      window.location.href = `/canvas/${data.canvas_id}`;
+    };
+  }
 });
 
 // 사용자 입장/퇴장
 socket.on("user_joined", (data) => {
   console.log("사용자 입장:", data);
+  showNotification(`${data.user_id}님이 입장했습니다.`);
 });
 
 socket.on("user_left", (data) => {
   console.log("사용자 퇴장:", data);
+  showNotification(`${data.user_id}님이 퇴장했습니다.`);
 });
 
-// 메시지 전송 (프로젝트 1번 채팅방에 메시지 전송)
-function sendMessage(content) {
+// 1대1 채팅방 입장 확인
+socket.on("joined_direct_chat", (data) => {
+  console.log("1대1 채팅방 입장:", data);
+  // { room: 'direct_1_2', friend_id: 2 }
+});
+
+// 이미지 처리 상태
+socket.on("image_processing", (data) => {
+  console.log("이미지 처리 중:", data);
+  showLoadingMessage("이미지 업로드 중...");
+});
+
+socket.on("image_error", (data) => {
+  console.log("이미지 처리 실패:", data);
+  showErrorMessage(data.message);
+});
+
+// 메시지 전송 함수
+function sendTextMessage(content) {
   socket.emit("send_message", {
-    room: "1", // project_id (프로젝트 ID)
+    room: "1", // project_id
     message_data: {
-      content: content, // 메시지 내용
-      user_id: 1, // 발신자 사용자 ID
-      timestamp: new Date().toISOString(), // 전송 시간
+      user_id: 1,
+      message_type: "TEXT",
+      content: content,
+      timestamp: new Date().toISOString(),
+    },
+  });
+}
+
+// 이미지 전송 함수
+function sendImageMessage(base64Data, fileName, fileExtension) {
+  socket.emit("send_message", {
+    room: "1", // project_id
+    message_data: {
+      user_id: 1,
+      message_type: "IMAGE",
+      content: base64Data,
+      file_name: fileName,
+      file_extension: fileExtension,
+      timestamp: new Date().toISOString(),
     },
   });
 }
@@ -840,7 +1087,7 @@ function sendMessage(content) {
 // 캔버스 그리기 (프로젝트 1번에서 캔버스에 그리기)
 function drawOnCanvas(objectData) {
   socket.emit("canvas_draw", {
-    room: "1", // project_id (프로젝트 ID)
+    room: "1", // project_id
     canvas_data: {
       ...objectData, // 그리기 데이터 (x, y, stroke 등)
       user_id: 1, // 그린 사용자 ID
@@ -867,12 +1114,13 @@ socket.on("canvas_update", (data) => {
 
 ### 7.2 변경된 API
 
-- `GET /chat/projects` - JWT 토큰 기반 인증으로 변경
+- `GET /chat/projects/{user_id}` - JWT 인증 제거, user_id 직접 전달
+- 프로젝트 목록 응답에 `chat_type` 필드 추가
 
 ### 7.3 추가된 기능
 
 - **Socket.IO 중심 설계**: 모든 메시지가 Socket.IO로 처리
-- **텍스트 메시지**: 즉시 브로드캐스트 + 비동기 DB 저장
+- **텍스트 메시지**: 즉시 브로드캐스트 + 비동기 DB 저장 (Redis + MySQL)
 - **이미지 메시지**: 동기 처리 (Base64 → media-producer → 캔버스 생성)
 - **실시간 피드백**: 이미지 처리 중 로딩 메시지
 - **완전한 캔버스 API**: 미디어 파일 관리, 캔버스 생성, 레이어 관리
@@ -880,6 +1128,11 @@ socket.on("canvas_update", (data) => {
 - **방 기반 통신**: 프로젝트별 방(Room) 관리 (`room: '1'` = `project_id = 1`)
 - **사용자 관리**: 실시간 사용자 입장/퇴장 알림
 - **직관적 Room ID**: `room: '1'` 방식으로 프로젝트 ID와 직접 매핑
+- **1대1 채팅**: 친구와의 개인 채팅 기능
+- **친구 관리**: 친구 목록 조회 및 1대1 채팅방 생성
+- **채팅방 타입 구분**: `is_private` 필드로 1대1/단체 채팅방 구분
+- **명세서 개선**: 프론트엔드 친화적인 명확한 API 문서
+- **메시지 사용자 정보**: 실시간 메시지에 발신자 닉네임, 프로필 이미지 포함
 
 ---
 

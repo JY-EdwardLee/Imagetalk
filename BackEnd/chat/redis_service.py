@@ -32,14 +32,18 @@ class RedisService:
         self.redis_client: Optional[redis.Redis] = None
         
     async def connect(self):
-        """Redis 연결"""
+        """Redis 연결 (배포 환경 안정성을 위한 설정)"""
         try:
             self.redis_client = redis.Redis(
                 host=REDIS_HOST,
                 port=REDIS_PORT,
                 password=REDIS_PASSWORD,
                 db=REDIS_DB,
-                decode_responses=True
+                decode_responses=True,
+                socket_connect_timeout=5,  # 연결 타임아웃 5초
+                socket_timeout=5,          # 소켓 타임아웃 5초
+                retry_on_timeout=True,     # 타임아웃 시 재시도
+                health_check_interval=30   # 헬스 체크 간격 30초
             )
             
             # 연결 테스트
@@ -48,7 +52,9 @@ class RedisService:
             
         except Exception as e:
             logger.error(f"❌ Redis 연결 실패: {e}")
-            raise
+            # 배포 환경에서는 Redis 연결 실패해도 서비스 계속 실행
+            logger.warning("⚠️ Redis 연결 실패했지만 서비스를 계속 실행합니다.")
+            self.redis_client = None
     
     async def close(self):
         """Redis 연결 종료"""
@@ -119,6 +125,7 @@ class RedisService:
             max_messages: 최대 메시지 수
         """
         if not self.redis_client:
+            logger.warning("⚠️ Redis 클라이언트가 연결되지 않았습니다.")
             return
             
         try:
@@ -147,6 +154,7 @@ class RedisService:
             
         except Exception as e:
             logger.error(f"❌ 메시지 캐시 추가 실패: {e}")
+            # Redis 오류는 치명적이지 않으므로 계속 진행
     
     # ============ 온라인 사용자 관리 ============
     
@@ -347,12 +355,14 @@ def get_redis_service() -> RedisService:
 
 
 async def init_redis():
-    """Redis 초기화"""
+    """Redis 초기화 (배포 환경 안정성을 위한 설정)"""
     try:
         service = get_redis_service()
         await service.connect()
     except Exception as e:
         logger.error(f"❌ Redis 초기화 실패: {e}")
+        # Redis 초기화 실패해도 서비스는 계속 실행
+        logger.warning("⚠️ Redis 초기화 실패했지만 서비스를 계속 실행합니다.")
 
 
 async def close_redis():

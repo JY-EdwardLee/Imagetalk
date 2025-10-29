@@ -23,6 +23,7 @@ from db.database import get_db
 from models.message import Message as MessageModel
 from models.user import User
 from models.project import ProjectMember, MemberRole, Project
+from models.friend import Friend, FriendStatus
 from services.socketio_service import socketio_service
 from services.kafka_service import get_kafka_service
 from schemas.chat_schemas import Message
@@ -30,10 +31,18 @@ from schemas.chat_schemas import Message
 from typing import List, Optional
 import logging
 from datetime import datetime
+from sqlalchemy import and_, or_
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+def get_chat_type(project: Project) -> str:
+    """채팅방 타입 구분"""
+    if project.is_private == True:
+        return "direct"  # 1대1 채팅방
+    else:
+        return "group"   # 단체 프로젝트 채팅방
 
 @router.get("/")
 async def root():
@@ -137,6 +146,9 @@ async def get_user_projects(
                 "project_id": project.project_id,
                 "project_name": project.name,
                 "project_description": project.description,
+                "chat_type": get_chat_type(project),  # 채팅방 타입 추가
+                "is_private": project.is_private,
+                "max_members": project.max_members,
                 "owner_id": project.owner_id,
                 "member_count": member_count,
                 "last_message": last_message_data,
@@ -414,3 +426,189 @@ async def get_user_info(
     except Exception as e:
         logger.error(f"❌ 사용자 정보 조회 실패: {e}")
         raise HTTPException(status_code=500, detail=f"사용자 정보 조회 실패: {str(e)}")
+
+
+@router.get("/friends")
+async def get_friends(
+    user_id: int = Query(...),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    친구 목록 조회
+    
+    Args:
+        user_id: 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 친구 목록
+    """
+    try:
+        # 친구 관계 조회 (양방향)
+        friends_query = select(Friend).where(
+            and_(
+                or_(
+                    Friend.requester_id == user_id,
+                    Friend.receiver_id == user_id
+                ),
+                Friend.status == FriendStatus.ACCEPTED
+            )
+        )
+        friends_result = await db.execute(friends_query)
+        friends = friends_result.scalars().all()
+        
+        friend_list = []
+        for friend in friends:
+            # 친구 ID 결정
+            friend_user_id = friend.receiver_id if friend.requester_id == user_id else friend.requester_id
+            
+            # 친구 정보 조회
+            friend_user_query = select(User).where(User.user_id == friend_user_id)
+            friend_user_result = await db.execute(friend_user_query)
+            friend_user = friend_user_result.scalar_one_or_none()
+            
+            if friend_user:
+                friend_list.append({
+                    "user_id": friend_user.user_id,
+                    "name": friend_user.name,
+                    "nickname": friend_user.nickname,
+                    "profile_image": friend_user.profile_image
+                })
+        
+        return {
+            "status": "success",
+            "friends": friend_list,
+            "count": len(friend_list)
+        }
+        
+    except Exception as e:
+        logger.error(f"❌ 친구 목록 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"친구 목록 조회 실패: {str(e)}")
+
+
+@router.post("/direct-chat")
+async def create_direct_chat(
+    friend_id: int,
+    user_id: int = Query(...),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    1대1 채팅방 생성
+    
+    Args:
+        friend_id: 친구 ID
+        user_id: 현재 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 생성된 채팅방 정보
+    """
+    try:
+        # 1. 친구 관계 확인 (양방향)
+        friend_query = select(Friend).where(
+            and_(
+                or_(
+                    and_(Friend.requester_id == user_id, Friend.receiver_id == friend_id),
+                    and_(Friend.requester_id == friend_id, Friend.receiver_id == user_id)
+                ),
+                Friend.status == FriendStatus.ACCEPTED
+            )
+        )
+        friend_result = await db.execute(friend_query)
+        friend = friend_result.scalar_one_or_none()
+        
+        if not friend:
+            raise HTTPException(status_code=400, detail="친구 관계가 아닙니다.")
+        
+        # 2. 기존 1대1 채팅방 확인
+        # 두 사용자가 모두 속한 비공개 프로젝트(1대1 채팅방) 찾기
+        existing_chat_query = select(Project).join(ProjectMember).where(
+            and_(
+                Project.is_private == True,
+                Project.max_members == 2,
+                ProjectMember.user_id == user_id
+            )
+        )
+        existing_chat_result = await db.execute(existing_chat_query)
+        existing_chats = existing_chat_result.scalars().all()
+        
+        # 기존 채팅방 중에서 친구도 포함된 채팅방 찾기
+        for chat in existing_chats:
+            friend_member_query = select(ProjectMember).where(
+                and_(
+                    ProjectMember.project_id == chat.project_id,
+                    ProjectMember.user_id == friend_id
+                )
+            )
+            friend_member_result = await db.execute(friend_member_query)
+            friend_member = friend_member_result.scalar_one_or_none()
+            
+            if friend_member:
+                # 기존 채팅방 반환
+                return {
+                    "status": "success",
+                    "project_id": chat.project_id,
+                    "name": chat.name,
+                    "is_existing": True
+                }
+        
+        # 3. 새 1대1 채팅방 생성
+        friend_user_query = select(User).where(User.user_id == friend_id)
+        friend_user_result = await db.execute(friend_user_query)
+        friend_user = friend_user_result.scalar_one_or_none()
+        
+        if not friend_user:
+            raise HTTPException(status_code=404, detail="친구를 찾을 수 없습니다.")
+        
+        # 현재 사용자 정보 조회
+        current_user_query = select(User).where(User.user_id == user_id)
+        current_user_result = await db.execute(current_user_query)
+        current_user = current_user_result.scalar_one_or_none()
+        
+        if not current_user:
+            raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다.")
+        
+        # 4. 프로젝트 생성
+        project = Project(
+            name=f"{current_user.name} & {friend_user.name}",
+            description="1대1 채팅",
+            is_private=True,
+            max_members=2,
+            owner_id=user_id
+        )
+        
+        db.add(project)
+        await db.commit()
+        await db.refresh(project)
+        
+        # 5. 프로젝트 멤버 추가
+        members = [
+            ProjectMember(
+                user_id=user_id,
+                project_id=project.project_id,
+                role=MemberRole.OWNER
+            ),
+            ProjectMember(
+                user_id=friend_id,
+                project_id=project.project_id,
+                role=MemberRole.MEMBER
+            )
+        ]
+        
+        for member in members:
+            db.add(member)
+        
+        await db.commit()
+        
+        return {
+            "status": "success",
+            "project_id": project.project_id,
+            "name": project.name,
+            "is_existing": False
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 1대1 채팅방 생성 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"1대1 채팅방 생성 실패: {str(e)}")

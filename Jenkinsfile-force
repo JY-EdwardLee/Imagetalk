@@ -66,14 +66,18 @@ pipeline {
 
                     services.each { svc ->
                         parallelStages[svc.name] = {
-                            // 1. Build & Push
-                            // 같은 image가 dockerhub에 존재하는지 확인하는 함수
+                            // 1. Build & Push (CI)
+
+                            // 같은 image가 dockerhub에 존재하는지 확인
                             def imageExists = sh(
                                 script: "docker manifest inspect ${REGISTRY}/${svc.name}:${svc.hash} > /dev/null 2>&1",
                                 returnStatus: true
                             ) == 0
 
-                            // 같은 image가 dockerhub에 이미 존재한다면 생략
+                            // 서비스가 존재하는지 확인
+
+
+                            // 같은 image가 dockerhub에 이미 존재한다면 build & push 생략
                             if (!imageExists) {
                                 sh """
                                     docker pull ${REGISTRY}/${svc.name}:latest || true
@@ -91,24 +95,63 @@ pipeline {
                             // 2. Secret file로 env 덮어쓰기
                             withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
                                 sshagent(['dev-server-key']) {
-                                    sh """
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "mkdir -p ${ENV_PATH}"
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${svc.envFile}"
-                                        scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${svc.envFile}
-                                    """
+                                    def remoteEnvPath = "${ENV_PATH}/${svc.envFile}"
+
+                                    // 같은 CRLF 방식으로 모두 변환
+                                    def envChanged = sh(
+                                        script: """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "cat ${remoteEnvPath} 2>/dev/null || echo ''" \
+                                                | tr -d '\\r' > /tmp/remote_env
+                                            tr -d '\\r' < $LOCAL_ENV_FILE > /tmp/local_env_clean
+                                            diff -q /tmp/local_env_clean /tmp/remote_env >/dev/null 2>&1
+                                        """,
+                                        returnStatus: true
+                                    ) != 0
+
+                                    if (envChanged) {
+                                        sh """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -f ${ENV_PATH}/${svc.envFile}"
+                                            scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${ENV_PATH}/${svc.envFile}
+                                        """
+                                    }
+
+
+                                    def serviceExists = sh(
+                                        script: """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "docker service inspect ${svc.name} >/dev/null 2>&1"
+                                        """,
+                                        returnStatus: true
+                                        ) == 0
+
+                                    def currentImage = serviceExists ? sh(
+                                        script: """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' ${svc.name} || echo ''"
+                                        """,
+                                        returnStdout: true
+                                        ).trim() : ""
+
+                                    // digest(@sha256:...) 제거
+                                    currentImage = currentImage.replaceAll("@sha256:.*", "")
+
+                                    echo "envChanged=${envChanged}  currentImage=${currentImage} != ${REGISTRY}/${svc.name}:${svc.hash}"
 
                                     // 3. Swarm 배포 (update or create)
                                     timeout(time: 2, unit: 'MINUTES') {
-                                        sh """
-                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
-                                                if docker service inspect ${svc.name} >/dev/null 2>&1; then
+                                        if (serviceExists && (envChanged || currentImage != "${REGISTRY}/${svc.name}:${svc.hash}")) {
+                                            sh """
+                                                ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
                                                     docker service update \
                                                         --force \
                                                         --update-failure-action rollback \
                                                         --with-registry-auth \
                                                         --image ${REGISTRY}/${svc.name}:${svc.hash} \
                                                         ${svc.name}
-                                                else
+                                                '
+                                            """
+                                        }
+                                        else if (!serviceExists) {
+                                            sh """
+                                                ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
                                                     docker service create \
                                                         --with-registry-auth \
                                                         --name ${svc.name} \
@@ -123,9 +166,12 @@ pipeline {
                                                         --update-monitor 20s \
                                                         -p ${svc.hostPort}:${svc.containerPort} \
                                                         ${REGISTRY}/${svc.name}:${svc.hash}
-                                                fi
-                                            '
-                                        """
+                                                '
+                                            """
+                                        }
+                                        else {
+                                            echo "No update needed for ${svc.name}."
+                                        }
                                     }
                                 }
                             }

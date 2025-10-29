@@ -98,13 +98,25 @@ class GoogleOAuthService:
             user_info = response.json()
             
             # 필수 필드 확인
+            if not user_info.get("id"):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Google에서 사용자 ID를 받지 못했습니다."
+                )
+            
             if not user_info.get("email"):
                 raise HTTPException(
                     status_code=400,
                     detail="Google에서 이메일 정보를 받지 못했습니다."
                 )
             
-            return user_info
+            # 표준화된 사용자 정보 반환 (google_id 추가)
+            return {
+                "google_id": user_info.get("id"),  # Google 고유 ID
+                "email": user_info.get("email"),
+                "name": user_info.get("name"),
+                "picture": user_info.get("picture")
+            }
             
         except requests.RequestException as e:
             raise HTTPException(

@@ -39,21 +39,3 @@ class UserToken(Base):
     refresh_token = Column(String(512), nullable=False)
     expired_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, server_default=func.now())
-
-
-class FriendStatus(str, enum.Enum):
-    PENDING = 'PENDING'
-    ACCEPTED = 'ACCEPTED'
-    REJECTED = 'REJECTED'
-    BLOCKED = 'BLOCKED'
-
-
-class Friend(Base):
-    """친구 관계 모델"""
-    __tablename__ = "friends"
-    
-    friend_id = Column(BigInteger, primary_key=True, autoincrement=True)
-    requester_id = Column(BigInteger, nullable=False)
-    receiver_id = Column(BigInteger, nullable=False)
-    status = Column(SQLEnum(FriendStatus), default=FriendStatus.PENDING)
-    created_at = Column(DateTime, server_default=func.now())

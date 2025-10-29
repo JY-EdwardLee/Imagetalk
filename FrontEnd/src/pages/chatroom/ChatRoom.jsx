@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useChatStore } from "../../store/chatStore";
 import useDrawingStore from "../../store/drawingStore";
-import { io } from "socket.io-client";
 import ChatBubble from "./ChatBubble";
 import ChatField from "./ChatField";
 import ChatSidePanel from "./ChatSidePanel";
 import "./ChatRoom.css";
 import { useUserStore } from "../../store/userStore";
+import { io } from "socket.io-client";
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
-// Use a shared empty array to keep selector snapshots stable
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:8001';
+
 const EMPTY_MESSAGES = [];
 
 const ChatRoom = () => {
@@ -33,6 +33,19 @@ const ChatRoom = () => {
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
   const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
+
+  // Build API URL for REST fetches: /chat/projects/{project_id}/messages
+  const getApiUrl = (project_id) => {
+    const base = SOCKET_URL; // http(s) base
+    const url = new URL(`/chat/projects/${project_id}/messages`, base);
+    return url.toString();
+  };
+
+  const getMembersUrl = (project_id) => {
+    const base = SOCKET_URL;
+    const url = new URL(`/chat/projects/${project_id}/members`, base);
+    return url.toString();
+  };
 
   const resolveById = (uidRaw) => {
     const uid = uidRaw == null ? null : Number(uidRaw);
@@ -92,7 +105,7 @@ const ChatRoom = () => {
       return {
         id: uid,
         name: nm,
-        isOwner: false,
+        isOwner: String(p.role || "") === "OWNER",
         avatarUrl: img,
         profile_image: img,
       };
@@ -190,83 +203,226 @@ const ChatRoom = () => {
       useChatStore.getState().ensureMessages(pid);
    }, [pid]);
 
-   // socket lifecycle effect (depend only on pid)
-   useEffect(() => {
-      if (!pid) return;
+   // socket.io lifecycle effect (depend only on pid)
+  useEffect(() => {
+    if (!pid) return;
+    // Initial REST load to hydrate from server
+    (async () => {
+      try {
+        const res = await fetch(getApiUrl(pid));
+        if (!res.ok) throw new Error('failed');
+        const data = await res.json();
+        const list = Array.isArray(data?.messages) ? data.messages : [];
+        const normalized = list.map((m) =>
+          m?.message_type === 'IMAGE'
+            ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content }
+            : m,
+        );
+        const chron = [...normalized].reverse();
+        const state = useChatStore.getState();
+        state.ensureMessages(pid);
+        const existing = state.messages[String(pid)] || [];
+        const ids = new Set(existing.map(m => m.message_id));
+        for (const m of chron) {
+          if (!ids.has(m.message_id)) state.addMessage(pid, m);
+        }
+      } catch {}
 
-      const socket = io(SOCKET_URL, {
-         transports: ['websocket'],
-         withCredentials: true,
-      });
-      socketRef.current = socket;
+      try {
+        const res2 = await fetch(getMembersUrl(pid));
+        if (!res2.ok) throw new Error('failed');
+        const data2 = await res2.json();
+        const members = Array.isArray(data2?.members) ? data2.members : [];
+        const mapped = members.map((m) => {
+          const ui = m?.user_info || {};
+          const uid = Number(m?.user_id);
+          return {
+            user_id: uid,
+            role: m?.role,
+            nickname: ui?.nickname || ui?.name || '',
+            name: ui?.name || ui?.nickname || '',
+            profile_image: ui?.profile_image || ui?.avatarUrl || '',
+          };
+        });
+        useChatStore.getState().setChatParticipants(pid, mapped);
+      } catch {}
+    })();
 
-      socket.on('connect', () => {
-         socket.emit('room:join', { project_id: pid });
-      });
+    const socket = io(SOCKET_URL, {
+      withCredentials: true,
+      path: '/socket.io',
+    });
+    socketRef.current = socket;
 
-      socket.on('message:new', msg => {
-         useChatStore.getState().addMessage(pid, msg);
-      });
+    // Join room with user info
+    const userInfo = {
+      user_id: Number(myUserId),
+      name: useUserStore.getState().me?.nickname || useUserStore.getState().me?.name || '나',
+    };
+    socket.emit('join_room', { room: String(pid), user_info: userInfo });
 
-      return () => {
-         if (socket && socket.connected) {
-            socket.emit('room:leave', { project_id: pid });
-         }
-         socket.disconnect();
-         socketRef.current = null;
+    // Message events
+    socket.on('chat_message', (data) => {
+      if (!data) return;
+      const mid = data?.message_id ?? Date.now();
+      const proj = Number(data?.room_id ?? pid);
+      const normalized = {
+        message_id: mid,
+        project_id: proj,
+        sender_id: data.user_id,
+        content: data.content,
+        message_type: data.message_type,
+        canvas_id: data.canvas_id ?? null,
+        file_url: data.message_type === 'IMAGE' ? (data.file_url || data.content) : undefined,
+        created_at: data.timestamp,
+        updated_at: data.timestamp,
       };
-   }, [pid]);
+      useChatStore.getState().addMessage(pid, normalized);
+    });
 
-   const handleSend = () => {
-      const content = input.trim();
-      if (!content || !socketRef.current) return;
+    socket.on('image_processing', () => {
+      // optionally show loader
+    });
+    socket.on('image_error', (err) => {
+      console.error('Image error:', err?.message || err);
+    });
+    socket.on('user_joined', () => {
+      // optionally presence
+    });
+    socket.on('user_left', () => {
+      // optionally presence
+    });
+    socket.on('connection_established', () => {
+      // optional ack
+    });
 
-      const payload = {
-         message_id: Date.now(),
-         project_id: pid,
-         sender_id: myUserId,
-         content,
-         message_type: 'TEXT',
-         reply_to: null,
-         is_deleted: false,
-         is_updated: false,
-         created_at: new Date().toISOString(),
-         updated_at: new Date().toISOString(),
-      };
+    return () => {
+      try { socket.emit('leave_room', { room: String(pid) }); } catch {}
+      try { socket.disconnect(); } catch {}
+      socketRef.current = null;
+    };
+  }, [pid]);
 
-      socketRef.current.emit('message:send', payload);
-      useChatStore.getState().addMessage(pid, payload);
-      setInput('');
-   };
+  const handleSend = () => {
+    const content = input.trim();
+    if (!content || !socketRef.current) return;
+    try {
+      socketRef.current.emit('send_message', {
+        room: String(pid),
+        message_data: {
+          user_id: Number(myUserId),
+          message_type: 'TEXT',
+          content,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    } catch {}
+   // Optimistic add since server may exclude sender in broadcast
+   const now = new Date().toISOString();
+   useChatStore.getState().addMessage(pid, {
+     message_id: Date.now(),
+     project_id: pid,
+     sender_id: myUserId,
+     content,
+     message_type: 'TEXT',
+     canvas_id: null,
+     created_at: now,
+     updated_at: now,
+   });
+   setInput('');
+   // Reconcile shortly after send
+   setTimeout(async () => {
+     try {
+       const res = await fetch(getApiUrl(pid));
+       if (!res.ok) return;
+       const data = await res.json();
+       const list = Array.isArray(data?.messages) ? data.messages : [];
+       const normalized = list.map((m) =>
+         m?.message_type === 'IMAGE'
+           ? {
+               ...m,
+               file_url: m?.media?.file_url || m?.file_url || m?.content,
+             }
+           : m,
+       );
+       const state = useChatStore.getState();
+       const existing = state.messages[String(pid)] || [];
+       const ids = new Set(existing.map(m => m.message_id));
+       for (const m of [...normalized].reverse()) {
+         if (!ids.has(m.message_id)) state.addMessage(pid, m);
+       }
+     } catch {}
+   }, 1200);
+ };
 
-   const handleSendImage = dataUrl => {
-      if (!dataUrl || !socketRef.current) return;
-      const payload = {
-         message_id: Date.now(),
-         project_id: pid,
-         sender_id: myUserId,
-         content: dataUrl,
-         message_type: 'IMAGE',
-         reply_to: null,
-         is_deleted: false,
-         is_updated: false,
-         created_at: new Date().toISOString(),
-         updated_at: new Date().toISOString(),
-      };
-      socketRef.current.emit('message:send', payload);
-      useChatStore.getState().addMessage(pid, payload);
-   };
+  const handleSendImage = dataUrl => {
+    if (!dataUrl || !socketRef.current) return;
+    // dataUrl format: data:image/{ext};base64,{base64}
+    const [header, base64] = String(dataUrl).split(',');
+    let ext = 'png';
+    const m = /^data:image\/(\w+);base64$/.exec(header || '');
+    if (m && m[1]) ext = m[1];
+    const fileName = `image.${ext}`;
+
+    try {
+      socketRef.current.emit('send_message', {
+        room: String(pid),
+        message_data: {
+          user_id: Number(myUserId),
+          message_type: 'IMAGE',
+          content: `${header},${base64}`,
+          file_name: fileName,
+          file_extension: ext,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    } catch {}
+   // Optimistic add image message using local dataUrl
+   const now = new Date().toISOString();
+   useChatStore.getState().addMessage(pid, {
+     message_id: Date.now(),
+     project_id: pid,
+     sender_id: myUserId,
+     content: dataUrl,
+     message_type: 'IMAGE',
+     canvas_id: null,
+     file_url: dataUrl,
+     created_at: now,
+     updated_at: now,
+   });
+   // Reconcile to fetch server-side finalized URL/canvas_id
+   setTimeout(async () => {
+     try {
+       const res = await fetch(getApiUrl(pid));
+       if (!res.ok) return;
+       const data = await res.json();
+       const list = Array.isArray(data?.messages) ? data.messages : [];
+       const normalized = list.map((m) =>
+         m?.message_type === 'IMAGE'
+           ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content }
+           : m,
+       );
+       const state = useChatStore.getState();
+       const existing = state.messages[String(pid)] || [];
+       const ids = new Set(existing.map(m => m.message_id));
+       for (const m of [...normalized].reverse()) {
+         if (!ids.has(m.message_id)) state.addMessage(pid, m);
+       }
+     } catch {}
+   }, 2000);
+ };
 
    const openImage = msg => {
-      const imageSrc = msg?.file_url || msg?.content || null;
-      if (!imageSrc) return;
-
-      // drawingStore에 이미지 URL 저장
-      useDrawingStore.getState().setCanvasImageUrl(imageSrc);
-
-      // KonvaTest 페이지로 이동
-      navigate('/canvas');
-   };
+     const imageSrc = msg?.file_url || msg?.content || null;
+     if (!imageSrc) return;
+     // If canvas_id exists, go to canvas page. Otherwise, show preview.
+     if (msg?.canvas_id != null) {
+       useDrawingStore.getState().setCanvasImageUrl(imageSrc);
+       navigate('/canvas');
+     } else {
+       setSelectedImage(imageSrc);
+     }
+  };
    const closeImage = () => setSelectedImage(null);
 
    if (!pid) {
