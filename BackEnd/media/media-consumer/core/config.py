@@ -23,7 +23,6 @@ class Settings(BaseSettings):
     CONSUMER_GROUP_ID: str = 'media-consumer-group'
     KAFKA_ADMIN_CLIENT: str = 'media-consumer-admin-client'
 
-    DB_LOCAL : str = 'local'
     DB_HOST: str = 'host.docker.internal'
     DB_PORT: str = '3306'
     DB_USER: str = 'root'
