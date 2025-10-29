@@ -19,11 +19,11 @@ class Settings(BaseSettings):
     """애플리케이션 설정"""
     
     # 데이터베이스 설정
-    DB_HOST: str = "localhost"
-    DB_PORT: int = 3306
-    DB_USER: str = "root"
-    DB_PASSWORD: str = "green78!"
-    DB_NAME: str = "playcon"
+    DB_HOST: str
+    DB_PORT: int
+    DB_USER: str
+    DB_PASSWORD: str
+    DB_NAME: str
     DB_CHARSET: str = "utf8mb4"
     
     # 데이터베이스 URL
@@ -33,18 +33,18 @@ class Settings(BaseSettings):
         return f"mysql+aiomysql://{self.DB_USER}:{self.DB_PASSWORD}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}?charset={self.DB_CHARSET}"
     
     # Kafka 설정
-    KAFKA_BROKER_URL: str = "localhost:9092"
+    KAFKA_BROKER_URL: str
     
-    # Redis 설정 (선택사항)
-    REDIS_HOST: str = "localhost"
-    REDIS_PORT: int = 6379
+    # Redis 설정
+    REDIS_HOST: str
+    REDIS_PORT: int
     REDIS_PASSWORD: Optional[str] = None
-    REDIS_DB: int = 0
+    REDIS_DB: int
     
     # JWT 설정 (auth_service와 호환성을 위해 추가)
-    SECRET_KEY: str = "your-secret-key-change-this-in-production"
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
+    SECRET_KEY: str
+    ALGORITHM: str
+    ACCESS_TOKEN_EXPIRE_MINUTES: int
     
     class Config:
         env_file = ".env"
