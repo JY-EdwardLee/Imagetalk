@@ -39,36 +39,19 @@ async def poll_consumer(consumer: KafkaConsumer, stop_event: asyncio.Event = Non
     
     try:
         while not stop_event.is_set():
-            try:
-                records = asyncio.to_thread(consumer.poll, timeout_ms=5000, max_records=500)
-                if records:
-                    for topic_partition, messages in records.items():
-                        for message in messages:
-                            # process_message 함수 호출로 메시지 처리
-                            print(f"Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}")
-                            print(f"Key: {message.key}, Value: {message.value}")
-                            await process_message(message)
-                else:
-                    print("메시지가 없습니다. 다시 폴링을 시도합니다...")
-                    
-            except Exception as poll_error:
-                if "rebalancing" in str(poll_error).lower():
-                    print("Consumer group rebalancing 중입니다. 잠시 대기...")
-                    await asyncio.sleep(5)  # rebalancing 완료 대기
-                    continue
-                else:
-                    print(f"폴링 중 에러 발생: {poll_error}")
-                    await asyncio.sleep(2)
-                    
+            records = consumer.poll(timeout_ms=5000, max_records=500) # timeout, max_records
+            if records:
+                for topic_partition, messages in records.items():
+                    for message in messages:
+                        # process_message 함수 호출로 메시지 처리
+                        print(f"Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}")
+                        print(f"Key: {message.key}, Value: {message.value}")
+                        await process_message(message)
+            else:
+                print("메시지가 없습니다. 다시 폴링을 시도합니다...")
             await asyncio.sleep(1)
-            
-    except KeyboardInterrupt:
-        print("사용자에 의해 중단되었습니다.")
     except Exception as e:
         print(f"에러가 발생했습니다 : {e}")
     finally:
-        print("컨슈머를 안전하게 종료합니다...")
-        try:
-            consumer.close()
-        except Exception as close_error:
-            print(f"컨슈머 종료 중 에러: {close_error}")
+        print("컨슈머를를 종료합니다.")
+        consumer.close()
