@@ -130,6 +130,9 @@ pipeline {
                                         returnStdout: true
                                         ).trim() : ""
 
+                                    // digest(@sha256:...) 제거
+                                    currentImage = currentImage.replaceAll("@sha256:.*", "")
+
                                     echo "envChanged=${envChanged}  currentImage=${currentImage} != ${REGISTRY}/${svc.name}:${svc.hash}"
 
                                     // 3. Swarm 배포 (update or create)
