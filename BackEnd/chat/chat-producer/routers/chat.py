@@ -165,23 +165,73 @@ async def get_user_projects(
         raise HTTPException(status_code=500, detail=f"프로젝트 목록 조회 실패: {str(e)}")
 
 @router.get("/projects/{project_id}/users")
-async def get_project_users(project_id: int):
+async def get_project_users(
+    project_id: int,
+    db: AsyncSession = Depends(get_db)
+):
     """
-    특정 프로젝트(채팅방)의 사용자 목록 조회
+    특정 프로젝트(채팅방)의 사용자 목록 조회 (DB에서 조회)
     
     Args:
         project_id: 프로젝트 ID
+        db: 데이터베이스 세션
         
     Returns:
         dict: 사용자 목록
     """
-    service = WebSocketService()
-    users = service.get_project_users(str(project_id))
-    return {
-        "project_id": project_id,
-        "users": users,
-        "user_count": len(users)
-    }
+    try:
+        # 프로젝트 멤버 조회
+        query = select(ProjectMember).where(ProjectMember.project_id == project_id)
+        result = await db.execute(query)
+        members = result.scalars().all()
+        
+        # 사용자 정보도 함께 조회
+        user_list = []
+        for member in members:
+            # 사용자 정보 조회
+            user_query = select(User).where(User.user_id == member.user_id)
+            user_result = await db.execute(user_query)
+            user = user_result.scalar_one_or_none()
+            
+            user_data = {
+                "user_id": member.user_id,
+                "role": member.role.value if member.role else "MEMBER",
+                "joined_at": member.joined_at.isoformat() if member.joined_at else None
+            }
+            
+            if user:
+                # social_provider 안전하게 처리
+                social_provider_value = None
+                try:
+                    if user.social_provider:
+                        social_provider_value = user.social_provider.value
+                except (AttributeError, ValueError, TypeError):
+                    # Enum 값이 올바르지 않은 경우 문자열로 직접 접근
+                    try:
+                        social_provider_value = str(user.social_provider)
+                    except:
+                        social_provider_value = None
+                
+                user_data["user_info"] = {
+                    "name": user.name,
+                    "nickname": user.nickname,
+                    "profile_image": user.profile_image,
+                    "email": user.email,
+                    "social_provider": social_provider_value
+                }
+            
+            user_list.append(user_data)
+        
+        return {
+            "status": "success",
+            "project_id": project_id,
+            "users": user_list,
+            "user_count": len(user_list)
+        }
+        
+    except Exception as e:
+        logger.error(f"❌ 프로젝트 사용자 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"프로젝트 사용자 조회 실패: {str(e)}")
 
 
 @router.get("/projects/{project_id}/messages")
@@ -334,6 +384,18 @@ async def get_user_info(
         if not user:
             raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다")
         
+        # social_provider 안전하게 처리
+        social_provider_value = None
+        try:
+            if user.social_provider:
+                social_provider_value = user.social_provider.value
+        except (AttributeError, ValueError, TypeError):
+            # Enum 값이 올바르지 않은 경우 문자열로 직접 접근
+            try:
+                social_provider_value = str(user.social_provider)
+            except:
+                social_provider_value = None
+        
         return {
             "status": "success",
             "user": {
@@ -343,7 +405,7 @@ async def get_user_info(
                 "nickname": user.nickname,
                 "profile_image": user.profile_image,
                 "language": user.language,
-                "social_provider": user.social_provider.value if user.social_provider else None
+                "social_provider": social_provider_value
             }
         }
         

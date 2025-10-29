@@ -9,9 +9,9 @@ import enum
 
 
 class SocialProvider(str, enum.Enum):
-    GOOGLE = 'google'
-    KAKAO = 'kakao'
-    NAVER = 'naver'
+    google = 'google'
+    kakao = 'kakao'
+    naver = 'naver'
 
 
 class User(Base):
