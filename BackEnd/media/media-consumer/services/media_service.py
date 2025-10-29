@@ -24,7 +24,7 @@ async def process_message(message):
             return
         
         # 데이터베이스 저장
-        await save_to_database(data)
+        await save_to_database(data.message)
 
     except Exception as e:
         print(f"메시지 처리 중 오류: {e}")
