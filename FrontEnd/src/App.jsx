@@ -34,6 +34,7 @@ function AppContent() {
             <Route path="/setup-email" element={<SetupEmail />} />
             <Route path="/konva-test" element={<KonvaTest />} />
             <Route path="/canvas" element={<KonvaTest />} />
+            <Route path="/" element={<Navigate to="/chatlist" replace />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
          </Routes>
       </>

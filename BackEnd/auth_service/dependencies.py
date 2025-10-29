@@ -50,8 +50,8 @@ async def get_current_user(
             detail="토큰에 사용자 정보가 없습니다."
         )
     
-    # DB에서 사용자 조회
-    user = UserRepository.get_by_email(db, str(user_id))  # 임시: email로 조회
+    # DB에서 사용자 조회 (user_id로 조회)
+    user = UserRepository.get_by_id(db, int(user_id))
     
     if not user:
         raise HTTPException(

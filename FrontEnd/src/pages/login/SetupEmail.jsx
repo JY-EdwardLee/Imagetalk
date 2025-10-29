@@ -44,7 +44,7 @@ export default function SetupEmail() {
       try {
          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
          const response = await fetch(`${apiBaseUrl}/auth/setup-email`, {
-            method: 'POST',
+            method: 'PATCH',
             credentials: 'include',
             headers: {
                'Content-Type': 'application/json',
