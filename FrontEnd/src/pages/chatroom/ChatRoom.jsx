@@ -10,6 +10,7 @@ import { useUserStore } from "../../store/userStore";
 import { io } from "socket.io-client";
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:8001';
+const API_URL = import.meta.env.VITE_API_URL || SOCKET_URL;
 
 const EMPTY_MESSAGES = [];
 
@@ -36,13 +37,13 @@ const ChatRoom = () => {
 
   // Build API URL for REST fetches: /chat/projects/{project_id}/messages
   const getApiUrl = (project_id) => {
-    const base = SOCKET_URL; // http(s) base
+    const base = API_URL; // http(s) base for REST
     const url = new URL(`/chat/projects/${project_id}/messages`, base);
     return url.toString();
   };
 
   const getMembersUrl = (project_id) => {
-    const base = SOCKET_URL;
+    const base = API_URL;
     const url = new URL(`/chat/projects/${project_id}/members`, base);
     return url.toString();
   };
