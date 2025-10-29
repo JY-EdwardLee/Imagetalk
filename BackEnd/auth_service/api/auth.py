@@ -51,9 +51,9 @@ async def login(
     # Service Layer에서 로그인 처리
     access_token, user = AuthService.login(login_data.email, db)
     
-    # Refresh Token 생성 및 DB 저장
+    # Refresh Token 생성 및 DB 저장 (기존 토큰 자동 삭제)
     refresh_token = create_refresh_token(user.user_id)
-    UserTokenRepository.create(
+    UserTokenRepository.create_or_update(
         db=db,
         user_id=user.user_id,
         refresh_token=refresh_token,
@@ -125,9 +125,9 @@ async def google_token(
         expires_hours=24
     )
     
-    # 4. Refresh Token 생성 및 DB 저장
+    # 4. Refresh Token 생성 및 DB 저장 (기존 토큰 자동 삭제)
     refresh_token = create_refresh_token(user.user_id)
-    UserTokenRepository.create(
+    UserTokenRepository.create_or_update(
         db=db,
         user_id=user.user_id,
         refresh_token=refresh_token,
@@ -200,9 +200,9 @@ async def kakao_token(
         expires_hours=24
     )
     
-    # 4. Refresh Token 생성 및 DB 저장
+    # 4. Refresh Token 생성 및 DB 저장 (기존 토큰 자동 삭제)
     refresh_token = create_refresh_token(user.user_id)
-    UserTokenRepository.create(
+    UserTokenRepository.create_or_update(
         db=db,
         user_id=user.user_id,
         refresh_token=refresh_token,
@@ -278,9 +278,9 @@ async def naver_token(
         expires_hours=24
     )
     
-    # 4. Refresh Token 생성 및 DB 저장
+    # 4. Refresh Token 생성 및 DB 저장 (기존 토큰 자동 삭제)
     refresh_token = create_refresh_token(user.user_id)
-    UserTokenRepository.create(
+    UserTokenRepository.create_or_update(
         db=db,
         user_id=user.user_id,
         refresh_token=refresh_token,
