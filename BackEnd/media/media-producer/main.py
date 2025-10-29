@@ -65,6 +65,7 @@ app = FastAPI(
     version="1.0.0",
     docs_url="/api/media/docs",
     redoc_url="/api/media/redoc",
+    openapi_url="/api/media/openapi.json",
     lifespan=lifespan
     )
 
