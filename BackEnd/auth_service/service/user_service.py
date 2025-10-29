@@ -22,25 +22,23 @@ class UserService:
         Returns:
             Tuple[User, bool]: (사용자 객체, 신규 생성 여부)
         """
-        email = google_user_info.get("email")
         google_id = google_user_info.get("google_id")
         
         # 1. 소셜 계정으로 기존 사용자 조회 (social_provider + social_id)
         user = UserRepository.get_by_social_account(db, SocialProvider.google, google_id)
         
         if user:
-            # 기존 사용자 반환 (이메일이 변경되었을 수 있으므로 업데이트)
-            if user.email != email:
-                user.email = email
-                db.commit()
-                db.refresh(user)
+            # 기존 사용자 반환 (이메일 업데이트 하지 않음)
             return user, False
         
-        # 2. 신규 사용자 생성
+        # 2. 신규 사용자 생성 - 임시 이메일 사용
+        name = google_user_info.get("name", "Google User")
+        temp_email = f"{name}@temp.google"
+        
         new_user = User(
-            email=email,
-            name=google_user_info.get("name", email.split("@")[0]),
-            nickname=google_user_info.get("name", email.split("@")[0]),
+            email=temp_email,  # 임시 이메일
+            name=name,
+            nickname=name,
             language="Korean",  # 기본값
             profile_image=google_user_info.get("picture"),
             social_provider=SocialProvider.google,
@@ -65,29 +63,23 @@ class UserService:
         Returns:
             Tuple[User, bool]: (사용자 객체, 신규 생성 여부)
         """
-        email = kakao_user_info.get("email")
         kakao_id = str(kakao_user_info.get("kakao_id"))
         
         # 1. 소셜 계정으로 기존 사용자 조회 (social_provider + social_id)
         user = UserRepository.get_by_social_account(db, SocialProvider.kakao, kakao_id)
         
         if user:
-            # 기존 사용자 반환 (이메일이 변경되었을 수 있으므로 업데이트)
-            if email and user.email != email:
-                user.email = email
-                db.commit()
-                db.refresh(user)
+            # 기존 사용자 반환 (이메일 업데이트 하지 않음)
             return user, False
         
-        # 2. 신규 사용자 생성
-        # 이메일이 없는 경우 kakao_id로 임시 이메일 생성
-        if not email:
-            email = f"kakao_{kakao_id}@kakao.user"
+        # 2. 신규 사용자 생성 - 임시 이메일 사용
+        name = kakao_user_info.get("name", "Kakao User")
+        temp_email = f"{name}@temp.kakao"
         
         new_user = User(
-            email=email,
-            name=kakao_user_info.get("name", email.split("@")[0]),
-            nickname=kakao_user_info.get("name", email.split("@")[0]),
+            email=temp_email,  # 임시 이메일
+            name=name,
+            nickname=name,
             language="Korean",  # 기본값
             profile_image=kakao_user_info.get("picture"),
             social_provider=SocialProvider.kakao,
@@ -112,25 +104,23 @@ class UserService:
         Returns:
             Tuple[User, bool]: (사용자 객체, 신규 생성 여부)
         """
-        email = naver_user_info.get("email")
         naver_id = naver_user_info.get("naver_id")
         
         # 1. 소셜 계정으로 기존 사용자 조회 (social_provider + social_id)
         user = UserRepository.get_by_social_account(db, SocialProvider.naver, naver_id)
         
         if user:
-            # 기존 사용자 반환 (이메일이 변경되었을 수 있으므로 업데이트)
-            if user.email != email:
-                user.email = email
-                db.commit()
-                db.refresh(user)
+            # 기존 사용자 반환 (이메일 업데이트 하지 않음)
             return user, False
         
-        # 2. 신규 사용자 생성
+        # 2. 신규 사용자 생성 - 임시 이메일 사용
+        name = naver_user_info.get("name", "Naver User")
+        temp_email = f"{name}@temp.naver"
+        
         new_user = User(
-            email=email,
-            name=naver_user_info.get("name", email.split("@")[0]),
-            nickname=naver_user_info.get("name", email.split("@")[0]),
+            email=temp_email,  # 임시 이메일
+            name=name,
+            nickname=name,
             language="Korean",  # 기본값
             profile_image=naver_user_info.get("picture"),
             social_provider=SocialProvider.naver,
