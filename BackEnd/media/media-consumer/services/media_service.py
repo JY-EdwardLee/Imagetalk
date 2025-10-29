@@ -37,15 +37,27 @@ async def save_to_database(data):
         print(f"데이터베이스 저장 - {data}")
         try:
             # 메시지 데이터에서 필요한 정보 추출
-            # 실제 데이터 구조에 맞게 수정 필요
+            # data 구조: {'message': {'file_id': '247de04e-db0e-4...', 'uploader_id': 333, ...}}
+            message_data = data.get("message", {})
+            
+            # 받은 데이터 로깅
+            print(f"추출된 message_data: {message_data}")
+            
             media_file = MediaFile(
-                project_id=data.get("project_id", 1),
-                message_id=data.get("message_id", 1),
-                uploader_id=data.get("uploader_id", 1),
-                file_name=data.get("file_name", "unknown"),
-                file_url=data.get("file_url", ""),
-                version=data.get("version", 1)
+                project_id=message_data.get("project_id", 1),  # 기본값 1
+                message_id=message_data.get("message_id", 1),  # 기본값 1  
+                uploader_id=message_data.get("uploader_id"),
+                file_name=message_data.get("file_name", "unknown"),
+                file_url=message_data.get("file_url", ""),
+                version=message_data.get("version", 1)
             )
+            
+            print(f"MediaFile 객체 생성 완료:")
+            print(f"  - file_name: {media_file.file_name}")
+            print(f"  - uploader_id: {media_file.uploader_id}")
+            print(f"  - file_url: {media_file.file_url}")
+            print(f"  - project_id: {media_file.project_id}")
+            print(f"  - message_id: {media_file.message_id}")
             
             session.add(media_file)
             await session.commit()
