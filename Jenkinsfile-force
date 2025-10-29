@@ -97,16 +97,13 @@ pipeline {
                                 sshagent(['dev-server-key']) {
                                     def remoteEnvPath = "${ENV_PATH}/${svc.envFile}"
 
-                                    def localEnvHash = sh(script: "sha256sum \$LOCAL_ENV_FILE | awk '{print \$1}'", returnStdout: true).trim()
-
-                                    def remoteEnvHash = sh(
+                                    def envChanged = sh(
                                         script: """
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "sha256sum ${remoteEnvPath} 2>/dev/null | awk '{print \$1}' || echo ''"
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} 'cat ${remoteEnvPath} 2>/dev/null || echo ""' > /tmp/remote_env
+                                            diff -q /tmp/remote_env $LOCAL_ENV_FILE >/dev/null 2>&1
                                         """,
-                                        returnStdout: true
-                                        ).trim()
-
-                                    def envChanged = (localEnvHash != remoteEnvHash)
+                                        returnStatus: true
+                                    ) != 0
 
                                     if (envChanged) {
                                         sh """
