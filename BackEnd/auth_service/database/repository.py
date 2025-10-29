@@ -5,7 +5,8 @@
 
 from sqlalchemy.orm import Session
 from typing import Optional
-from .orm import User
+from datetime import datetime
+from .orm import User, UserToken
 
 
 class UserRepository:
@@ -27,3 +28,147 @@ class UserRepository:
             User.email == email,
             User.is_deleted == False
         ).first()
+    
+    @staticmethod
+    def get_by_id(db: Session, user_id: int) -> Optional[User]:
+        """
+        user_id로 사용자 조회
+        
+        Args:
+            db: 데이터베이스 세션
+            user_id: 사용자 ID
+            
+        Returns:
+            User 객체 또는 None
+        """
+        return db.query(User).filter(
+            User.user_id == user_id,
+            User.is_deleted == False
+        ).first()
+    
+    @staticmethod
+    def update_email(db: Session, user_id: int, new_email: str) -> Optional[User]:
+        """
+        사용자 이메일 업데이트
+        
+        Args:
+            db: 데이터베이스 세션
+            user_id: 사용자 ID
+            new_email: 새 이메일 주소
+            
+        Returns:
+            업데이트된 User 객체 또는 None
+        """
+        user = db.query(User).filter(
+            User.user_id == user_id,
+            User.is_deleted == False
+        ).first()
+        
+        if user:
+            user.email = new_email
+            db.commit()
+            db.refresh(user)
+            return user
+        return None
+
+
+class UserTokenRepository:
+    """사용자 토큰 데이터 접근 클래스"""
+    
+    @staticmethod
+    def create(db: Session, user_id: int, refresh_token: str, expired_at: datetime) -> UserToken:
+        """
+        Refresh Token 생성
+        
+        Args:
+            db: 데이터베이스 세션
+            user_id: 사용자 ID
+            refresh_token: Refresh Token 문자열
+            expired_at: 만료 시간
+            
+        Returns:
+            UserToken 객체
+        """
+        user_token = UserToken(
+            user_id=user_id,
+            refresh_token=refresh_token,
+            expired_at=expired_at
+        )
+        db.add(user_token)
+        db.commit()
+        db.refresh(user_token)
+        return user_token
+    
+    @staticmethod
+    def get_by_token(db: Session, refresh_token: str) -> Optional[UserToken]:
+        """
+        Refresh Token으로 조회
+        
+        Args:
+            db: 데이터베이스 세션
+            refresh_token: Refresh Token 문자열
+            
+        Returns:
+            UserToken 객체 또는 None
+        """
+        return db.query(UserToken).filter(
+            UserToken.refresh_token == refresh_token,
+            UserToken.expired_at > datetime.utcnow()
+        ).first()
+    
+    @staticmethod
+    def delete_by_token(db: Session, refresh_token: str) -> bool:
+        """
+        Refresh Token 삭제 (로그아웃)
+        
+        Args:
+            db: 데이터베이스 세션
+            refresh_token: Refresh Token 문자열
+            
+        Returns:
+            bool: 성공 여부
+        """
+        user_token = db.query(UserToken).filter(
+            UserToken.refresh_token == refresh_token
+        ).first()
+        
+        if user_token:
+            db.delete(user_token)
+            db.commit()
+            return True
+        return False
+    
+    @staticmethod
+    def delete_all_user_tokens(db: Session, user_id: int) -> int:
+        """
+        특정 사용자의 모든 Refresh Token 삭제
+        
+        Args:
+            db: 데이터베이스 세션
+            user_id: 사용자 ID
+            
+        Returns:
+            int: 삭제된 토큰 개수
+        """
+        count = db.query(UserToken).filter(
+            UserToken.user_id == user_id
+        ).delete()
+        db.commit()
+        return count
+    
+    @staticmethod
+    def delete_expired_tokens(db: Session) -> int:
+        """
+        만료된 Refresh Token 삭제 (정리 작업)
+        
+        Args:
+            db: 데이터베이스 세션
+            
+        Returns:
+            int: 삭제된 토큰 개수
+        """
+        count = db.query(UserToken).filter(
+            UserToken.expired_at < datetime.utcnow()
+        ).delete()
+        db.commit()
+        return count

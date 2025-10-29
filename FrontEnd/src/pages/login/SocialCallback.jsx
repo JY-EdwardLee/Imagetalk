@@ -90,14 +90,18 @@ export default function SocialCallback() {
          return () => clearTimeout(t);
       }
       if (status === 'new_user') {
-         const t = setTimeout(() => navigate('/setup-email', { 
-            replace: true,
-            state: { email: useAuthStore.getState().user?.email || '' }
-         }), 800);
+         const t = setTimeout(
+            () =>
+               navigate('/setup-email', {
+                  replace: true,
+                  state: { email: useAuthStore.getState().user?.email || '' },
+               }),
+            800,
+         );
          return () => clearTimeout(t);
       }
       if (status === 'ok') {
-         const t = setTimeout(() => navigate(redirectPath || '/', { replace: true }), 800);
+         const t = setTimeout(() => navigate(redirectPath || '/chatlist', { replace: true }), 800);
          return () => clearTimeout(t);
       }
    }, [status, navigate, redirectPath]);

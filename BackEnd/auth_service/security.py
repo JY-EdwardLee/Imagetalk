@@ -6,6 +6,7 @@ JWT 토큰 생성 및 검증
 from datetime import datetime, timedelta
 from typing import Optional, Dict
 import jwt
+import secrets
 # 두 가지 실행 환경을 모두 지원하는 조건부 import
 try:
     # auth_service 폴더에서 직접 실행할 때
@@ -103,4 +104,55 @@ def get_token_expiration(token: str) -> Optional[datetime]:
         return datetime.fromtimestamp(exp_timestamp)
     
     return None
+
+
+def create_refresh_token(user_id: int) -> str:
+    """
+    Refresh Token 생성 (랜덤 문자열)
+    
+    Args:
+        user_id: 사용자 ID
+        
+    Returns:
+        str: Refresh Token (안전한 랜덤 문자열)
+    """
+    # 64바이트 랜덤 문자열 생성 (URL-safe)
+    random_token = secrets.token_urlsafe(64)
+    
+    # user_id와 타임스탬프를 포함하여 고유성 보장
+    timestamp = datetime.utcnow().timestamp()
+    refresh_token = f"{user_id}_{int(timestamp)}_{random_token}"
+    
+    return refresh_token
+
+
+def verify_refresh_token(token: str) -> Optional[int]:
+    """
+    Refresh Token에서 user_id 추출
+    
+    Args:
+        token: Refresh Token 문자열
+        
+    Returns:
+        int: user_id
+        None: 토큰 형식이 잘못된 경우
+    """
+    try:
+        # 토큰 형식: {user_id}_{timestamp}_{random}
+        parts = token.split("_", 2)
+        if len(parts) >= 3:
+            return int(parts[0])
+        return None
+    except (ValueError, IndexError):
+        return None
+
+
+def get_refresh_token_expiration() -> datetime:
+    """
+    Refresh Token 만료 시간 계산
+    
+    Returns:
+        datetime: 현재 시간 + 7일
+    """
+    return datetime.utcnow() + timedelta(days=7)
 
