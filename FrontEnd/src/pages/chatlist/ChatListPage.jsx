@@ -9,6 +9,12 @@ import { useUserStore } from "../../store/userStore";
 import "./ChatListPage.css";
 
 const ChatListPage = () => {
+  const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
+  const getProjectsUrl = () => {
+    const base = SOCKET_URL;
+    const url = new URL('/chat/projects', base);
+    return url.toString();
+  };
   const [activeTab, setActiveTab] = useState("all"); // all | project | dm
   const [inviteOpen, setInviteOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -21,6 +27,7 @@ const ChatListPage = () => {
   const recomputeChatsMeta = useChatStore((s) => s.recomputeChatsMeta);
   const addProjectChat = useChatStore((s) => s.addProjectChat);
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
+  const hydrateProjects = useChatStore((s) => s.hydrateProjects);
   const me = useUserStore((s) => s.me);
   const friends = useUserStore((s) => s.friends);
   const profiles = useUserStore((s) => s.profiles);
@@ -60,6 +67,19 @@ const ChatListPage = () => {
   useEffect(() => {
     recomputeChatsMeta();
   }, []);
+
+  // 최초 진입 시 서버 프로젝트 목록 동기화
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(getProjectsUrl());
+        if (!res.ok) return;
+        const data = await res.json();
+        const projects = Array.isArray(data?.projects) ? data.projects : [];
+        hydrateProjects(projects);
+      } catch {}
+    })();
+  }, [hydrateProjects]);
 
   return (
     <div className="chatlist-page">
