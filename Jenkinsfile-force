@@ -97,9 +97,12 @@ pipeline {
                                 sshagent(['dev-server-key']) {
                                     def remoteEnvPath = "${ENV_PATH}/${svc.envFile}"
 
+                                    // 같은 CRLF 방식으로 모두 변환
                                     def envChanged = sh(
                                         script: """
+                                            dos2unix $LOCAL_ENV_FILE >/dev/null 2>&1 || true
                                             ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} 'cat ${remoteEnvPath} 2>/dev/null || echo ""' > /tmp/remote_env
+                                            dos2unix /tmp/remote_env >/dev/null 2>&1 || true
                                             diff -q /tmp/remote_env $LOCAL_ENV_FILE >/dev/null 2>&1
                                         """,
                                         returnStatus: true
@@ -115,7 +118,7 @@ pipeline {
 
                                     def serviceExists = sh(
                                         script: """
-                                        ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "docker service inspect ${svc.name} >/dev/null 2>&1"
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "docker service inspect ${svc.name} >/dev/null 2>&1"
                                         """,
                                         returnStatus: true
                                         ) == 0
