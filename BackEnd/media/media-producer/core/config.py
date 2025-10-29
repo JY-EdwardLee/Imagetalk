@@ -1,3 +1,4 @@
+import logging
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
@@ -14,5 +15,19 @@ class Config(BaseSettings):
     KAFKA_TOPIC: str = 'media-producer-topic'
     PRODUCER_CLIENT_ID: str = 'media-producer-producer-client'
     KAFKA_ADMIN_CLIENT: str = 'media-producer-admin-client'
+    
+    def log_config_values(self):
+        """설정 값들을 로그로 출력"""
+        logger = logging.getLogger(__name__)
+        logger.info("=== Media Producer Configuration ===")
+        logger.info(f"KAFKA_BROKER_URL: {self.KAFKA_BROKER_URL}")
+        logger.info(f"KAFKA_TOPIC: {self.KAFKA_TOPIC}")
+        logger.info(f"PRODUCER_CLIENT_ID: {self.PRODUCER_CLIENT_ID}")
+        logger.info(f"KAFKA_ADMIN_CLIENT: {self.KAFKA_ADMIN_CLIENT}")
+        logger.info("======================================")
 
 config = Config()
+
+# 서비스 시작 시 설정 값 로그 출력
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+config.log_config_values()
