@@ -16,8 +16,8 @@ project_root = Path(__file__).parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from chat.db.database import get_db, AsyncSessionLocal
-from chat.models.canvas import CanvasRoom, CanvasLayer, CanvasLayerObject
+from db.database import get_db, AsyncSessionLocal
+from models.canvas import CanvasRoom, CanvasLayer, CanvasLayerObject
 from services.websocket_service import WebSocketService
 from schemas.chat_schemas import MessageType
 import json

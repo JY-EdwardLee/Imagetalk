@@ -4,7 +4,7 @@
 
 from sqlalchemy import Column, Integer, BigInteger, String, Boolean, Text, DateTime, Enum as SQLEnum, ForeignKey, UniqueConstraint
 from sqlalchemy.sql import func
-from chat.db.database import Base
+from db.database import Base
 import enum
 
 

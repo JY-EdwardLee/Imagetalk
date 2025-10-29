@@ -66,8 +66,8 @@ async def save_text_message_to_db(user_id: int, project_id: int, content: str):
     텍스트 메시지를 DB에 비동기 저장
     """
     try:
-        from chat.db.database import AsyncSessionLocal
-        from chat.models.message import Message as MessageModel
+        from db.database import AsyncSessionLocal
+        from models.message import Message as MessageModel
         
         async with AsyncSessionLocal() as db:
             try:
@@ -110,8 +110,8 @@ async def handle_image_message_flow(user_id: int, project_id: int, image_data: d
         })
         
         # 1. Messages 테이블에 임시 저장
-        from chat.db.database import AsyncSessionLocal
-        from chat.models.message import Message as MessageModel
+        from db.database import AsyncSessionLocal
+        from models.message import Message as MessageModel
         
         async with AsyncSessionLocal() as db:
             try:

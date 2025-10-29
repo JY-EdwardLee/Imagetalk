@@ -17,8 +17,8 @@ project_root = Path(__file__).parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from chat.db.database import get_db
-from chat.models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
+from db.database import get_db
+from models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
 from schemas.canvas_schemas import (
     MediaFileResponse, CreateCanvasRequest, CanvasRoomResponse,
     LayerResponse, LayerObjectRequest, LayerObjectResponse,

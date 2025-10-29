@@ -109,6 +109,8 @@ pydantic-core==2.41.4
     # via pydantic
 pydantic-settings==2.11.0
     # via backend
+pyjwt==2.9.0
+    # via backend
 pygments==2.19.2
     # via rich
 pymysql==1.1.2
