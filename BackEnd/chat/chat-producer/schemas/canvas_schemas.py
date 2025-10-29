@@ -30,7 +30,7 @@ class CanvasRoomResponse(BaseModel):
     canvas_id: int
     media_id: int
     project_id: int
-    created_by: int
+    creator_id: int
     created_at: str
 
 
@@ -74,6 +74,29 @@ class LayerObjectResponse(BaseModel):
     z_index: int
     created_at: str
     updated_at: str
+
+
+class LayerWithObjectsResponse(BaseModel):
+    """레이어와 객체를 포함한 응답 스키마"""
+    canvas_layer_id: int
+    canvas_id: int
+    user_id: int
+    layer_name: str
+    is_visible: bool
+    created_at: str
+    objects: List[LayerObjectResponse]
+
+
+class CanvasAllDataResponse(BaseModel):
+    """캔버스 전체 데이터 응답 스키마"""
+    canvas_id: int
+    media_id: int
+    creator_id: int
+    project_id: int
+    created_at: str
+    layers: List[LayerWithObjectsResponse]
+    total_layers: int
+    total_objects: int
 
 
 class LayerToggleRequest(BaseModel):

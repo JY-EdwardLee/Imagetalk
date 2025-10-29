@@ -1,7 +1,7 @@
 # 📚 PlayCon Chat API 명세서 (최신 버전)
 
-**버전**: 2.0.0  
-**업데이트일**: 2025-10-28  
+**버전**: 2.1.0  
+**업데이트일**: 2025-10-29  
 **Base URL**: `http://localhost:8001` (로컬), `https://dev.ssafy-playcon.co.kr` (배포)
 
 ---
@@ -10,18 +10,19 @@
 
 ### ✅ **완료된 기능**
 
-- **WebSocket 중심**: 모든 메시지가 WebSocket으로 처리
+- **Socket.IO 중심**: 모든 메시지가 Socket.IO로 처리
 - **텍스트 메시지**: 즉시 브로드캐스트 + 비동기 DB 저장
 - **이미지 메시지**: 동기 처리 (media-producer 호출, 캔버스 생성, DB 저장)
-- **실시간 채팅**: WebSocket 기반 양방향 통신
+- **실시간 채팅**: Socket.IO 기반 양방향 통신
+- **실시간 캔버스**: Socket.IO 기반 캔버스 그리기 및 협업
 - **캔버스 API**: 미디어 파일 관리, 캔버스 생성, 레이어 관리
 - **Kafka**: 메시지 큐잉 및 이벤트 처리
 - **DB 저장**: messages 테이블에 저장 (실제 DB 테이블명)
 
 ### 🔧 **인증 방식**
 
-- **JWT 토큰**: Authorization 헤더에 `Bearer <token>` 형식으로 전달
-- **자동 사용자 추출**: JWT 토큰에서 `user_id` 자동 추출
+- **JWT 인증 제거**: 개발 속도 향상을 위해 JWT 인증을 제거
+- **직접 user_id 전달**: 프론트엔드에서 쿼리 파라미터로 `user_id` 직접 전달
 
 ---
 
@@ -29,16 +30,20 @@
 
 ### 1.1 프로젝트 목록 조회
 
-**엔드포인트**: `GET /chat/projects`
+**엔드포인트**: `GET /chat/projects/{user_id}`
 
-**설명**: 사용자가 속한 모든 프로젝트(채팅방) 목록을 조회합니다. JWT 토큰에서 사용자 ID를 자동 추출합니다.
+**설명**: 사용자가 속한 모든 프로젝트(채팅방) 목록을 조회합니다. 프론트엔드에서 user_id를 경로 파라미터로 직접 전달합니다.
 
-**인증**: JWT 토큰 필요
+**인증**: 없음 (개발 속도 향상을 위해 JWT 인증 제거)
 
-**헤더**:
+**파라미터**:
+
+- `user_id` (path, required): 사용자 ID
+
+**요청 예시**:
 
 ```
-Authorization: Bearer <jwt-token>
+GET /chat/projects/1
 ```
 
 **응답 예시**:
@@ -490,191 +495,214 @@ if (message.message_type === "IMAGE" && message.canvas_id !== null) {
 
 ---
 
-## 3. WebSocket API
+## 3. Socket.IO API
 
 ### 3.1 실시간 채팅
 
-**엔드포인트**: `WS /ws`
+**엔드포인트**: `Socket.IO /socket.io/`
 
-**설명**: 실시간 채팅을 위한 WebSocket 연결입니다.
+**설명**: 실시간 채팅을 위한 Socket.IO 연결입니다.
 
 **연결 URL**:
 
 ```
-ws://localhost:8001/ws?user_id=123&project_id=456
+http://localhost:8001/socket.io/
 ```
 
-**파라미터**:
+**클라이언트 연결**:
 
-- `user_id` (query, required): 사용자 ID
-- `project_id` (query, required): 프로젝트 ID
+```javascript
+const socket = io("http://localhost:8001");
+```
 
-**메시지 형식**:
+**이벤트 형식**:
 
 **클라이언트 → 서버**:
 
-```json
-{
-  "type": "message",
-  "content": "안녕하세요!",
-  "message_type": "TEXT"
-}
-```
+```javascript
+// 방 입장 (프로젝트 1번 채팅방에 입장)
+socket.emit("join_room", {
+  room: "1", // project_id (프로젝트 ID)
+  user_info: {
+    user_id: 1, // 사용자 ID
+    name: "Alice", // 사용자 이름
+  },
+});
 
-```json
-{
-  "type": "message",
-  "message_type": "IMAGE",
-  "image_data": {
-    "base64": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...",
-    "file_extension": "png",
-    "file_name": "image.png"
-  }
-}
+// 텍스트 메시지 전송 (프로젝트 1번 채팅방에 메시지 전송)
+socket.emit("send_message", {
+  room: "1", // project_id (프로젝트 ID)
+  message_data: {
+    content: "안녕하세요!", // 메시지 내용
+    user_id: 1, // 발신자 사용자 ID
+    message_type: "TEXT", // 메시지 타입
+    timestamp: "2025-10-29T14:04:50.559337", // 전송 시간
+  },
+});
+
+// 이미지 메시지 전송 (프로젝트 1번 채팅방에 이미지 전송)
+socket.emit("send_message", {
+  room: "1", // project_id (프로젝트 ID)
+  message_data: {
+    content: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...", // Base64 이미지 데이터
+    user_id: 1, // 발신자 사용자 ID
+    message_type: "IMAGE", // 메시지 타입
+    timestamp: "2025-10-29T14:04:50.559337", // 전송 시간
+  },
+});
+
+// 방 퇴장 (프로젝트 1번 채팅방에서 퇴장)
+socket.emit("leave_room", {
+  room: "1", // project_id (프로젝트 ID)
+});
 ```
 
 **서버 → 클라이언트**:
 
-```json
-{
-  "type": "connection_established",
-  "message": "채팅 서버에 연결되었습니다.",
-  "user_id": 123,
-  "project_id": 456,
-  "timestamp": "2025-10-28T13:30:00"
-}
-```
+```javascript
+// 사용자 입장 알림 (다른 사용자가 프로젝트 채팅방에 입장했을 때)
+socket.on("user_joined", (data) => {
+  console.log("사용자 입장:", data);
+  // {
+  //   user_id: 2,                    // 입장한 사용자 ID
+  //   sid: 'abc123',                // Socket.IO 세션 ID
+  //   timestamp: '2025-10-29T14:04:50.559337'  // 입장 시간
+  // }
+});
 
-```json
-{
-  "type": "message",
-  "user_id": 123,
-  "room_id": "456",
-  "content": "안녕하세요!",
-  "message_type": "TEXT",
-  "canvas_id": null,
-  "message_id": 789,
-  "timestamp": "2025-10-28T13:30:00"
-}
-```
+// 사용자 퇴장 알림 (다른 사용자가 프로젝트 채팅방에서 퇴장했을 때)
+socket.on("user_left", (data) => {
+  console.log("사용자 퇴장:", data);
+  // {
+  //   sid: 'abc123',                // 퇴장한 사용자의 Socket.IO 세션 ID
+  //   timestamp: '2025-10-29T14:04:50.559337'  // 퇴장 시간
+  // }
+});
 
-```json
-{
-  "type": "image_processing",
-  "message": "이미지 처리 중...",
-  "timestamp": "2025-10-28T13:30:00"
-}
-```
+// 채팅 메시지 수신 (프로젝트 채팅방에서 새 메시지가 올 때)
+socket.on("chat_message", (data) => {
+  console.log("새 메시지:", data);
 
-```json
-{
-  "type": "message",
-  "user_id": 123,
-  "room_id": "456",
-  "content": "https://dev.ssafy-playcon.co.kr/media/123/image_20251028_132500.png",
-  "message_type": "IMAGE",
-  "canvas_id": 456,
-  "message_id": 790,
-  "timestamp": "2025-10-28T13:31:00"
-}
-```
+  // 텍스트 메시지
+  if (data.message_type === "TEXT") {
+    // {
+    //   content: "안녕하세요!",        // 메시지 내용
+    //   user_id: 2,                   // 발신자 사용자 ID
+    //   message_type: "TEXT",         // 메시지 타입
+    //   timestamp: "2025-10-29T14:04:50.559337"  // 전송 시간
+    // }
+  }
 
-```json
-{
-  "type": "user_joined",
-  "user_id": 124,
-  "message": "사용자 124가 입장했습니다.",
-  "timestamp": "2025-10-28T13:30:00"
-}
+  // 이미지 메시지
+  if (data.message_type === "IMAGE") {
+    // {
+    //   content: "https://dev.ssafy-playcon.co.kr/media/123/image.png", // 이미지 URL
+    //   user_id: 2,                   // 발신자 사용자 ID
+    //   message_type: "IMAGE",        // 메시지 타입
+    //   canvas_id: 456,               // 생성된 캔버스 ID
+    //   timestamp: "2025-10-29T14:04:50.559337"  // 전송 시간
+    // }
+  }
+});
+
+// 이미지 처리 중 알림
+socket.on("image_processing", (data) => {
+  console.log("이미지 처리 중:", data);
+  // {
+  //   message: "이미지 처리 중...",   // 처리 상태 메시지
+  //   timestamp: "2025-10-29T14:04:50.559337"  // 시간
+  // }
+});
+
+// 이미지 처리 오류
+socket.on("image_error", (data) => {
+  console.log("이미지 처리 오류:", data);
+  // {
+  //   message: "이미지 처리 실패",   // 오류 메시지
+  //   timestamp: "2025-10-29T14:04:50.559337"  // 시간
+  // }
+});
+
+// 방 사용자 목록 (프로젝트 채팅방에 있는 사용자 목록)
+socket.on("room_users", (data) => {
+  console.log("방 사용자 목록:", data);
+  // {
+  //   room: '1',                    // project_id (프로젝트 ID)
+  //   users: [                     // 현재 접속 중인 사용자 목록
+  //     {
+  //       user_id: 1,              // 사용자 ID
+  //       name: 'Alice',           // 사용자 이름
+  //       sid: 'abc123',           // Socket.IO 세션 ID
+  //       connected_at: '2025-10-29T14:04:50.559337'  // 접속 시간
+  //     },
+  //     {
+  //       user_id: 2,              // 사용자 ID
+  //       name: 'Bob',             // 사용자 이름
+  //       sid: 'def456',           // Socket.IO 세션 ID
+  //       connected_at: '2025-10-29T14:04:51.123456'  // 접속 시간
+  //     }
+  //   ],
+  //   count: 2                     // 현재 접속 중인 사용자 수
+  // }
+});
 ```
 
 **이벤트 타입**:
 
-- `connection_established`: 연결 성공
-- `message`: 채팅 메시지
-- `image_processing`: 이미지 처리 중 (이미지 메시지 전용)
-- `user_joined`: 사용자 입장
-- `user_left`: 사용자 퇴장
-- `error`: 오류 메시지
+- `connect`: 연결 성공
+- `disconnect`: 연결 해제
+- `join_room`: 방 입장
+- `leave_room`: 방 퇴장
+- `send_message`: 메시지 전송
+- `user_joined`: 사용자 입장 알림
+- `user_left`: 사용자 퇴장 알림
+- `chat_message`: 채팅 메시지 수신
+- `room_users`: 방 사용자 목록
 
 ---
 
-### 3.2 실시간 캔버스 피드백
+### 3.2 실시간 캔버스 협업
 
-**엔드포인트**: `WS /canvas/ws/{canvas_id}`
+**설명**: 실시간 캔버스 그리기 및 협업을 위한 Socket.IO 이벤트입니다.
 
-**설명**: 실시간 캔버스 피드백을 위한 WebSocket 연결입니다.
-
-**연결 URL**:
-
-```
-ws://localhost:8001/canvas/ws/123
-```
-
-**파라미터**:
-
-- `canvas_id` (path, required): 캔버스 ID
-
-**메시지 형식**:
+**이벤트 형식**:
 
 **클라이언트 → 서버**:
 
-```json
-{
-  "type": "create_object",
-  "object_type": "LINE",
-  "x": 10,
-  "y": 20,
-  "stroke": "#FF0000"
-}
-```
-
-```json
-{
-  "type": "update_object",
-  "object_id": 1,
-  "x": 15,
-  "y": 25
-}
-```
-
-```json
-{
-  "type": "delete_object",
-  "object_id": 1
-}
-```
-
-```json
-{
-  "type": "toggle_layer",
-  "layer_id": 1
-}
+```javascript
+// 캔버스 그리기 이벤트 (프로젝트 1번에서 캔버스에 그리기)
+socket.emit("canvas_draw", {
+  room: "1", // project_id (프로젝트 ID)
+  canvas_data: {
+    object_type: "LINE", // 객체 타입 (LINE, RECTANGLE, CIRCLE, PEN)
+    x: 10, // X 좌표
+    y: 20, // Y 좌표
+    stroke: "#FF0000", // 선 색상
+    user_id: 1, // 그린 사용자 ID
+  },
+});
 ```
 
 **서버 → 클라이언트**:
 
-```json
-{
-  "type": "object_created",
-  "object_id": 1,
-  "user_id": 123,
-  "object_type": "LINE",
-  "x": 10,
-  "y": 20,
-  "stroke": "#FF0000",
-  "timestamp": "2025-10-28T13:30:00"
-}
+```javascript
+// 캔버스 업데이트 수신 (다른 사용자가 캔버스에 그렸을 때)
+socket.on("canvas_update", (data) => {
+  console.log("캔버스 업데이트:", data);
+  // {
+  //   object_type: 'LINE',       // 객체 타입
+  //   x: 10,                     // X 좌표
+  //   y: 20,                     // Y 좌표
+  //   stroke: '#FF0000',         // 선 색상
+  //   user_id: 2                 // 그린 사용자 ID
+  // }
+});
 ```
 
 **이벤트 타입**:
 
-- `object_created`: 객체 생성
-- `object_updated`: 객체 수정
-- `object_deleted`: 객체 삭제
-- `layer_toggled`: 레이어 가시성 변경
-- `user_joined`: 사용자 입장
-- `user_left`: 사용자 퇴장
+- `canvas_draw`: 캔버스 그리기 이벤트 전송
+- `canvas_update`: 캔버스 업데이트 수신
 
 ---
 
@@ -749,81 +777,82 @@ Swagger UI에서 "Authorize" 버튼 클릭 후:
 Bearer <your-jwt-token>
 ```
 
-### 6.3 WebSocket 테스트
+### 6.3 Socket.IO 테스트
 
-WebSocket은 Swagger UI에서 직접 테스트할 수 없으므로 별도 도구 사용:
+Socket.IO는 Swagger UI에서 직접 테스트할 수 없으므로 별도 도구 사용:
 
 - 브라우저 개발자 도구
-- Postman
-- WebSocket 테스트 도구
+- Socket.IO 클라이언트 라이브러리
+- Postman (Socket.IO 지원)
 
 ### 6.4 프론트엔드 연동 예시
 
 ```javascript
-// 프로젝트 목록 조회
-const response = await fetch("/chat/projects", {
-  headers: {
-    Authorization: "Bearer " + token,
-  },
+// Socket.IO 클라이언트 로드
+const script = document.createElement("script");
+script.src = "https://cdn.socket.io/4.7.5/socket.io.min.js";
+document.head.appendChild(script);
+
+// Socket.IO 연결
+const socket = io("http://localhost:8001");
+
+// 연결 이벤트
+socket.on("connect", () => {
+  console.log("Socket.IO 연결 성공!");
+
+  // 프로젝트 1번 채팅방에 입장
+  socket.emit("join_room", {
+    room: "1", // project_id (프로젝트 ID)
+    user_info: {
+      user_id: 1, // 사용자 ID
+      name: "Alice", // 사용자 이름
+    },
+  });
 });
-const data = await response.json();
 
-// WebSocket 연결
-const ws = new WebSocket("ws://localhost:8001/ws?user_id=123&project_id=456");
+// 메시지 수신
+socket.on("chat_message", (data) => {
+  console.log("새 메시지:", data);
+  displayMessage(data);
+});
 
-// 텍스트 메시지 전송 (즉시 브로드캐스트)
-ws.send(
-  JSON.stringify({
-    type: "message",
-    content: "안녕하세요!",
-    message_type: "TEXT",
-  })
-);
+// 사용자 입장/퇴장
+socket.on("user_joined", (data) => {
+  console.log("사용자 입장:", data);
+});
 
-// 이미지 메시지 전송 (동기 처리)
-const fileInput = document.getElementById("imageInput");
-const file = fileInput.files[0];
+socket.on("user_left", (data) => {
+  console.log("사용자 퇴장:", data);
+});
 
-if (file) {
-  const reader = new FileReader();
-  reader.onload = function (e) {
-    const base64 = e.target.result;
-
-    ws.send(
-      JSON.stringify({
-        type: "message",
-        message_type: "IMAGE",
-        image_data: {
-          base64: base64,
-          file_extension: file.name.split(".").pop(),
-          file_name: file.name,
-        },
-      })
-    );
-  };
-  reader.readAsDataURL(file);
+// 메시지 전송 (프로젝트 1번 채팅방에 메시지 전송)
+function sendMessage(content) {
+  socket.emit("send_message", {
+    room: "1", // project_id (프로젝트 ID)
+    message_data: {
+      content: content, // 메시지 내용
+      user_id: 1, // 발신자 사용자 ID
+      timestamp: new Date().toISOString(), // 전송 시간
+    },
+  });
 }
 
-// WebSocket 메시지 수신 처리
-ws.onmessage = function (event) {
-  const data = JSON.parse(event.data);
+// 캔버스 그리기 (프로젝트 1번에서 캔버스에 그리기)
+function drawOnCanvas(objectData) {
+  socket.emit("canvas_draw", {
+    room: "1", // project_id (프로젝트 ID)
+    canvas_data: {
+      ...objectData, // 그리기 데이터 (x, y, stroke 등)
+      user_id: 1, // 그린 사용자 ID
+    },
+  });
+}
 
-  switch (data.type) {
-    case "message":
-      if (data.message_type === "TEXT") {
-        displayTextMessage(data.content);
-      } else if (data.message_type === "IMAGE") {
-        displayImageMessage(data.content, data.canvas_id);
-      }
-      break;
-    case "image_processing":
-      showLoadingMessage(data.message);
-      break;
-    case "error":
-      showErrorMessage(data.message);
-      break;
-  }
-};
+// 캔버스 업데이트 수신 (다른 사용자가 캔버스에 그렸을 때)
+socket.on("canvas_update", (data) => {
+  console.log("캔버스 업데이트:", data);
+  updateCanvas(data);
+});
 ```
 
 ---
@@ -842,15 +871,18 @@ ws.onmessage = function (event) {
 
 ### 7.3 추가된 기능
 
-- **WebSocket 중심 설계**: 모든 메시지가 WebSocket으로 처리
+- **Socket.IO 중심 설계**: 모든 메시지가 Socket.IO로 처리
 - **텍스트 메시지**: 즉시 브로드캐스트 + 비동기 DB 저장
 - **이미지 메시지**: 동기 처리 (Base64 → media-producer → 캔버스 생성)
 - **실시간 피드백**: 이미지 처리 중 로딩 메시지
 - **완전한 캔버스 API**: 미디어 파일 관리, 캔버스 생성, 레이어 관리
-- **실시간 캔버스 피드백 WebSocket**
+- **실시간 캔버스 협업**: Socket.IO 기반 캔버스 그리기 및 협업
+- **방 기반 통신**: 프로젝트별 방(Room) 관리 (`room: '1'` = `project_id = 1`)
+- **사용자 관리**: 실시간 사용자 입장/퇴장 알림
+- **직관적 Room ID**: `room: '1'` 방식으로 프로젝트 ID와 직접 매핑
 
 ---
 
 **문서 작성자**: Backend Team  
-**최종 업데이트**: 2025-10-28  
-**문서 버전**: 2.0.0
+**최종 업데이트**: 2025-10-29  
+**문서 버전**: 2.1.0

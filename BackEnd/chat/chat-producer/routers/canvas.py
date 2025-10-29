@@ -22,7 +22,8 @@ from models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
 from schemas.canvas_schemas import (
     MediaFileResponse, CreateCanvasRequest, CanvasRoomResponse,
     LayerResponse, LayerObjectRequest, LayerObjectResponse,
-    LayerToggleRequest, CanvasLayersDetailResponse, CanvasFullResponse
+    LayerToggleRequest, CanvasLayersDetailResponse, CanvasFullResponse,
+    CanvasAllDataResponse
 )
 from typing import List
 import logging
@@ -152,7 +153,7 @@ async def create_canvas_room(
                 "canvas_id": existing.canvas_id,
                 "media_id": existing.media_id,
                 "project_id": existing.project_id,
-                "created_by": existing.created_by,
+                "creator_id": existing.creator_id,
                 "created_at": existing.created_at.isoformat() if existing.created_at else None
             }
         
@@ -160,7 +161,7 @@ async def create_canvas_room(
         canvas = CanvasRoom(
             media_id=request.media_id,
             project_id=request.project_id,
-            created_by=user_id
+            creator_id=user_id
         )
         
         db.add(canvas)
@@ -173,7 +174,7 @@ async def create_canvas_room(
             "canvas_id": canvas.canvas_id,
             "media_id": canvas.media_id,
             "project_id": canvas.project_id,
-            "created_by": canvas.created_by,
+            "creator_id": canvas.creator_id,
             "created_at": canvas.created_at.isoformat() if canvas.created_at else None
         }
         
@@ -212,7 +213,7 @@ async def get_canvas_room(
             "canvas_id": canvas.canvas_id,
             "media_id": canvas.media_id,
             "project_id": canvas.project_id,
-            "created_by": canvas.created_by,
+            "creator_id": canvas.creator_id,
             "created_at": canvas.created_at.isoformat() if canvas.created_at else None
         }
         
@@ -261,7 +262,97 @@ async def get_canvas_layers(
         raise HTTPException(status_code=500, detail=f"레이어 목록 조회 실패: {str(e)}")
 
 
-@router.get("/layers/{layer_id}/objects", response_model=List[LayerObjectResponse])
+@router.get("/{canvas_id}/all", response_model=CanvasAllDataResponse)
+async def get_canvas_all_data(
+    canvas_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    캔버스의 모든 데이터 조회 (레이어 + 객체)
+    
+    Args:
+        canvas_id: 캔버스 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        CanvasAllDataResponse: 캔버스의 모든 레이어와 객체 정보
+    """
+    try:
+        # 1. 캔버스 방 정보 조회
+        canvas_query = select(CanvasRoom).where(CanvasRoom.canvas_id == canvas_id)
+        canvas_result = await db.execute(canvas_query)
+        canvas = canvas_result.scalar_one_or_none()
+        
+        if not canvas:
+            raise HTTPException(status_code=404, detail="캔버스 방을 찾을 수 없습니다.")
+        
+        # 2. 모든 레이어 조회
+        layers_query = select(CanvasLayer).where(
+            CanvasLayer.canvas_id == canvas_id
+        ).order_by(CanvasLayer.created_at)
+        
+        layers_result = await db.execute(layers_query)
+        layers = layers_result.scalars().all()
+        
+        # 3. 각 레이어별 객체 조회
+        layers_data = []
+        for layer in layers:
+            # 레이어의 모든 객체 조회
+            objects_query = select(CanvasLayerObject).where(
+                CanvasLayerObject.canvas_layer_id == layer.canvas_layer_id
+            ).order_by(CanvasLayerObject.z_index)
+            
+            objects_result = await db.execute(objects_query)
+            objects = objects_result.scalars().all()
+            
+            # 객체 데이터 변환
+            objects_data = []
+            for obj in objects:
+                objects_data.append({
+                    "canvas_layer_object_id": obj.canvas_layer_object_id,
+                    "object_type": obj.object_type,
+                    "x": obj.x,
+                    "y": obj.y,
+                    "points": obj.points,
+                    "fill": obj.fill,
+                    "stroke": obj.stroke,
+                    "radius": obj.radius,
+                    "width": obj.width,
+                    "height": obj.height,
+                    "z_index": obj.z_index,
+                    "created_at": obj.created_at.isoformat() if obj.created_at else None,
+                    "updated_at": obj.updated_at.isoformat() if obj.updated_at else None
+                })
+            
+            # 레이어 데이터 변환
+            layers_data.append({
+                "canvas_layer_id": layer.canvas_layer_id,
+                "canvas_id": layer.canvas_id,
+                "user_id": layer.user_id,
+                "layer_name": layer.layer_name,
+                "is_visible": layer.is_visible,
+                "created_at": layer.created_at.isoformat() if layer.created_at else None,
+                "objects": objects_data
+            })
+        
+        return {
+            "canvas_id": canvas.canvas_id,
+            "media_id": canvas.media_id,
+            "creator_id": canvas.creator_id,
+            "project_id": canvas.project_id,
+            "created_at": canvas.created_at.isoformat() if canvas.created_at else None,
+            "layers": layers_data,
+            "total_layers": len(layers_data),
+            "total_objects": sum(len(layer["objects"]) for layer in layers_data)
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 캔버스 전체 데이터 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"캔버스 전체 데이터 조회 실패: {str(e)}")
+
+
 async def get_layer_objects(
     layer_id: int,
     db: AsyncSession = Depends(get_db)

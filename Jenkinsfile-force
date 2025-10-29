@@ -68,7 +68,8 @@ pipeline {
                         parallelStages[svc.name] = {
                             // 1. Build & Push
                             sh """
-                                docker build -t ${REGISTRY}/${svc.name}:${svc.hash} -t ${REGISTRY}/${svc.name}:latest ${svc.path}
+                                docker pull ${REGISTRY}/${svc.name}:latest || true
+                                docker build --cache-from ${REGISTRY}/${svc.name}:latest -t ${REGISTRY}/${svc.name}:${svc.hash} -t ${REGISTRY}/${svc.name}:latest ${svc.path}
                                 docker push ${REGISTRY}/${svc.name}:${svc.hash}
                                 docker push ${REGISTRY}/${svc.name}:latest
                             """
@@ -89,6 +90,7 @@ pipeline {
                                                 if docker service inspect ${svc.name} >/dev/null 2>&1; then
                                                     docker service update \
                                                         --force \
+                                                        --update-failure-action rollback \
                                                         --with-registry-auth \
                                                         --image ${REGISTRY}/${svc.name}:${svc.hash} \
                                                         ${svc.name}
@@ -102,8 +104,8 @@ pipeline {
                                                         --restart-max-attempts 3 \
                                                         --restart-delay 5s \
                                                         --restart-window 120s \
-                                                        --update-failure-action pause \
-                                                        --update-max-failure-ratio 0.5 \
+                                                        --update-failure-action rollback \
+                                                        --update-max-failure-ratio 0 \
                                                         --update-monitor 20s \
                                                         -p ${svc.hostPort}:${svc.containerPort} \
                                                         ${REGISTRY}/${svc.name}:${svc.hash}
@@ -114,7 +116,7 @@ pipeline {
                                 }
                             }
                             // 4. Remove Image
-                            sh "docker rmi -f ${REGISTRY}/${svc.name}:latest || true"
+                           // sh "docker rmi -f ${REGISTRY}/${svc.name}:latest || true"
                         }
                     }
 
@@ -124,13 +126,13 @@ pipeline {
                             sh "cp $FRONT_ENV_FILE FrontEnd/.env"
                         }
 
-                        docker.image('node:20-alpine').inside {
+                        dir('FrontEnd') {
                             sh """
-                                cd FrontEnd
-                                npm i
+                                npm ci
                                 npm run build
                             """
                         }
+
                         sshagent(['dev-server-key']) {
                             sh """
                                     ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "rm -rf ${FRONT_DEPLOY_PATH}/*"
@@ -138,8 +140,6 @@ pipeline {
                             """
                         }
 
-                        // 이미지 삭제
-                        sh "docker rmi -f node:20-alpine || true"
                     }
 
                     parallel parallelStages
