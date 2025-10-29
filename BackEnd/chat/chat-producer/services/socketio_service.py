@@ -19,12 +19,13 @@ from sqlalchemy import insert, select
 
 logger = logging.getLogger(__name__)
 
-# Socket.IO 서버 생성
+# Socket.IO 서버 생성 (배포 안정성을 위한 설정)
 sio = socketio.AsyncServer(
-    cors_allowed_origins="*",  # 개발 환경에서만 사용
-    logger=True,
-    engineio_logger=True,
-    async_mode='asgi'
+    cors_allowed_origins="*",
+    logger=False,  # 배포 환경에서는 로그 비활성화
+    engineio_logger=False,  # 배포 환경에서는 로그 비활성화
+    ping_timeout=60,
+    ping_interval=25
 )
 
 class SocketIOService:
