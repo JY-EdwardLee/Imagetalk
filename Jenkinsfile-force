@@ -143,16 +143,42 @@ pipeline {
                                     // 3. Swarm 배포 (update or create)
                                     timeout(time: 2, unit: 'MINUTES') {
                                         if (serviceExists && (envChanged || currentImage != "${REGISTRY}/${svc.name}:${svc.hash}")) {
-                                            sh """
-                                                ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
+                                            sh '''
+                                                ssh -o StrictHostKeyChecking=no ''' + DEPLOY_HOST + ''' '
+                                                    set -e
                                                     docker service update \
                                                         --force \
                                                         --update-failure-action rollback \
                                                         --with-registry-auth \
-                                                        --image ${REGISTRY}/${svc.name}:${svc.hash} \
-                                                        ${svc.name}
+                                                        --image ''' + REGISTRY + '''/''' + svc.name + ''':''' + svc.hash + ''' \
+                                                        ''' + svc.name + '''
+
+                                                    echo "Waiting for service ''' + svc.name + ''' to finish update..."
+                                                    for i in $(seq 1 40); do
+                                                        status=$(docker service inspect --format "{{.UpdateStatus.State}}" ''' + svc.name + ''' 2>/dev/null || echo "")
+                                                        case "$status" in
+                                                            completed)
+                                                                echo "Update succeeded for ''' + svc.name + '''"
+                                                                exit 0
+                                                                ;;
+                                                            rollback_completed|rollback_paused)
+                                                                echo "Rollback detected for ''' + svc.name + '''" >&2
+                                                                exit 1
+                                                                ;;
+                                                            updating)
+                                                                sleep 5
+                                                                ;;
+                                                            *)
+                                                                # 아직 상태가 생성되지 않았거나 종료된 경우
+                                                                sleep 3
+                                                                ;;
+                                                        esac
+                                                    done
+
+                                                    echo "Timeout waiting for update status of ''' + svc.name + '''" >&2
+                                                    exit 1
                                                 '
-                                            """
+                                            '''
                                         }
                                         else if (!serviceExists) {
                                             sh """
