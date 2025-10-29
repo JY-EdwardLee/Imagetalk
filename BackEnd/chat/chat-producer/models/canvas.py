@@ -28,9 +28,9 @@ class CanvasRoom(Base):
     __tablename__ = "canvas_rooms"
     
     canvas_id = Column(BigInteger, primary_key=True, autoincrement=True)
-    media_id = Column(BigInteger, ForeignKey("media_files.media_id"), nullable=False, index=True)
+    media_id = Column(BigInteger, nullable=False, index=True)
+    creator_id = Column(BigInteger, nullable=False)  # DB의 실제 컬럼명
     project_id = Column(BigInteger, nullable=False, index=True)
-    created_by = Column(BigInteger, nullable=False)
     created_at = Column(DateTime, server_default=func.now())
     
     # 관계 설정

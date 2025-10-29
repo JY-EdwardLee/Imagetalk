@@ -23,10 +23,10 @@ from db.database import get_db
 from models.message import Message as MessageModel
 from models.user import User
 from models.project import ProjectMember, MemberRole, Project
-from services.websocket_service import WebSocketService
+from services.socketio_service import socketio_service
 from services.kafka_service import get_kafka_service
 from schemas.chat_schemas import Message
-from dependencies import get_current_user_id
+# from dependencies import get_current_user_id  # JWT 인증 제거
 from typing import List, Optional
 import logging
 from datetime import datetime
@@ -47,23 +47,23 @@ async def root():
         "service": "Chat Service (Project-based)",
         "status": "running",
         "port": 8001,
-        "active_connections": 0,  # 실제로는 WebSocketService에서 가져와야 함
+        "active_connections": socketio_service.get_connected_users_count(),
         "active_projects": 0,
         "kafka_topics": ["chat-messages", "user-events", "system-events"]
     }
 
 
-@router.get("/projects")
+@router.get("/projects/{user_id}")
 async def get_user_projects(
-    user_id: int = Depends(get_current_user_id),
+    user_id: int,
     db: AsyncSession = Depends(get_db)
 ):
     """
     사용자가 속한 모든 프로젝트(채팅방) 목록 조회
-    JWT 토큰에서 user_id 자동 추출
+    프론트엔드에서 user_id를 경로 파라미터로 직접 전달
     
     Args:
-        user_id: JWT 토큰에서 추출된 사용자 ID
+        user_id: 사용자 ID (경로 파라미터)
         db: 데이터베이스 세션
         
     Returns:

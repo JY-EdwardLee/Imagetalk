@@ -13,6 +13,7 @@ from models.canvas import MediaFile, CanvasRoom, CanvasLayer
 from models.project import ProjectMember
 from models.message import Message as MessageModel
 from models.user import User
+from datetime import datetime
 import logging
 
 logger = logging.getLogger(__name__)
@@ -66,9 +67,7 @@ async def handle_image_message(message_data: dict) -> int:
                 canvas_room = CanvasRoom(
                     media_id=media_file.media_id,
                     project_id=project_id,
-                    creator_id=user_id,
-                    title=f"Canvas for Image {media_file.media_id}",
-                    is_active=True
+                    creator_id=user_id
                 )
                 
                 db.add(canvas_room)
@@ -148,6 +147,3 @@ async def update_message_canvas_id(message_id: int, canvas_id: int):
                 
     except Exception as e:
         logger.error(f"❌ Messages 테이블 업데이트 실패: {e}")
-
-
-from datetime import datetime

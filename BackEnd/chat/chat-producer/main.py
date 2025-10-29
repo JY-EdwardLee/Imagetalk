@@ -1,27 +1,29 @@
 """
-채팅 서비스 Producer - FastAPI + WebSocket + Kafka
-================================================
+채팅 서비스 Producer - FastAPI + Socket.IO + Kafka
+==================================================
 
 이 서비스는 실시간 채팅 기능을 제공하는 Producer 서비스입니다.
 
 주요 기능:
-1. 웹소켓 기반 실시간 채팅
+1. Socket.IO 기반 실시간 채팅
 2. Kafka를 통한 메시지 전송
 3. 채팅방 관리
 4. 사용자 연결 관리
 
 포트: 8001
-WebSocket: ws://localhost:8001/ws
-API: http://localhost:8001/api/chat/*
+Socket.IO: http://localhost:8001/socket.io/
+API: http://localhost:8001/chat/*
 """
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routers import chat, websocket, canvas, canvas_ws
+from routers import chat, canvas
+from services.socketio_service import sio, socketio_service
 from core.config import lifespan
 import uvicorn
 import sys
 from pathlib import Path
+import socketio
 
 # BackEnd 디렉토리를 Python 경로에 추가
 project_root = Path(__file__).parent.parent.parent
@@ -31,7 +33,7 @@ if str(project_root) not in sys.path:
 # FastAPI 앱 생성
 app = FastAPI(
     title="Chat Service Producer",
-    description="실시간 채팅 서비스 - 웹소켓 + Kafka 기반",
+    description="실시간 채팅 서비스 - Socket.IO + Kafka 기반",
     version="1.0.0",
     lifespan=lifespan
 )
@@ -48,9 +50,10 @@ app.add_middleware(
 
 # 라우터 등록
 app.include_router(chat.router, prefix="/chat")
-app.include_router(websocket.router)
 app.include_router(canvas.router, prefix="/canvas")
-app.include_router(canvas_ws.router)  # 캔버스 WebSocket
+
+# Socket.IO 앱 생성 및 마운트
+socketio_app = socketio.ASGIApp(sio, app)
 
 if __name__ == "__main__":
     """
@@ -75,7 +78,7 @@ if __name__ == "__main__":
     # print("   - 채팅방당 최대 10명까지 입장 가능합니다.")
     
     uvicorn.run(
-        "main:app",
+        "main:socketio_app",
         host="0.0.0.0",
         port=8001,
         reload=True,

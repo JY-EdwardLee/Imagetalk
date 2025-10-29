@@ -43,9 +43,9 @@ class Message(BaseModel):
     reply_to: Optional[int] = Field(None, description="답장 대상 메시지 ID")
     timestamp: str = Field(default_factory=lambda: datetime.now().isoformat(), description="메시지 생성 시간")
 
-class WebSocketMessage(BaseModel):
+class SocketIOMessage(BaseModel):
     """
-    WebSocket 메시지 스키마
+    Socket.IO 메시지 스키마
     
     Attributes:
         type: 메시지 타입
