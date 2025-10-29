@@ -54,3 +54,21 @@ def produce_schedule_message(produce_message: ProduceMessage):
     except Exception as e:
         logger.error(f"메시지 전송 실패: {e}")
         raise HTTPException(status_code=500, detail=f"메시지 전송 실패: {str(e)}")
+
+def produce_test_message(test_message: dict):
+    """
+    테스트용 메시지 전송
+    dict 형태의 간단한 메시지를 전송
+    """
+    try:
+        # 싱글톤 Producer를 사용하여 메시지 전송
+        kafka_producer_singleton.send_message(
+            topic=config.KAFKA_TOPIC,
+            message=test_message
+        )
+        
+        logger.info(f"테스트 메시지 전송 성공: {test_message}")
+        
+    except Exception as e:
+        logger.error(f"테스트 메시지 전송 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"테스트 메시지 전송 실패: {str(e)}")

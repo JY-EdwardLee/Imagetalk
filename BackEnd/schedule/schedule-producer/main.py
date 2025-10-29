@@ -7,7 +7,7 @@ from services.schedule_serializer import schedule_producer_serializer
 from services.kafka_singleton import kafka_producer_singleton
 from contextlib import asynccontextmanager
 from core.config import config
-from api.routes import router
+from api import router
 
 # 로깅 설정
 logging.basicConfig(level=logging.INFO)
@@ -66,6 +66,7 @@ app = FastAPI(
     version="1.0.0",
     docs_url="/api/schedule/docs",
     redoc_url="/api/schedule/redoc",
+    openapi_url="/api/schedule/openapi.json",
     lifespan=lifespan
     )
 

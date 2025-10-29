@@ -1,6 +1,7 @@
 import logging
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
+import os
 
 # Config 클래스 정의
 class Config(BaseSettings):

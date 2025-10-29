@@ -1,5 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, status
-from services.schedule_producer import produce_schedule_message, create_schedule_metadata
+from services.schedule_producer import produce_schedule_message, create_schedule_metadata, produce_test_message
 from schema.message_schema import RequestMessage, ResponseMessage
 
 # router
@@ -24,5 +24,5 @@ async def produce_message(
 
 @router.post("/api/schedule/producer/test/", summary="테스트")
 async def test(background_tasks: BackgroundTasks = BackgroundTasks()):
-    background_tasks.add_task(produce_schedule_message, produce_message={"message" : "test"})
+    background_tasks.add_task(produce_test_message, test_message={"message" : "test"})
     return {"message": "test"}
