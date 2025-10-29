@@ -86,7 +86,7 @@ async def init_db():
             logger.info(f"✅ MySQL 연결 성공: {DB_HOST}:{DB_PORT}/{DB_NAME}")
         
         # 모델들을 import하여 Base.metadata에 등록
-        from chat.models import (
+        from models import (
             # Chat
             ChatRoom, ChatMessage,
             # User

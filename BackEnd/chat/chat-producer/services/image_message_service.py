@@ -8,11 +8,11 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from chat.db.database import AsyncSessionLocal
-from chat.models.canvas import MediaFile, CanvasRoom, CanvasLayer
-from chat.models.project import ProjectMember
-from chat.models.message import Message as MessageModel
-from chat.models.user import User
+from db.database import AsyncSessionLocal
+from models.canvas import MediaFile, CanvasRoom, CanvasLayer
+from models.project import ProjectMember
+from models.message import Message as MessageModel
+from models.user import User
 import logging
 
 logger = logging.getLogger(__name__)
