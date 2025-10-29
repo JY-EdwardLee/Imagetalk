@@ -1,24 +1,29 @@
-from kafka import KafkaProducer
+import logging
 from fastapi import HTTPException
 from schema.message_schema import ProduceMessage
-from services.media_serializer import media_producer_serializer
+from services.kafka_singleton import kafka_producer_singleton
 from core.config import config
-import json
 
-# connection
-producer = KafkaProducer(
-    bootstrap_servers=config.KAFKA_BROKER_URL,
-    value_serializer=media_producer_serializer,
-    client_id=config.PRODUCER_CLIENT_ID
-)
+logger = logging.getLogger(__name__)
 
 # producer 메시지 생성
-def produce_media_producer_message(produce_message : ProduceMessage):
+def produce_media_producer_message(produce_message: ProduceMessage):
+    """
+    미디어 프로듀서 메시지 생성 및 전송
+    싱글톤 패턴을 사용하여 성능 최적화
+    """
     try:
         # Pydantic 모델을 dict로 변환
         message_dict = produce_message.model_dump(mode='json')
-        # kafka 메시지 생성
-        producer.send(config.KAFKA_TOPIC, json.dumps({'message': message_dict}))
-        producer.flush() # Ensures all messages are sent
+        
+        # 싱글톤 Producer를 사용하여 메시지 전송
+        kafka_producer_singleton.send_message(
+            topic=config.KAFKA_TOPIC,
+            message={'message': message_dict}
+        )
+        
+        logger.info(f"메시지 전송 성공: {message_dict.get('file_name', 'unknown')}")
+        
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"메시지 전송 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"메시지 전송 실패: {str(e)}")
