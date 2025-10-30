@@ -31,7 +31,7 @@ app.add_middleware(
 
 # 라우터 등록 (경로)
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
-app.include_router(friend_router, prefix="/api/friends", tags=["friends"])
+app.include_router(friend_router, prefix="/api/auth/friends", tags=["friends"])
 
 
 if __name__ == "__main__":
