@@ -5,7 +5,7 @@
 from fastapi import APIRouter, Depends, Response, Request, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db, UserTokenRepository, UserRepository, User
-from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, NaverCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse
+from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, NaverCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse, UpdateUserRequest, VerifyTokenRequest, VerifyTokenResponse
 from service import AuthService
 from service.google_oauth_service import GoogleOAuthService
 from service.kakao_oauth_service import KakaoOAuthService
@@ -377,6 +377,91 @@ async def refresh_token(
     return TokenRefreshResponse(message="토큰 갱신 성공")
 
 
+@router.get("/verify")
+async def verify_access_token(
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Access Token 검증 (Cookie/Header 자동)
+    
+    Flow:
+    1. Cookie 또는 Authorization Header에서 Access Token 추출
+    2. JWT 토큰 검증 (get_current_user dependency에서 자동 처리)
+    3. 유효한 경우 사용자 정보 반환
+    
+    Returns:
+    - 토큰이 유효한 경우: 사용자 정보
+    - 토큰이 없거나 유효하지 않은 경우: 401 Unauthorized
+    """
+    return {
+        "message": "Access Token 검증 성공"
+    }
+
+
+@router.post("/verify-token", response_model=VerifyTokenResponse)
+async def verify_specific_token(
+    token_data: VerifyTokenRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    특정 토큰 검증 (직접 전달)
+    
+    Flow:
+    1. Request Body에서 토큰 추출
+    2. JWT 토큰 검증 (서명, 만료 시간)
+    3. 사용자 존재 여부 확인
+    4. 검증 결과 및 사용자 정보 반환
+    
+    Args:
+    - token: 검증할 JWT Access Token
+    
+    Returns:
+    - valid: 토큰 유효 여부
+    - user: 사용자 정보 (유효한 경우)
+    - message: 검증 결과 메시지
+    """
+    try:
+        # 1. JWT 토큰 검증 (서명 및 만료 시간)
+        payload = verify_token(token_data.token)
+        
+        if not payload:
+            return VerifyTokenResponse(
+                valid=False,
+                user=None,
+                message="유효하지 않은 토큰입니다."
+            )
+        
+        # 2. 사용자 ID 추출
+        user_id = payload.get("user_id")
+        if not user_id:
+            return VerifyTokenResponse(
+                valid=False,
+                user=None,
+                message="토큰에 사용자 정보가 없습니다."
+            )
+        
+        # 3. 사용자 존재 여부 확인
+        user = UserRepository.get_by_id(db, user_id)
+        if not user:
+            return VerifyTokenResponse(
+                valid=False,
+                user=None,
+                message="사용자를 찾을 수 없습니다."
+            )
+        
+        # 4. 검증 성공
+        return VerifyTokenResponse(
+            valid=True,
+            message="토큰 검증 성공"
+        )
+        
+    except Exception as e:
+        return VerifyTokenResponse(
+            valid=False,
+            message=f"토큰 검증 실패: {str(e)}"
+        )
+
+
 @router.post("/logout")
 async def logout(
     request: Request,
@@ -444,3 +529,131 @@ async def setup_email(
         email=updated_user.email,
         message="이메일 설정 성공"
     )
+
+@router.get("/users/me", response_model=UserResponse)
+async def get_my_info(current_user: User = Depends(get_current_user)):
+    """
+    본인 정보 조회
+    
+    현재 로그인한 사용자의 정보를 반환합니다.
+    """
+    return UserResponse(
+        user_id=current_user.user_id,
+        email=current_user.email,
+        name=current_user.name,
+        nickname=current_user.nickname,
+        language=current_user.language,
+        profile_image=current_user.profile_image,
+        social_provider=current_user.social_provider.value
+    )
+
+
+@router.get("/users/{user_id}", response_model=UserResponse)
+async def get_user(user_id: int, db: Session = Depends(get_db)):
+    """
+    특정 사용자 정보 조회
+    
+    user_id로 사용자 정보를 조회합니다.
+    """
+    user = UserRepository.get_by_id(db, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=404, 
+            detail="존재하지 않는 유저입니다."
+        )
+    return UserResponse(
+        user_id=user.user_id,
+        email=user.email,
+        name=user.name,
+        nickname=user.nickname,
+        language=user.language,
+        profile_image=user.profile_image,
+        social_provider=user.social_provider.value
+    )
+
+@router.delete("/users/me")
+async def delete_user(
+    response: Response,
+    current_user: User = Depends(get_current_user), 
+    db: Session = Depends(get_db)
+):
+    """
+    회원 탈퇴 (Soft Delete)
+    
+    Flow:
+    1. 현재 로그인한 사용자 확인 (JWT 토큰)
+    2. 사용자 Soft Delete (is_deleted=True)
+    3. Refresh Token 삭제
+    4. Cookie 삭제 (로그아웃 처리)
+    """
+    # 1. 사용자 Soft Delete
+    success = UserRepository.delete_by_id(db, current_user.user_id)
+    
+    if not success:
+        raise HTTPException(
+            status_code=404, 
+            detail="존재하지 않는 유저입니다."
+        )
+    
+    # 2. Refresh Token 삭제
+    UserTokenRepository.delete_all_user_tokens(db, current_user.user_id)
+    
+    # 3. Cookie 삭제
+    response.delete_cookie(key="access_token", path="/")
+    response.delete_cookie(key="refresh_token", path="/")
+    
+    return {"message": "회원 탈퇴가 완료되었습니다."}
+
+@router.patch("/users/me", response_model=UserResponse)
+async def update_user(
+    update_data: UpdateUserRequest,
+    current_user: User = Depends(get_current_user), 
+    db: Session = Depends(get_db)
+):
+    """
+    본인 정보 수정
+    
+    Flow:
+    1. 현재 로그인한 사용자 확인 (JWT 토큰)
+    2. 이메일 변경 시 중복 체크
+    3. 수정 가능한 필드만 업데이트 (email, nickname, language, profile_image)
+    4. 업데이트된 사용자 정보 반환
+    
+    Note:
+    - name, social_provider, social_id는 수정 불가
+    - 제공된 필드만 업데이트 (null 필드는 무시)
+    - profile_image는 클라이언트에서 업로드 후 변환된 URL을 전달
+    """
+    # 최소 하나의 필드는 제공되어야 함
+    if not any([update_data.email, update_data.nickname, update_data.language, update_data.profile_image]):
+        raise HTTPException(
+            status_code=400,
+            detail="수정할 정보를 입력해주세요."
+        )
+    
+    # 이메일 변경 시 중복 체크
+    if update_data.email:
+        existing_user = UserRepository.get_by_email(db, update_data.email)
+        if existing_user and existing_user.user_id != current_user.user_id:
+            raise HTTPException(
+                status_code=400,
+                detail="이미 사용 중인 이메일입니다."
+            )
+    
+    # 사용자 정보 업데이트
+    updated_user = UserRepository.update_by_id(
+        db=db,
+        user_id=current_user.user_id,
+        email=update_data.email,
+        nickname=update_data.nickname,
+        language=update_data.language,
+        profile_image=update_data.profile_image
+    )
+    
+    if not updated_user:
+        raise HTTPException(
+            status_code=404, 
+            detail="존재하지 않는 유저입니다."
+        )
+    
+    return updated_user
