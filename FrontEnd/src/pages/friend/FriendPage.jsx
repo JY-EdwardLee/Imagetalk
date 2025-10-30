@@ -9,6 +9,8 @@ import FriendList from './FriendList';
 import AddFriendModal from './AddFriendModal';
 import ProfileDetailModal from './ProfileDetailModal';
 import './FriendPage.css';
+import { getUserById } from '../../apis/authApi';
+import { getFriendList, requestFriend, deleteFriend as apiDeleteFriend } from '../../apis/friendApi';
 
 const FriendPage = () => {
    const navigate = useNavigate();
@@ -19,33 +21,36 @@ const FriendPage = () => {
    const setMe = useUserStore(s => s.setMe);
    const cacheProfile = useUserStore(s => s.cacheProfile);
    const addFriendStore = useUserStore(s => s.addFriend);
+   const storeFriends = useUserStore(s => s.friends);
+   const setFriends = useUserStore(s => s.setFriends);
 
-   // 친구 목록 하드코딩
-   const [friends, setFriends] = useState([
-      { user_id: 2, name: '강민우', email: 'lee@example.com', profile_image: '/src/assets/kang.png' },
-      { user_id: 3, name: '박유현', email: 'kim@example.com', profile_image: '/src/assets/park.png' },
-      {
-         user_id: 4,
-         name: '박작가',
-         email: 'park@example.com',
-         profile_image: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQQFy_4xu2FVU0ujcVLz-BMwCDn2CiQyy2kGg&s',
-      },
-      {
-         user_id: 5,
-         name: '사장님',
-         email: 'boss@example.com',
-         profile_image: 'https://ilovecharacter.com/news/data/20250501/p1065572674315832_650_thum.png',
-      },
-   ]);
+   const [friends, setFriendsLocal] = useState(storeFriends);
 
    useEffect(() => {
-      if (Array.isArray(friends)) {
-         friends.forEach(f => {
-            cacheProfile?.(f);
-            addFriendStore?.(f);
-         });
-      }
-   }, [friends, cacheProfile, addFriendStore]);
+      // 초기 로드: 백엔드에서 친구 목록 불러오기
+      const load = async () => {
+         try {
+            const res = await getFriendList();
+            const list = Array.isArray(res?.friends) ? res.friends : [];
+            setFriends(list);
+            setFriendsLocal(list);
+            list.forEach(f => {
+               cacheProfile?.(f);
+               addFriendStore?.(f);
+            });
+         } catch (e) {
+            console.error(e);
+         }
+      };
+      load();
+   }, [setFriends, cacheProfile, addFriendStore]);
+
+   useEffect(() => {
+      setFriendsLocal(storeFriends);
+   }, [storeFriends]);
+
+   const [loadingProfile, setLoadingProfile] = useState(false);
+   const [adding, setAdding] = useState(false);
 
    const [query, setQuery] = useState('');
    const [addOpen, setAddOpen] = useState(false);
@@ -56,6 +61,26 @@ const FriendPage = () => {
       const q = query.toLowerCase();
       return friends.filter(f => f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q));
    }, [friends, query]);
+
+   const openFriendDetail = async (user) => {
+      const id = user?.user_id ?? user?.id;
+      if (!id) {
+         setDetailUser({ user, isSelf: false });
+         return;
+      }
+      setLoadingProfile(true);
+      try {
+         const fresh = await getUserById(id);
+         // preserve friend relation id if present
+         const merged = user?.friend_id ? { ...fresh, friend_id: user.friend_id } : fresh;
+         setDetailUser({ user: merged, isSelf: false });
+      } catch (e) {
+         console.error(e);
+         window.alert(e?.message || '사용자 정보 조회 실패');
+      } finally {
+         setLoadingProfile(false);
+      }
+   };
 
    return (
       <div className="friend-page">
@@ -69,7 +94,7 @@ const FriendPage = () => {
          {/* 내 프로필 */}
          <button className="friend-page__me" onClick={() => setDetailUser({ user: me, isSelf: true })}>
             <ProfileImage name={me?.nickname || me?.name} src={me?.profile_image} size={36} />
-            <span className="friend-page__me__name">{me.nickname || me.name}</span>
+            <span className="friend-page__me__name">{me?.nickname || me?.name || '나'}</span>
          </button>
 
          <hr />
@@ -78,9 +103,27 @@ const FriendPage = () => {
          <ListSearchBar value={query} onChange={setQuery} />
 
          {/* 친구 리스트 */}
-         <FriendList items={filtered} onClickItem={user => setDetailUser({ user, isSelf: false })} />
+         <FriendList items={filtered} onClickItem={openFriendDetail} />
 
-         {addOpen && <AddFriendModal onClose={() => setAddOpen(false)} />}
+         {addOpen && (
+            <AddFriendModal
+               onClose={() => setAddOpen(false)}
+               onAdd={async ({ email }) => {
+                  if (!email) return;
+                  setAdding(true);
+                  try {
+                     await requestFriend(email);
+                     window.alert('친구 요청을 보냈습니다');
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '친구 요청 실패');
+                  } finally {
+                     setAdding(false);
+                     setAddOpen(false);
+                  }
+               }}
+            />
+         )}
          {detailUser && (
             <ProfileDetailModal
                user={detailUser.user}
@@ -91,12 +134,23 @@ const FriendPage = () => {
                   setMe(data);
                   setDetailUser(null);
                }}
-               onDeleteFriend={user_id => {
-                  if (!user_id) return;
+               onDeleteFriend={async friend_id => {
+                  if (!friend_id) return;
                   const ok = window.confirm('친구를 삭제하시겠어요?');
                   if (!ok) return;
-                  setFriends(prev => prev.filter(f => f.user_id !== user_id));
-                  setDetailUser(null);
+                  try {
+                     await apiDeleteFriend(friend_id);
+                     // 최신 목록으로 갱신
+                     const res = await getFriendList();
+                     const list = Array.isArray(res?.friends) ? res.friends : [];
+                     setFriends(list);
+                     setFriendsLocal(list);
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '친구 삭제 실패');
+                  } finally {
+                     setDetailUser(null);
+                  }
                }}
                onStartDM={friend => {
                   if (!friend) return;
