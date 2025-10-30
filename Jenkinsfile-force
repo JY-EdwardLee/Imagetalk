@@ -139,7 +139,7 @@ pipeline {
 
                                     // 3. Swarm 배포 (update or create)
                                     timeout(time: 2, unit: 'MINUTES') {
-                                        if (True) {
+                                        if (serviceExists && (envChanged || currentImage != "${REGISTRY}/${svc.name}:${svc.hash}")) {
                                             sh '''
                                                 ssh -o StrictHostKeyChecking=no ''' + DEPLOY_HOST + ''' '
                                                     set -e
