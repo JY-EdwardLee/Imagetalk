@@ -7,6 +7,7 @@ from dateutil import parser
 
 from db import async_session_factory
 from models.schedule import Schedule
+from core.logger import logger
 
 def parse_datetime(datetime_str):
     """
@@ -19,7 +20,7 @@ def parse_datetime(datetime_str):
         # dateutil.parser를 사용하여 ISO 8601 형식 파싱
         return parser.isoparse(datetime_str)
     except (ValueError, TypeError) as e:
-        print(f"datetime 파싱 오류: {datetime_str}, 오류: {e}")
+        logger.error(f"datetime 파싱 오류: {datetime_str}, 오류: {e}")
         return None
 
 async def process_message(message):
@@ -28,13 +29,13 @@ async def process_message(message):
     전달 받은 일정 정보를 데이터베이스에 저장
     """
     if message is None:
-        print("메시지가 없습니다.")
+        logger.warning("메시지가 없습니다.")
         return
-    print("메시지가 있습니다.")
+    logger.info("메시지 처리 시작")
     try:
         # message.value 타입 확인 및 처리
-        print(f"message.value 타입: {type(message.value)}")
-        print(f"message.value 내용: {message.value}")
+        logger.debug(f"message.value 타입: {type(message.value)}")
+        logger.debug(f"message.value 내용: {message.value}")
         
         if isinstance(message.value, dict):
             # 이미 dict 타입인 경우
@@ -43,34 +44,36 @@ async def process_message(message):
             # 문자열이나 바이트인 경우 JSON 파싱
             data = json.loads(message.value)
         else:
-            print(f"지원하지 않는 message.value 타입: {type(message.value)}")
+            logger.error(f"지원하지 않는 message.value 타입: {type(message.value)}")
             return
             
         msg_content = data.get("message", "")
-        print(f"메시지 처리 - 토픽: {message.topic}, 키: {message.key}, 내용: {msg_content}")
+        logger.info(f"Kafka 메시지 수신 - Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}, Key: {message.key}")
+        logger.debug(f"메시지 내용: {msg_content}")
         if msg_content == "test":
-            print("test 메시지입니다.")
+            logger.info("test 메시지 수신 - 처리 스킵")
             return
         
         # 데이터베이스 저장
         await save_to_database(data)
 
     except Exception as e:
-        print(f"메시지 처리 중 오류: {e}")
+        logger.error(f"메시지 처리 중 오류: {e}")
 
 async def save_to_database(data):
     """
     데이터베이스에 미디어 파일 정보 저장
     """
     async with async_session_factory() as session:
-        print(f"데이터베이스 저장 - {data}")
+        logger.info("데이터베이스 저장 시작")
+        logger.debug(f"저장할 데이터: {data}")
         try:
             # 메시지 데이터에서 필요한 정보 추출
             # data 구조: {'message': {'file_id': '247de04e-db0e-4...', 'uploader_id': 333, ...}}
             message_data = data.get("message", {})
             
             # 받은 데이터 로깅
-            print(f"추출된 message_data: {message_data}")
+            logger.debug(f"추출된 message_data: {message_data}")
             
             # datetime 필드들을 파싱
             start_date = parse_datetime(message_data.get("start_date"))
@@ -96,22 +99,18 @@ async def save_to_database(data):
                 updated_at=updated_at
             )
             
-            print(f"Schedule 객체 생성 완료:")
-            print(f"  - name: {schedule.name}")
-            print(f"  - description: {schedule.description}")
-            print(f"  - start_date: {schedule.start_date}")
-            print(f"  - end_date: {schedule.end_date}")
-            print(f"  - project_id: {schedule.project_id}")
-            print(f"  - user_id: {schedule.user_id}")
-            print(f"  - created_at: {schedule.created_at}")
-            print(f"  - updated_at: {schedule.updated_at}")
-            
+            # 객체 정상 생성 점검
+            if schedule is None:
+                logger.error("Schedule 객체 생성 실패")
+                return
+
             session.add(schedule)
             await session.commit()
             await session.refresh(schedule)
-            print(f"데이터베이스 저장 완료: {schedule.id}")
+            
+            logger.info(f"Schedule 생성 완료 - ID: {schedule.id}")
             
         except Exception as e:
-            print(f"데이터베이스 저장 중 오류: {e}")
+            logger.error(f"데이터베이스 저장 중 오류: {e}")
             await session.rollback()
             raise  # 에러를 다시 발생시켜서 상위에서 처리할 수 있도록
