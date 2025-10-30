@@ -11,16 +11,18 @@ import enum
 
 class MediaFile(Base):
     """미디어 파일 모델"""
-    __tablename__ = "media_files"
-    
-    media_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    __tablename__ = "media_file"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
     project_id = Column(BigInteger, nullable=False, index=True)
     message_id = Column(BigInteger, nullable=True, index=True)
     uploader_id = Column(BigInteger, nullable=False)
     file_name = Column(String(255), nullable=False)
     file_url = Column(String(255), nullable=False)
-    version = Column(Integer, default=1)
+    version = Column(Integer, nullable=False, default=1)
     created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    tag = Column(String(255), nullable=True)
 
 
 class CanvasRoom(Base):

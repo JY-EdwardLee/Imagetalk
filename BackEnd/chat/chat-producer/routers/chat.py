@@ -296,7 +296,7 @@ async def get_project_messages(
                 
                 if media:
                     message_data["media"] = {
-                        "media_id": media.media_id,
+                        "media_id": media.id,
                         "file_name": media.file_name,
                         "file_url": media.file_url,
                         "version": media.version
