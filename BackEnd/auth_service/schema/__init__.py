@@ -10,8 +10,11 @@ from schema.request import (
     SearchUserByEmailRequest,
     AddFriendRequest,
     AcceptFriendRequest,
+    RejectFriendRequest,
     RefreshTokenRequest,
-    SetupEmailRequest
+    SetupEmailRequest,
+    UpdateUserRequest,
+    VerifyTokenRequest
 )
 from schema.response import (
     UserResponse, 
@@ -23,7 +26,8 @@ from schema.response import (
     FriendResponse,
     FriendListResponse,
     MessageResponse,
-    SetupEmailResponse
+    SetupEmailResponse,
+    VerifyTokenResponse
 )
 
 __all__ = [
@@ -34,8 +38,11 @@ __all__ = [
     "SearchUserByEmailRequest",
     "AddFriendRequest",
     "AcceptFriendRequest",
+    "RejectFriendRequest",
     "RefreshTokenRequest",
     "SetupEmailRequest",
+    "UpdateUserRequest",
+    "VerifyTokenRequest",
     "UserResponse",
     "LoginResponse",
     "TokenRefreshResponse",
@@ -45,6 +52,7 @@ __all__ = [
     "FriendResponse",
     "FriendListResponse",
     "MessageResponse",
-    "SetupEmailResponse"
+    "SetupEmailResponse",
+    "VerifyTokenResponse"
 ]
 

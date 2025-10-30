@@ -89,6 +89,76 @@ class UserRepository:
             db.refresh(user)
             return user
         return None
+    
+    @staticmethod
+    def update_by_id(
+        db: Session, 
+        user_id: int, 
+        email: Optional[str] = None,
+        nickname: Optional[str] = None,
+        language: Optional[str] = None,
+        profile_image: Optional[str] = None
+    ) -> Optional[User]:
+        """
+        사용자 정보 업데이트
+        
+        Args:
+            db: 데이터베이스 세션
+            user_id: 사용자 ID
+            email: 이메일 주소 (선택)
+            nickname: 닉네임 (선택)
+            language: 언어 설정 (선택)
+            profile_image: 프로필 이미지 URL (선택)
+            
+        Returns:
+            업데이트된 User 객체 또는 None
+        """
+        user = db.query(User).filter(
+            User.user_id == user_id,
+            User.is_deleted == False
+        ).first()
+        
+        if not user:
+            return None
+        
+        # 제공된 필드만 업데이트
+        if email is not None:
+            user.email = email
+        if nickname is not None:
+            user.nickname = nickname
+        if language is not None:
+            user.language = language
+        if profile_image is not None:
+            user.profile_image = profile_image
+        
+        db.commit()
+        db.refresh(user)
+        return user
+    
+    @staticmethod
+    def delete_by_id(db: Session, user_id: int) -> bool:
+        """
+        사용자 삭제 (Soft Delete)
+        
+        Args:
+            db: 데이터베이스 세션
+            user_id: 사용자 ID
+            
+        Returns:
+            bool: 성공 여부
+        """
+        user = db.query(User).filter(
+            User.user_id == user_id,
+            User.is_deleted == False
+        ).first()
+        
+        if not user:
+            return False
+        
+        # Soft Delete
+        user.is_deleted = True
+        db.commit()
+        return True
 
 
 class UserTokenRepository:
@@ -196,3 +266,4 @@ class UserTokenRepository:
         ).delete()
         db.commit()
         return count
+

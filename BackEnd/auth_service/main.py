@@ -13,7 +13,10 @@ except ImportError:
 app = FastAPI(
     title="Auth Service",
     description="인증 및 사용자 관리 서비스",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/api/auth/docs",
+    redoc_url="/api/auth/redoc",
+    openapi_url="/api/auth/openapi.json"
 )
 
 # CORS 설정 (HttpOnly Cookie 사용)
@@ -28,7 +31,7 @@ app.add_middleware(
 
 # 라우터 등록 (경로)
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
-app.include_router(friend_router, prefix="/api/auth/friends", tags=["friends"])
+app.include_router(friend_router, prefix="/api/friends", tags=["friends"])
 
 
 if __name__ == "__main__":
