@@ -35,6 +35,7 @@ import json
 import asyncio
 import logging
 from typing import Dict, Any, Optional
+import os
 from datetime import datetime
 
 # 로깅 설정
@@ -202,9 +203,6 @@ class KafkaConsumerService:
             # MySQL에 메시지 저장
             await self._save_message_to_mysql(data)
             
-            # Redis 캐시 업데이트
-            await self._update_redis_cache(data)
-            
             self.stats["chat_messages"] += 1
             
         except Exception as e:
@@ -257,42 +255,7 @@ class KafkaConsumerService:
         except Exception as e:
             logger.error(f"❌ MySQL 메시지 저장 실패: {e}")
     
-    async def _update_redis_cache(self, data: Dict[str, Any]):
-        """
-        Redis 캐시 업데이트
-        
-        Args:
-            data: 메시지 데이터
-        """
-        try:
-            import redis_service
-            
-            project_id = data.get("room_id") or data.get("project_id")
-            user_id = data.get("user_id")
-            content = data.get("content")
-            message_type = data.get("message_type", "TEXT")
-            
-            if not all([project_id, user_id, content]):
-                return
-            
-            redis_service_instance = redis_service.get_redis_service()
-            
-            # 메시지 데이터 구성
-            message_cache = {
-                "user_id": user_id,
-                "content": content,
-                "message_type": message_type,
-                "timestamp": datetime.now().isoformat()
-            }
-            
-            # Redis에 저장
-            await redis_service_instance.add_message_to_cache(int(project_id), message_cache)
-            
-            logger.info(f"✅ Redis 캐시 업데이트 완료: project_id={project_id}")
-            
-        except Exception as e:
-            logger.error(f"❌ Redis 캐시 업데이트 실패: {e}")
-            # Redis 실패는 치명적이지 않으므로 계속 진행
+    # 소비자에서의 Redis 캐시 업데이트 로직은 제거되었습니다 (프로듀서 전담)
     
     async def _handle_user_event(self, data: Dict[str, Any]):
         """

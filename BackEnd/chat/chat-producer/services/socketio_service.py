@@ -347,22 +347,10 @@ async def save_message_to_mysql(user_id: int, project_id: int, content: str, mes
 async def save_message_to_redis(project_id: int, user_id: int, content: str, message_type: MessageType):
     """Redis에 최근 메시지 저장 (캐싱)"""
     try:
-        # Redis 서비스 사용 (로컬 서비스 모듈)
-        from redis_service import _redis_service
+        # Redis 서비스 사용
+        from chat.redis_service import get_redis_service
         
-        redis_service = _redis_service
-        
-        # Redis 서비스 상태 확인
-        logger.info(f"🔍 Redis 서비스 상태: {redis_service}")
-        if redis_service:
-            logger.info(f"🔍 Redis 클라이언트 상태: {redis_service.redis_client}")
-        else:
-            logger.error("❌ Redis 서비스가 None입니다!")
-            return
-        
-        if not redis_service.redis_client:
-            logger.error("❌ Redis 클라이언트가 None입니다!")
-            return
+        redis_service = get_redis_service()
         
         # 메시지 데이터 구성
         message_data = {

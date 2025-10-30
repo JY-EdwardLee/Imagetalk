@@ -628,7 +628,7 @@ async def test_get_redis_messages(project_id: int):
         dict: Redis에 저장된 메시지 목록
     """
     try:
-        from chat.redis_service import get_redis_service
+        from redis_service import get_redis_service
         
         redis_service = get_redis_service()
         messages = await redis_service.get_recent_messages(project_id)
@@ -707,7 +707,7 @@ async def test_status():
         dict: Redis, Kafka, MySQL 연결 상태
     """
     try:
-        from chat.redis_service import get_redis_service
+        from redis_service import get_redis_service
         from services.kafka_service import get_kafka_service
         from db.database import AsyncSessionLocal
         from sqlalchemy import text

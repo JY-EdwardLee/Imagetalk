@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     REDIS_PORT: int
     REDIS_PASSWORD: Optional[str] = None
     REDIS_DB: int
+
+    # Consumer 캐시 토글 (현재 기본 비활성화)
+    CONSUMER_CACHE_ENABLED: bool = False
     
     # JWT 설정 (auth_service와 호환성을 위해 추가)
     SECRET_KEY: str
