@@ -1,6 +1,8 @@
 FROM python:3.11
 
 # Python 출력 버퍼링 비활성화 (Docker 로그에 즉시 출력)
+ENV PYTHONUNBUFFERED=1
+
 WORKDIR /app
 
 COPY ./requirements.txt ./requirements.txt
