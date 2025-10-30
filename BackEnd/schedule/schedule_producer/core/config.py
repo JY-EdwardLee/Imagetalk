@@ -12,7 +12,7 @@ class Config(BaseSettings):
         case_sensitive=True,
     )
 
-    KAFKA_BROKER_URL: str ='infra_kafka:9092'
+    KAFKA_BROKER_URL: str ='3.34.94.22:9092'
     KAFKA_TOPIC: str = 'schedule-producer-topic'
     PRODUCER_CLIENT_ID: str = 'schedule-producer-producer-client'
     KAFKA_ADMIN_CLIENT: str = 'schedule-producer-admin-client'
