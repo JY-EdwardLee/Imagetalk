@@ -155,8 +155,7 @@ pipeline {
                                                         --update-failure-action rollback \
                                                         --update-monitor 5s \
                                                         --with-registry-auth \
-                                                        --image ''' + REGISTRY + '''/''' + svc.name + ''':''' + svc.hash + ''' \
-                                                        ''' + svc.name + '''
+                                                        --image ''' + REGISTRY + '''/''' + svc.name + ''':latest'''
 
                                                     echo "Waiting for service ''' + svc.name + ''' to finish update..."
                                                     for i in $(seq 1 40); do
