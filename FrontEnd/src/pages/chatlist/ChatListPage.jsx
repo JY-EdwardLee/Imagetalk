@@ -3,18 +3,18 @@ import ProjectCreateModal from "./ProjectCreateModal";
 import InviteModal from "./InviteModal";
 import ChatTab from "./ChatTab";
 import ChatList from "./ChatList";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { useChatStore } from "../../store/chatStore";
 import { useUserStore } from "../../store/userStore";
 import "./ChatListPage.css";
 
 const ChatListPage = () => {
   const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
-  const getProjectsUrl = () => {
+  const getProjectsUrl = useCallback(() => {
     const base = SOCKET_URL;
     const url = new URL('/chat/projects', base);
     return url.toString();
-  };
+  }, [SOCKET_URL]);
   const [activeTab, setActiveTab] = useState("all"); // all | project | dm
   const [inviteOpen, setInviteOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -28,7 +28,6 @@ const ChatListPage = () => {
   const addProjectChat = useChatStore((s) => s.addProjectChat);
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
   const hydrateProjects = useChatStore((s) => s.hydrateProjects);
-  const me = useUserStore((s) => s.me);
   const friends = useUserStore((s) => s.friends);
   const profiles = useUserStore((s) => s.profiles);
 
@@ -66,20 +65,23 @@ const ChatListPage = () => {
   // 최초 마운트 시에도 한번 재계산하여 저장된 '방금' 등의 값을 정정
   useEffect(() => {
     recomputeChatsMeta();
-  }, []);
+  }, [recomputeChatsMeta]);
 
   // 최초 진입 시 서버 프로젝트 목록 동기화
   useEffect(() => {
-    (async () => {
+    const fetchProjects = async () => {
       try {
         const res = await fetch(getProjectsUrl());
         if (!res.ok) return;
         const data = await res.json();
         const projects = Array.isArray(data?.projects) ? data.projects : [];
         hydrateProjects(projects);
-      } catch {}
-    })();
-  }, [hydrateProjects]);
+      } catch (err) {
+        console.error('Failed to fetch projects:', err);
+      }
+    };
+    fetchProjects();
+  }, [hydrateProjects, getProjectsUrl]);
 
   return (
     <div className="chatlist-page">

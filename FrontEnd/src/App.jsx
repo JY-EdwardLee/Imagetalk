@@ -11,11 +11,35 @@ import SocialCallback from './pages/login/SocialCallback.jsx';
 import SetupEmail from './pages/login/SetupEmail.jsx';
 import KonvaTest from './pages/canvas/KonvaTest.jsx';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { initSocket, connectSocket, disconnectSocket } from './utils/socket';
 
 function AppContent() {
    const location = useLocation();
    const hideNavbar =
       location.pathname === '/konva-test' || location.pathname === '/canvas' || location.pathname === '/login';
+   
+   // 로그인 관련 페이지가 아닐 때만 소켓 연결 유지
+   const isAuthPage = location.pathname === '/login' || 
+                      location.pathname.includes('/redirect') || 
+                      location.pathname === '/setup-email';
+
+   useEffect(() => {
+      if (!isAuthPage) {
+         // 소켓 초기화 및 연결
+         initSocket();
+         connectSocket();
+         console.log('Socket connection initiated from App');
+      }
+
+      // 앱 전체가 언마운트될 때만 소켓 연결 해제
+      return () => {
+         if (!isAuthPage) {
+            disconnectSocket();
+            console.log('Socket disconnected from App');
+         }
+      };
+   }, [isAuthPage]);
 
    return (
       <>
