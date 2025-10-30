@@ -19,13 +19,15 @@ from sqlalchemy import insert, select
 
 logger = logging.getLogger(__name__)
 
-# Socket.IO 서버 생성 (배포 안정성을 위한 설정)
+# Socket.IO 서버 생성 (Redis 사용 안 함)
+# Socket.IO는 기본적으로 Redis를 사용하려고 하는데,
+# Python 3.11과 aioredis 호환성 문제로 client_manager를 None으로 설정
 sio = socketio.AsyncServer(
     cors_allowed_origins="*",
     logger=False,  # 배포 환경에서는 로그 비활성화
     engineio_logger=False,  # 배포 환경에서는 로그 비활성화
-    ping_timeout=60,
-    ping_interval=25
+    async_mode='asgi',
+    client_manager=None  # Redis 사용 안 함
 )
 
 class SocketIOService:
@@ -242,13 +244,10 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 1. 즉시 브로드캐스트 (실시간성)
         await socketio_service.send_message(room, enhanced_message_data, skip_sid=sid)
         
-        # 2. MySQL에 저장 (비동기)
-        await save_message_to_mysql(user_id, project_id, content, MessageType.TEXT)
-        
-        # 3. Redis에 저장 (최근 메시지 캐싱)
+        # 2. Redis에 먼저 저장 (빠른 응답을 위해)
         await save_message_to_redis(project_id, user_id, content, MessageType.TEXT)
         
-        # 4. Kafka로 전송 (다른 서비스와 동기화)
+        # 3. Kafka로 전송 (chat-consumer가 MySQL에 저장)
         await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT)
         
         logger.info(f"✅ 텍스트 메시지 처리 완료: user_id={user_id}, project_id={project_id}")
@@ -348,10 +347,22 @@ async def save_message_to_mysql(user_id: int, project_id: int, content: str, mes
 async def save_message_to_redis(project_id: int, user_id: int, content: str, message_type: MessageType):
     """Redis에 최근 메시지 저장 (캐싱)"""
     try:
-        # Redis 서비스 사용
-        from chat.redis_service import get_redis_service
+        # Redis 서비스 사용 (로컬 서비스 모듈)
+        from redis_service import _redis_service
         
-        redis_service = get_redis_service()
+        redis_service = _redis_service
+        
+        # Redis 서비스 상태 확인
+        logger.info(f"🔍 Redis 서비스 상태: {redis_service}")
+        if redis_service:
+            logger.info(f"🔍 Redis 클라이언트 상태: {redis_service.redis_client}")
+        else:
+            logger.error("❌ Redis 서비스가 None입니다!")
+            return
+        
+        if not redis_service.redis_client:
+            logger.error("❌ Redis 클라이언트가 None입니다!")
+            return
         
         # 메시지 데이터 구성
         message_data = {

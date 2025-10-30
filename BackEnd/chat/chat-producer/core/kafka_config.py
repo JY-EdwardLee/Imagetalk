@@ -7,9 +7,10 @@ Kafka 관련 모든 설정을 정의합니다.
 
 from dotenv import load_dotenv
 import os
+from pathlib import Path
 
-# .env 파일에서 환경 변수 로드
-load_dotenv()
+# 이 서비스 루트(.env) 명시적으로 로드
+load_dotenv(Path(__file__).parent.parent / ".env")
 
 # Kafka 브로커 설정
 # - 기본값: 로컬 Kafka (localhost:9093)
