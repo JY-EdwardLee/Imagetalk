@@ -22,6 +22,19 @@ async def produce_message(
     background_tasks.add_task(produce_schedule_message, produce_message=produce_message)
     return ResponseMessage(message="일정이 성공적으로 등록됐습니다.")
 
+@router.post("/api/schedule/message/update", summary="스케줄 수정")
+async def produce_message(
+    messageRequest : RequestMessage,
+    background_tasks: BackgroundTasks = BackgroundTasks(),
+):
+    # 메타데이터 생성 (service로 분리)
+    produce_message = create_schedule_metadata(messageRequest)
+    
+    # 메타데이터를 kafka로 전송
+    background_tasks.add_task(produce_schedule_message, produce_message=produce_message)
+    return ResponseMessage(message="일정이 성공적으로 수정됐습니다.")
+
+
 @router.post("/api/schedule/producer/test/", summary="테스트")
 async def test(background_tasks: BackgroundTasks = BackgroundTasks()):
     background_tasks.add_task(produce_test_message, test_message={"message" : "test"})

@@ -1,0 +1,14 @@
+# Schedule Producer - 필수 의존성만 포함
+
+# Kafka 관련
+kafka-python==2.2.15
+
+# FastAPI 관련
+fastapi==0.119.1
+uvicorn==0.34.0
+
+# 설정 관리
+pydantic-settings==2.7.0
+pydantic==2.10.3
+annotated-types==0.7.0
+typing-extensions==4.12.2
