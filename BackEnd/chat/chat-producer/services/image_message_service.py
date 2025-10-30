@@ -61,11 +61,11 @@ async def handle_image_message(message_data: dict) -> int:
                 await db.commit()
                 await db.refresh(media_file)
                 
-                logger.info(f"✅ MediaFile 저장 완료: media_id={media_file.media_id}")
+                logger.info(f"✅ MediaFile 저장 완료: id={media_file.id}")
                 
                 # 2. CanvasRoom 생성
                 canvas_room = CanvasRoom(
-                    media_id=media_file.media_id,
+                    media_id=media_file.id,
                     project_id=project_id,
                     creator_id=user_id
                 )
