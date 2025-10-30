@@ -239,6 +239,6 @@ uvloop==0.22.1 ; platform_python_implementation != 'PyPy' and sys_platform != 'c
     # via uvicorn
 watchfiles==1.1.1
     # via uvicorn
-python-socketio==4.6.0
-eventlet==0.33.1
+python-socketio==5.11.4
+eventlet==0.36.1
 redis==4.5.4

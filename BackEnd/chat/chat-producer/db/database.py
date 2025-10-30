@@ -9,13 +9,14 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sess
 from sqlalchemy.orm import declarative_base
 from sqlalchemy import text
 from dotenv import load_dotenv
+from pathlib import Path
 import os
 import logging
 
 logger = logging.getLogger(__name__)
 
-# .env 파일에서 환경변수 로드
-load_dotenv()
+# .env 파일에서 환경변수 로드 (서비스 루트 고정)
+load_dotenv(Path(__file__).parent.parent / ".env")
 
 # 환경 변수 설정 (기본값 제공)
 # - 로컬 개발: localhost, root, green78! (로컬 MySQL 사용)
@@ -87,8 +88,6 @@ async def init_db():
         
         # 모델들을 import하여 Base.metadata에 등록
         from models import (
-            # Chat
-            ChatRoom, ChatMessage,
             # User
             User, UserToken, Friend,
             # Project
