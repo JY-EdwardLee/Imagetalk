@@ -1,7 +1,7 @@
 import { io } from 'socket.io-client';
 
 // Socket.io 서버 URL 설정
-const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr';
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL;
 
 // Socket.io 클라이언트 인스턴스
 let socket = null;
