@@ -23,10 +23,10 @@ class Settings(BaseSettings):
     CONSUMER_GROUP_ID: str = 'schedule-consumer-group'
     KAFKA_ADMIN_CLIENT: str = 'schedule-consumer-admin-client'
 
-    MYSQL_SERVER: str = 'host.docker.internal'
-    MYSQL_PORT: str = '3306'
-    MYSQL_USER: str = 'root'
-    MYSQL_PASSWORD: str = '!ssafy1304'
-    MYSQL_DB: str = 'local'
+    DB_HOST: str = 'host.docker.internal'
+    DB_PORT: str = '3306'
+    DB_USER: str = 'root'
+    DB_PASSWORD: str = '!ssafy1304'
+    DB_NAME: str = 'local'
 
 settings = Settings()

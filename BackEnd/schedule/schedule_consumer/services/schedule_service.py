@@ -2,9 +2,25 @@ import sys
 import os
 import json
 import asyncio
+from datetime import datetime
+from dateutil import parser
 
 from db import async_session_factory
 from models.schedule import Schedule
+
+def parse_datetime(datetime_str):
+    """
+    ISO 8601 형식의 datetime 문자열을 Python datetime 객체로 변환
+    """
+    if not datetime_str or datetime_str == "None":
+        return None
+    
+    try:
+        # dateutil.parser를 사용하여 ISO 8601 형식 파싱
+        return parser.isoparse(datetime_str)
+    except (ValueError, TypeError) as e:
+        print(f"datetime 파싱 오류: {datetime_str}, 오류: {e}")
+        return None
 
 async def process_message(message):
     """
@@ -56,15 +72,28 @@ async def save_to_database(data):
             # 받은 데이터 로깅
             print(f"추출된 message_data: {message_data}")
             
+            # datetime 필드들을 파싱
+            start_date = parse_datetime(message_data.get("start_date"))
+            end_date = parse_datetime(message_data.get("end_date"))
+            created_at = parse_datetime(message_data.get("created_at"))
+            updated_at = parse_datetime(message_data.get("updated_at"))
+            
+            # 현재 시간을 기본값으로 사용 (created_at, updated_at이 None인 경우)
+            current_time = datetime.now()
+            if created_at is None:
+                created_at = current_time
+            if updated_at is None:
+                updated_at = current_time
+            
             schedule = Schedule(
-                project_id=message_data.get("project_id", 1),  # 기본값 1
-                user_id=message_data.get("user_id", 1),  # 기본값 1  
-                name=message_data.get("name", "None"),
-                description=message_data.get("description", "None"),
-                start_date=message_data.get("start_date", "None"),
-                end_date=message_data.get("end_date", "None"),
-                created_at=message_data.get("created_at", "None"),
-                updated_at=message_data.get("updated_at", "None")
+                project_id=message_data.get("project_id", 0),  # 기본값 0
+                user_id=message_data.get("user_id", 0),  # 기본값 0  
+                name=message_data.get("name", "string"),
+                description=message_data.get("description", "string"),
+                start_date=start_date,
+                end_date=end_date,
+                created_at=created_at,
+                updated_at=updated_at
             )
             
             print(f"Schedule 객체 생성 완료:")
