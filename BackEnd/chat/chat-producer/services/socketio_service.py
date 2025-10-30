@@ -348,7 +348,7 @@ async def save_message_to_redis(project_id: int, user_id: int, content: str, mes
     """Redis에 최근 메시지 저장 (캐싱)"""
     try:
         # Redis 서비스 사용
-        from chat.redis_service import get_redis_service
+        from redis_service import get_redis_service
         
         redis_service = get_redis_service()
         
