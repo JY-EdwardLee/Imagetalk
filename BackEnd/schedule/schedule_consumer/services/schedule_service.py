@@ -54,8 +54,22 @@ async def process_message(message):
             logger.info("test 메시지 수신 - 처리 스킵")
             return
         
-        # 데이터베이스 저장
-        await save_to_database(data)
+        # action 값에 따른 분기 처리
+        action = msg_content.get("action", "create")  # 기본값은 create
+        logger.info(f"처리할 액션: {action}")
+        
+        if action == "create":
+            # 스케줄 생성
+            await save_to_database(data)
+        elif action == "update":
+            # 스케줄 수정
+            await update_to_database(data)
+        elif action == "delete":
+            # 스케줄 삭제
+            await delete_to_database(data)
+        else:
+            logger.warning(f"지원하지 않는 액션: {action}")
+            return
 
     except Exception as e:
         logger.error(f"메시지 처리 중 오류: {e}")
@@ -108,9 +122,109 @@ async def save_to_database(data):
             await session.commit()
             await session.refresh(schedule)
             
-            logger.info(f"Schedule 생성 완료 - ID: {schedule.id}")
+            logger.info(f"Schedule 생성 완료 - ID: {schedule.id}, Name: {schedule.name}, Project: {schedule.project_id}, User: {schedule.user_id}")
             
         except Exception as e:
             logger.error(f"데이터베이스 저장 중 오류: {e}")
+            await session.rollback()
+            raise  # 에러를 다시 발생시켜서 상위에서 처리할 수 있도록
+
+async def update_to_database(data):
+    """
+    데이터베이스에서 스케줄 정보 수정
+    """
+    async with async_session_factory() as session:
+        logger.info("데이터베이스 수정 시작")
+        logger.debug(f"수정할 데이터: {data}")
+        try:
+            # 메시지 데이터에서 필요한 정보 추출
+            message_data = data.get("message", {})
+            
+            # 받은 데이터 로깅
+            logger.debug(f"추출된 message_data: {message_data}")
+            
+            # schedule_id 확인
+            schedule_id = message_data.get("schedule_id")
+            if not schedule_id:
+                logger.error("schedule_id가 없습니다.")
+                return
+            
+            # 기존 스케줄 조회
+            from sqlalchemy import select
+            stmt = select(Schedule).where(Schedule.id == schedule_id)
+            result = await session.execute(stmt)
+            existing_schedule = result.scalar_one_or_none()
+            
+            if not existing_schedule:
+                logger.error(f"ID {schedule_id}에 해당하는 스케줄을 찾을 수 없습니다.")
+                return
+            
+            # datetime 필드들을 파싱
+            start_date = parse_datetime(message_data.get("start_date"))
+            end_date = parse_datetime(message_data.get("end_date"))
+            updated_at = parse_datetime(message_data.get("updated_at"))
+            
+            # 현재 시간을 기본값으로 사용 (updated_at이 None인 경우)
+            if updated_at is None:
+                updated_at = datetime.now()
+            
+            # 기존 스케줄 정보 업데이트
+            existing_schedule.project_id = message_data.get("project_id", existing_schedule.project_id)
+            existing_schedule.user_id = message_data.get("user_id", existing_schedule.user_id)
+            existing_schedule.name = message_data.get("name", existing_schedule.name)
+            existing_schedule.description = message_data.get("description", existing_schedule.description)
+            
+            if start_date is not None:
+                existing_schedule.start_date = start_date
+            if end_date is not None:
+                existing_schedule.end_date = end_date
+            
+            existing_schedule.updated_at = updated_at
+            
+            await session.commit()
+            await session.refresh(existing_schedule)
+            
+            logger.info(f"Schedule 수정 완료 - ID: {existing_schedule.id}, Name: {existing_schedule.name}, Project: {existing_schedule.project_id}, User: {existing_schedule.user_id}")
+            
+        except Exception as e:
+            logger.error(f"데이터베이스 수정 중 오류: {e}")
+            await session.rollback()
+            raise  # 에러를 다시 발생시켜서 상위에서 처리할 수 있도록
+
+async def delete_to_database(data):
+    """
+    데이터베이스에서 스케줄 정보 삭제
+    """
+    async with async_session_factory() as session:
+        logger.info("데이터베이스 삭제 시작")
+        logger.debug(f"삭제할 데이터: {data}")
+        try:
+            # 메시지 데이터에서 필요한 정보 추출
+            message_data = data.get("message", {})
+            
+            # schedule_id 확인
+            schedule_id = message_data.get("schedule_id")
+            if not schedule_id:
+                logger.error("schedule_id가 없습니다.")
+                return
+            
+            # 기존 스케줄 조회
+            from sqlalchemy import select
+            stmt = select(Schedule).where(Schedule.id == schedule_id)
+            result = await session.execute(stmt)
+            existing_schedule = result.scalar_one_or_none()
+            
+            if not existing_schedule:
+                logger.error(f"ID {schedule_id}에 해당하는 스케줄을 찾을 수 없습니다.")
+                return
+            
+            # 스케줄 삭제
+            await session.delete(existing_schedule)
+            await session.commit()
+            
+            logger.info(f"Schedule 삭제 완료 - ID: {schedule_id}")
+            
+        except Exception as e:
+            logger.error(f"데이터베이스 삭제 중 오류: {e}")
             await session.rollback()
             raise  # 에러를 다시 발생시켜서 상위에서 처리할 수 있도록
