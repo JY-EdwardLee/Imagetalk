@@ -59,13 +59,6 @@ pipeline {
                     ]
 
 
-                    // 초기 빌드 예외 처리
-                    def hasPrevCommit = sh(
-                        script: "git rev-parse HEAD~1 > /dev/null 2>&1",
-                        returnStatus: true
-                    ) == 0
-                    def diffTarget = hasPrevCommit ? "HEAD~1 HEAD" : "HEAD"
-
                     def parallelStages = [:]
 
                     services.each { svc ->
@@ -193,9 +186,6 @@ pipeline {
                                                         --name ${svc.name} \
                                                         --replicas ${svc.replicas} \
                                                         --mount type=bind,source=${ENV_PATH}/${svc.envFile},destination=/app/.env \
-                                                        --network ${svc.network} \
-                                                        --log-driver=loki \
-                                                        --log-opt loki-url="http://monito_loki:3100/loki/api/v1/push" \
                                                         --restart-max-attempts 3 \
                                                         --restart-delay 5s \
                                                         --restart-window 120s \
@@ -203,7 +193,7 @@ pipeline {
                                                         --update-max-failure-ratio 0 \
                                                         --update-monitor 5s \
                                                         -p ${svc.hostPort}:${svc.containerPort} \
-                                                        ${REGISTRY}/${svc.name}:latest
+                                                        ${REGISTRY}/${svc.name}:${svc.hash}
                                                 '
                                             """
                                         }
