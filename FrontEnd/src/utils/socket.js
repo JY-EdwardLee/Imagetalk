@@ -1,7 +1,7 @@
 import { io } from 'socket.io-client';
 
 // Socket.io 서버 URL 설정
-const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/socket.io';
+const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr';
 
 // Socket.io 클라이언트 인스턴스
 let socket = null;
@@ -18,11 +18,15 @@ export const initSocket = (options = {}) => {
    }
 
    socket = io(SOCKET_URL, {
+      path: '/socket.io', // Socket.io 경로 명시
       autoConnect: false, // 수동 연결 제어
       reconnection: true, // 자동 재연결
       reconnectionAttempts: 5, // 재연결 시도 횟수
       reconnectionDelay: 1000, // 재연결 대기 시간 (ms)
+      reconnectionDelayMax: 5000, // 최대 재연결 대기 시간
+      timeout: 20000, // 연결 타임아웃 (ms)
       transports: ['websocket', 'polling'], // 전송 방식
+      withCredentials: true, // 인증 정보 포함
       ...options,
    });
 
