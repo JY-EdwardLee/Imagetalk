@@ -37,40 +37,13 @@ const normalizeUser = u => {
 
 export const useUserStore = create((set, get) => ({
    me: (() => {
-      const u = loadJSON('user_me', {
-         user_id: 1,
-         email: 'me@example.com',
-         name: '김싸피',
-         nickname: '김싸피',
-         language: 'ko',
-         profile_image: '',
-         social_provider: '',
-         created_at: new Date().toISOString(),
-         updated_at: new Date().toISOString(),
-         is_deleted: false,
-      });
+      const u = loadJSON('user_me', null);
       return normalizeUser(u);
    })(),
 
    // 친구 목록 하드코딩
    friends: (() => {
-      const arr = loadJSON('user_friends', [
-         { user_id: 2, name: '강민우', email: 'lee@example.com', profile_image: '/src/assets/kang.png' },
-         { user_id: 3, name: '박유현', email: 'kim@example.com', profile_image: '/src/assets/park.png' },
-         {
-            user_id: 4,
-            name: '박작가',
-            email: 'park@example.com',
-            profile_image:
-               'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQQFy_4xu2FVU0ujcVLz-BMwCDn2CiQyy2kGg&s',
-         },
-         {
-            user_id: 5,
-            name: '사장님',
-            email: 'boss@example.com',
-            profile_image: 'https://ilovecharacter.com/news/data/20250501/p1065572674315832_650_thum.png',
-         },
-      ]);
+      const arr = loadJSON('user_friends', []);
       return Array.isArray(arr) ? arr.map(u => normalizeUser(u)) : [];
    })(),
 
@@ -113,6 +86,12 @@ export const useUserStore = create((set, get) => ({
       const next = [...friends, u];
       set({ friends: next });
       saveJSON('user_friends', next);
+   },
+
+   setFriends: users => {
+      const arr = Array.isArray(users) ? users.map(u => normalizeUser(u)).filter(Boolean) : [];
+      set({ friends: arr });
+      saveJSON('user_friends', arr);
    },
 
    removeFriend: user_id => {

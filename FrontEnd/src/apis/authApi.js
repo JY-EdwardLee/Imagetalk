@@ -81,3 +81,36 @@ export const getCurrentUser = async () => {
       throw error;
    }
 };
+
+/**
+ * 사용자 정보 조회
+ */
+export const getUserById = async (userId) => {
+   try {
+      const response = await fetch(`${API_BASE_URL}/auth/users/${encodeURIComponent(userId)}`, {
+         method: 'GET',
+         credentials: 'include',
+         headers: {
+            'Content-Type': 'application/json',
+         },
+      });
+
+      if (!response.ok) {
+         try {
+            const errorData = await response.json();
+            const detail = Array.isArray(errorData?.detail)
+               ? errorData.detail.map((d) => d?.msg).filter(Boolean).join(', ')
+               : errorData?.detail;
+            throw new Error(detail || '사용자 정보 조회 실패');
+         } catch (_) {
+            throw new Error('사용자 정보 조회 실패');
+         }
+      }
+
+      const data = await response.json();
+      return data;
+   } catch (error) {
+      console.error('사용자 프로필 조회 API 오류:', error);
+      throw error;
+   }
+};

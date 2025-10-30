@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.js';
+import { useUserStore } from '../../store/userStore';
 
 export default function GoogleCallback() {
    const navigate = useNavigate();
@@ -10,6 +11,7 @@ export default function GoogleCallback() {
    const setAuthenticated = useAuthStore(s => s.setAuthenticated);
    const setUser = useAuthStore(s => s.setUser);
    const redirectPath = useAuthStore(s => s.redirectPath);
+   const setMe = useUserStore(s => s.setMe);
 
    useEffect(() => {
       const processGoogleCallback = async () => {
@@ -53,6 +55,12 @@ export default function GoogleCallback() {
 
             // 사용자 정보 및 인증 상태 저장
             setUser(data.user);
+            // 전역 유저 스토어에도 동기화 (user_id 포함)
+            try {
+               if (data?.user) {
+                  setMe(data.user);
+               }
+            } catch {}
             setAuthenticated(true);
             setLoading(false);
             setStatus('ok');

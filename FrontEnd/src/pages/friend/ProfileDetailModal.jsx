@@ -115,7 +115,7 @@ const ProfileDetailModal = ({
               <button
                 className="profiledetail__btn"
                 style={{ color: "#e53935", borderColor: "#e53935" }}
-                onClick={() => onDeleteFriend(user?.user_id)}
+                onClick={() => onDeleteFriend(user?.friend_id)}
               >
                 친구 삭제
               </button>
