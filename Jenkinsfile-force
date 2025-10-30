@@ -203,7 +203,7 @@ pipeline {
                                                         --update-max-failure-ratio 0 \
                                                         --update-monitor 5s \
                                                         -p ${svc.hostPort}:${svc.containerPort} \
-                                                        ${REGISTRY}/${svc.name}:${svc.hash}
+                                                        ${REGISTRY}/${svc.name}:latest
                                                 '
                                             """
                                         }
