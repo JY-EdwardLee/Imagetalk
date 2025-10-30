@@ -10,7 +10,9 @@ import { useUserStore } from "../../store/userStore";
 import { io } from "socket.io-client";
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:8001';
-const API_URL = import.meta.env.VITE_API_URL || SOCKET_URL;
+const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || SOCKET_URL;
+
+const withSlash = (s) => (s?.endsWith('/') ? s : `${s}/`);
 
 const EMPTY_MESSAGES = [];
 
@@ -35,17 +37,12 @@ const ChatRoom = () => {
   const friends = useUserStore((s) => s.friends);
   const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
 
-  // Build API URL for REST fetches: /chat/projects/{project_id}/messages
   const getApiUrl = (project_id) => {
-    const base = API_URL; // http(s) base for REST
-    const url = new URL(`/chat/projects/${project_id}/messages`, base);
-    return url.toString();
+    return `${withSlash(API_URL)}chat/projects/${project_id}/messages`;
   };
 
   const getMembersUrl = (project_id) => {
-    const base = API_URL;
-    const url = new URL(`/chat/projects/${project_id}/members`, base);
-    return url.toString();
+    return `${withSlash(API_URL)}chat/projects/${project_id}/members`;
   };
 
   const resolveById = (uidRaw) => {
@@ -249,10 +246,13 @@ const ChatRoom = () => {
       } catch {}
     })();
 
-    const socket = io(SOCKET_URL, {
-      withCredentials: true,
+   const socket = io(SOCKET_URL, {
       path: '/socket.io',
-    });
+      withCredentials: true,
+      transports: ['websocket'],
+      reconnectionAttempts: 5,
+      timeout: 10000,
+   });
     socketRef.current = socket;
 
     // Join room with user info
@@ -302,7 +302,7 @@ const ChatRoom = () => {
       try { socket.disconnect(); } catch {}
       socketRef.current = null;
     };
-  }, [pid]);
+  }, [pid, myUserId]);
 
   const handleSend = () => {
     const content = input.trim();
