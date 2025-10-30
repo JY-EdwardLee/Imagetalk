@@ -9,7 +9,7 @@ import "./ChatRoom.css";
 import { useUserStore } from "../../store/userStore";
 import { io } from "socket.io-client";
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:8001';
+const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
 const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || SOCKET_URL;
 
 const withSlash = (s) => (s?.endsWith('/') ? s : `${s}/`);
@@ -248,19 +248,73 @@ const ChatRoom = () => {
 
    const socket = io(SOCKET_URL, {
       path: '/socket.io',
-      withCredentials: true,
-      transports: ['websocket'],
+      // 브라우저에서 credentials(쿠키) 전송을 잠시 비활성화
+      withCredentials: false,
+      // 서버가 직접 WS를 허용하지 않는 경우 폴링으로 연결 후 업그레이드
+      transports: ['websocket', 'polling'],
       reconnectionAttempts: 5,
       timeout: 10000,
    });
     socketRef.current = socket;
 
-    // Join room with user info
-    const userInfo = {
-      user_id: Number(myUserId),
-      name: useUserStore.getState().me?.nickname || useUserStore.getState().me?.name || '나',
-    };
-    socket.emit('join_room', { room: String(pid), user_info: userInfo });
+    socket.on('connect', () => {
+      const userInfo = {
+        user_id: Number(myUserId),
+        name:
+          useUserStore.getState().me?.nickname ||
+          useUserStore.getState().me?.name ||
+          '나',
+      };
+      socket.emit('join_room', { room: String(pid), user_info: userInfo });
+    });
+
+    socket.on('connect_error', (err) => {
+      console.error('[socket connect_error]', {
+        message: err?.message,
+        description: err?.description,
+        type: err?.type,
+        data: err?.data,
+        code: err?.code,
+      });
+    });
+    socket.on('error', (err) => {
+      console.error('[socket error]', err);
+    });
+    socket.on('disconnect', (reason) => {
+      console.warn('[socket disconnect]', reason);
+    });
+    socket.io.on('reconnect_attempt', (n) => {
+      console.log('[io reconnect_attempt]', n);
+    });
+    socket.io.on('reconnect', (n) => {
+      console.log('[io reconnect]', n);
+    });
+    socket.io.on('reconnect_error', (e) => {
+      console.error('[io reconnect_error]', e);
+    });
+    socket.io.on('reconnect_failed', () => {
+      console.error('[io reconnect_failed]');
+    });
+    socket.io.on('ping', () => {
+      console.log('[io ping]');
+    });
+    socket.io.on('pong', (latency) => {
+      console.log('[io pong]', latency, 'ms');
+    });
+    // Engine (low-level) diagnostics
+    try {
+      const engine = socket.io.engine;
+      console.log('[engine transport]', engine.transport?.name);
+      engine.on('upgrade', (t) => {
+        console.log('[engine upgrade]', t?.name);
+      });
+      engine.on('close', (reason) => {
+        console.warn('[engine close]', reason);
+      });
+      engine.on('error', (err) => {
+        console.error('[engine error]', err);
+      });
+    } catch {}
 
     // Message events
     socket.on('chat_message', (data) => {
