@@ -38,6 +38,7 @@ async def poll_consumer(consumer: KafkaConsumer, stop_event: asyncio.Event = Non
         stop_event = asyncio.Event()
     
     try:
+        print("폴링을 시작합니다.")
         while not stop_event.is_set():
             records = consumer.poll(timeout_ms=5000, max_records=500) # timeout, max_records
             if not records:
