@@ -38,7 +38,7 @@ export default function GoogleCallback() {
 
          // 백엔드로 code 전송하여 JWT 및 사용자 정보 받기
          try {
-            const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+            const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
             const response = await fetch(`${apiBaseUrl}/auth/google/token`, {
                method: 'POST',
                credentials: 'include',
@@ -70,7 +70,8 @@ export default function GoogleCallback() {
                   const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
                      method: 'GET',
                      credentials: 'include',
-                     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', Pragma: 'no-cache', ...getAuthHeaders() },
+                     cache: 'no-store',
                   });
                   if (meRes.ok) {
                      const me = await meRes.json();
