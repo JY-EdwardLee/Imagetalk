@@ -96,7 +96,6 @@ const ProfileDetailModal = ({
 
           {isSelf ? (
             <div className="profiledetail__actions">
-              <button className="profiledetail__btn">비밀번호 변경하기</button>
               <button
                 className="profiledetail__btn profiledetail__btn--primary"
                 onClick={() => onSaveSelf({ nickname: editNickname, profile_image: image })}
