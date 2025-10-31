@@ -45,6 +45,15 @@ class Settings(BaseSettings):
     NAVER_CLIENT_ID: str
     NAVER_CLIENT_SECRET: str
     NAVER_REDIRECT_URI: str
+
+    # 아바타/프로필 이미지 업로드 설정
+    # 컨테이너 내부 저장 경로 (영속 볼륨 마운트 대상)
+    AVATAR_DIR: str = "/app/storage/avatars"
+    # 정적 파일 접근 베이스 URL (FastAPI StaticFiles 마운트 경로와 일치)
+    AVATAR_BASE_URL: str = "http://localhost:8000/api/auth/static/avatars"
+    # 허용 확장자 및 최대 업로드 크기(MB)
+    ALLOWED_IMAGE_EXT: List[str] = ["png", "jpg", "webp"]
+    MAX_UPLOAD_SIZE_MB: int = 5
     
     class Config:
         # 여러 위치에서 .env 파일을 찾도록 설정 (Jenkins CI/CD 호환)
