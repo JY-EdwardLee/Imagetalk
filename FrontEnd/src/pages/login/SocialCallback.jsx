@@ -74,23 +74,29 @@ export default function SocialCallback() {
             if (access) tokenManager.setAccessToken(access);
             if (refresh) tokenManager.setRefreshToken(refresh);
 
-            // 사용자 저장 및 /auth/me 수화
-            if (data.user) {
-              setUser(data.user);
-              setMeFull(data.user);
-            } else {
-              try {
-                const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
-                  method: 'GET',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-                });
-                if (meRes.ok) {
-                  const meJson = await meRes.json();
-                  setUser(meJson);
-                  setMeFull(meJson);
-                }
-              } catch {}
+            // 항상 최신 사용자 정보 수화 (브라우저 캐시 회피)
+            let meJson = null;
+            try {
+              const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
+                method: 'GET',
+                credentials: 'include',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Cache-Control': 'no-cache',
+                  Pragma: 'no-cache',
+                  ...getAuthHeaders(),
+                },
+                cache: 'no-store',
+              });
+              if (meRes.ok) {
+                meJson = await meRes.json();
+              }
+            } catch {}
+
+            const finalUser = meJson || data.user || null;
+            if (finalUser) {
+              setUser(finalUser);
+              setMeFull(finalUser);
             }
 
             setAuthenticated(true);
