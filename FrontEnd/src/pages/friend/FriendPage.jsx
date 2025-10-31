@@ -9,7 +9,8 @@ import FriendList from './FriendList';
 import AddFriendModal from './AddFriendModal';
 import ProfileDetailModal from './ProfileDetailModal';
 import './FriendPage.css';
-import { getUserById } from '../../apis/authApi';
+import { getUserById, updateCurrentUser } from '../../apis/authApi';
+import { useAuthStore } from '../../store/auth';
 import { getFriendList, requestFriend, deleteFriend as apiDeleteFriend } from '../../apis/friendApi';
 
 const FriendPage = () => {
@@ -18,7 +19,8 @@ const FriendPage = () => {
    const setChatParticipants = useChatStore(s => s.setChatParticipants);
    // 내 프로필: 전역 userStore 사용
    const me = useUserStore(s => s.me);
-   const setMe = useUserStore(s => s.setMe);
+   const setMeFull = useUserStore(s => s.setMeFull);
+   const setAuthUser = useAuthStore(s => s.setUser);
    const cacheProfile = useUserStore(s => s.cacheProfile);
    const addFriendStore = useUserStore(s => s.addFriend);
    const storeFriends = useUserStore(s => s.friends);
@@ -49,8 +51,8 @@ const FriendPage = () => {
       setFriendsLocal(storeFriends);
    }, [storeFriends]);
 
-   const [loadingProfile, setLoadingProfile] = useState(false);
-   const [adding, setAdding] = useState(false);
+   const [, setLoadingProfile] = useState(false);
+   const [, setAdding] = useState(false);
 
    const [query, setQuery] = useState('');
    const [addOpen, setAddOpen] = useState(false);
@@ -129,10 +131,18 @@ const FriendPage = () => {
                user={detailUser.user}
                isSelf={detailUser.isSelf}
                onClose={() => setDetailUser(null)}
-               onSaveSelf={data => {
-                  // data: { name, profile_image } -> store 저장 및 로컬스토리지 반영
-                  setMe(data);
-                  setDetailUser(null);
+               onSaveSelf={async ({ nickname, profile_image }) => {
+                  // 서버에 프로필 저장 후, 응답으로 전역 스토어 갱신
+                  try {
+                     const updated = await updateCurrentUser({ nickname, profile_image });
+                     // 전역 스토어 동기화
+                     setMeFull(updated);
+                     setAuthUser(updated);
+                     setDetailUser(null);
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '프로필 저장 실패');
+                  }
                }}
                onDeleteFriend={async friend_id => {
                   if (!friend_id) return;
