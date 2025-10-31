@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:8080/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
 
 // Axios 인스턴스 생성
 const api = axios.create({
@@ -21,6 +21,11 @@ export const tokenManager = {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
    },
+};
+
+export const getAuthHeaders = () => {
+  const token = tokenManager.getAccessToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
 // 토큰 갱신 중복 방지를 위한 플래그
@@ -96,18 +101,16 @@ api.interceptors.response.use(
                { withCredentials: true },
             );
 
-            const { accessToken, refreshToken: newRefreshToken } = response.data;
+            const { accessToken, refreshToken: newRefreshToken } = response.data || {};
 
-            tokenManager.setAccessToken(accessToken);
-            if (newRefreshToken) {
-               tokenManager.setRefreshToken(newRefreshToken);
-            }
+            if (accessToken) tokenManager.setAccessToken(accessToken);
+            if (newRefreshToken) tokenManager.setRefreshToken(newRefreshToken);
 
             // 대기 중인 요청들 처리
             processQueue(null, accessToken);
 
             // 원래 요청 재시도
-            originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+            if (accessToken) originalRequest.headers.Authorization = `Bearer ${accessToken}`;
             return api(originalRequest);
          } catch (refreshError) {
             // 토큰 갱신 실패 시 로그아웃
@@ -132,7 +135,7 @@ export const handleApiError = error => {
 
       switch (status) {
          case 400:
-            return { message: data.message || '잘못된 요청입니다.', status };
+            return { message: data?.message || '잘못된 요청입니다.', status };
          case 401:
             return { message: '인증이 필요합니다.', status };
          case 403:
@@ -142,7 +145,7 @@ export const handleApiError = error => {
          case 500:
             return { message: '서버 오류가 발생했습니다.', status };
          default:
-            return { message: data.message || '오류가 발생했습니다.', status };
+            return { message: data?.message || '오류가 발생했습니다.', status };
       }
    } else if (error.request) {
       // 요청은 보냈지만 응답을 받지 못한 경우
