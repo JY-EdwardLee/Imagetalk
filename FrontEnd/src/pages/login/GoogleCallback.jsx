@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.js';
 import { useUserStore } from '../../store/userStore';
+import { tokenManager, getAuthHeaders } from '../../apis/Baseapi';
 
 export default function GoogleCallback() {
    const navigate = useNavigate();
@@ -12,6 +13,7 @@ export default function GoogleCallback() {
    const setUser = useAuthStore(s => s.setUser);
    const redirectPath = useAuthStore(s => s.redirectPath);
    const setMe = useUserStore(s => s.setMe);
+   const setMeFull = useUserStore(s => s.setMeFull);
 
    useEffect(() => {
       const processGoogleCallback = async () => {
@@ -53,14 +55,30 @@ export default function GoogleCallback() {
 
             const data = await response.json();
 
+            // 토큰 저장 (백엔드 필드명 유연 처리)
+            const access = data.access_token || data.accessToken;
+            const refresh = data.refresh_token || data.refreshToken;
+            if (access) tokenManager.setAccessToken(access);
+            if (refresh) tokenManager.setRefreshToken(refresh);
+
             // 사용자 정보 및 인증 상태 저장
-            setUser(data.user);
-            // 전역 유저 스토어에도 동기화 (user_id 포함)
-            try {
-               if (data?.user) {
-                  setMe(data.user);
-               }
-            } catch {}
+            if (data?.user) {
+               setUser(data.user);
+               try { setMeFull?.(data.user); } catch {}
+            } else {
+               try {
+                  const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
+                     method: 'GET',
+                     credentials: 'include',
+                     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                  });
+                  if (meRes.ok) {
+                     const me = await meRes.json();
+                     setUser(me);
+                     try { setMeFull?.(me); } catch {}
+                  }
+               } catch {}
+            }
             setAuthenticated(true);
             setLoading(false);
             setStatus('ok');
@@ -76,7 +94,7 @@ export default function GoogleCallback() {
       };
 
       processGoogleCallback();
-   }, [setAuthenticated, setLoading, setUser]);
+   }, [setAuthenticated, setLoading, setUser, setMeFull]);
 
    useEffect(() => {
       if (status === 'state_mismatch' || status === 'no_code' || status === 'error') {
