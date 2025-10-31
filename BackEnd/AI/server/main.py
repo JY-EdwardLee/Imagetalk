@@ -5,125 +5,49 @@ import requests
 from datetime import datetime
 from typing import Dict, List, Optional
 
-mcp = FastMCP(name="schedule_agent")
+mcp = FastMCP(name="schedule_agent", transport="httpless")
 
 @mcp.tool
-def analyze_meeting_transcript(transcript: str, project_id: int, user_id: int) -> Dict:
+def create_schedule(
+    project_id: int,
+    user_id: int,
+    name: str,
+    description: str,
+    start_date: str,
+    end_date: str = None,
+    schedule_type: str = "task",
+    kafka_producer_url: str = "http://localhost:8001"
+) -> Dict:
     """
-    회의 대화/녹취록을 분석하여 일정 관련 정보를 추출합니다.
+    일정을 생성합니다.
+    Claude가 회의록을 분석하여 적절한 파라미터를 제공합니다.
     
     Args:
-        transcript: 회의 대화 내용 (텍스트)
         project_id: 프로젝트 ID
         user_id: 사용자 ID
-    
-    Returns:
-        추출된 일정 정보들의 리스트
-    """
-    print(f"회의록 분석 시작 - Project: {project_id}, User: {user_id}")
-    
-    # 일정 관련 키워드 패턴
-    schedule_patterns = {
-        'date': r'(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}월\s*\d{1,2}일|다음주|이번주|내일|모레)',
-        'time': r'(\d{1,2}:\d{2}|\d{1,2}시|\d{1,2}시\s*\d{1,2}분)',
-        'meeting': r'(회의|미팅|만남|논의|검토|발표|프레젠테이션)',
-        'deadline': r'(마감|완료|제출|납기|데드라인)',
-        'task': r'(작업|업무|개발|구현|설계|테스트|배포)'
-    }
-    
-    extracted_schedules = []
-    lines = transcript.split('\n')
-    
-    for line in lines:
-        line = line.strip()
-        if not line:
-            continue
-            
-        # 날짜 패턴 찾기
-        date_matches = re.findall(schedule_patterns['date'], line, re.IGNORECASE)
-        time_matches = re.findall(schedule_patterns['time'], line, re.IGNORECASE)
-        
-        # 일정 관련 내용이 있는 경우
-        if date_matches or any(re.search(pattern, line, re.IGNORECASE) for pattern in schedule_patterns.values()):
-            schedule_item = {
-                'content': line,
-                'dates': date_matches,
-                'times': time_matches,
-                'type': 'meeting' if re.search(schedule_patterns['meeting'], line, re.IGNORECASE) else 'task'
-            }
-            extracted_schedules.append(schedule_item)
-    
-    result = {
-        'project_id': project_id,
-        'user_id': user_id,
-        'extracted_count': len(extracted_schedules),
-        'schedules': extracted_schedules
-    }
-    
-    print(f"분석 완료 - {len(extracted_schedules)}개의 일정 항목 발견")
-    return result
-
-@mcp.tool
-def extract_schedule_items(meeting_analysis: Dict) -> List[Dict]:
-    """
-    분석된 회의 내용에서 구조화된 일정 데이터를 생성합니다.
-    
-    Args:
-        meeting_analysis: analyze_meeting_transcript의 결과
-    
-    Returns:
-        구조화된 일정 데이터 리스트
-    """
-    print("일정 항목 구조화 시작")
-    
-    structured_schedules = []
-    
-    for item in meeting_analysis.get('schedules', []):
-        # 기본 일정 구조 생성
-        schedule = {
-            'project_id': meeting_analysis['project_id'],
-            'user_id': meeting_analysis['user_id'],
-            'name': '',
-            'description': item['content'],
-            'start_date': None,
-            'end_date': None,
-            'type': item['type']
-        }
-        
-        # 제목 추출 (첫 10단어 또는 첫 문장)
-        content_words = item['content'].split()
-        if len(content_words) > 10:
-            schedule['name'] = ' '.join(content_words[:10]) + '...'
-        else:
-            schedule['name'] = item['content']
-        
-        # 날짜 정보 처리 (간단한 예시)
-        if item['dates']:
-            # 실제로는 더 정교한 날짜 파싱이 필요
-            schedule['start_date'] = datetime.now().isoformat()
-            schedule['end_date'] = datetime.now().isoformat()
-        
-        structured_schedules.append(schedule)
-    
-    print(f"구조화 완료 - {len(structured_schedules)}개의 일정 생성")
-    return structured_schedules
-
-@mcp.tool
-def create_schedule_from_meeting(schedule_data: Dict, kafka_producer_url: str = "http://localhost:8001") -> Dict:
-    """
-    회의에서 추출된 일정 정보를 스케줄 시스템에 생성합니다.
-    
-    Args:
-        schedule_data: 일정 데이터 (project_id, user_id, name, description, start_date, end_date)
+        name: 일정 제목
+        description: 일정 설명
+        start_date: 시작일 (ISO 8601 형식: YYYY-MM-DDTHH:MM:SS)
+        end_date: 종료일 (선택, ISO 8601 형식)
+        schedule_type: 일정 유형 ("meeting" 또는 "task")
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
     
     Returns:
         생성 결과
     """
-    print(f"일정 생성 요청 - {schedule_data.get('name', 'Unknown')}")
+    print(f"일정 생성 요청 - {name}")
+    
+    schedule_data = {
+        "project_id": project_id,
+        "user_id": user_id,
+        "name": name,
+        "description": description,
+        "start_date": start_date,
+        "end_date": end_date or start_date,
+        "type": schedule_type
+    }
     
     try:
-        # 스케줄 프로듀서 API 호출
         response = requests.post(
             f"{kafka_producer_url}/schedule/create",
             json=schedule_data,
@@ -133,29 +57,164 @@ def create_schedule_from_meeting(schedule_data: Dict, kafka_producer_url: str = 
         if response.status_code == 200:
             result = {
                 'success': True,
-                'message': f"일정 '{schedule_data.get('name')}' 생성 요청 완료",
+                'message': f"일정 '{name}' 생성 완료",
+                'schedule_id': response.json().get('schedule_id'),
                 'schedule_data': schedule_data
             }
-            print(f"일정 생성 성공: {schedule_data.get('name')}")
+            print(f"✓ 일정 생성 성공: {name}")
         else:
             result = {
                 'success': False,
-                'message': f"일정 생성 실패: {response.status_code}",
+                'message': f"일정 생성 실패 (HTTP {response.status_code})",
                 'error': response.text
             }
-            print(f"일정 생성 실패: {response.status_code}")
+            print(f"✗ 일정 생성 실패: {response.status_code}")
         
         return result
         
     except Exception as e:
         error_result = {
             'success': False,
-            'message': f"일정 생성 중 오류 발생: {str(e)}",
+            'message': f"일정 생성 중 오류: {str(e)}",
             'schedule_data': schedule_data
         }
-        print(f"일정 생성 오류: {str(e)}")
+        print(f"✗ 오류 발생: {str(e)}")
         return error_result
 
+
+@mcp.tool
+def create_multiple_schedules(
+    schedules: List[Dict],
+    kafka_producer_url: str = "http://localhost:8001"
+) -> Dict:
+    """
+    여러 개의 일정을 한 번에 생성합니다.
+    Claude가 회의록에서 여러 일정을 추출한 경우 사용합니다.
+    
+    Args:
+        schedules: 일정 데이터 리스트. 각 항목은 다음 필드 포함:
+            - project_id: 프로젝트 ID
+            - user_id: 사용자 ID  
+            - name: 일정 제목
+            - description: 일정 설명
+            - start_date: 시작일 (ISO 8601)
+            - end_date: 종료일 (선택)
+            - type: 일정 유형 ("meeting" 또는 "task")
+        kafka_producer_url: 스케줄 프로듀서 서비스 URL
+    
+    Returns:
+        각 일정의 생성 결과
+    """
+    print(f"다중 일정 생성 요청 - {len(schedules)}개")
+    
+    results = {
+        'total': len(schedules),
+        'success_count': 0,
+        'failed_count': 0,
+        'details': []
+    }
+    
+    for schedule in schedules:
+        try:
+            response = requests.post(
+                f"{kafka_producer_url}/schedule/create",
+                json=schedule,
+                headers={"Content-Type": "application/json"}
+            )
+            
+            if response.status_code == 200:
+                results['success_count'] += 1
+                results['details'].append({
+                    'name': schedule.get('name'),
+                    'success': True,
+                    'schedule_id': response.json().get('schedule_id')
+                })
+                print(f"✓ {schedule.get('name')} 생성 성공")
+            else:
+                results['failed_count'] += 1
+                results['details'].append({
+                    'name': schedule.get('name'),
+                    'success': False,
+                    'error': response.text
+                })
+                print(f"✗ {schedule.get('name')} 생성 실패")
+                
+        except Exception as e:
+            results['failed_count'] += 1
+            results['details'].append({
+                'name': schedule.get('name'),
+                'success': False,
+                'error': str(e)
+            })
+            print(f"✗ {schedule.get('name')} 오류: {str(e)}")
+    
+    results['message'] = f"{results['success_count']}개 성공, {results['failed_count']}개 실패"
+    print(f"다중 일정 생성 완료 - {results['message']}")
+    
+    return results
+
+
+@mcp.tool
+def get_schedules(
+    project_id: int = None,
+    user_id: int = None,
+    start_date: str = None,
+    end_date: str = None,
+    kafka_producer_url: str = "http://localhost:8001"
+) -> Dict:
+    """
+    일정 목록을 조회합니다.
+    
+    Args:
+        project_id: 프로젝트 ID (선택)
+        user_id: 사용자 ID (선택)
+        start_date: 조회 시작일 (선택, ISO 8601)
+        end_date: 조회 종료일 (선택, ISO 8601)
+        kafka_producer_url: 스케줄 프로듀서 서비스 URL
+    
+    Returns:
+        일정 목록
+    """
+    print(f"일정 조회 요청 - Project: {project_id}, User: {user_id}")
+    
+    params = {}
+    if project_id:
+        params['project_id'] = project_id
+    if user_id:
+        params['user_id'] = user_id
+    if start_date:
+        params['start_date'] = start_date
+    if end_date:
+        params['end_date'] = end_date
+    
+    try:
+        response = requests.get(
+            f"{kafka_producer_url}/schedule/list",
+            params=params
+        )
+        
+        if response.status_code == 200:
+            schedules = response.json()
+            print(f"✓ 일정 조회 성공: {len(schedules)}개")
+            return {
+                'success': True,
+                'count': len(schedules),
+                'schedules': schedules
+            }
+        else:
+            print(f"✗ 일정 조회 실패: {response.status_code}")
+            return {
+                'success': False,
+                'message': f"조회 실패 (HTTP {response.status_code})",
+                'error': response.text
+            }
+            
+    except Exception as e:
+        print(f"✗ 조회 오류: {str(e)}")
+        return {
+            'success': False,
+            'message': f"조회 중 오류: {str(e)}"
+        }
 if __name__ == "__main__":
     mcp.run(
         transport="streamable-http",
