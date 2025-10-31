@@ -4,6 +4,11 @@ import json
 import requests
 from datetime import datetime
 from typing import Dict, List, Optional
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+KAFKA_PRODUCER_URL = os.getenv("KAFKA_PRODUCER_URL")
 
 mcp = FastMCP(name="schedule_agent", transport="httpless")
 
@@ -16,7 +21,7 @@ def create_schedule(
     start_date: str,
     end_date: str = None,
     schedule_type: str = "task",
-    kafka_producer_url: str = "http://localhost:8001"
+    kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
     """
     일정을 생성합니다.
@@ -85,7 +90,7 @@ def create_schedule(
 @mcp.tool
 def create_multiple_schedules(
     schedules: List[Dict],
-    kafka_producer_url: str = "http://localhost:8001"
+    kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
     """
     여러 개의 일정을 한 번에 생성합니다.
@@ -160,7 +165,7 @@ def get_schedules(
     user_id: int = None,
     start_date: str = None,
     end_date: str = None,
-    kafka_producer_url: str = "http://localhost:8001"
+    kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
     """
     일정 목록을 조회합니다.
