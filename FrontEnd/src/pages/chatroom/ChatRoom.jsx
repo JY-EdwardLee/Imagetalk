@@ -122,6 +122,17 @@ const ChatRoom = () => {
     return out;
   }, [chat?.type, headerTitle, messages, myUserId, me, profiles, friends]);
 
+  // DM helpers
+  const isDM = chat?.type === 'dm';
+  const counterpartId = useMemo(() => {
+    const other = (participants || []).find((p) => Number(p.id) !== Number(myUserId));
+    return other ? Number(other.id) : null;
+  }, [participants, myUserId]);
+  const dmRoom = useMemo(() => {
+    if (!isDM || !myUserId || !counterpartId) return null;
+    return `direct_${Number(myUserId)}_${Number(counterpartId)}`;
+  }, [isDM, myUserId, counterpartId]);
+
    const formatDateKey = iso => {
       const d = new Date(iso || Date.now());
       if (isNaN(d)) return 'unknown';
@@ -274,7 +285,15 @@ const ChatRoom = () => {
           useUserStore.getState().me?.name ||
           '나',
       };
-      socket.emit('join_room', { room: String(pid), user_info: userInfo });
+      if (isDM && counterpartId) {
+        socket.emit('join_direct_chat', {
+          user_id: Number(myUserId),
+          friend_id: Number(counterpartId),
+          name: userInfo.name,
+        });
+      } else {
+        socket.emit('join_room', { room: String(pid), user_info: userInfo });
+      }
     });
 
     socket.on('connect_error', (err) => {
@@ -344,6 +363,32 @@ const ChatRoom = () => {
       useChatStore.getState().addMessage(pid, normalized);
     });
 
+    // Typed payloads from server (e.g., DM)
+    socket.on('message', (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.type === 'connection_established') return;
+      if (payload.type === 'image_processing') return;
+      if (payload.type === 'error') {
+        console.error('[socket error]', payload.message);
+        return;
+      }
+      if (payload.type === 'message') {
+        const mid = payload?.message_id ?? Date.now();
+        const normalized = {
+          message_id: mid,
+          project_id: Number(pid),
+          sender_id: payload.user_id,
+          content: payload.content,
+          message_type: payload.message_type,
+          canvas_id: payload.canvas_id ?? null,
+          file_url: payload.message_type === 'IMAGE' ? (payload.file_url || payload.content) : undefined,
+          created_at: payload.timestamp,
+          updated_at: payload.timestamp,
+        };
+        useChatStore.getState().addMessage(pid, normalized);
+      }
+    });
+
     socket.on('image_processing', () => {
       // optionally show loader
     });
@@ -365,14 +410,14 @@ const ChatRoom = () => {
       try { socket.disconnect(); } catch {}
       socketRef.current = null;
     };
-  }, [pid, myUserId]);
+  }, [pid, myUserId, isDM, dmRoom, counterpartId]);
 
   const handleSend = () => {
     const content = input.trim();
     if (!content || !socketRef.current) return;
     try {
       socketRef.current.emit('send_message', {
-        room: String(pid),
+        room: isDM && dmRoom ? dmRoom : String(pid),
         message_data: {
           user_id: Number(myUserId),
           message_type: 'TEXT',
@@ -434,7 +479,7 @@ const ChatRoom = () => {
 
     try {
       socketRef.current.emit('send_message', {
-        room: String(pid),
+        room: isDM && dmRoom ? dmRoom : String(pid),
         message_data: {
           user_id: Number(myUserId),
           message_type: 'IMAGE',
@@ -489,99 +534,104 @@ const ChatRoom = () => {
      if (!imageSrc) return;
      // If canvas_id exists, go to canvas page. Otherwise, show preview.
      if (msg?.canvas_id != null) {
-       useDrawingStore.getState().setCanvasImageUrl(imageSrc);
-       navigate('/canvas');
-     } else {
-       setSelectedImage(imageSrc);
-     }
+      useDrawingStore.getState().setCanvasImageUrl(imageSrc);
+      navigate(`/canvas/${msg.canvas_id}`);
+    } else {
+      setSelectedImage(imageSrc);
+    }
   };
-   const closeImage = () => setSelectedImage(null);
+  const closeImage = () => setSelectedImage(null);
 
-   if (!pid) {
-      return (
-         <div className="chatroom" style={{ padding: 16 }}>
-            잘못된 채팅방입니다. 채팅 목록에서 방을 선택해 주세요.
-         </div>
-      );
-   }
-
-   return (
-      <div className="chatroom">
-         <div className="chatroom__header">
-            <Link to="/chatlist" aria-label="back" className="chatroom__back">
-               ←
-            </Link>
-            <div className="chatroom__title">{headerTitle}</div>
-            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">
-               ≡
-            </button>
-            <ChatSidePanel
-               open={menuOpen}
-               title={headerTitle}
-               myUserId={myUserId}
-               participants={participants}
-               onClose={() => setMenuOpen(false)}
-               projectId={Number(projectId)}
-            />
-         </div>
-
-         <div className="chatroom__body">
-            {renderItems.map(it =>
-               it.type === 'sep' ? (
-                  <div key={it.key} className="chatroom__date-sep">
-                     <span className="chatroom__date-sep-label">{it.label}</span>
-                  </div>
-               ) : (
-                  <ChatBubble
-                     key={it.key}
-                     message={it.msg}
-                     isMine={it.msg.sender_id === myUserId}
-                     name={it.msg.sender_name}
-                     avatarUrl={it.msg.sender_avatar}
-                     onImageClick={openImage}
-                  />
-               ),
-            )}
-         </div>
-
-         <div className="chatroom__field">
-            <ChatField
-               value={input}
-               onChange={setInput}
-               onSend={handleSend}
-               onSendImage={handleSendImage}
-               placeholder="메시지 입력"
-            />
-         </div>
-
-         {selectedImage && (
-            <div
-               onClick={closeImage}
-               style={{
-                  position: 'fixed',
-                  inset: 0,
-                  background: 'rgba(0,0,0,0.8)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  zIndex: 1000,
-                  cursor: 'zoom-out',
-               }}>
-               <img
-                  src={selectedImage}
-                  alt="preview"
-                  style={{
-                     maxWidth: '90vw',
-                     maxHeight: '90vh',
-                     borderRadius: 8,
-                     boxShadow: '0 8px 24px rgba(0,0,0,0.6)',
-                  }}
-                  onClick={e => e.stopPropagation()}
-               />
-            </div>
-         )}
+  if (!pid) {
+    return (
+      <div className="chatroom" style={{ padding: 16 }}>
+        잘못된 채팅방입니다. 채팅 목록에서 방을 선택해 주세요.
       </div>
-   );
+    );
+  }
+
+  return (
+    <div className="chatroom">
+      <div className="chatroom__header">
+        <Link to="/chatlist" aria-label="back" className="chatroom__back">
+          ←
+        </Link>
+        <div className="chatroom__title">{headerTitle}</div>
+        <button
+          aria-label="menu"
+          onClick={() => setMenuOpen((v) => !v)}
+          className="chatroom__menu"
+        >
+          ≡
+        </button>
+        <ChatSidePanel
+          open={menuOpen}
+          title={headerTitle}
+          myUserId={myUserId}
+          participants={participants}
+          onClose={() => setMenuOpen(false)}
+          projectId={Number(projectId)}
+        />
+      </div>
+
+      <div className="chatroom__body">
+        {renderItems.map((it) =>
+          it.type === 'sep' ? (
+            <div key={it.key} className="chatroom__date-sep">
+              <span className="chatroom__date-sep-label">{it.label}</span>
+            </div>
+          ) : (
+            <ChatBubble
+              key={it.key}
+              message={it.msg}
+              isMine={Number(it.msg.sender_id) === Number(myUserId)}
+              name={it.msg.sender_name}
+              avatarUrl={it.msg.sender_avatar}
+              onImageClick={openImage}
+            />
+          )
+        )}
+      </div>
+
+      <div className="chatroom__field">
+        <ChatField
+          value={input}
+          onChange={setInput}
+          onSend={handleSend}
+          onSendImage={handleSendImage}
+          placeholder="메시지 입력"
+        />
+      </div>
+
+      {selectedImage && (
+        <div
+          onClick={closeImage}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            cursor: 'zoom-out',
+          }}
+        >
+          <img
+            src={selectedImage}
+            alt="preview"
+            style={{
+              maxWidth: '90vw',
+              maxHeight: '90vh',
+              borderRadius: 8,
+              boxShadow: '0 8px 24px rgba(0,0,0,0.6)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default ChatRoom;
