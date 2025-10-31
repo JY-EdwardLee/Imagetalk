@@ -18,7 +18,7 @@ const ProfileDetailModal = ({
   onDeleteFriend = () => {},
   onStartDM = () => {},
 }) => {
-  const email = user?.email || "";
+  const email = user?.email || user?.user_info?.email || "";
   const name = user?.name || "";
   const nickname = user?.nickname || name;
   const currentImage = user?.profile_image || "";
