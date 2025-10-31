@@ -78,6 +78,12 @@ export const useUserStore = create((set, get) => ({
       saveJSON('user_me', next);
    },
 
+   setMeFull: user => {
+      const next = normalizeUser(user);
+      set({ me: next });
+      saveJSON('user_me', next);
+   },
+
    addFriend: user => {
       const { friends } = get();
       const u = normalizeUser(user);
@@ -119,5 +125,15 @@ export const useUserStore = create((set, get) => ({
       const next = { ...me, is_deleted: true, updated_at: new Date().toISOString() };
       set({ me: next });
       saveJSON('user_me', next);
+   },
+
+   resetAll: () => {
+      set({ me: null, friends: [], profiles: {}, presence: {} });
+      try {
+         localStorage.removeItem('user_me');
+         localStorage.removeItem('user_friends');
+         localStorage.removeItem('user_profiles');
+         localStorage.removeItem('user_presence');
+      } catch {}
    },
 }));

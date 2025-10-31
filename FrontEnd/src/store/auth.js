@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { tokenManager } from "../apis/Baseapi";
+import { useUserStore } from "./userStore";
 
 export const useAuthStore = create((set) => ({
   isAuthenticated: false,
@@ -11,5 +13,9 @@ export const useAuthStore = create((set) => ({
   setLoading: (v) => set({ loading: v }),
   setError: (e) => set({ error: e }),
   setRedirectPath: (p) => set({ redirectPath: p || "/chatlist" }),
-  logout: () => set({ isAuthenticated: false, user: null }),
+  logout: () => {
+    try { tokenManager.clearTokens(); } catch {}
+    try { useUserStore.getState().resetAll(); } catch {}
+    set({ isAuthenticated: false, user: null });
+  },
 }));

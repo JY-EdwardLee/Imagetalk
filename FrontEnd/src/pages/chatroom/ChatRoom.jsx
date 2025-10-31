@@ -8,6 +8,7 @@ import ChatSidePanel from "./ChatSidePanel";
 import "./ChatRoom.css";
 import { useUserStore } from "../../store/userStore";
 import { io } from "socket.io-client";
+import { getAuthHeaders } from "../../apis/Baseapi";
 
 const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
 const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || SOCKET_URL;
@@ -207,7 +208,11 @@ const ChatRoom = () => {
     // Initial REST load to hydrate from server
     (async () => {
       try {
-        const res = await fetch(getApiUrl(pid));
+        const res = await fetch(getApiUrl(pid), {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        });
         if (!res.ok) throw new Error('failed');
         const data = await res.json();
         const list = Array.isArray(data?.messages) ? data.messages : [];
@@ -227,7 +232,11 @@ const ChatRoom = () => {
       } catch {}
 
       try {
-        const res2 = await fetch(getMembersUrl(pid));
+        const res2 = await fetch(getMembersUrl(pid), {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        });
         if (!res2.ok) throw new Error('failed');
         const data2 = await res2.json();
         const members = Array.isArray(data2?.members) ? data2.members : [];
@@ -388,7 +397,11 @@ const ChatRoom = () => {
    // Reconcile shortly after send
    setTimeout(async () => {
      try {
-       const res = await fetch(getApiUrl(pid));
+       const res = await fetch(getApiUrl(pid), {
+         method: 'GET',
+         credentials: 'include',
+         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+       });
        if (!res.ok) return;
        const data = await res.json();
        const list = Array.isArray(data?.messages) ? data.messages : [];
@@ -448,7 +461,11 @@ const ChatRoom = () => {
    // Reconcile to fetch server-side finalized URL/canvas_id
    setTimeout(async () => {
      try {
-       const res = await fetch(getApiUrl(pid));
+       const res = await fetch(getApiUrl(pid), {
+         method: 'GET',
+         credentials: 'include',
+         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+       });
        if (!res.ok) return;
        const data = await res.json();
        const list = Array.isArray(data?.messages) ? data.messages : [];
