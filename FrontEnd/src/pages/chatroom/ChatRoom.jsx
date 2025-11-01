@@ -472,7 +472,7 @@ const ChatRoom = () => {
     const content = input.trim();
     if (!content || !socketRef.current) return;
     try {
-      if (isDM && !roomKey) {
+      if (isDM && !dmRoomState) {
         // Join first, then send after ack
         if (!parsedCounterpartId) return;
         pendingTextRef.current = content;
@@ -486,9 +486,11 @@ const ChatRoom = () => {
         socketRef.current.emit('join_direct_chat', payload);
         return;
       }
-      if (isDM && roomKey) {
+      if (isDM && dmRoomState) {
+        const room = String(dmRoomState);
+        console.log('[send_message DM]', { room });
         socketRef.current.emit('send_message', {
-          room: String(roomKey),
+          room,
           message_data: {
             user_id: Number(myUserId),
             message_type: 'TEXT',
@@ -560,7 +562,7 @@ const handleSendImage = (dataUrl) => {
   const fileName = `image.${ext}`;
 
   try {
-    if (isDM && !roomKey) {
+    if (isDM && !dmRoomState) {
       if (!parsedCounterpartId) return;
       // queue and join first
       pendingImageRef.current = { header, base64, fileName, ext };
@@ -574,9 +576,11 @@ const handleSendImage = (dataUrl) => {
       socketRef.current.emit('join_direct_chat', payload);
       return;
     }
-    if (isDM && roomKey) {
+    if (isDM && dmRoomState) {
+      const room = String(dmRoomState);
+      console.log('[send_message DM image]', { room });
       socketRef.current.emit('send_message', {
-        room: String(roomKey),
+        room,
         message_data: {
           user_id: Number(myUserId),
           message_type: 'IMAGE',
