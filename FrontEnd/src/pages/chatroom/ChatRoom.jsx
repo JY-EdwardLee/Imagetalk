@@ -28,13 +28,14 @@ const ChatRoom = () => {
   const storageImages = useChatStore((s) => s.storageImages);
   // DM helpers (early): decide if DM and compute dmRoom first to avoid TDZ
   const isDM = (typeof projectId === 'string' && projectId.startsWith('direct_')) || false;
-  const [dmRoomState, setDmRoomState] = useState(null); // keep earlier since used by dmRoom
+  // For backend compliance: map DM to numeric project project_id
+  const [dmProjectId, setDmProjectId] = useState(null);
   const dmRoom = useMemo(() => {
     if (!isDM) return null;
-    if (dmRoomState) return String(dmRoomState);
     const idFromRoute = typeof projectId === 'string' && projectId.startsWith('direct_') ? String(projectId) : null;
     return idFromRoute;
-  }, [isDM, dmRoomState, projectId]);
+  }, [isDM, projectId]);
+
   const chat = useChatStore((s) => {
     const targetId = isDirectId ? String(dmRoom || String(projectId)) : String(pid);
     return s.chats.find((c) => String(c.id) === targetId);
@@ -43,14 +44,13 @@ const ChatRoom = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   const socketRef = useRef(null);
-  // Queue for DM first-send until join ack arrives
-  const pendingTextRef = useRef(null);
-  const pendingImageRef = useRef(null);
+  // (no pending queue needed when using project-based DM)
+
   // Lightweight toast
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
   const showToast = (msg, ms = 1500) => {
-    try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch (e) { void e }
+    try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch (e) { /* ignore */ }
     setToast(String(msg || ''));
     toastTimerRef.current = setTimeout(() => setToast(null), ms);
   };
@@ -168,7 +168,13 @@ const ChatRoom = () => {
     return null;
   }, [counterpartId, dmRoom, myUserId]);
 
-  const roomKey = useMemo(() => (isDM ? (dmRoom ? String(dmRoom) : null) : String(pid || '')), [isDM, dmRoom, pid]);
+  const roomKey = useMemo(
+    () => (isDM
+      ? (dmProjectId != null ? String(dmProjectId) : (dmRoom ? String(dmRoom) : null))
+      : String(pid || '')
+    ),
+    [isDM, dmProjectId, dmRoom, pid]
+  );
 
   // Actual messages for rendering and reconciliation: prefer roomKey, fallback to routeKey
   const messages = useChatStore((s) => {
@@ -287,7 +293,29 @@ const ChatRoom = () => {
       useChatStore.getState().ensureMessages(roomKey);
    }, [roomKey]);
 
-   // socket.io lifecycle effect (depend only on pid)
+   // Ensure DM has a backing numeric project_id (create or reuse existing)
+  useEffect(() => {
+    if (!isDM) return;
+    if (!parsedCounterpartId) return;
+    (async () => {
+      try {
+        const base = withSlash(API_URL);
+        const url = `${base}chat/direct-chat?user_id=${Number(myUserId)}&friend_id=${Number(parsedCounterpartId)}`;
+        const res = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() } });
+        if (!res.ok) {
+          const txt = await res.text().catch(() => '');
+          console.warn('[dm project ensure failed]', res.status, txt);
+          showToast('DM 방 준비에 실패했습니다.');
+          return;
+        }
+        const data = await res.json();
+        const proj = Number(data?.project_id);
+        if (Number.isFinite(proj)) setDmProjectId(proj);
+      } catch (e) { console.warn('[dm project ensure error]', e); }
+    })();
+  }, [isDM, parsedCounterpartId, myUserId]);
+
+  // socket.io lifecycle effect (depend only on room identity)
   useEffect(() => {
     // Initial REST only for project rooms
     if (!isDM) {
@@ -375,49 +403,7 @@ const ChatRoom = () => {
     socket.on('connect_error', onConnectError);
     socket.on('disconnect', onDisconnect);
 
-    // Drain pending DM send when server acknowledges join
-    const onJoinedDirect = (payload) => {
-      if (!payload || typeof payload !== 'object') return;
-      const isAck = payload.type === 'joined_direct_chat';
-      const room = payload.room || payload.room_id;
-      if (!isAck && !(typeof room === 'string' && room.startsWith('direct_'))) return;
-      if (!room) return;
-      try {
-        // persist dm room id from server
-        setDmRoomState(String(room));
-        const text = pendingTextRef.current;
-        if (text) {
-          socket.emit('send_message', {
-            room: String(room),
-            message_data: {
-              user_id: Number(myUserId),
-              message_type: 'TEXT',
-              content: text,
-              timestamp: new Date().toISOString(),
-            },
-          });
-          pendingTextRef.current = null;
-        }
-        const img = pendingImageRef.current;
-        if (img) {
-          const { header, base64, fileName, ext } = img;
-          socket.emit('send_message', {
-            room: String(room),
-            message_data: {
-              user_id: Number(myUserId),
-              message_type: 'IMAGE',
-              content: `${header},${base64}`,
-              file_name: fileName,
-              file_extension: ext,
-              timestamp: new Date().toISOString(),
-            },
-          });
-          pendingImageRef.current = null;
-        }
-      } catch (e) { console.warn('[drain pending error]', e); }
-    };
-    socket.on('joined_direct_chat', onJoinedDirect);
-    socket.on('message', onJoinedDirect);
+    // No direct chat ack-based drain; DM uses numeric project room
 
     // image processing status and canvas updates (server S→C events)
     const onImageProcessing = () => {
@@ -439,16 +425,12 @@ const ChatRoom = () => {
     };
     try {
       if (isDM) {
-        if (parsedCounterpartId) {
-          const payload = {
-            user_id: Number(myUserId),
-            friend_id: Number(parsedCounterpartId),
-            name: userInfo.name,
-          };
-          console.log('[socket emit] join_direct_chat (effect)', payload);
-          socket.emit('join_direct_chat', payload);
+        if (!dmProjectId) {
+          console.log('[socket join skipped] DM project not ready');
         } else {
-          console.log('[socket join skipped] DM counterpart not ready');
+          const payload = { room: String(dmProjectId), user_info: userInfo };
+          console.log('[socket emit] join_room (dm)', payload);
+          socket.emit('join_room', payload);
         }
       } else {
         const payload = { room: String(roomKey || pid), user_info: userInfo };
@@ -462,46 +444,29 @@ const ChatRoom = () => {
       socket.off('connect', onConnect);
       socket.off('connect_error', onConnectError);
       socket.off('disconnect', onDisconnect);
-      socket.off('message', onJoinedDirect);
+      // no direct/ack listeners
       socket.off('image_processing', onImageProcessing);
       socket.off('canvas_update', onCanvasUpdate);
       try {
-        if (isDM) {
-          if (parsedCounterpartId) {
-            socket.emit('leave_direct_chat', { user_id: Number(myUserId), friend_id: Number(parsedCounterpartId) });
-          }
-        } else if (roomKey) {
+        if (roomKey) {
           socket.emit('leave_room', { room: String(roomKey) });
         }
       } catch (e) { console.warn('[leave error]', e); }
       socketRef.current = null;
     };
-  }, [roomKey, pid, myUserId, isDM, dmRoom, counterpartId, parsedCounterpartId]);
+  }, [roomKey, pid, myUserId, isDM, dmProjectId]);
 
   // Cleanup toast timer on unmount
-  useEffect(() => () => { try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch {} }, []);
+  useEffect(() => () => { try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch (e) { void e } }, []);
 
   const handleSend = () => {
     const content = input.trim();
     if (!content || !socketRef.current) return;
     try {
-      if (isDM && !dmRoomState) {
-        // Join first, then send after ack
-        if (!parsedCounterpartId) return;
-        pendingTextRef.current = content;
-        const payload = {
-          user_id: Number(myUserId),
-          friend_id: Number(parsedCounterpartId),
-          name: me?.nickname || me?.name || '나',
-        };
-        showToast('연결 중…');
-        console.log('[socket emit] join_direct_chat (from send)', payload);
-        socketRef.current.emit('join_direct_chat', payload);
-        return;
-      }
-      if (isDM && dmRoomState) {
-        const room = String(dmRoomState);
-        console.log('[send_message DM]', { room });
+      if (isDM) {
+        if (!dmProjectId) { showToast('연결 중…'); return; }
+        const room = String(dmProjectId);
+        console.log('[send_message DM(project)]', { room });
         socketRef.current.emit('send_message', {
           room,
           message_data: {
@@ -575,23 +540,10 @@ const handleSendImage = (dataUrl) => {
   const fileName = `image.${ext}`;
 
   try {
-    if (isDM && !dmRoomState) {
-      if (!parsedCounterpartId) return;
-      // queue and join first
-      pendingImageRef.current = { header, base64, fileName, ext };
-      const payload = {
-        user_id: Number(myUserId),
-        friend_id: Number(parsedCounterpartId),
-        name: me?.nickname || me?.name || '나',
-      };
-      showToast('연결 중…');
-      console.log('[socket emit] join_direct_chat (from sendImage)', payload);
-      socketRef.current.emit('join_direct_chat', payload);
-      return;
-    }
-    if (isDM && dmRoomState) {
-      const room = String(dmRoomState);
-      console.log('[send_message DM image]', { room });
+    if (isDM) {
+      if (!dmProjectId) { showToast('연결 중…'); return; }
+      const room = String(dmProjectId);
+      console.log('[send_message DM image(project)]', { room });
       socketRef.current.emit('send_message', {
         room,
         message_data: {
