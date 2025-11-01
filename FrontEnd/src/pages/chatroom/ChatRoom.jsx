@@ -275,12 +275,20 @@ const ChatRoom = () => {
           useChatStore.getState().setChatParticipants(pid, mapped);
         } catch (e) { console.warn('[init members error]', e); }
       })();
-    }
-
+    });
     // attach to global socket for room join only
-    const socket = getSocket();
-    if (!socket) return;
-    socketRef.current = socket;
+  281→    const socket = getSocket();
+  282→    if (!socket) return;
+  283→    socketRef.current = socket;
+  
+    // Minimal diagnostics
+    console.log('[chatroom] mount', { roomKey, isDM, connected: socket.connected });
+    const onConnect = () => console.log('[socket] connected');
+    const onConnectError = (err) => console.warn('[socket] connect_error', err?.message || err);
+    const onDisconnect = (reason) => console.warn('[socket] disconnect', reason);
+    socket.on('connect', onConnect);
+    socket.on('connect_error', onConnectError);
+    socket.on('disconnect', onDisconnect);
 
     const userInfo = {
       user_id: Number(myUserId),
@@ -291,17 +299,25 @@ const ChatRoom = () => {
     };
     try {
       if (isDM && counterpartId) {
-        socket.emit('join_direct_chat', {
+        const payload = {
           user_id: Number(myUserId),
           friend_id: Number(counterpartId),
           name: userInfo.name,
-        });
+        };
+        console.log('[socket emit] join_direct_chat', payload);
+        socket.emit('join_direct_chat', payload);
       } else {
-        socket.emit('join_room', { room: String(roomKey), user_info: userInfo });
+        const payload = { room: String(roomKey), user_info: userInfo };
+        console.log('[socket emit] join_room', payload);
+        socket.emit('join_room', payload);
       }
     } catch (e) { console.warn('[join room error]', e); }
 
     return () => {
+      console.log('[chatroom] unmount');
+      socket.off('connect', onConnect);
+      socket.off('connect_error', onConnectError);
+      socket.off('disconnect', onDisconnect);
       try {
         if (isDM && counterpartId) {
           socket.emit('leave_direct_chat', { user_id: Number(myUserId), friend_id: Number(counterpartId) });
@@ -457,9 +473,21 @@ const handleSendImage = (dataUrl) => {
     } catch (e) { console.warn('[reconcile image error]', e); }
   }, 2000);
 };
+
+  const openImage = (msg) => {
+    const imageSrc = msg?.file_url || msg?.content || null;
+    if (!imageSrc) return;
+    if (msg?.canvas_id != null) {
+      useDrawingStore.getState().setCanvasImageUrl(imageSrc);
+      navigate(`/canvas/${msg.canvas_id}`);
+    } else {
+      setSelectedImage(imageSrc);
+    }
+  };
+
   const closeImage = () => setSelectedImage(null);
 
-  if (!pid) {
+  if (!roomKey) {
     return (
       <div className="chatroom" style={{ padding: 16 }}>
         잘못된 채팅방입니다. 채팅 목록에서 방을 선택해 주세요.
