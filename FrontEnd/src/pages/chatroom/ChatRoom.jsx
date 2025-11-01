@@ -9,7 +9,7 @@ import "./ChatRoom.css";
 import { useUserStore } from "../../store/userStore";
 // use global socket singleton
 import { getSocket } from "../../socket/client";
-import { getAuthHeaders } from "../../apis/Baseapi";
+// auth headers not required in test stage
 
 const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
 const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || SOCKET_URL;
@@ -289,56 +289,77 @@ const ChatRoom = () => {
 
 // ensure message array once per pid
 useEffect(() => {
-if (!roomKey) return;
-useChatStore.getState().ensureMessages(roomKey);
+  if (!roomKey) return;
+  useChatStore.getState().ensureMessages(roomKey);
 }, [roomKey]);
 
 // Ensure DM has a backing numeric project_id (create or reuse existing)
 useEffect(() => {
-if (!isDM) return;
-if (!parsedCounterpartId) return;
-(async () => {
-try {
-  const base = withSlash(API_URL);
-  const url = `${base}chat/direct-chat?user_id=${Number(myUserId)}&friend_id=${Number(parsedCounterpartId)}`;
-  const res = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() } });
-  if (res.ok) {
-    const data = await res.json();
-    const proj = Number(data?.project_id);
-    if (Number.isFinite(proj)) { setDmProjectId(proj); return; }
-  } else {
-    const status = res.status;
-    const txt = await res.text();
-    console.warn('[dm project ensure failed]', status, txt);
-    // Fallback: discover existing DM project by listing and checking members
-    const listUrl = `${base}chat/projects/${Number(myUserId)}`;
-    const listRes = await fetch(listUrl, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() } });
-    if (listRes.ok) {
-      const listData = await listRes.json();
-      const projects = Array.isArray(listData?.projects) ? listData.projects : [];
-      // pick direct projects
-      for (const p of projects) {
-        if (String(p?.chat_type) !== 'direct') continue;
-        const mUrl = `${base}chat/projects/${Number(p.project_id)}/members`;
-        const mRes = await fetch(mUrl, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() } });
-        if (!mRes.ok) continue;
-        const mData = await mRes.json();
-        const members = Array.isArray(mData?.members) ? mData.members : [];
-        const hasFriend = members.some((m) => Number(m?.user_id) === Number(parsedCounterpartId));
-        const hasMe = members.some((m) => Number(m?.user_id) === Number(myUserId));
-        if (hasFriend && hasMe) { setDmProjectId(Number(p.project_id)); return; }
+  if (!isDM) return;
+  if (!parsedCounterpartId) return;
+  (async () => {
+    try {
+      const base = withSlash(API_URL);
+      const url = `${base}chat/direct-chat?user_id=${Number(myUserId)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ friend_id: Number(parsedCounterpartId) })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const proj = Number(data?.project_id);
+        if (Number.isFinite(proj)) { setDmProjectId(proj); return; }
+      } else {
+        const status = res.status;
+        const txt = await res.text().catch(() => '');
+        console.warn('[dm project ensure failed]', status, txt);
+        // Fallback: discover existing DM project by listing and checking members
+        const listUrl = `${base}chat/projects/${Number(myUserId)}`;
+        const listRes = await fetch(listUrl, {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' }
+        });
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          const projects = Array.isArray(listData?.projects) ? listData.projects : [];
+          // pick direct projects
+          for (const p of projects) {
+            if (String(p?.chat_type) !== 'direct') continue;
+            const mUrl = `${base}chat/projects/${Number(p.project_id)}/members`;
+            const mRes = await fetch(mUrl, {
+              method: 'GET',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' }
+            });
+            if (!mRes.ok) continue;
+            const mData = await mRes.json();
+            const members = Array.isArray(mData?.members) ? mData.members : [];
+            const hasFriend = members.some((m) => Number(m?.user_id) === Number(parsedCounterpartId));
+            const hasMe = members.some((m) => Number(m?.user_id) === Number(myUserId));
+            if (hasFriend && hasMe) { setDmProjectId(Number(p.project_id)); return; }
+          }
+        }
+        showToast('DM 방을 찾지 못했습니다.');
       }
-    }
-    showToast('DM 방을 찾지 못했습니다.');
-  }
-} catch (e) { console.warn('[dm project ensure error]', e); }
-})();
+    } catch (e) { console.warn('[dm project ensure error]', e); }
+  })();
 }, [isDM, parsedCounterpartId, myUserId]);
 
-  // socket.io lifecycle effect (depend only on room identity)
-  useEffect(() => {
-    // Initial REST only for project rooms
-    if (!isDM) {
+// socket.io lifecycle effect (depend only on room identity)
+useEffect(() => {
+  // Initial REST only for project rooms
+  if (!isDM) {
+    // ... (rest of the code remains the same)
+    (async () => {
+      // Validate pid
+      if (!Number.isFinite(Number(pid))) {
+        console.warn('[init guard] invalid project id', pid);
+        showToast('잘못된 프로젝트 방입니다. 목록으로 돌아갑니다.');
+        setTimeout(() => navigate('/chatlist'), 1200);
+        return;
       // ... (rest of the code remains the same)
       (async () => {
         // Validate pid
@@ -353,7 +374,7 @@ try {
           const res = await fetch(url, {
             method: 'GET',
             credentials: 'include',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+            headers: { 'Content-Type': 'application/json' },
           });
           if (!res.ok) {
             const body = await res.text().catch(() => '');
@@ -386,7 +407,7 @@ try {
           const res2 = await fetch(url2, {
             method: 'GET',
             credentials: 'include',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+            headers: { 'Content-Type': 'application/json' },
           });
           if (!res2.ok) {
             const body2 = await res2.text().catch(() => '');
@@ -529,7 +550,7 @@ try {
         const res = await fetch(getApiUrl(pid), {
           method: 'GET',
           credentials: 'include',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          headers: { 'Content-Type': 'application/json' },
         });
         if (!res.ok) return;
         const data = await res.json();
@@ -611,7 +632,7 @@ const handleSendImage = (dataUrl) => {
       const res = await fetch(getApiUrl(pid), {
         method: 'GET',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        headers: { 'Content-Type': 'application/json' },
       });
       if (!res.ok) return;
       const data = await res.json();
