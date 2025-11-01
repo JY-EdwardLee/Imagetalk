@@ -404,20 +404,24 @@ const ChatRoom = () => {
         '나',
     };
     try {
-      if (isDM && counterpartId) {
-        const payload = {
-          user_id: Number(myUserId),
-          friend_id: Number(counterpartId),
-          name: userInfo.name,
-        };
-        console.log('[socket emit] join_direct_chat', payload);
-        socket.emit('join_direct_chat', payload);
+      if (isDM) {
+        if (parsedCounterpartId) {
+          const payload = {
+            user_id: Number(myUserId),
+            friend_id: Number(parsedCounterpartId),
+            name: userInfo.name,
+          };
+          console.log('[socket emit] join_direct_chat (effect)', payload);
+          socket.emit('join_direct_chat', payload);
+        } else {
+          console.log('[socket join skipped] DM counterpart not ready');
+        }
       } else {
-        const payload = { room: String(roomKey), user_info: userInfo };
+        const payload = { room: String(roomKey || pid), user_info: userInfo };
         console.log('[socket emit] join_room', payload);
-        socket.emit('join_room', payload);
+        if (payload.room) socket.emit('join_room', payload);
       }
-    } catch (e) { console.warn('[join room error]', e); }
+    } catch (e) { console.warn('[join error]', e); }
 
     return () => {
       console.log('[chatroom] unmount');
@@ -426,9 +430,11 @@ const ChatRoom = () => {
       socket.off('disconnect', onDisconnect);
       socket.off('message', onJoinedDirect);
       try {
-        if (isDM && counterpartId) {
-          socket.emit('leave_direct_chat', { user_id: Number(myUserId), friend_id: Number(counterpartId) });
-        } else {
+        if (isDM) {
+          if (parsedCounterpartId) {
+            socket.emit('leave_direct_chat', { user_id: Number(myUserId), friend_id: Number(parsedCounterpartId) });
+          }
+        } else if (roomKey) {
           socket.emit('leave_room', { room: String(roomKey) });
         }
       } catch (e) { console.warn('[leave error]', e); }
