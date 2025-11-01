@@ -22,14 +22,11 @@ const ChatRoom = () => {
   const { projectId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const pid = Number(projectId);
+  const isDirectId = typeof projectId === 'string' && projectId.startsWith('direct_');
+  const pid = isDirectId ? null : Number(projectId);
   const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : "");
-  const messages = useChatStore((s) => {
-    const key = pid ? String(pid) : null;
-    return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
-  });
   const storageImages = useChatStore((s) => s.storageImages);
-  const chat = useChatStore((s) => s.chats.find((c) => c.id === pid));
+  const chat = useChatStore((s) => s.chats.find((c) => String(c.id) === (isDirectId ? String(projectId) : String(pid))));
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -124,15 +121,27 @@ const ChatRoom = () => {
   }, [chat?.type, headerTitle, messages, myUserId, me, profiles, friends]);
 
   // DM helpers
-  const isDM = chat?.type === 'dm';
+  const isDM = chat?.type === 'dm' || isDirectId;
   const counterpartId = useMemo(() => {
     const other = (participants || []).find((p) => Number(p.id) !== Number(myUserId));
     return other ? Number(other.id) : null;
   }, [participants, myUserId]);
   const dmRoom = useMemo(() => {
-    if (!isDM || !myUserId || !counterpartId) return null;
+    if (!isDM) return null;
+    // Prefer server-provided chat.id if it's a DM string id
+    const idFromChat = chat && typeof chat.id !== 'undefined' ? String(chat.id) : null;
+    if (idFromChat && idFromChat.startsWith('direct_')) return idFromChat;
+    if (isDirectId) return String(projectId);
+    if (!myUserId || !counterpartId) return null;
     return `direct_${Number(myUserId)}_${Number(counterpartId)}`;
-  }, [isDM, myUserId, counterpartId]);
+  }, [isDM, chat, isDirectId, projectId, myUserId, counterpartId]);
+
+  const roomKey = useMemo(() => (isDM ? String(dmRoom || '') : String(pid || '')), [isDM, dmRoom, pid]);
+
+  const messages = useChatStore((s) => {
+    const key = roomKey;
+    return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
+  });
 
    const formatDateKey = iso => {
       const d = new Date(iso || Date.now());
@@ -210,13 +219,12 @@ const ChatRoom = () => {
 
    // ensure message array once per pid
    useEffect(() => {
-      if (!pid) return;
-      useChatStore.getState().ensureMessages(pid);
-   }, [pid]);
+      if (!roomKey) return;
+      useChatStore.getState().ensureMessages(roomKey);
+   }, [roomKey]);
 
    // socket.io lifecycle effect (depend only on pid)
   useEffect(() => {
-    if (!pid) return;
     // Initial REST only for project rooms
     if (!isDM) {
       (async () => {
@@ -289,7 +297,7 @@ const ChatRoom = () => {
           name: userInfo.name,
         });
       } else {
-        socket.emit('join_room', { room: String(pid), user_info: userInfo });
+        socket.emit('join_room', { room: String(roomKey), user_info: userInfo });
       }
     } catch (e) { console.warn('[join room error]', e); }
 
@@ -298,20 +306,20 @@ const ChatRoom = () => {
         if (isDM && counterpartId) {
           socket.emit('leave_direct_chat', { user_id: Number(myUserId), friend_id: Number(counterpartId) });
         } else {
-          socket.emit('leave_room', { room: String(pid) });
+          socket.emit('leave_room', { room: String(roomKey) });
         }
       } catch (e) { console.warn('[leave error]', e); }
       socketRef.current = null;
     };
-  }, [pid, myUserId, isDM, dmRoom, counterpartId]);
+  }, [roomKey, pid, myUserId, isDM, dmRoom, counterpartId]);
 
   const handleSend = () => {
     const content = input.trim();
     if (!content || !socketRef.current) return;
     try {
-      if (isDM && dmRoom) {
+      if (isDM && roomKey) {
         socketRef.current.emit('send_message', {
-          room: String(dmRoom),
+          room: String(roomKey),
           message_data: {
             user_id: Number(myUserId),
             message_type: 'TEXT',
@@ -321,7 +329,7 @@ const ChatRoom = () => {
         });
       } else {
         socketRef.current.emit('send_message', {
-          room: String(pid),
+          room: String(roomKey || pid),
           message_data: {
             user_id: Number(myUserId),
             message_type: 'TEXT',
@@ -331,22 +339,101 @@ const ChatRoom = () => {
         });
       }
     } catch (e) { console.warn('[send error]', e); }
-   // Optimistic add since server may exclude sender in broadcast
-   const now = new Date().toISOString();
-   useChatStore.getState().addMessage(isDM && dmRoom ? dmRoom : pid, {
-     message_id: Date.now(),
-     project_id: isDM && dmRoom ? dmRoom : pid,
-     sender_id: myUserId,
-     content,
-     message_type: 'TEXT',
-     canvas_id: null,
-     created_at: now,
-     updated_at: now,
-   });
-   setInput('');
-  // Reconcile shortly after send
+    // Optimistic add since server may exclude sender in broadcast
+    const now = new Date().toISOString();
+    useChatStore.getState().addMessage(roomKey || pid, {
+      message_id: Date.now(),
+      project_id: roomKey || pid,
+      sender_id: myUserId,
+      content,
+      message_type: 'TEXT',
+      canvas_id: null,
+      created_at: now,
+      updated_at: now,
+    });
+    setInput('');
+    // Reconcile shortly after send (project rooms only)
+    setTimeout(async () => {
+      if (isDM) return;
+      try {
+        const res = await fetch(getApiUrl(pid), {
+          method: 'GET',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const list = Array.isArray(data?.messages) ? data.messages : [];
+        const normalized = list.map((m) =>
+          m?.message_type === 'IMAGE'
+            ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content }
+            : m,
+        );
+        const state = useChatStore.getState();
+        const existing = state.messages[String(roomKey || pid)] || [];
+        const ids = new Set(existing.map((m) => m.message_id));
+        for (const m of [...normalized].reverse()) {
+          if (!ids.has(m.message_id)) state.addMessage(roomKey || pid, m);
+        }
+      } catch (e) {
+        console.warn('[reconcile text error]', e);
+      }
+    }, 1200);
+  };
+
+const handleSendImage = (dataUrl) => {
+  if (!dataUrl || !socketRef.current) return;
+  // dataUrl format: data:image/{ext};base64,{base64}
+  const [header, base64] = String(dataUrl).split(',');
+  let ext = 'png';
+  const m = /^data:image\/(\w+);base64$/.exec(header || '');
+  if (m && m[1]) ext = m[1];
+  const fileName = `image.${ext}`;
+
+  try {
+    if (isDM && roomKey) {
+      socketRef.current.emit('send_message', {
+        room: String(roomKey),
+        message_data: {
+          user_id: Number(myUserId),
+          message_type: 'IMAGE',
+          content: `${header},${base64}`,
+          file_name: fileName,
+          file_extension: ext,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    } else {
+      socketRef.current.emit('send_message', {
+        room: String(roomKey || pid),
+        message_data: {
+          user_id: Number(myUserId),
+          message_type: 'IMAGE',
+          content: `${header},${base64}`,
+          file_name: fileName,
+          file_extension: ext,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    }
+  } catch (e) { console.warn('[send image error]', e); }
+
+  // Optimistic add image message using local dataUrl
+  const now = new Date().toISOString();
+  useChatStore.getState().addMessage(roomKey || pid, {
+    message_id: Date.now(),
+    project_id: roomKey || pid,
+    sender_id: myUserId,
+    content: dataUrl,
+    message_type: 'IMAGE',
+    canvas_id: null,
+    file_url: dataUrl,
+    created_at: now,
+    updated_at: now,
+  });
+  // Reconcile to fetch server-side finalized URL/canvas_id (project rooms only)
   setTimeout(async () => {
-    if (isDM) return; // DM은 서버 REST 동기화 대상 아님 (소켓 수신으로 동기화)
+    if (isDM) return; // DM은 소켓 수신으로 동기화
     try {
       const res = await fetch(getApiUrl(pid), {
         method: 'GET',
@@ -358,74 +445,18 @@ const ChatRoom = () => {
       const list = Array.isArray(data?.messages) ? data.messages : [];
       const normalized = list.map((m) =>
         m?.message_type === 'IMAGE'
-          ? {
-              ...m,
-              file_url: m?.media?.file_url || m?.file_url || m?.content,
-            }
+          ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content }
           : m,
       );
       const state = useChatStore.getState();
-      const existing = state.messages[String(pid)] || [];
+      const existing = state.messages[String(roomKey)] || [];
       const ids = new Set(existing.map((m) => m.message_id));
       for (const m of [...normalized].reverse()) {
-        if (!ids.has(m.message_id)) state.addMessage(pid, m);
+        if (!ids.has(m.message_id)) state.addMessage(roomKey, m);
       }
-    } catch (e) {
-      console.warn('[reconcile text error]', e);
-    }
-  }, 1200);
+    } catch (e) { console.warn('[reconcile image error]', e); }
+  }, 2000);
 };
-      }
-    } catch (e) { console.warn('[send image error]', e); }
-   // Optimistic add image message using local dataUrl
-   const now = new Date().toISOString();
-   useChatStore.getState().addMessage(isDM && dmRoom ? dmRoom : pid, {
-     message_id: Date.now(),
-     project_id: isDM && dmRoom ? dmRoom : pid,
-     sender_id: myUserId,
-     content: dataUrl,
-     message_type: 'IMAGE',
-     canvas_id: null,
-     file_url: dataUrl,
-     created_at: now,
-     updated_at: now,
-   });
-   // Reconcile to fetch server-side finalized URL/canvas_id
-   setTimeout(async () => {
-       const res = await fetch(getApiUrl(pid), {
-         method: 'GET',
-         credentials: 'include',
-         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-       });
-       if (!res.ok) return;
-       const data = await res.json();
-       const list = Array.isArray(data?.messages) ? data.messages : [];
-       const normalized = list.map((m) =>
-         m?.message_type === 'IMAGE'
-           ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content }
-           : m,
-       );
-       const state = useChatStore.getState();
-       const existing = state.messages[String(pid)] || [];
-       const ids = new Set(existing.map(m => m.message_id));
-       for (const m of [...normalized].reverse()) {
-         if (!ids.has(m.message_id)) state.addMessage(pid, m);
-       }
-     } catch {}
-   }, 2000);
- };
-
-   const openImage = msg => {
-     const imageSrc = msg?.file_url || msg?.content || null;
-     if (!imageSrc) return;
-     // If canvas_id exists, go to canvas page. Otherwise, show preview.
-     if (msg?.canvas_id != null) {
-      useDrawingStore.getState().setCanvasImageUrl(imageSrc);
-      navigate(`/canvas/${msg.canvas_id}`);
-    } else {
-      setSelectedImage(imageSrc);
-    }
-  };
   const closeImage = () => setSelectedImage(null);
 
   if (!pid) {
