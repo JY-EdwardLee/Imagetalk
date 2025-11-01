@@ -7,6 +7,7 @@ import ProfileImage from '../../components/ProfileImage';
 import ListSearchBar from './ListSearchBar';
 import FriendList from './FriendList';
 import AddFriendModal from './AddFriendModal';
+import FriendAlarm from './FriendAlarm';
 import ProfileDetailModal from './ProfileDetailModal';
 import './FriendPage.css';
 import { getUserById, updateCurrentUser } from '../../apis/authApi';
@@ -27,6 +28,22 @@ const FriendPage = () => {
    const setFriends = useUserStore(s => s.setFriends);
 
    const [friends, setFriendsLocal] = useState(storeFriends);
+
+   // 친구 목록 새로고침 함수 (알림 수락/거절 후 재사용)
+   const refreshFriends = async () => {
+      try {
+         const res = await getFriendList();
+         const list = Array.isArray(res?.friends) ? res.friends : [];
+         setFriends(list);
+         setFriendsLocal(list);
+         list.forEach(f => {
+            cacheProfile?.(f);
+            addFriendStore?.(f);
+         });
+      } catch (e) {
+         console.error(e);
+      }
+   };
 
    useEffect(() => {
       // 초기 로드: 백엔드에서 친구 목록 불러오기
@@ -92,6 +109,9 @@ const FriendPage = () => {
                ＋
             </button>
          </div>
+
+         {/* 친구 요청 알림함 */}
+         <FriendAlarm onChanged={refreshFriends} />
 
          {/* 내 프로필 */}
          <button className="friend-page__me" onClick={() => setDetailUser({ user: me, isSelf: true })}>
