@@ -8,6 +8,7 @@ const ChatBubble = ({
   avatarUrl,
   onImageClick,
 }) => {
+  const isSystem = message?.message_type === 'SYSTEM';
   const formatTime = (iso) => {
     if (!iso) return "";
     const d = new Date(iso);
@@ -16,6 +17,16 @@ const ChatBubble = ({
     const mm = String(d.getMinutes()).padStart(2, "0");
     return `${hh}:${mm}`;
   };
+
+  if (isSystem) {
+    return (
+      <div className="bubble bubble--system">
+        <div className="bubble__system">
+          {message?.content || ''}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`bubble ${isMine ? "bubble--right" : "bubble--left"}`}>

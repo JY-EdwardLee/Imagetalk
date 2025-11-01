@@ -53,3 +53,21 @@
   padding: 0 2px;
   user-select: none;
 }
+
+/* System (presence) message */
+.bubble--system {
+  align-items: center;
+  justify-content: center;
+}
+
+.bubble__system {
+  max-width: 80%;
+  background: #f1f3f5;
+  color: #666;
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  text-align: center;
+  margin: 6px 0;
+}
