@@ -57,6 +57,32 @@ export function initSocket({ user_id, name }) {
         console.error('[socket error]', payload.message);
         return;
       }
+      // Presence events: user_joined/user_left → append as SYSTEM message
+      if (type === 'user_joined' || type === 'user_left') {
+        const room = payload.room || payload.room_id;
+        if (!room) return;
+        const isDM = typeof room === 'string' && String(room).startsWith('direct_');
+        const st = useChatStore.getState();
+        const sysMsg = {
+          message_id: Date.now(),
+          project_id: isDM ? String(room) : Number(room),
+          sender_id: null,
+          content: payload.message || (type === 'user_joined' ? '사용자가 입장했습니다.' : '사용자가 퇴장했습니다.'),
+          message_type: 'SYSTEM',
+          canvas_id: null,
+          created_at: payload.timestamp,
+          updated_at: payload.timestamp,
+        };
+        if (isDM) {
+          st.ensureMessages(String(room));
+          st.addMessage(String(room), sysMsg);
+        } else {
+          const pid = Number(room);
+          st.ensureMessages(pid);
+          st.addMessage(pid, sysMsg);
+        }
+        return;
+      }
       if (type !== 'message') return;
 
       const room = payload.room || payload.room_id;
