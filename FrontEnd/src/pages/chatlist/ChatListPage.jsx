@@ -4,16 +4,17 @@ import InviteModal from "./InviteModal";
 import ChatTab from "./ChatTab";
 import ChatList from "./ChatList";
 import { useEffect, useMemo, useState, useCallback } from "react";
-import { fetchProjects as apiFetchProjects, createProject as apiCreateProject } from "../../apis/chatApi";
+import { fetchProjects as apiFetchProjects } from "../../apis/chatApi";
 import { useChatStore } from "../../store/chatStore";
 import { useUserStore } from "../../store/userStore";
 import "./ChatListPage.css";
 
 const ChatListPage = () => {
+  const me = useUserStore((s) => s.me);
   const getProjects = useCallback(async () => {
-    const data = await apiFetchProjects();
+    const data = await apiFetchProjects(me?.user_id);
     return Array.isArray(data?.projects) ? data.projects : [];
-  }, []);
+  }, [me?.user_id]);
   const [activeTab, setActiveTab] = useState("all"); // all | project | dm
   const [inviteOpen, setInviteOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -43,23 +44,17 @@ const ChatListPage = () => {
   const handleCreateProject = async (payload) => {
     try {
       const { name, invited_user_ids } = payload || {};
-      try {
-        await apiCreateProject({ name, invited_user_ids });
-        const projects = await getProjects();
-        hydrateProjects(projects);
-      } catch {
-        // 서버 에러면 일단 로컬만 생성하여 UX 유지
-        const chat = addProjectChat({ name: name || '새 프로젝트' });
-        if (chat?.id && Array.isArray(invited_user_ids)) {
-          const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
-          const resolve = (uid) => {
-            const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
-            if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
-            return { user_id: uid, id: uid };
-          };
-          const participants = ids.map((uid) => resolve(uid));
-          setChatParticipants?.(chat.id, participants);
-        }
+      // 백엔드에 프로젝트 생성 엔드포인트가 없으므로 로컬로만 생성 처리
+      const chat = addProjectChat({ name: name || '새 프로젝트' });
+      if (chat?.id && Array.isArray(invited_user_ids)) {
+        const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
+        const resolve = (uid) => {
+          const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
+          if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
+          return { user_id: uid, id: uid };
+        };
+        const participants = ids.map((uid) => resolve(uid));
+        setChatParticipants?.(chat.id, participants);
       }
     } catch {
       // 네트워크 이슈 시에도 로컬 생성으로 폴백
