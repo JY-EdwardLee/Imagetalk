@@ -143,6 +143,18 @@ const ChatRoom = () => {
     const other = (participants || []).find((p) => Number(p.id) !== Number(myUserId));
     return other ? Number(other.id) : null;
   }, [participants, myUserId]);
+  // Fallback: parse counterpart from dmRoom pattern if not resolved from participants
+  const parsedCounterpartId = useMemo(() => {
+    if (counterpartId) return Number(counterpartId);
+    const m = /^direct_(\d+)_(\d+)$/.exec(String(dmRoom || ''));
+    if (!m) return null;
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+    const meId = Number(myUserId);
+    if (meId === a) return b;
+    if (meId === b) return a;
+    return null;
+  }, [counterpartId, dmRoom, myUserId]);
   const dmRoom = useMemo(() => {
     if (!isDM) return null;
     // Prefer server-provided chat.id if it's a DM string id
@@ -400,11 +412,11 @@ const ChatRoom = () => {
     try {
       if (isDM && !roomKey) {
         // Join first, then send after ack
-        if (!counterpartId) return;
+        if (!parsedCounterpartId) return;
         pendingTextRef.current = content;
         const payload = {
           user_id: Number(myUserId),
-          friend_id: Number(counterpartId),
+          friend_id: Number(parsedCounterpartId),
           name: me?.nickname || me?.name || '나',
         };
         showToast('연결 중…');
@@ -415,14 +427,7 @@ const ChatRoom = () => {
       if (isDM && roomKey) {
         socketRef.current.emit('send_message', {
           room: String(roomKey),
-          room_id: String(roomKey),
           message_data: {
-            user_id: Number(myUserId),
-            message_type: 'TEXT',
-            content,
-            timestamp: new Date().toISOString(),
-          },
-          message: {
             user_id: Number(myUserId),
             message_type: 'TEXT',
             content,
@@ -494,12 +499,12 @@ const handleSendImage = (dataUrl) => {
 
   try {
     if (isDM && !roomKey) {
-      if (!counterpartId) return;
+      if (!parsedCounterpartId) return;
       // queue and join first
       pendingImageRef.current = { header, base64, fileName, ext };
       const payload = {
         user_id: Number(myUserId),
-        friend_id: Number(counterpartId),
+        friend_id: Number(parsedCounterpartId),
         name: me?.nickname || me?.name || '나',
       };
       showToast('연결 중…');
@@ -681,6 +686,26 @@ const handleSendImage = (dataUrl) => {
             }}
             onClick={(e) => e.stopPropagation()}
           />
+        </div>
+      )}
+      {toast && (
+        <div
+          style={{
+            position: 'fixed',
+            left: 0,
+            right: 0,
+            bottom: 16,
+            margin: '0 auto',
+            maxWidth: 480,
+            background: 'rgba(0,0,0,0.8)',
+            color: '#fff',
+            padding: '8px 12px',
+            borderRadius: 8,
+            textAlign: 'center',
+            zIndex: 2000,
+          }}
+        >
+          {toast}
         </div>
       )}
     </div>
