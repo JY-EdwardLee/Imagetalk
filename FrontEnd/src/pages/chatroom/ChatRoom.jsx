@@ -694,7 +694,7 @@ const handleSendImage = (dataUrl) => {
             position: 'fixed',
             left: 0,
             right: 0,
-            bottom: 16,
+            bottom: 72, // lift above input area
             margin: '0 auto',
             maxWidth: 480,
             background: 'rgba(0,0,0,0.8)',
@@ -703,6 +703,7 @@ const handleSendImage = (dataUrl) => {
             borderRadius: 8,
             textAlign: 'center',
             zIndex: 2000,
+            pointerEvents: 'none', // do not block clicks
           }}
         >
           {toast}
