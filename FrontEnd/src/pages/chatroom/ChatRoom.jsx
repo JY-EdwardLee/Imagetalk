@@ -310,12 +310,10 @@ const ChatRoom = () => {
       (async () => {
          try {
             const base = withSlash(API_URL);
-            const url = `${base}chat/direct-chat?user_id=${Number(myUserId)}`;
+            const url = `${base}chat/direct-chat?user_id=${Number(myUserId)}&friend_id=${Number(parsedCounterpartId)}`;
             const res = await fetch(url, {
                method: 'POST',
                credentials: 'include',
-               headers: { 'Content-Type': 'application/json' },
-               body: JSON.stringify({ friend_id: Number(parsedCounterpartId) }),
             });
             if (res.ok) {
                const data = await res.json();
@@ -379,36 +377,34 @@ const ChatRoom = () => {
                return;
             }
             try {
-              const url = getApiUrl(pid);
-              const res = await fetch(url, {
-                method: 'GET',
-                credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-              });
-              if (!res.ok) {
-                const body = await res.text().catch(() => '');
-                console.warn('[init messages http error]', { status: res.status, url, body });
-                showToast('채팅 불러오기에 실패했습니다.');
-                if (res.status === 404 || res.status === 400) {
-                  setTimeout(() => navigate('/chatlist'), 1200);
-                }
-                return;
-              }
-              const data = await res.json();
-              const list = Array.isArray(data?.messages) ? data.messages : [];
-              const normalized = list.map((m) =>
-                m?.message_type === 'IMAGE'
-                  ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content }
-                  : m,
-              );
-              const chron = [...normalized].reverse();
-              const state = useChatStore.getState();
-              state.ensureMessages(pid);
-              const existing = state.messages[String(pid)] || [];
-              const ids = new Set(existing.map((m) => m.message_id));
-              for (const m of chron) {
-                if (!ids.has(m.message_id)) state.addMessage(pid, m);
-              }
+               const url = getApiUrl(pid);
+               const res = await fetch(url, {
+                  method: 'GET',
+                  credentials: 'include',
+                  headers: { 'Content-Type': 'application/json' },
+               });
+               if (!res.ok) {
+                  const body = await res.text().catch(() => '');
+                  console.warn('[init messages http error]', { status: res.status, url, body });
+                  showToast('채팅 불러오기에 실패했습니다.');
+                  if (res.status === 404 || res.status === 400) {
+                     setTimeout(() => navigate('/chatlist'), 1200);
+                  }
+                  return;
+               }
+               const data = await res.json();
+               const list = Array.isArray(data?.messages) ? data.messages : [];
+               const normalized = list.map(m =>
+                  m?.message_type === 'IMAGE' ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content } : m,
+               );
+               const chron = [...normalized].reverse();
+               const state = useChatStore.getState();
+               state.ensureMessages(pid);
+               const existing = state.messages[String(pid)] || [];
+               const ids = new Set(existing.map(m => m.message_id));
+               for (const m of chron) {
+                  if (!ids.has(m.message_id)) state.addMessage(pid, m);
+               }
             } catch (e) {
                console.warn('[init messages error]', e);
             }
