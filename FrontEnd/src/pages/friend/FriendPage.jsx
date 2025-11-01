@@ -158,6 +158,10 @@ const FriendPage = () => {
                      // 전역 스토어 동기화
                      setMeFull(updated);
                      setAuthUser(updated);
+                     // 프로필 캐시 최신화 (채팅/리스트에서 최신 닉네임 사용)
+                     try { cacheProfile?.(updated); } catch {}
+                     // 친구 목록도 최신화 (친구목록 카드에서 표시되는 이름/이미지 갱신)
+                     try { await refreshFriends(); } catch {}
                      setDetailUser(null);
                   } catch (e) {
                      console.error(e);

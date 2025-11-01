@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.js';
 import { tokenManager, getAuthHeaders } from '../../apis/Baseapi.js';
 import { useUserStore } from '../../store/userStore.js';
+import { initSocket } from '../../socket/client.js';
 
 export default function SocialCallback() {
    const navigate = useNavigate();
@@ -97,6 +98,12 @@ export default function SocialCallback() {
             if (finalUser) {
               setUser(finalUser);
               setMeFull(finalUser);
+              // Open global socket once after login
+              try {
+                const uid = Number(finalUser.user_id ?? finalUser.id);
+                const name = finalUser.nickname || finalUser.name || '나';
+                initSocket({ user_id: uid, name });
+              } catch {}
             }
 
             setAuthenticated(true);
