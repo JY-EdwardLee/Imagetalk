@@ -275,11 +275,11 @@ const ChatRoom = () => {
           useChatStore.getState().setChatParticipants(pid, mapped);
         } catch (e) { console.warn('[init members error]', e); }
       })();
-    });
+    }
     // attach to global socket for room join only
-  281→    const socket = getSocket();
-  282→    if (!socket) return;
-  283→    socketRef.current = socket;
+    const socket = getSocket();
+    if (!socket) return;
+    socketRef.current = socket;
   
     // Minimal diagnostics
     console.log('[chatroom] mount', { roomKey, isDM, connected: socket.connected });
