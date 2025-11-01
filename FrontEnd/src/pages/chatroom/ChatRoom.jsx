@@ -50,7 +50,7 @@ const ChatRoom = () => {
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
   const showToast = (msg, ms = 1500) => {
-    try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch {}
+    try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch (e) { void e }
     setToast(String(msg || ''));
     toastTimerRef.current = setTimeout(() => setToast(null), ms);
   };
@@ -419,6 +419,17 @@ const ChatRoom = () => {
     socket.on('joined_direct_chat', onJoinedDirect);
     socket.on('message', onJoinedDirect);
 
+    // image processing status and canvas updates (server S→C events)
+    const onImageProcessing = () => {
+      try { showToast('이미지 업로드 중…'); } catch (e) { void e }
+    };
+    const onCanvasUpdate = (data) => {
+      // TODO: integrate with canvas page/store if needed
+      console.log('[canvas_update]', data);
+    };
+    socket.on('image_processing', onImageProcessing);
+    socket.on('canvas_update', onCanvasUpdate);
+
     const userInfo = {
       user_id: Number(myUserId),
       name:
@@ -452,6 +463,8 @@ const ChatRoom = () => {
       socket.off('connect_error', onConnectError);
       socket.off('disconnect', onDisconnect);
       socket.off('message', onJoinedDirect);
+      socket.off('image_processing', onImageProcessing);
+      socket.off('canvas_update', onCanvasUpdate);
       try {
         if (isDM) {
           if (parsedCounterpartId) {
