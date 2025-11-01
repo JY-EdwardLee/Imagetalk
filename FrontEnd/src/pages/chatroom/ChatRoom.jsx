@@ -139,6 +139,14 @@ const ChatRoom = () => {
   }, [chat?.type, headerTitle, messagesForParticipants, myUserId, me, profiles, friends]);
   // DM helpers
   const isDM = chat?.type === 'dm' || isDirectId;
+  // Define dmRoom early (prefer server-provided id or direct route param). Do not depend on counterpartId here.
+  const dmRoom = useMemo(() => {
+    if (!isDM) return null;
+    const idFromChat = chat && typeof chat.id !== 'undefined' ? String(chat.id) : null;
+    if (idFromChat && idFromChat.startsWith('direct_')) return idFromChat;
+    if (isDirectId) return String(projectId);
+    return null;
+  }, [isDM, chat, isDirectId, projectId]);
   const counterpartId = useMemo(() => {
     const other = (participants || []).find((p) => Number(p.id) !== Number(myUserId));
     return other ? Number(other.id) : null;
@@ -155,15 +163,6 @@ const ChatRoom = () => {
     if (meId === b) return a;
     return null;
   }, [counterpartId, dmRoom, myUserId]);
-  const dmRoom = useMemo(() => {
-    if (!isDM) return null;
-    // Prefer server-provided chat.id if it's a DM string id
-    const idFromChat = chat && typeof chat.id !== 'undefined' ? String(chat.id) : null;
-    if (idFromChat && idFromChat.startsWith('direct_')) return idFromChat;
-    if (isDirectId) return String(projectId);
-    if (!myUserId || !counterpartId) return null;
-    return `direct_${Number(myUserId)}_${Number(counterpartId)}`;
-  }, [isDM, chat, isDirectId, projectId, myUserId, counterpartId]);
 
   const roomKey = useMemo(() => (isDM ? String(dmRoom || '') : String(pid || '')), [isDM, dmRoom, pid]);
 
