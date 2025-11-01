@@ -31,6 +31,17 @@ const ChatRoom = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   const socketRef = useRef(null);
+  // Queue for DM first-send until join ack arrives
+  const pendingTextRef = useRef(null);
+  const pendingImageRef = useRef(null);
+  // Lightweight toast
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const showToast = (msg, ms = 1500) => {
+    try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch {}
+    setToast(String(msg || ''));
+    toastTimerRef.current = setTimeout(() => setToast(null), ms);
+  };
   const me = useUserStore((s) => s.me);
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
@@ -62,9 +73,10 @@ const ChatRoom = () => {
     return null;
   };
 
-  // Messages must be available before computing participants to avoid TDZ/minified init errors
-  const messages = useChatStore((s) => {
-    const key = isDirectId ? String(projectId) : String(pid || '');
+  // Messages snapshot for participants calculation only (uses route-derived key)
+  const routeKey = isDirectId ? String(projectId) : String(pid || '');
+  const messagesForParticipants = useChatStore((s) => {
+    const key = routeKey;
     return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
   });
 
@@ -74,8 +86,8 @@ const ChatRoom = () => {
       const otherFromState = location.state?.counterpart;
       const other = otherFromState || resolveByName(headerTitle) || (() => {
         const ids = [];
-        for (let i = messages.length - 1; i >= 0 && ids.length < 2; i--) {
-          const sid = Number(messages[i]?.sender_id);
+        for (let i = messagesForParticipants.length - 1; i >= 0 && ids.length < 2; i--) {
+          const sid = Number(messagesForParticipants[i]?.sender_id);
           if (sid == null || sid === myUserId) continue;
           if (!ids.includes(sid)) ids.push(sid);
         }
@@ -143,6 +155,14 @@ const ChatRoom = () => {
   }, [isDM, chat, isDirectId, projectId, myUserId, counterpartId]);
 
   const roomKey = useMemo(() => (isDM ? String(dmRoom || '') : String(pid || '')), [isDM, dmRoom, pid]);
+
+  // Actual messages for rendering and reconciliation: prefer roomKey, fallback to routeKey
+  const messages = useChatStore((s) => {
+    const primary = roomKey;
+    if (primary && s.messages[primary]) return s.messages[primary];
+    const fallback = routeKey;
+    return fallback && s.messages[fallback] ? s.messages[fallback] : EMPTY_MESSAGES;
+  });
 
    const formatDateKey = iso => {
       const d = new Date(iso || Date.now());
@@ -291,6 +311,46 @@ const ChatRoom = () => {
     socket.on('connect_error', onConnectError);
     socket.on('disconnect', onDisconnect);
 
+    // Drain pending DM send when server acknowledges join
+    const onJoinedDirect = (payload) => {
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.type !== 'joined_direct_chat') return;
+      const room = payload.room || payload.room_id;
+      if (!room) return;
+      try {
+        const text = pendingTextRef.current;
+        if (text) {
+          socket.emit('send_message', {
+            room: String(room),
+            message_data: {
+              user_id: Number(myUserId),
+              message_type: 'TEXT',
+              content: text,
+              timestamp: new Date().toISOString(),
+            },
+          });
+          pendingTextRef.current = null;
+        }
+        const img = pendingImageRef.current;
+        if (img) {
+          const { header, base64, fileName, ext } = img;
+          socket.emit('send_message', {
+            room: String(room),
+            message_data: {
+              user_id: Number(myUserId),
+              message_type: 'IMAGE',
+              content: `${header},${base64}`,
+              file_name: fileName,
+              file_extension: ext,
+              timestamp: new Date().toISOString(),
+            },
+          });
+          pendingImageRef.current = null;
+        }
+      } catch (e) { console.warn('[drain pending error]', e); }
+    };
+    socket.on('message', onJoinedDirect);
+
     const userInfo = {
       user_id: Number(myUserId),
       name:
@@ -319,6 +379,7 @@ const ChatRoom = () => {
       socket.off('connect', onConnect);
       socket.off('connect_error', onConnectError);
       socket.off('disconnect', onDisconnect);
+      socket.off('message', onJoinedDirect);
       try {
         if (isDM && counterpartId) {
           socket.emit('leave_direct_chat', { user_id: Number(myUserId), friend_id: Number(counterpartId) });
@@ -330,10 +391,27 @@ const ChatRoom = () => {
     };
   }, [roomKey, pid, myUserId, isDM, dmRoom, counterpartId]);
 
+  // Cleanup toast timer on unmount
+  useEffect(() => () => { try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch {} }, []);
+
   const handleSend = () => {
     const content = input.trim();
     if (!content || !socketRef.current) return;
     try {
+      if (isDM && !roomKey) {
+        // Join first, then send after ack
+        if (!counterpartId) return;
+        pendingTextRef.current = content;
+        const payload = {
+          user_id: Number(myUserId),
+          friend_id: Number(counterpartId),
+          name: me?.nickname || me?.name || '나',
+        };
+        showToast('연결 중…');
+        console.log('[socket emit] join_direct_chat (from send)', payload);
+        socketRef.current.emit('join_direct_chat', payload);
+        return;
+      }
       if (isDM && roomKey) {
         socketRef.current.emit('send_message', {
           room: String(roomKey),
@@ -408,6 +486,20 @@ const handleSendImage = (dataUrl) => {
   const fileName = `image.${ext}`;
 
   try {
+    if (isDM && !roomKey) {
+      if (!counterpartId) return;
+      // queue and join first
+      pendingImageRef.current = { header, base64, fileName, ext };
+      const payload = {
+        user_id: Number(myUserId),
+        friend_id: Number(counterpartId),
+        name: me?.nickname || me?.name || '나',
+      };
+      showToast('연결 중…');
+      console.log('[socket emit] join_direct_chat (from sendImage)', payload);
+      socketRef.current.emit('join_direct_chat', payload);
+      return;
+    }
     if (isDM && roomKey) {
       socketRef.current.emit('send_message', {
         room: String(roomKey),
