@@ -49,8 +49,8 @@ app.add_middleware(
 
 
 # 라우터 등록
-app.include_router(chat.router, prefix="/chat")
-app.include_router(canvas.router, prefix="/canvas")
+app.include_router(chat.router, prefix="/api/chat")
+app.include_router(canvas.router, prefix="/api/canvas")
 
 # Socket.IO 앱 생성 및 마운트
 socketio_app = socketio.ASGIApp(sio, app)
