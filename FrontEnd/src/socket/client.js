@@ -57,6 +57,39 @@ export function initSocket({ user_id, name }) {
         console.error('[socket error]', payload.message);
         return;
       }
+      // DM join ack: ensure DM chat exists with server-provided room string
+      if (type === 'joined_direct_chat') {
+        const room = payload.room || payload.room_id;
+        if (!room) return;
+        const isDM = typeof room === 'string' && String(room).startsWith('direct_');
+        if (!isDM) return;
+        const st = useChatStore.getState();
+        const me = useUserStore.getState().me;
+        const myId = Number(me?.user_id);
+        const otherId = Number(payload.friend_id);
+        const profiles = useUserStore.getState().profiles;
+        const friends = useUserStore.getState().friends;
+        const resolve = (uid) => profiles?.[uid] || friends?.find?.((f) => Number(f.user_id) === uid) || {};
+        const mePart = me ? { user_id: myId, id: myId, name: me.name, nickname: me.nickname, profile_image: me.profile_image } : { user_id: myId, id: myId };
+        const otherP = resolve(otherId);
+        const otherPart = {
+          user_id: otherId,
+          id: otherId,
+          name: otherP?.name,
+          nickname: otherP?.nickname ?? otherP?.name,
+          profile_image: otherP?.profile_image ?? otherP?.avatarUrl ?? '',
+        };
+        const participants = [mePart, otherPart].filter(Boolean);
+        const name = otherPart.nickname || otherPart.name || `DM ${otherId}`;
+        const dmId = String(room);
+        const ensured = st.ensureDMChat(name, dmId, participants);
+        if (ensured?.id) {
+          useChatStore.getState().setChatParticipants?.(ensured.id, participants);
+        }
+        st.ensureMessages(dmId);
+        return;
+      }
+
       // Presence events: user_joined/user_left → append as SYSTEM message
       if (type === 'user_joined' || type === 'user_left') {
         const room = payload.room || payload.room_id;
