@@ -292,13 +292,29 @@ const ChatRoom = () => {
     // Initial REST only for project rooms
     if (!isDM) {
       (async () => {
+        // Validate pid
+        if (!Number.isFinite(Number(pid))) {
+          console.warn('[init guard] invalid project id', pid);
+          showToast('잘못된 프로젝트 방입니다. 목록으로 돌아갑니다.');
+          setTimeout(() => navigate('/chatlist'), 1200);
+          return;
+        }
         try {
-          const res = await fetch(getApiUrl(pid), {
+          const url = getApiUrl(pid);
+          const res = await fetch(url, {
             method: 'GET',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           });
-          if (!res.ok) throw new Error('failed');
+          if (!res.ok) {
+            const body = await res.text().catch(() => '');
+            console.warn('[init messages http error]', { status: res.status, url, body });
+            showToast('채팅 불러오기에 실패했습니다.');
+            if (res.status === 404 || res.status === 400) {
+              setTimeout(() => navigate('/chatlist'), 1200);
+            }
+            return;
+          }
           const data = await res.json();
           const list = Array.isArray(data?.messages) ? data.messages : [];
           const normalized = list.map((m) =>
@@ -317,12 +333,17 @@ const ChatRoom = () => {
         } catch (e) { console.warn('[init messages error]', e); }
 
         try {
-          const res2 = await fetch(getMembersUrl(pid), {
+          const url2 = getMembersUrl(pid);
+          const res2 = await fetch(url2, {
             method: 'GET',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           });
-          if (!res2.ok) throw new Error('failed');
+          if (!res2.ok) {
+            const body2 = await res2.text().catch(() => '');
+            console.warn('[init members http error]', { status: res2.status, url: url2, body: body2 });
+            return;
+          }
           const data2 = await res2.json();
           const members = Array.isArray(data2?.members) ? data2.members : [];
           const mapped = members.map((m) => {

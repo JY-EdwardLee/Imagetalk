@@ -189,30 +189,35 @@ const FriendPage = () => {
                onStartDM={friend => {
                   if (!friend) return;
                   // 전역 스토어에 1:1(DM) 채팅 생성/보장 후 즉시 이동
+                  const myId = Number(me?.user_id);
+                  const friendId = Number(friend?.user_id ?? friend?.id);
+                  if (!Number.isFinite(myId) || !Number.isFinite(friendId)) return;
+                  const dmId = `direct_${myId}_${friendId}`;
+
                   const mePart = me
                      ? {
-                          user_id: me.user_id,
-                          id: me.user_id,
+                          user_id: myId,
+                          id: myId,
                           name: me.name,
                           nickname: me.nickname,
                           profile_image: me.profile_image,
                        }
                      : null;
                   const otherPart = {
-                     user_id: friend.user_id ?? friend.id,
-                     id: friend.user_id ?? friend.id,
+                     user_id: friendId,
+                     id: friendId,
                      name: friend.name,
                      nickname: friend.nickname ?? friend.name,
                      profile_image: friend.profile_image ?? friend.avatarUrl ?? '',
                   };
                   const participants = [mePart, otherPart].filter(Boolean);
-                  const chat = ensureDMChat(friend.name, undefined, participants);
+                  // 미리 DM 방을 스토어에 보장 생성 (id 고정)
+                  ensureDMChat(friend.nickname || friend.name || 'DM', dmId, participants);
+                  setChatParticipants?.(dmId, participants);
                   setDetailUser(null);
-                  if (chat?.id) {
-                     // persist participants on the chat item for reliable rendering
-                     setChatParticipants?.(chat.id, participants);
-                     navigate(`/chat/${chat.id}`, { state: { title: friend.name, counterpart: friend, type: 'dm' } });
-                  }
+                  navigate(`/chat/${dmId}`, {
+                     state: { title: friend.nickname || friend.name, counterpart: friend, type: 'dm' },
+                  });
                }}
             />
          )}
