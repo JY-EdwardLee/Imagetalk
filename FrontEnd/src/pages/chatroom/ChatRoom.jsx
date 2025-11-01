@@ -62,6 +62,12 @@ const ChatRoom = () => {
     return null;
   };
 
+  // Messages must be available before computing participants to avoid TDZ/minified init errors
+  const messages = useChatStore((s) => {
+    const key = isDirectId ? String(projectId) : String(pid || '');
+    return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
+  });
+
   const participants = useMemo(() => {
     if (chat?.type === "dm") {
       // DM: me + counterpart (prefer navigation state, then name, then recent messages)
@@ -137,11 +143,6 @@ const ChatRoom = () => {
   }, [isDM, chat, isDirectId, projectId, myUserId, counterpartId]);
 
   const roomKey = useMemo(() => (isDM ? String(dmRoom || '') : String(pid || '')), [isDM, dmRoom, pid]);
-
-  const messages = useChatStore((s) => {
-    const key = roomKey;
-    return key && s.messages[key] ? s.messages[key] : EMPTY_MESSAGES;
-  });
 
    const formatDateKey = iso => {
       const d = new Date(iso || Date.now());
