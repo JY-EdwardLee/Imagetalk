@@ -26,7 +26,12 @@ const ChatRoom = () => {
   const pid = isDirectId ? null : Number(projectId);
   const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : "");
   const storageImages = useChatStore((s) => s.storageImages);
-  const chat = useChatStore((s) => s.chats.find((c) => String(c.id) === (isDirectId ? String(projectId) : String(pid))));
+  const chat = useChatStore((s) => {
+    const targetId = isDirectId
+      ? String(dmRoom || String(projectId))
+      : String(pid);
+    return s.chats.find((c) => String(c.id) === targetId);
+  });
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -173,6 +178,35 @@ const ChatRoom = () => {
     const fallback = routeKey;
     return fallback && s.messages[fallback] ? s.messages[fallback] : EMPTY_MESSAGES;
   });
+
+  // Ensure DM chat exists when arriving via direct link before any message arrives
+  useEffect(() => {
+    if (!isDM) return;
+    if (!dmRoom) return;
+    if (chat) return;
+    try {
+      const st = useChatStore.getState();
+      const myId = Number(myUserId);
+      const otherId = Number(parsedCounterpartId);
+      const resolve = (uid) => (profiles?.[uid]) || friends?.find?.((f) => Number(f.user_id) === uid) || {};
+      const mePart = me ? { user_id: myId, id: myId, name: me.name, nickname: me.nickname, profile_image: me.profile_image } : { user_id: myId, id: myId };
+      const otherP = otherId ? resolve(otherId) : {};
+      const otherPart = otherId ? {
+        user_id: otherId,
+        id: otherId,
+        name: otherP?.name,
+        nickname: otherP?.nickname ?? otherP?.name,
+        profile_image: otherP?.profile_image ?? otherP?.avatarUrl ?? '',
+      } : null;
+      const parts = [mePart, otherPart].filter(Boolean);
+      const name = otherPart?.nickname || otherPart?.name || headerTitle || 'DM';
+      const ensured = st.ensureDMChat(name, String(dmRoom), parts);
+      if (ensured?.id) {
+        useChatStore.getState().setChatParticipants?.(ensured.id, parts);
+      }
+      st.ensureMessages(String(dmRoom));
+    } catch (e) { console.warn('[ensure dm on mount error]', e); }
+  }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, me, profiles, friends, headerTitle]);
 
    const formatDateKey = iso => {
       const d = new Date(iso || Date.now());
