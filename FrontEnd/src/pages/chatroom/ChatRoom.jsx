@@ -26,10 +26,17 @@ const ChatRoom = () => {
   const pid = isDirectId ? null : Number(projectId);
   const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : "");
   const storageImages = useChatStore((s) => s.storageImages);
+  // DM helpers (early): decide if DM and compute dmRoom first to avoid TDZ
+  const isDM = (typeof projectId === 'string' && projectId.startsWith('direct_')) || false;
+  const [dmRoomState, setDmRoomState] = useState(null); // keep earlier since used by dmRoom
+  const dmRoom = useMemo(() => {
+    if (!isDM) return null;
+    if (dmRoomState) return String(dmRoomState);
+    const idFromRoute = typeof projectId === 'string' && projectId.startsWith('direct_') ? String(projectId) : null;
+    return idFromRoute;
+  }, [isDM, dmRoomState, projectId]);
   const chat = useChatStore((s) => {
-    const targetId = isDirectId
-      ? String(dmRoom || String(projectId))
-      : String(pid);
+    const targetId = isDirectId ? String(dmRoom || String(projectId)) : String(pid);
     return s.chats.find((c) => String(c.id) === targetId);
   });
   const [input, setInput] = useState("");
@@ -143,15 +150,7 @@ const ChatRoom = () => {
     return out;
   }, [chat?.type, headerTitle, messagesForParticipants, myUserId, me, profiles, friends]);
   // DM helpers
-  const isDM = chat?.type === 'dm' || isDirectId;
-  // Define dmRoom early (prefer server-provided id or direct route param). Do not depend on counterpartId here.
-  const dmRoom = useMemo(() => {
-    if (!isDM) return null;
-    const idFromChat = chat && typeof chat.id !== 'undefined' ? String(chat.id) : null;
-    if (idFromChat && idFromChat.startsWith('direct_')) return idFromChat;
-    if (isDirectId) return String(projectId);
-    return null;
-  }, [isDM, chat, isDirectId, projectId]);
+  // Note: isDM already computed from route; chat?.type may be unset on first render
   const counterpartId = useMemo(() => {
     const other = (participants || []).find((p) => Number(p.id) !== Number(myUserId));
     return other ? Number(other.id) : null;
@@ -169,7 +168,7 @@ const ChatRoom = () => {
     return null;
   }, [counterpartId, dmRoom, myUserId]);
 
-  const roomKey = useMemo(() => (isDM ? String(dmRoom || '') : String(pid || '')), [isDM, dmRoom, pid]);
+  const roomKey = useMemo(() => (isDM ? (dmRoom ? String(dmRoom) : null) : String(pid || '')), [isDM, dmRoom, pid]);
 
   // Actual messages for rendering and reconciliation: prefer roomKey, fallback to routeKey
   const messages = useChatStore((s) => {
@@ -358,10 +357,13 @@ const ChatRoom = () => {
     // Drain pending DM send when server acknowledges join
     const onJoinedDirect = (payload) => {
       if (!payload || typeof payload !== 'object') return;
-      if (payload.type !== 'joined_direct_chat') return;
+      const isAck = payload.type === 'joined_direct_chat';
       const room = payload.room || payload.room_id;
+      if (!isAck && !(typeof room === 'string' && room.startsWith('direct_'))) return;
       if (!room) return;
       try {
+        // persist dm room id from server
+        setDmRoomState(String(room));
         const text = pendingTextRef.current;
         if (text) {
           socket.emit('send_message', {
@@ -440,7 +442,7 @@ const ChatRoom = () => {
       } catch (e) { console.warn('[leave error]', e); }
       socketRef.current = null;
     };
-  }, [roomKey, pid, myUserId, isDM, dmRoom, counterpartId]);
+  }, [roomKey, pid, myUserId, isDM, dmRoom, counterpartId, parsedCounterpartId]);
 
   // Cleanup toast timer on unmount
   useEffect(() => () => { try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch {} }, []);
@@ -631,6 +633,13 @@ const handleSendImage = (dataUrl) => {
 
   const closeImage = () => setSelectedImage(null);
 
+  if (isDM && !dmRoom) {
+    return (
+      <div className="chatroom" style={{ padding: 16 }}>
+        DM 방을 준비 중입니다… 잠시만 기다려 주세요.
+      </div>
+    );
+  }
   if (!roomKey) {
     return (
       <div className="chatroom" style={{ padding: 16 }}>
