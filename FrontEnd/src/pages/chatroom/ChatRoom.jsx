@@ -50,7 +50,7 @@ const ChatRoom = () => {
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
   const showToast = (msg, ms = 1500) => {
-    try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch (e) { /* ignore */ }
+    try { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); } catch { /* ignore */ }
     setToast(String(msg || ''));
     toastTimerRef.current = setTimeout(() => setToast(null), ms);
   };
@@ -289,9 +289,6 @@ const ChatRoom = () => {
 
    // ensure message array once per pid
    useEffect(() => {
-      if (!roomKey) return;
-      useChatStore.getState().ensureMessages(roomKey);
-   }, [roomKey]);
 
    // Ensure DM has a backing numeric project_id (create or reuse existing)
   useEffect(() => {
@@ -302,15 +299,35 @@ const ChatRoom = () => {
         const base = withSlash(API_URL);
         const url = `${base}chat/direct-chat?user_id=${Number(myUserId)}&friend_id=${Number(parsedCounterpartId)}`;
         const res = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() } });
-        if (!res.ok) {
-          const txt = await res.text().catch(() => '');
-          console.warn('[dm project ensure failed]', res.status, txt);
-          showToast('DM 방 준비에 실패했습니다.');
-          return;
+        if (res.ok) {
+          const data = await res.json();
+          const proj = Number(data?.project_id);
+          if (Number.isFinite(proj)) { setDmProjectId(proj); return; }
+        } else {
+          const status = res.status;
+          const txt = await res.text();
+          console.warn('[dm project ensure failed]', status, txt);
+          // Fallback: discover existing DM project by listing and checking members
+          const listUrl = `${base}chat/projects/${Number(myUserId)}`;
+          const listRes = await fetch(listUrl, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() } });
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            const projects = Array.isArray(listData?.projects) ? listData.projects : [];
+            // pick direct projects
+            for (const p of projects) {
+              if (String(p?.chat_type) !== 'direct') continue;
+              const mUrl = `${base}chat/projects/${Number(p.project_id)}/members`;
+              const mRes = await fetch(mUrl, { method: 'GET', credentials: 'include', headers: { 'Content-Type': 'application/json', ...getAuthHeaders() } });
+              if (!mRes.ok) continue;
+              const mData = await mRes.json();
+              const members = Array.isArray(mData?.members) ? mData.members : [];
+              const hasFriend = members.some((m) => Number(m?.user_id) === Number(parsedCounterpartId));
+              const hasMe = members.some((m) => Number(m?.user_id) === Number(myUserId));
+              if (hasFriend && hasMe) { setDmProjectId(Number(p.project_id)); return; }
+            }
+          }
+          showToast('DM 방을 찾지 못했습니다.');
         }
-        const data = await res.json();
-        const proj = Number(data?.project_id);
-        if (Number.isFinite(proj)) setDmProjectId(proj);
       } catch (e) { console.warn('[dm project ensure error]', e); }
     })();
   }, [isDM, parsedCounterpartId, myUserId]);
@@ -319,6 +336,7 @@ const ChatRoom = () => {
   useEffect(() => {
     // Initial REST only for project rooms
     if (!isDM) {
+      // ... (rest of the code remains the same)
       (async () => {
         // Validate pid
         if (!Number.isFinite(Number(pid))) {

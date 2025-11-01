@@ -21,11 +21,10 @@ function AppContent() {
    const location = useLocation();
    const hideNavbar =
       location.pathname === '/konva-test' || location.pathname === '/canvas' || location.pathname === '/login';
-   
+
    // 로그인 관련 페이지가 아닐 때만 소켓 연결 유지
-   const isAuthPage = location.pathname === '/login' || 
-                      location.pathname.includes('/redirect') || 
-                      location.pathname === '/setup-email';
+   const isAuthPage =
+      location.pathname === '/login' || location.pathname.includes('/redirect') || location.pathname === '/setup-email';
 
    // 앱 로드시 토큰이 있으면 사용자 정보 수화
    useEffect(() => {
@@ -41,11 +40,25 @@ function AppContent() {
             });
             if (res.ok) {
                const me = await res.json();
-               try { useUserStore.getState().setMeFull(me); } catch (e) { void e }
-               try { useAuthStore.getState().setUser(me); } catch (e) { void e }
-               try { useAuthStore.getState().setAuthenticated(true); } catch (e) { void e }
+               try {
+                  useUserStore.getState().setMeFull(me);
+               } catch (e) {
+                  void e;
+               }
+               try {
+                  useAuthStore.getState().setUser(me);
+               } catch (e) {
+                  void e;
+               }
+               try {
+                  useAuthStore.getState().setAuthenticated(true);
+               } catch (e) {
+                  void e;
+               }
             }
-         } catch (e) { void e }
+         } catch (e) {
+            void e;
+         }
       })();
    }, []);
 
