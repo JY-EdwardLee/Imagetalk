@@ -136,8 +136,7 @@ const ChatRoom = () => {
       });
     }
     return out;
-  }, [chat?.type, headerTitle, messages, myUserId, me, profiles, friends]);
-
+  }, [chat?.type, headerTitle, messagesForParticipants, myUserId, me, profiles, friends]);
   // DM helpers
   const isDM = chat?.type === 'dm' || isDirectId;
   const counterpartId = useMemo(() => {
