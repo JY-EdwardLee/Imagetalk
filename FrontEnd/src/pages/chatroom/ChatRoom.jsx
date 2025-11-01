@@ -348,6 +348,7 @@ const ChatRoom = () => {
         }
       } catch (e) { console.warn('[drain pending error]', e); }
     };
+    socket.on('joined_direct_chat', onJoinedDirect);
     socket.on('message', onJoinedDirect);
 
     const userInfo = {
@@ -414,7 +415,14 @@ const ChatRoom = () => {
       if (isDM && roomKey) {
         socketRef.current.emit('send_message', {
           room: String(roomKey),
+          room_id: String(roomKey),
           message_data: {
+            user_id: Number(myUserId),
+            message_type: 'TEXT',
+            content,
+            timestamp: new Date().toISOString(),
+          },
+          message: {
             user_id: Number(myUserId),
             message_type: 'TEXT',
             content,
