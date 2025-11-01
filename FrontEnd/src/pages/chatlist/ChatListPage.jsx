@@ -4,17 +4,16 @@ import InviteModal from "./InviteModal";
 import ChatTab from "./ChatTab";
 import ChatList from "./ChatList";
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { fetchProjects as apiFetchProjects, createProject as apiCreateProject } from "../../apis/chatApi";
 import { useChatStore } from "../../store/chatStore";
 import { useUserStore } from "../../store/userStore";
 import "./ChatListPage.css";
 
 const ChatListPage = () => {
-  const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
-  const getProjectsUrl = useCallback(() => {
-    const base = SOCKET_URL;
-    const url = new URL('/chat/projects', base);
-    return url.toString();
-  }, [SOCKET_URL]);
+  const getProjects = useCallback(async () => {
+    const data = await apiFetchProjects();
+    return Array.isArray(data?.projects) ? data.projects : [];
+  }, []);
   const [activeTab, setActiveTab] = useState("all"); // all | project | dm
   const [inviteOpen, setInviteOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -41,20 +40,44 @@ const ChatListPage = () => {
     return [...base].sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
   }, [activeTab, chats]);
 
-  const handleCreateProject = (payload) => {
-    const { name, invited_user_ids } = payload || {};
-    const chat = addProjectChat({ name: name || "새 프로젝트" });
-    if (chat?.id && Array.isArray(invited_user_ids)) {
-      const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
-      const resolve = (uid) => {
-        const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
-        if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? "" };
-        return { user_id: uid, id: uid };
-      };
-      const participants = ids.map((uid) => resolve(uid));
-      setChatParticipants?.(chat.id, participants);
+  const handleCreateProject = async (payload) => {
+    try {
+      const { name, invited_user_ids } = payload || {};
+      try {
+        await apiCreateProject({ name, invited_user_ids });
+        const projects = await getProjects();
+        hydrateProjects(projects);
+      } catch {
+        // 서버 에러면 일단 로컬만 생성하여 UX 유지
+        const chat = addProjectChat({ name: name || '새 프로젝트' });
+        if (chat?.id && Array.isArray(invited_user_ids)) {
+          const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
+          const resolve = (uid) => {
+            const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
+            if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
+            return { user_id: uid, id: uid };
+          };
+          const participants = ids.map((uid) => resolve(uid));
+          setChatParticipants?.(chat.id, participants);
+        }
+      }
+    } catch {
+      // 네트워크 이슈 시에도 로컬 생성으로 폴백
+      const { name, invited_user_ids } = payload || {};
+      const chat = addProjectChat({ name: name || '새 프로젝트' });
+      if (chat?.id && Array.isArray(invited_user_ids)) {
+        const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
+        const resolve = (uid) => {
+          const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
+          if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
+          return { user_id: uid, id: uid };
+        };
+        const participants = ids.map((uid) => resolve(uid));
+        setChatParticipants?.(chat.id, participants);
+      }
+    } finally {
+      setProjectOpen(false);
     }
-    setProjectOpen(false);
   };
 
   // 메시지 변경 시 각 채팅방의 lastTime/lastTs를 최신 메시지 기준으로 재계산
@@ -69,19 +92,16 @@ const ChatListPage = () => {
 
   // 최초 진입 시 서버 프로젝트 목록 동기화
   useEffect(() => {
-    const fetchProjects = async () => {
+    const run = async () => {
       try {
-        const res = await fetch(getProjectsUrl());
-        if (!res.ok) return;
-        const data = await res.json();
-        const projects = Array.isArray(data?.projects) ? data.projects : [];
+        const projects = await getProjects();
         hydrateProjects(projects);
       } catch (err) {
         console.error('Failed to fetch projects:', err);
       }
     };
-    fetchProjects();
-  }, [hydrateProjects, getProjectsUrl]);
+    run();
+  }, [hydrateProjects, getProjects]);
 
   return (
     <div className="chatlist-page">
