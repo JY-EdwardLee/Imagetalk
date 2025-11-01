@@ -7,7 +7,8 @@ import ChatField from "./ChatField";
 import ChatSidePanel from "./ChatSidePanel";
 import "./ChatRoom.css";
 import { useUserStore } from "../../store/userStore";
-import { io } from "socket.io-client";
+// use global socket singleton
+import { getSocket } from "../../socket/client";
 import { getAuthHeaders } from "../../apis/Baseapi";
 
 const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
@@ -216,75 +217,71 @@ const ChatRoom = () => {
    // socket.io lifecycle effect (depend only on pid)
   useEffect(() => {
     if (!pid) return;
-    // Initial REST load to hydrate from server
-    (async () => {
-      try {
-        const res = await fetch(getApiUrl(pid), {
-          method: 'GET',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        });
-        if (!res.ok) throw new Error('failed');
-        const data = await res.json();
-        const list = Array.isArray(data?.messages) ? data.messages : [];
-        const normalized = list.map((m) =>
-          m?.message_type === 'IMAGE'
-            ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content }
-            : m,
-        );
-        const chron = [...normalized].reverse();
-        const state = useChatStore.getState();
-        state.ensureMessages(pid);
-        const existing = state.messages[String(pid)] || [];
-        const ids = new Set(existing.map(m => m.message_id));
-        for (const m of chron) {
-          if (!ids.has(m.message_id)) state.addMessage(pid, m);
-        }
-      } catch {}
+    // Initial REST only for project rooms
+    if (!isDM) {
+      (async () => {
+        try {
+          const res = await fetch(getApiUrl(pid), {
+            method: 'GET',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          });
+          if (!res.ok) throw new Error('failed');
+          const data = await res.json();
+          const list = Array.isArray(data?.messages) ? data.messages : [];
+          const normalized = list.map((m) =>
+            m?.message_type === 'IMAGE'
+              ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content }
+              : m,
+          );
+          const chron = [...normalized].reverse();
+          const state = useChatStore.getState();
+          state.ensureMessages(pid);
+          const existing = state.messages[String(pid)] || [];
+          const ids = new Set(existing.map(m => m.message_id));
+          for (const m of chron) {
+            if (!ids.has(m.message_id)) state.addMessage(pid, m);
+          }
+        } catch (e) { console.warn('[init messages error]', e); }
 
-      try {
-        const res2 = await fetch(getMembersUrl(pid), {
-          method: 'GET',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        });
-        if (!res2.ok) throw new Error('failed');
-        const data2 = await res2.json();
-        const members = Array.isArray(data2?.members) ? data2.members : [];
-        const mapped = members.map((m) => {
-          const ui = m?.user_info || {};
-          const uid = Number(m?.user_id);
-          return {
-            user_id: uid,
-            role: m?.role,
-            nickname: ui?.nickname || ui?.name || '',
-            name: ui?.name || ui?.nickname || '',
-            profile_image: ui?.profile_image || ui?.avatarUrl || '',
-          };
-        });
-        useChatStore.getState().setChatParticipants(pid, mapped);
-      } catch {}
-    })();
+        try {
+          const res2 = await fetch(getMembersUrl(pid), {
+            method: 'GET',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          });
+          if (!res2.ok) throw new Error('failed');
+          const data2 = await res2.json();
+          const members = Array.isArray(data2?.members) ? data2.members : [];
+          const mapped = members.map((m) => {
+            const ui = m?.user_info || {};
+            const uid = Number(m?.user_id);
+            return {
+              user_id: uid,
+              role: m?.role,
+              nickname: ui?.nickname || ui?.name || '',
+              name: ui?.name || ui?.nickname || '',
+              profile_image: ui?.profile_image || ui?.avatarUrl || '',
+            };
+          });
+          useChatStore.getState().setChatParticipants(pid, mapped);
+        } catch (e) { console.warn('[init members error]', e); }
+      })();
+    }
 
-   const socket = io(SOCKET_URL, {
-      path: '/socket.io',
-      // 브라우저에서 credentials(쿠키) 전송을 잠시 비활성화
-      withCredentials: false,
-      // 서버가 직접 WS를 허용하지 않는 경우 폴링으로 연결 후 업그레이드
-      transports: ['websocket', 'polling'],
-      reconnectionAttempts: 5,
-      timeout: 10000,
-   });
+    // attach to global socket for room join only
+    const socket = getSocket();
+    if (!socket) return;
     socketRef.current = socket;
 
-    socket.on('connect', () => {
-      const userInfo = {
-        user_id: Number(myUserId),
-        name:
-          useUserStore.getState().me?.nickname ||
-          useUserStore.getState().me?.name ||
-          '나',
-      };
+    const userInfo = {
+      user_id: Number(myUserId),
+      name:
+        useUserStore.getState().me?.nickname ||
+        useUserStore.getState().me?.name ||
+        '나',
+    };
+    try {
       if (isDM && counterpartId) {
         socket.emit('join_direct_chat', {
           user_id: Number(myUserId),
@@ -294,120 +291,10 @@ const ChatRoom = () => {
       } else {
         socket.emit('join_room', { room: String(pid), user_info: userInfo });
       }
-    });
-
-    socket.on('connect_error', (err) => {
-      console.error('[socket connect_error]', {
-        message: err?.message,
-        description: err?.description,
-        type: err?.type,
-        data: err?.data,
-        code: err?.code,
-      });
-    });
-    socket.on('error', (err) => {
-      console.error('[socket error]', err);
-    });
-    socket.on('disconnect', (reason) => {
-      console.warn('[socket disconnect]', reason);
-    });
-    socket.io.on('reconnect_attempt', (n) => {
-      console.log('[io reconnect_attempt]', n);
-    });
-    socket.io.on('reconnect', (n) => {
-      console.log('[io reconnect]', n);
-    });
-    socket.io.on('reconnect_error', (e) => {
-      console.error('[io reconnect_error]', e);
-    });
-    socket.io.on('reconnect_failed', () => {
-      console.error('[io reconnect_failed]');
-    });
-    socket.io.on('ping', () => {
-      console.log('[io ping]');
-    });
-    socket.io.on('pong', (latency) => {
-      console.log('[io pong]', latency, 'ms');
-    });
-    // Engine (low-level) diagnostics
-    try {
-      const engine = socket.io.engine;
-      console.log('[engine transport]', engine.transport?.name);
-      engine.on('upgrade', (t) => {
-        console.log('[engine upgrade]', t?.name);
-      });
-      engine.on('close', (reason) => {
-        console.warn('[engine close]', reason);
-      });
-      engine.on('error', (err) => {
-        console.error('[engine error]', err);
-      });
-    } catch {}
-
-    // Message events
-    socket.on('chat_message', (data) => {
-      if (!data) return;
-      const mid = data?.message_id ?? Date.now();
-      const proj = Number(data?.room_id ?? pid);
-      const normalized = {
-        message_id: mid,
-        project_id: proj,
-        sender_id: data.user_id,
-        content: data.content,
-        message_type: data.message_type,
-        canvas_id: data.canvas_id ?? null,
-        file_url: data.message_type === 'IMAGE' ? (data.file_url || data.content) : undefined,
-        created_at: data.timestamp,
-        updated_at: data.timestamp,
-      };
-      useChatStore.getState().addMessage(pid, normalized);
-    });
-
-    // Typed payloads from server (e.g., DM)
-    socket.on('message', (payload) => {
-      if (!payload || typeof payload !== 'object') return;
-      if (payload.type === 'connection_established') return;
-      if (payload.type === 'image_processing') return;
-      if (payload.type === 'error') {
-        console.error('[socket error]', payload.message);
-        return;
-      }
-      if (payload.type === 'message') {
-        const mid = payload?.message_id ?? Date.now();
-        const normalized = {
-          message_id: mid,
-          project_id: Number(pid),
-          sender_id: payload.user_id,
-          content: payload.content,
-          message_type: payload.message_type,
-          canvas_id: payload.canvas_id ?? null,
-          file_url: payload.message_type === 'IMAGE' ? (payload.file_url || payload.content) : undefined,
-          created_at: payload.timestamp,
-          updated_at: payload.timestamp,
-        };
-        useChatStore.getState().addMessage(pid, normalized);
-      }
-    });
-
-    socket.on('image_processing', () => {
-      // optionally show loader
-    });
-    socket.on('image_error', (err) => {
-      console.error('Image error:', err?.message || err);
-    });
-    socket.on('user_joined', () => {
-      // optionally presence
-    });
-    socket.on('user_left', () => {
-      // optionally presence
-    });
-    socket.on('connection_established', () => {
-      // optional ack
-    });
+    } catch (e) { console.warn('[join room error]', e); }
 
     return () => {
-      try { socket.emit('leave_room', { room: String(pid) }); } catch {}
-      try { socket.disconnect(); } catch {}
+      try { socket.emit('leave_room', { room: String(pid) }); } catch (e) { /* noop */ }
       socketRef.current = null;
     };
   }, [pid, myUserId, isDM, dmRoom, counterpartId]);
@@ -581,14 +468,22 @@ const ChatRoom = () => {
               <span className="chatroom__date-sep-label">{it.label}</span>
             </div>
           ) : (
-            <ChatBubble
-              key={it.key}
-              message={it.msg}
-              isMine={Number(it.msg.sender_id) === Number(myUserId)}
-              name={it.msg.sender_name}
-              avatarUrl={it.msg.sender_avatar}
-              onImageClick={openImage}
-            />
+            (() => {
+              const sid = Number(it.msg.sender_id);
+              const prof = profiles?.[sid] || friends?.find?.(f => Number(f.user_id) === sid) || {};
+              const displayName = prof?.nickname || prof?.name || it.msg.sender_name;
+              const avatar = prof?.profile_image || it.msg.sender_avatar;
+              return (
+                <ChatBubble
+                  key={it.key}
+                  message={it.msg}
+                  isMine={Number(it.msg.sender_id) === Number(myUserId)}
+                  name={displayName}
+                  avatarUrl={avatar}
+                  onImageClick={openImage}
+                />
+              );
+            })()
           )
         )}
       </div>
