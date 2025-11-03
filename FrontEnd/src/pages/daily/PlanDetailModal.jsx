@@ -9,7 +9,7 @@ const PlanDetailModal = ({
   onDelete = () => {},
 }) => {
   if (!isOpen || !plan) return null;
-  const { title, start, end, time, memo } = plan;
+  const { name, start, end, time, description } = plan;
   const label = (t) => <div className="plan-detail__label">{t}</div>;
   const fmtTime = (t) => {
     if (!t) return "";
@@ -24,8 +24,8 @@ const PlanDetailModal = ({
     <div className="plan-create__overlay" onClick={onClose}>
       <div className="plan-create__modal" onClick={(e) => e.stopPropagation()}>
         <div className="plan-create__header">
-          <div className="plan-create__title" title={title}>
-            {title || "일정"}
+          <div className="plan-create__title" title={name}>
+            {name || "일정"}
           </div>
           <button
             className="plan-create__close"
@@ -69,7 +69,7 @@ const PlanDetailModal = ({
 
         <div className="plan-create__group">
           <div className="plan-create__label">메모</div>
-          <PlanTextField value={memo || ""} onChange={() => {}} rows={4} />
+          <PlanTextField value={description || ""} onChange={() => {}} rows={4} />
         </div>
 
         <div className="plan-detail__actions">

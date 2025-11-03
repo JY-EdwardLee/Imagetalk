@@ -51,7 +51,7 @@ async def process_message(message):
             logger.error(f"지원하지 않는 message.value 타입: {type(message.value)}")
             return
             
-        msg_content = data
+        msg_content = data.get("message", {})
         logger.info(f"Kafka 메시지 수신 - Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}, Key: {message.key}")
         logger.debug(f"메시지 내용: {msg_content}")
         if msg_content == "test":
@@ -59,7 +59,10 @@ async def process_message(message):
             return
         
         # action 값에 따른 분기 처리
+        print(msg_content)
         action = msg_content.get("action", "create")  # 기본값은 create
+        if not msg_content.get("action"):
+            print("액션 값이 없습니다.")
         logger.info(f"처리할 액션: {action}")
         
         if action == "create":
