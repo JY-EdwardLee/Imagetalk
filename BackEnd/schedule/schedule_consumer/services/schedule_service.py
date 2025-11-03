@@ -18,7 +18,11 @@ def parse_datetime(datetime_str):
     
     try:
         # dateutil.parser를 사용하여 ISO 8601 형식 파싱
-        return parser.isoparse(datetime_str)
+        parsed_dt = parser.isoparse(datetime_str)
+        # timezone 정보 제거 (MySQL DateTime 컬럼은 timezone을 지원하지 않음)
+        if parsed_dt.tzinfo is not None:
+            parsed_dt = parsed_dt.replace(tzinfo=None)
+        return parsed_dt
     except (ValueError, TypeError) as e:
         logger.error(f"datetime 파싱 오류: {datetime_str}, 오류: {e}")
         return None
@@ -118,6 +122,7 @@ async def save_to_database(data):
                 project_id=message_data.get("project_id", 0),  # 기본값 0
                 user_id=message_data.get("user_id", 0),  # 기본값 0  
                 name=message_data.get("name", "string"),
+                color=message_data.get("color", "#000000"),  # 기본값 검정색
                 description=message_data.get("description", "string"),
                 start_date=start_date,
                 end_date=end_date,

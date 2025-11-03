@@ -9,6 +9,7 @@ class ProduceMessage(BaseModel):
     user_id : int = Field(description="uploader id")
     name : str = Field(description="media type")
     description : str = Field(description="media description")
+    color : str = Field(description="media color")
     start_date : Optional[datetime] = Field(default=None, description="media start at")
     end_date : Optional[datetime] = Field(default=None, description="media end at")
     created_at : Optional[datetime] = Field(default=None, description="media created at")
@@ -20,24 +21,27 @@ class RequestMessage(BaseModel):
     project_id : int
     name : str
     description : str
-    start_date : Optional[datetime] = Field(default=None, description="media start at")
-    end_date : Optional[datetime] = Field(default=None, description="media end at")
+    color : str
+    start_date : Optional[datetime] = Field(default=None, description="schedule start at")
+    end_date : Optional[datetime] = Field(default=None, description="schedule end at")
     user_id : int
     
     @classmethod
     def as_form(
         cls,
         project_id: int = Form(..., description="project id"),
-        name: str = Form(..., description="media name"),
-        description: str = Form(..., description="media description"),
-        start_date: Optional[datetime] = Form(default=None, description="media start at"),
-        end_date: Optional[datetime] = Form(default=None, description="media end at"),
+        name: str = Form(..., description="schedule name"),
+        description: str = Form(..., description="schedule description"),
+        color : str = Form(..., description="schedule color"),
+        start_date: Optional[datetime] = Form(default=None, description="schedule start at"),
+        end_date: Optional[datetime] = Form(default=None, description="schedule end at"),
         user_id: int = Form(..., description="uploader id")
     ):
         return cls(
             project_id=project_id,
             name=name,
             description=description,
+            color=color,
             start_date=start_date,
             end_date=end_date,
             user_id=user_id,
@@ -49,8 +53,9 @@ class UpdateRequestMessage(BaseModel):
     project_id : int
     name : str
     description : str
-    start_date : Optional[datetime] = Field(default=None, description="media start at")
-    end_date : Optional[datetime] = Field(default=None, description="media end at")
+    color : str
+    start_date : Optional[datetime] = Field(default=None, description="schedule start at")
+    end_date : Optional[datetime] = Field(default=None, description="schedule end at")
     user_id : int
     
     @classmethod
@@ -58,10 +63,11 @@ class UpdateRequestMessage(BaseModel):
         cls,
         schedule_id: int = Form(..., description="schedule id to update"),
         project_id: int = Form(..., description="project id"),
-        name: str = Form(..., description="media name"),
-        description: str = Form(..., description="media description"),
-        start_date: Optional[datetime] = Form(default=None, description="media start at"),
-        end_date: Optional[datetime] = Form(default=None, description="media end at"),
+        name: str = Form(..., description="schedule name"),
+        description: str = Form(..., description="schedule description"),
+        color : str = Form(..., description="schedule color"),
+        start_date: Optional[datetime] = Form(default=None, description="schedule start at"),
+        end_date: Optional[datetime] = Form(default=None, description="schedule end at"),
         user_id: int = Form(..., description="uploader id")
     ):
         return cls(
@@ -69,6 +75,7 @@ class UpdateRequestMessage(BaseModel):
             project_id=project_id,
             name=name,
             description=description,
+            color=color,
             start_date=start_date,
             end_date=end_date,
             user_id=user_id,
@@ -79,11 +86,12 @@ class UpdateProduceMessage(BaseModel):
     schedule_id : int = Field(description="schedule id to update")
     project_id : int = Field(description="project id")
     user_id : int = Field(description="uploader id")
-    name : str = Field(description="media type")
-    description : str = Field(description="media description")
-    start_date : Optional[datetime] = Field(default=None, description="media start at")
-    end_date : Optional[datetime] = Field(default=None, description="media end at")
-    updated_at : Optional[datetime] = Field(default=None, description="media updated at")
+    name : str = Field(description="schedule name")
+    description : str = Field(description="schedule description")
+    color : str = Field(description="schedule color")
+    start_date : Optional[datetime] = Field(default=None, description="schedule start at")
+    end_date : Optional[datetime] = Field(default=None, description="schedule end at")
+    updated_at : Optional[datetime] = Field(default=None, description="schedule updated at")
     action : str = Field(default="update", description="action type")
 
 # Delete Produce Message Schema (Kafka로 전송할 삭제 메시지)
