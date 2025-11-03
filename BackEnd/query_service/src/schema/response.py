@@ -4,7 +4,10 @@ from typing import List
 from pydantic import BaseModel, ConfigDict
 
 from model.friend import FriendStatus
+from model.message import MessageType
 from model.project import MemberRole
+from model.user import User
+from repository.media import MediaRepository
 
 
 class UserResponse(BaseModel):
@@ -76,5 +79,61 @@ class FriendResponse(BaseModel):
     receiver_id: int
     status: FriendStatus
     created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProjectMemberResponse(BaseModel):
+    user: UserResponse | None
+    project_member_id: int
+    project_id: int
+    user_id: int
+    role: MemberRole
+    joined_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProjectWithMembersResponse(ProjectResponse):
+    project_members: List[ProjectMemberResponse]
+
+    model_config = ConfigDict(from_attributes=True)
+
+class MediaFileResponse(BaseModel):
+    id: int
+    project_id: int
+    message_id: int
+    uploader_id: int
+    file_name: str
+    file_url: str
+    version: int
+    created_at: datetime
+    updated_at: datetime
+    tag: str | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class MessageResponse(BaseModel):
+    user: UserResponse | None
+    media: MediaFileResponse | None
+    message_id: int
+    project_id: int
+    sender_id: int
+    content: str
+    message_type: MessageType
+    reply_to: int | None
+    is_deleted: bool
+    is_updated: bool
+    created_at: datetime
+    updated_at: datetime
+    canvas_id: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProjectMessagesResponse(BaseModel):
+    project_id: int
+    messages: List[MessageResponse]
 
     model_config = ConfigDict(from_attributes=True)

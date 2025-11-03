@@ -17,7 +17,7 @@ from schema.request import (
     VerifyTokenRequest
 )
 from schema.response import (
-    UserResponse, 
+    UserResponse,
     LoginResponse,
     TokenRefreshResponse,
     SearchUserResponse,
@@ -25,7 +25,7 @@ from schema.response import (
     FriendRequestListResponse,
     FriendResponse,
     FriendListResponse,
-    MessageResponse,
+    MessageWithUserResponse,
     SetupEmailResponse,
     VerifyTokenResponse
 )
@@ -51,7 +51,7 @@ __all__ = [
     "FriendRequestListResponse",
     "FriendResponse",
     "FriendListResponse",
-    "MessageResponse",
+    "MessageWithUserResponse",
     "SetupEmailResponse",
     "VerifyTokenResponse"
 ]

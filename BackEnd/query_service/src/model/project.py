@@ -30,6 +30,9 @@ class Project(Base):
     invite_url = Column(String(255), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
+    project_members = relationship("ProjectMember", backref="project", lazy="selectin")
+    messages = relationship("Message", backref="project", lazy="selectin")
+
 
 class ProjectMember(Base):
     """프로젝트 멤버 모델"""
@@ -40,7 +43,6 @@ class ProjectMember(Base):
     user_id = Column(BigInteger, ForeignKey('users.user_id'), nullable=False)
     role = Column(SQLEnum(MemberRole), default=MemberRole.MEMBER)
     joined_at = Column(DateTime, server_default=func.now())
-    project = relationship("Project", backref="members", lazy="selectin")
 
     __table_args__ = (
         UniqueConstraint('project_id', 'user_id', name='unique_project_user'),
