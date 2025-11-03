@@ -24,3 +24,9 @@ class MediaFile(Base):
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
     
+    project = relationship("Project", back_populates="media_files")
+    message = relationship("Message", back_populates="media_files")
+    uploader = relationship("User", back_populates="media_files")
+
+# 사용
+media_file = session.query(MediaFile).first()

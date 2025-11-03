@@ -8,16 +8,15 @@ from sqlalchemy import (
     )
 from sqlalchemy.sql import func, text
 from sqlalchemy.orm import relationship, Mapped, mapped_column
-from sqlalchemy import ForeignKey
 from media.db.database import Base
 
 # MediaFile 모델 정의
 class MediaFile(Base):
     __tablename__ = "media_file"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    project_id : Mapped[int] = mapped_column(ForeignKey("project.id"), nullable=False)
-    message_id : Mapped[int] = mapped_column(ForeignKey("message.id"), nullable=False)
-    uploader_id : Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
+    project_id : Mapped[int] = mapped_column(Integer, nullable=False)
+    message_id : Mapped[int] = mapped_column(Integer, nullable=False)
+    uploader_id : Mapped[int] = mapped_column(Integer, nullable=False)
     file_name : Mapped[String] = mapped_column(String(255), nullable=False)
     file_url : Mapped[String] = mapped_column(String(255), nullable=False)
     tag : Mapped[String] = mapped_column(String(255), nullable=True)
@@ -25,3 +24,6 @@ class MediaFile(Base):
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
     
+    project = relationship("Project", back_populates="media_files")
+    message = relationship("Message", back_populates="media_files")
+    uploader = relationship("User", back_populates="media_files")
