@@ -532,15 +532,57 @@ const ChatRoom = () => {
 
    }, [roomKey, isDM, pid, dmProjectId, myUserId]);
 
-   const openImage = msg => {
+   const openImage = async msg => {
       const imageSrc = msg?.file_url || msg?.content || null;
       if (!imageSrc) return;
-      if (msg?.canvas_id != null) {
+      const project = isDM ? Number(dmProjectId) : Number(pid);
+      const canvasId = msg?.canvas_id != null ? Number(msg.canvas_id) : null;
+      const mediaId = Number(msg?.media?.media_id ?? msg?.media_id);
+
+      // 항상 캔버스에서 해당 이미지를 표시하도록 전역 상태 설정
+      try {
          useDrawingStore.getState().setCanvasImageUrl(imageSrc);
-         navigate(`/canvas/${msg.canvas_id}`);
-      } else {
-         setSelectedImage(imageSrc);
+      } catch (e) {
+         void e;
       }
+
+      // 1) 이미 캔버스 ID가 있으면 그대로 이동
+      if (Number.isFinite(canvasId)) {
+         navigate(`/canvas/${canvasId}`);
+         return;
+      }
+
+      // 2) 백엔드에 캔버스 방 생성 요청 (media_id, project_id 필요)
+      if (Number.isFinite(mediaId) && Number.isFinite(project)) {
+         try {
+            const base = withSlash(API_URL);
+            const url = `${base}canvas/create?user_id=${Number(myUserId)}`;
+            const res = await fetch(url, {
+               method: 'POST',
+               credentials: 'include',
+               headers: { 'Content-Type': 'application/json' },
+               body: JSON.stringify({ media_id: mediaId, project_id: project }),
+            });
+            if (res.ok) {
+               const data = await res.json();
+               const newCanvasId = Number(
+                  data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id,
+               );
+               if (Number.isFinite(newCanvasId)) {
+                  navigate(`/canvas/${newCanvasId}`);
+                  return;
+               }
+            } else {
+               const body = await res.text().catch(() => '');
+               console.warn('[canvas create http error]', res.status, body);
+            }
+         } catch (e) {
+            console.warn('[canvas create error]', e);
+         }
+      }
+
+      // 3) 실패 시: 최소한 캔버스 페이지로 이동해 로컬 캔버스로 사용
+      navigate('/canvas');
    };
 
    const closeImage = () => setSelectedImage(null);
