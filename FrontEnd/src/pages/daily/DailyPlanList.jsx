@@ -78,6 +78,7 @@ const DailyPlanList = ({
         description: payload.description,
         start_date: toIso(start, startTime),
         end_date: toIso(end, endTime || startTime),
+        color: payload.color || '#de6969',
         user_id: Array.isArray(payload.assigned_to) && payload.assigned_to.length
           ? payload.assigned_to[0]
           : myUserId,
