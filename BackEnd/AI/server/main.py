@@ -281,9 +281,9 @@ def delete_schedule(
             'success': False,
             'message': f"일정 삭제 중 오류: {str(e)}"
         }
-@mcp.custom_route("health_check", methods=["GET"])
-def health_check():
-    return JSONResponse(content={"status": "ok"})
+@mcp.custom_route("/api/mcp/health_check", methods=["GET"])
+def health_check(request):
+    return JSONResponse({"status": "healthy", "service": "mcp-server"})
 
 if __name__ == "__main__":
     mcp.run(
