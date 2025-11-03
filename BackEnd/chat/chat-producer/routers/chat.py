@@ -114,6 +114,27 @@ async def get_user_projects(
             member_count_result = await db.execute(member_count_query)
             member_count = len(member_count_result.scalars().all())
             
+            # 1대1 채팅방인 경우 상대방 닉네임 조회
+            display_name = project.name  # 기본값
+            if get_chat_type(project) == "direct":
+                # 상대방(현재 사용자가 아닌 멤버) 찾기
+                other_member_query = select(ProjectMember).where(
+                    and_(
+                        ProjectMember.project_id == project_id,
+                        ProjectMember.user_id != user_id
+                    )
+                )
+                other_member_result = await db.execute(other_member_query)
+                other_member = other_member_result.scalar_one_or_none()
+                
+                if other_member:
+                    # 상대방 사용자 정보 조회 (최신 닉네임)
+                    other_user_query = select(User).where(User.user_id == other_member.user_id)
+                    other_user_result = await db.execute(other_user_query)
+                    other_user = other_user_result.scalar_one_or_none()
+                    if other_user:
+                        display_name = other_user.nickname or other_user.name
+            
             # 최근 메시지 1개 조회
             last_message_query = select(MessageModel).where(
                 MessageModel.project_id == project_id,
@@ -144,7 +165,7 @@ async def get_user_projects(
             # 프로젝트 데이터 구성
             project_data = {
                 "project_id": project.project_id,
-                "project_name": project.name,
+                "project_name": display_name,  # 1대1 채팅방은 상대방 닉네임, 단체는 프로젝트 이름
                 "project_description": project.description,
                 "chat_type": get_chat_type(project),  # 채팅방 타입 추가
                 "is_private": project.is_private,
@@ -548,11 +569,30 @@ async def create_direct_chat(
         existing_chat = existing_chat_result.scalar_one_or_none()
         
         if existing_chat:
-            # 기존 채팅방 반환
+            # 기존 채팅방 반환 - 상대방 닉네임 조회
+            # 1대1 채팅방의 다른 멤버(상대방) 찾기
+            members_query = select(ProjectMember).where(
+                and_(
+                    ProjectMember.project_id == existing_chat.project_id,
+                    ProjectMember.user_id != user_id
+                )
+            )
+            members_result = await db.execute(members_query)
+            other_member = members_result.scalar_one_or_none()
+            
+            # 상대방 닉네임 조회 (최신 정보)
+            other_user_nickname = existing_chat.name  # 기본값
+            if other_member:
+                other_user_query = select(User).where(User.user_id == other_member.user_id)
+                other_user_result = await db.execute(other_user_query)
+                other_user = other_user_result.scalar_one_or_none()
+                if other_user:
+                    other_user_nickname = other_user.nickname or other_user.name
+            
             return {
                 "status": "success",
                 "project_id": existing_chat.project_id,
-                "name": existing_chat.name,
+                "name": other_user_nickname,  # 상대방 닉네임 반환
                 "is_existing": True
             }
         
@@ -604,10 +644,13 @@ async def create_direct_chat(
         
         await db.commit()
         
+        # 상대방 닉네임 반환 (최신 정보)
+        friend_nickname = friend_user.nickname or friend_user.name
+        
         return {
             "status": "success",
             "project_id": project.project_id,
-            "name": project.name,
+            "name": friend_nickname,  # 상대방 닉네임 반환
             "is_existing": False
         }
         
