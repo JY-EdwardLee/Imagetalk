@@ -47,10 +47,6 @@ const DailyPlanList = ({
     description,
     color,
   }) => {
-    if (effectiveMyUserId == null && (!Array.isArray(assigned_to) || assigned_to.length === 0)) {
-      alert("사용자 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
-      return;
-    }
     // 기본값 처리: 날짜가 비어 있으면 현재 선택된 date를 사용
     const fmt = (d) => {
       if (!(d instanceof Date)) return d || "";
@@ -67,15 +63,21 @@ const DailyPlanList = ({
       ? Number(assigned_to[0])
       : (effectiveMyUserId != null ? Number(effectiveMyUserId) : undefined);
     if (projectId) {
-      if (!participantIds.includes(selectedUserId)) {
+      if (participantIds.length === 0) {
+        if (effectiveMyUserId != null) selectedUserId = Number(effectiveMyUserId);
+      } else if (!participantIds.includes(selectedUserId)) {
         if (participantIds.includes(Number(effectiveMyUserId))) selectedUserId = Number(effectiveMyUserId);
-        else if (participantIds.length > 0) selectedUserId = participantIds[0];
+        else selectedUserId = participantIds[0];
       }
     } else {
       // 글로벌 일정이면 항상 내 아이디로 강제
       selectedUserId = Number(effectiveMyUserId);
+      if (selectedUserId == null || Number.isNaN(selectedUserId)) {
+        // 사용자 로드 지연 등으로 내 아이디가 비어있을 때는 첫 참여자 아이디로 폴백
+        if (participantIds.length > 0) selectedUserId = participantIds[0];
+      }
     }
-    if (selectedUserId == null || Number.isNaN(selectedUserId)) {
+    if (projectId && participantIds.length > 0 && (selectedUserId == null || Number.isNaN(selectedUserId))) {
       alert("담당자 정보를 확인할 수 없습니다.");
       return;
     }
@@ -129,10 +131,6 @@ const DailyPlanList = ({
     color,
   }) => {
     if (!id && !selected) return;
-    if (effectiveMyUserId == null && (!Array.isArray(assigned_to) || assigned_to.length === 0)) {
-      alert("사용자 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
-      return;
-    }
     const fmt = (d) =>
       d instanceof Date
         ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
@@ -144,14 +142,19 @@ const DailyPlanList = ({
       ? Number(assigned_to[0])
       : (Number(selected?.user_id) || (effectiveMyUserId != null ? Number(effectiveMyUserId) : undefined));
     if (selected?.project_id) {
-      if (!participantIds.includes(selectedUserId)) {
+      if (participantIds.length === 0) {
+        if (effectiveMyUserId != null) selectedUserId = Number(effectiveMyUserId);
+      } else if (!participantIds.includes(selectedUserId)) {
         if (participantIds.includes(Number(effectiveMyUserId))) selectedUserId = Number(effectiveMyUserId);
-        else if (participantIds.length > 0) selectedUserId = participantIds[0];
+        else selectedUserId = participantIds[0];
       }
     } else {
       selectedUserId = Number(effectiveMyUserId);
+      if (selectedUserId == null || Number.isNaN(selectedUserId)) {
+        if (participantIds.length > 0) selectedUserId = participantIds[0];
+      }
     }
-    if (selectedUserId == null || Number.isNaN(selectedUserId)) {
+    if (selected?.project_id && participantIds.length > 0 && (selectedUserId == null || Number.isNaN(selectedUserId))) {
       alert("담당자 정보를 확인할 수 없습니다.");
       return;
     }

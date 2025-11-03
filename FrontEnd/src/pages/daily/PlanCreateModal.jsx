@@ -169,7 +169,7 @@ const PlanCreateModal = ({
                />
             </div>
 
-            {participants.length > 0 && (
+            {participants.length > 1 && (
                <div className="plan-create__group">
                   <div className="plan-create__label">담당자</div>
                   <div className="plan-create__controls" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
