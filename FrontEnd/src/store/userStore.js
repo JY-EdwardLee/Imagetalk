@@ -23,6 +23,7 @@ const normalizeUser = u => {
    const nowIso = new Date().toISOString();
    return {
       user_id: u.user_id ?? u.id ?? 0,
+      friend_id: u.friend_id ?? null,
       email: u.email ?? '',
       name: u.name ?? '',
       nickname: u.nickname ?? u.name ?? '',
