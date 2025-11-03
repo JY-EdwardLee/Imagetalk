@@ -96,8 +96,9 @@ const loadPlans = () => {
     const raw = localStorage.getItem("plans");
     if (raw) {
       const parsed = JSON.parse(raw);
+      const hasMockSet = typeof mockTitles?.has === 'function';
       const filtered = Array.isArray(parsed)
-        ? parsed.filter((p) => !mockTitles.has(p?.title || p?.name))
+        ? (hasMockSet ? parsed.filter((p) => !mockTitles.has(p?.title || p?.name)) : parsed)
         : [];
       // migrate: memo -> description
       const migrated = filtered.map((p) =>
