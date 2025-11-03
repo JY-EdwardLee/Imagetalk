@@ -20,6 +20,7 @@ pipeline {
                     env.AUTH_SERVICE_HASH   = sh(script: "git log -1 --pretty=format:%h -- BackEnd/auth_service", returnStdout: true).trim()
                     env.SCHEDULE_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/schedule/schedule_producer", returnStdout: true).trim()
                     env.SCHEDULE_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/schedule/schedule_consumer", returnStdout: true).trim()
+                    env.AI_SERVER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/AI/server", returnStdout: true).trim()
                 }
             }
         }
