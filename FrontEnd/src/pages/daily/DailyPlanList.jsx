@@ -145,6 +145,7 @@ const DailyPlanList = ({
           onSubmit={handleSubmit}
           participants={participants}
           myUserId={myUserId}
+          projectId={projectId}
         />
       )}
       {detailOpen && (
@@ -173,6 +174,7 @@ const DailyPlanList = ({
           myUserId={myUserId}
           initial={selected}
           submitLabel="수정하기"
+          projectId={projectId}
         />
       )}
     </div>
