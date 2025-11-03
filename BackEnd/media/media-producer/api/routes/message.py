@@ -69,7 +69,14 @@ async def produce_message(
         )
     # 메타데이터를 kafka로 전송
     background_tasks.add_task(produce_media_producer_message, produce_message=produce_message)
-    return ResponseMessage(message="파일이 성공적으로 업로드 됐습니다.")
+    
+    # 응답에 file_id, file_url, file_name 포함 (chat-producer에서 필요)
+    return ResponseMessage(
+        message="파일이 성공적으로 업로드 됐습니다.",
+        file_id=str(file_id),  # UUID를 문자열로 변환
+        file_url=file_url,
+        file_name=unique_filename
+    )
 
 @router.post("/api/media/producer/test/", summary="테스트")
 async def test(background_tasks: BackgroundTasks = BackgroundTasks()):

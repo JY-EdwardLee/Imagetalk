@@ -56,6 +56,11 @@ KAFKA_ADMIN_CLIENT_ID = 'chat_admin_client'
 # - 소비자: chat-producer (캔버스 생성 및 최종 브로드캐스트)
 KAFKA_TOPIC_MEDIA = os.getenv('KAFKA_TOPIC_MEDIA', 'media-producer-topic')
 
+# 5. 채팅 메시지 처리 완료 응답 토픽 (chat-consumer 발행)
+# - 용도: chat-consumer가 메시지 저장 완료 후 chat-producer로 응답
+# - 소비자: chat-producer (최종 Socket.IO 브로드캐스트)
+KAFKA_TOPIC_CHAT_REPLY = os.getenv('KAFKA_TOPIC_CHAT_REPLY', 'chat-messages-reply')
+
 # Kafka Producer 설정
 KAFKA_PRODUCER_CLIENT_ID = 'chat_producer'
 KAFKA_PRODUCER_RETRIES = 3

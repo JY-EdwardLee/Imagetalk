@@ -1,0 +1,4 @@
+# 테스트 스크립트용 추가 의존성
+python-socketio[asyncio_client]>=5.10.0
+aiohttp>=3.9.0
+

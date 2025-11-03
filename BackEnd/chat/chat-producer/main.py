@@ -17,6 +17,7 @@ API: http://localhost:8001/chat/*
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from routers import chat, canvas
 from services.socketio_service import sio, socketio_service
 from core.config import lifespan
@@ -51,6 +52,14 @@ app.add_middleware(
 # 라우터 등록
 app.include_router(chat.router, prefix="/api/chat")
 app.include_router(canvas.router, prefix="/api/canvas")
+
+# 정적 파일 서빙 (테스트 페이지)
+try:
+    static_dir = Path(__file__).parent / "static"
+    if static_dir.exists():
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+except Exception as e:
+    pass  # static 디렉토리가 없어도 계속 진행
 
 # Socket.IO를 특정 경로에만 마운트 (FastAPI 앱은 그대로 사용)
 # Socket.IO는 /socket.io/ 경로에서만 동작하도록 설정

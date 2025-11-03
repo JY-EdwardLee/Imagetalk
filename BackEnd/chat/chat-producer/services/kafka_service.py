@@ -106,7 +106,8 @@ class KafkaService:
             # 전송 완료 대기
             record_metadata = future.get(timeout=10)
             
-            # logger.info(f"📨 채팅 메시지 전송 성공: {user_id} → {room_id} (파티션: {record_metadata.partition})")
+            logger.info(f"📨 채팅 메시지 전송 성공: topic={KAFKA_TOPIC_CHAT}, user_id={user_id}, room_id={room_id}, partition={record_metadata.partition}, offset={record_metadata.offset}")
+            logger.info(f"📨 메시지 내용: {message_data}")
             return True
             
         except Exception as e:
