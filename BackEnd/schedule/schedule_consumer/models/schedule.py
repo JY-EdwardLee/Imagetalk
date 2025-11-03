@@ -27,5 +27,5 @@ class Schedule(Base):
     project = relationship("Project", back_populates="schedules")
     user = relationship("User", back_populates="schedules")
 
-# 사용
-schedule = session.query(Schedule).first()
+# 사용 예시:
+# schedule = session.query(Schedule).first()
