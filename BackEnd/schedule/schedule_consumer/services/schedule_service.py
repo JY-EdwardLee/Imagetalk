@@ -18,7 +18,11 @@ def parse_datetime(datetime_str):
     
     try:
         # dateutil.parser를 사용하여 ISO 8601 형식 파싱
-        return parser.isoparse(datetime_str)
+        parsed_dt = parser.isoparse(datetime_str)
+        # timezone 정보 제거 (MySQL DateTime 컬럼은 timezone을 지원하지 않음)
+        if parsed_dt.tzinfo is not None:
+            parsed_dt = parsed_dt.replace(tzinfo=None)
+        return parsed_dt
     except (ValueError, TypeError) as e:
         logger.error(f"datetime 파싱 오류: {datetime_str}, 오류: {e}")
         return None
@@ -47,7 +51,7 @@ async def process_message(message):
             logger.error(f"지원하지 않는 message.value 타입: {type(message.value)}")
             return
             
-        msg_content = data.get("message", "")
+        msg_content = data.get("message", {})
         logger.info(f"Kafka 메시지 수신 - Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}, Key: {message.key}")
         logger.debug(f"메시지 내용: {msg_content}")
         if msg_content == "test":
@@ -55,7 +59,10 @@ async def process_message(message):
             return
         
         # action 값에 따른 분기 처리
+        print(msg_content)
         action = msg_content.get("action", "create")  # 기본값은 create
+        if not msg_content.get("action"):
+            print("액션 값이 없습니다.")
         logger.info(f"처리할 액션: {action}")
         
         if action == "create":
@@ -118,6 +125,7 @@ async def save_to_database(data):
                 project_id=message_data.get("project_id", 0),  # 기본값 0
                 user_id=message_data.get("user_id", 0),  # 기본값 0  
                 name=message_data.get("name", "string"),
+                color=message_data.get("color", "#000000"),  # 기본값 검정색
                 description=message_data.get("description", "string"),
                 start_date=start_date,
                 end_date=end_date,
