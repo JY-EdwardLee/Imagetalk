@@ -5,7 +5,7 @@ from api.schedule import router as schedule_router
 from api.project import router as project_router
 from api.message import router as message_router
 from api.media import router as media_router
-app = FastAPI()
+app = FastAPI(root_path="/api/query")
 app.include_router(user_router)
 app.include_router(friend_router)
 app.include_router(schedule_router)
