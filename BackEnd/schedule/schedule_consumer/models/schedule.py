@@ -6,13 +6,15 @@ from sqlalchemy import (
     )
 from sqlalchemy.sql import func
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import ForeignKey
 from db.database import Base
+
 
 # MediaFile 모델 정의
 class Schedule(Base):
     __tablename__ = "schedule"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    project_id : Mapped[int] = mapped_column(Integer, nullable=False)
+    project_id : Mapped[int] = mapped_column(Integer, nullable=True)
     user_id : Mapped[int] = mapped_column(Integer, nullable=False)
     name : Mapped[String] = mapped_column(String(255), nullable=False)
     color: Mapped[String] = mapped_column(String(255), nullable=False)
@@ -21,3 +23,9 @@ class Schedule(Base):
     end_date : Mapped[DateTime] = mapped_column(DateTime, nullable=False)
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
+    
+    project = relationship("Project", back_populates="schedules")
+    user = relationship("User", back_populates="schedules")
+
+# 사용
+schedule = session.query(Schedule).first()

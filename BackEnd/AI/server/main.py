@@ -1,0 +1,230 @@
+from fastmcp import FastMCP
+import re
+import json
+import requests
+from datetime import datetime
+from typing import Dict, List, Optional
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+KAFKA_PRODUCER_URL = os.getenv("KAFKA_PRODUCER_URL")
+
+mcp = FastMCP(name="schedule_agent", stateless_http=True)
+
+@mcp.tool
+def create_schedule(
+    project_id: int,
+    user_id: int,
+    name: str,
+    description: str,
+    start_date: str,
+    end_date: str = None,
+    schedule_type: str = "task",
+    kafka_producer_url: str = KAFKA_PRODUCER_URL
+) -> Dict:
+    """
+    일정을 생성합니다.
+    Claude가 회의록을 분석하여 적절한 파라미터를 제공합니다.
+    
+    Args:
+        project_id: 프로젝트 ID
+        user_id: 사용자 ID
+        name: 일정 제목
+        description: 일정 설명
+        start_date: 시작일 (ISO 8601 형식: YYYY-MM-DDTHH:MM:SS)
+        end_date: 종료일 (선택, ISO 8601 형식)
+        schedule_type: 일정 유형 ("meeting" 또는 "task")
+        kafka_producer_url: 스케줄 프로듀서 서비스 URL
+    
+    Returns:
+        생성 결과
+    """
+    print(f"일정 생성 요청 - {name}")
+    
+    schedule_data = {
+        "project_id": project_id,
+        "user_id": user_id,
+        "name": name,
+        "description": description,
+        "start_date": start_date,
+        "end_date": end_date or start_date,
+        "type": schedule_type
+    }
+    
+    try:
+        response = requests.post(
+            f"{kafka_producer_url}/schedule/create",
+            json=schedule_data,
+            headers={"Content-Type": "application/json"}
+        )
+        
+        if response.status_code == 200:
+            result = {
+                'success': True,
+                'message': f"일정 '{name}' 생성 완료",
+                'schedule_id': response.json().get('schedule_id'),
+                'schedule_data': schedule_data
+            }
+            print(f"✓ 일정 생성 성공: {name}")
+        else:
+            result = {
+                'success': False,
+                'message': f"일정 생성 실패 (HTTP {response.status_code})",
+                'error': response.text
+            }
+            print(f"✗ 일정 생성 실패: {response.status_code}")
+        
+        return result
+        
+    except Exception as e:
+        error_result = {
+            'success': False,
+            'message': f"일정 생성 중 오류: {str(e)}",
+            'schedule_data': schedule_data
+        }
+        print(f"✗ 오류 발생: {str(e)}")
+        return error_result
+
+
+@mcp.tool
+def create_multiple_schedules(
+    schedules: List[Dict],
+    kafka_producer_url: str = KAFKA_PRODUCER_URL
+) -> Dict:
+    """
+    여러 개의 일정을 한 번에 생성합니다.
+    Claude가 회의록에서 여러 일정을 추출한 경우 사용합니다.
+    
+    Args:
+        schedules: 일정 데이터 리스트. 각 항목은 다음 필드 포함:
+            - project_id: 프로젝트 ID
+            - user_id: 사용자 ID  
+            - name: 일정 제목
+            - description: 일정 설명
+            - start_date: 시작일 (ISO 8601)
+            - end_date: 종료일 (선택)
+            - type: 일정 유형 ("meeting" 또는 "task")
+        kafka_producer_url: 스케줄 프로듀서 서비스 URL
+    
+    Returns:
+        각 일정의 생성 결과
+    """
+    print(f"다중 일정 생성 요청 - {len(schedules)}개")
+    
+    results = {
+        'total': len(schedules),
+        'success_count': 0,
+        'failed_count': 0,
+        'details': []
+    }
+    
+    for schedule in schedules:
+        try:
+            response = requests.post(
+                f"{kafka_producer_url}/schedule/create",
+                json=schedule,
+                headers={"Content-Type": "application/json"}
+            )
+            
+            if response.status_code == 200:
+                results['success_count'] += 1
+                results['details'].append({
+                    'name': schedule.get('name'),
+                    'success': True,
+                    'schedule_id': response.json().get('schedule_id')
+                })
+                print(f"✓ {schedule.get('name')} 생성 성공")
+            else:
+                results['failed_count'] += 1
+                results['details'].append({
+                    'name': schedule.get('name'),
+                    'success': False,
+                    'error': response.text
+                })
+                print(f"✗ {schedule.get('name')} 생성 실패")
+                
+        except Exception as e:
+            results['failed_count'] += 1
+            results['details'].append({
+                'name': schedule.get('name'),
+                'success': False,
+                'error': str(e)
+            })
+            print(f"✗ {schedule.get('name')} 오류: {str(e)}")
+    
+    results['message'] = f"{results['success_count']}개 성공, {results['failed_count']}개 실패"
+    print(f"다중 일정 생성 완료 - {results['message']}")
+    
+    return results
+
+
+@mcp.tool
+def get_schedules(
+    project_id: int = None,
+    user_id: int = None,
+    start_date: str = None,
+    end_date: str = None,
+    kafka_producer_url: str = KAFKA_PRODUCER_URL
+) -> Dict:
+    """
+    일정 목록을 조회합니다.
+    
+    Args:
+        project_id: 프로젝트 ID (선택)
+        user_id: 사용자 ID (선택)
+        start_date: 조회 시작일 (선택, ISO 8601)
+        end_date: 조회 종료일 (선택, ISO 8601)
+        kafka_producer_url: 스케줄 프로듀서 서비스 URL
+    
+    Returns:
+        일정 목록
+    """
+    print(f"일정 조회 요청 - Project: {project_id}, User: {user_id}")
+    
+    params = {}
+    if project_id:
+        params['project_id'] = project_id
+    if user_id:
+        params['user_id'] = user_id
+    if start_date:
+        params['start_date'] = start_date
+    if end_date:
+        params['end_date'] = end_date
+    
+    try:
+        response = requests.get(
+            f"{kafka_producer_url}/schedule/list",
+            params=params
+        )
+        
+        if response.status_code == 200:
+            schedules = response.json()
+            print(f"✓ 일정 조회 성공: {len(schedules)}개")
+            return {
+                'success': True,
+                'count': len(schedules),
+                'schedules': schedules
+            }
+        else:
+            print(f"✗ 일정 조회 실패: {response.status_code}")
+            return {
+                'success': False,
+                'message': f"조회 실패 (HTTP {response.status_code})",
+                'error': response.text
+            }
+            
+    except Exception as e:
+        print(f"✗ 조회 오류: {str(e)}")
+        return {
+            'success': False,
+            'message': f"조회 중 오류: {str(e)}"
+        }
+if __name__ == "__main__":
+    mcp.run(
+        # transport="streamable-http",
+        # host="0.0.0.0",
+        # port=8000,
+        # path="/",
+        # log_level="debug",
+    )
