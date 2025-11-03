@@ -83,7 +83,7 @@ try:
         mcp_servers=[
             {
                 "type": "url",
-                "url": "https://dev.ssafy-playcon.co.kr/api/mcp/",
+                "url": "https://0d865da2fe31.ngrok-free.app/api/mcp",
                 "name": "schedule_agent"
             }
         ],
