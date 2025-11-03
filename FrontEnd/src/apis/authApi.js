@@ -215,3 +215,30 @@ export const updateCurrentUser = async ({ email, nickname, language, profile_ima
     throw error;
   }
 };
+export const deleteCurrentUser = async () => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/users/me`, {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders(),
+      },
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      const detail = Array.isArray(err?.detail)
+        ? err.detail.map((d) => d?.msg).filter(Boolean).join(', ')
+        : (err?.detail || err?.message);
+      throw new Error(detail || '회원 탈퇴 실패');
+    }
+
+    // 서버가 메시지 또는 유저 객체를 반환할 수 있음
+    const data = await response.json().catch(() => ({}));
+    return data;
+  } catch (error) {
+    console.error('회원 탈퇴 API 오류:', error);
+    throw error;
+  }
+};
