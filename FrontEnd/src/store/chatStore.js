@@ -97,7 +97,7 @@ const loadPlans = () => {
     if (raw) {
       const parsed = JSON.parse(raw);
       const filtered = Array.isArray(parsed)
-        ? parsed.filter((p) => !mockTitles.has(p?.title))
+        ? parsed.filter((p) => !mockTitles.has(p?.title || p?.name))
         : [];
       // migrate: memo -> description
       const migrated = filtered.map((p) =>
@@ -105,6 +105,7 @@ const loadPlans = () => {
           ? {
               ...p,
               description: p.description != null ? p.description : (p.memo != null ? p.memo : ''),
+              name: p.name != null ? p.name : (p.title != null ? p.title : ''),
             }
           : p,
       );

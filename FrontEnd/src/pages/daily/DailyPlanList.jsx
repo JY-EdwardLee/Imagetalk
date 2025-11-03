@@ -35,7 +35,7 @@ const DailyPlanList = ({
   const removePlan = useChatStore((s) => s.removePlan);
 
   const handleSubmit = async ({
-    title,
+    name,
     startDate,
     startTime,
     endDate,
@@ -54,7 +54,7 @@ const DailyPlanList = ({
     const start = startDate || fmt(date);
     const end = endDate || start;
     const payload = {
-      title: title?.trim() || "새 일정",
+      name: name?.trim() || "새 일정",
       start,
       end,
       time: startTime || undefined,
@@ -74,7 +74,7 @@ const DailyPlanList = ({
       };
       await createSchedule({
         project_id: projectId ?? 0,
-        name: payload.title,
+        name: payload.name,
         description: payload.description,
         start_date: toIso(start, startTime),
         end_date: toIso(end, startTime),
@@ -92,7 +92,7 @@ const DailyPlanList = ({
 
   const handleEditSubmit = ({
     id,
-    title,
+    name,
     startDate,
     startTime,
     endDate,
@@ -108,7 +108,7 @@ const DailyPlanList = ({
     const start = startDate || selected?.start || fmt(date);
     const end = endDate || start;
     updatePlan(id || selected.id, {
-      title: title?.trim() || selected?.title || "일정",
+      name: name?.trim() || selected?.name || "일정",
       start,
       end,
       time: startTime ?? selected?.time,
