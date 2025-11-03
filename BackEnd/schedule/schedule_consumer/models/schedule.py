@@ -5,7 +5,7 @@ from sqlalchemy import (
     Index, Enum
     )
 from sqlalchemy.sql import func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import ForeignKey
 from db.database import Base
 

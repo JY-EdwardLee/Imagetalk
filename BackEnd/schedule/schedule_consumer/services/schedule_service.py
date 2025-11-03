@@ -47,7 +47,7 @@ async def process_message(message):
             logger.error(f"지원하지 않는 message.value 타입: {type(message.value)}")
             return
             
-        msg_content = data.get("message", "")
+        msg_content = data
         logger.info(f"Kafka 메시지 수신 - Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}, Key: {message.key}")
         logger.debug(f"메시지 내용: {msg_content}")
         if msg_content == "test":

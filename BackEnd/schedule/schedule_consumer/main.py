@@ -42,9 +42,9 @@ app = FastAPI(
     title="Schedule Consumer API",
     description="Schedule Consumer 서비스 API",
     version="1.0.0",
-    docs_url="api/schedule/docs",
-    redoc_url="api/schedule/redoc",
-    openapi_url="api/schedule/openapi.json"
+    docs_url="/api/schedule/docs",
+    redoc_url="/api/schedule/redoc",
+    openapi_url="/api/schedule/openapi.json"
 )
 
 # CORS 설정

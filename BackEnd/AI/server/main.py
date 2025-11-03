@@ -54,26 +54,26 @@ def create_schedule(
     
     try:
         response = requests.post(
-            f"{kafka_producer_url}/schedule/create",
+            f"{kafka_producer_url}",
             json=schedule_data,
             headers={"Content-Type": "application/json"}
         )
         
-        if response.status_code == 200:
+        if response.status_code in [200, 201]:
             result = {
                 'success': True,
                 'message': f"일정 '{name}' 생성 완료",
                 'schedule_id': response.json().get('schedule_id'),
                 'schedule_data': schedule_data
             }
-            print(f"✓ 일정 생성 성공: {name}")
+            print(f"일정 생성 성공: {name}")
         else:
             result = {
                 'success': False,
                 'message': f"일정 생성 실패 (HTTP {response.status_code})",
                 'error': response.text
             }
-            print(f"✗ 일정 생성 실패: {response.status_code}")
+            print(f"일정 생성 실패: {response.status_code}")
         
         return result
         
@@ -83,7 +83,7 @@ def create_schedule(
             'message': f"일정 생성 중 오류: {str(e)}",
             'schedule_data': schedule_data
         }
-        print(f"✗ 오류 발생: {str(e)}")
+        print(f"오류 발생: {str(e)}")
         return error_result
 
 
@@ -134,7 +134,7 @@ def create_multiple_schedules(
                     'success': True,
                     'schedule_id': response.json().get('schedule_id')
                 })
-                print(f"✓ {schedule.get('name')} 생성 성공")
+                print(f"{schedule.get('name')} 생성 성공")
             else:
                 results['failed_count'] += 1
                 results['details'].append({
@@ -142,7 +142,7 @@ def create_multiple_schedules(
                     'success': False,
                     'error': response.text
                 })
-                print(f"✗ {schedule.get('name')} 생성 실패")
+                print(f"{schedule.get('name')} 생성 실패")
                 
         except Exception as e:
             results['failed_count'] += 1
@@ -151,7 +151,7 @@ def create_multiple_schedules(
                 'success': False,
                 'error': str(e)
             })
-            print(f"✗ {schedule.get('name')} 오류: {str(e)}")
+            print(f"{schedule.get('name')} 오류: {str(e)}")
     
     results['message'] = f"{results['success_count']}개 성공, {results['failed_count']}개 실패"
     print(f"다중 일정 생성 완료 - {results['message']}")
@@ -200,14 +200,14 @@ def get_schedules(
         
         if response.status_code == 200:
             schedules = response.json()
-            print(f"✓ 일정 조회 성공: {len(schedules)}개")
+            print(f"일정 조회 성공: {len(schedules)}개")
             return {
                 'success': True,
                 'count': len(schedules),
                 'schedules': schedules
             }
         else:
-            print(f"✗ 일정 조회 실패: {response.status_code}")
+            print(f"일정 조회 실패: {response.status_code}")
             return {
                 'success': False,
                 'message': f"조회 실패 (HTTP {response.status_code})",
@@ -215,7 +215,7 @@ def get_schedules(
             }
             
     except Exception as e:
-        print(f"✗ 조회 오류: {str(e)}")
+        print(f"조회 오류: {str(e)}")
         return {
             'success': False,
             'message': f"조회 중 오류: {str(e)}"
