@@ -10,12 +10,14 @@ import asyncio
 import logging
 from typing import Dict, List, Optional
 from datetime import datetime
-from services.image_message_service import handle_image_message as process_image_message
 from services.kafka_service import get_kafka_service
+from services.media_upload_service import upload_to_media_producer
 from db.database import AsyncSessionLocal
 from models.message import Message, MessageType
 from models.user import User
-from sqlalchemy import insert, select
+from models.canvas import MediaFile, CanvasRoom, CanvasLayer
+from models.project import ProjectMember
+from sqlalchemy import insert, select, update
 
 logger = logging.getLogger(__name__)
 
@@ -260,7 +262,14 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         }, room=sid)
 
 async def handle_image_message(sid: str, room: str, message_data: Dict):
-    """이미지 메시지 처리"""
+    """
+    이미지 메시지 처리 (간소화된 구조)
+    
+    플로우:
+    1. media-producer 직접 호출 (동기) → media_id, file_url 받음
+    2. 직접 MySQL 저장 (Message, MediaFile, CanvasRoom, CanvasLayer)
+    3. Socket.IO로 프론트에 즉시 브로드캐스트
+    """
     try:
         # 사용자 정보 가져오기
         user_info = socketio_service.connected_users.get(sid, {})
@@ -270,8 +279,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
             logger.error(f"❌ 사용자 ID 없음: {sid}")
             return
         
-        # 사용자 상세 정보 조회
-        user_detail = await get_user_detail(user_id)
+        project_id = int(room)
         
         # 이미지 처리 중 알림
         await sio.emit('image_processing', {
@@ -279,19 +287,340 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
             'timestamp': datetime.now().isoformat()
         }, room=room)
         
-        # Kafka로 이미지 메시지 전송 (chat-consumer → media-consumer 체인 처리용)
+        # 1. media-producer 직접 호출 (동기)
         try:
-            extra = {
-                "file_name": message_data.get('file_name'),
-                "file_extension": message_data.get('file_extension')
-            }
-            await send_message_to_kafka(user_id, int(room), message_data.get('content'), MessageType.IMAGE, extra)
+            media_response = await upload_to_media_producer(
+                project_id=project_id,
+                user_id=user_id,
+                image_data=message_data.get('content'),
+                file_name=message_data.get('file_name'),
+                file_extension=message_data.get('file_extension')
+            )
+            
+            # media_id, file_url 받음
+            media_id = media_response.get('file_id') or media_response.get('media_id')  # media-producer 응답 형식에 맞게
+            file_url_response = media_response.get('file_url')  # media-producer 응답: "/media/1/xxx.png"
+            file_name = media_response.get('file_name') or message_data.get('file_name') or 'image.png'
+            
+            if not media_id or not file_url_response:
+                raise ValueError("media-producer 응답에 media_id 또는 file_url이 없습니다")
+            
+            # ⚠️ 파일명만 저장 (경로 제거)
+            # media-producer 응답: "/media/1/a23844ad-xxx.png" -> "a23844ad-xxx.png"만 저장
+            # file_name이 이미 있으면 사용, 없으면 file_url에서 추출
+            if not file_name or file_name == 'image.png':
+                # file_url에서 파일명 추출 (마지막 경로)
+                file_name = file_url_response.split('/')[-1] if file_url_response else 'image.png'
+            
+            # DB에 저장할 때는 파일명만 사용
+            file_url = file_name  # 파일명만 저장
+            
+            logger.info(f"✅ media-producer 업로드 완료: media_id={media_id}, file_url_original={file_url_response}, file_name={file_name}, file_url_stored={file_url}")
+            
         except Exception as e:
-            logger.error(f"❌ 이미지 Kafka 전송 실패: {e}")
+            logger.error(f"❌ media-producer 업로드 실패: {e}")
             await sio.emit('image_error', {
-                'message': '이미지 처리 실패',
+                'message': '이미지 업로드 실패',
                 'timestamp': datetime.now().isoformat()
             }, room=sid)
+            return
+        
+        # 2. 직접 MySQL 저장 (Message, MediaFile, CanvasRoom, CanvasLayer)
+        saved_message_id = None
+        saved_canvas_id = None
+        saved_file_url = file_url
+        
+        try:
+            async with AsyncSessionLocal() as db:
+                try:
+                    # 2-1. Message 저장 (canvas_id는 나중에 업데이트)
+                    message = Message(
+                        project_id=project_id,
+                        sender_id=user_id,
+                        content=file_url,
+                        message_type=MessageType.IMAGE,
+                        canvas_id=None,  # 나중에 업데이트
+                        is_deleted=False,
+                        is_updated=False
+                    )
+                    db.add(message)
+                    await db.flush()  # DB에 먼저 flush하여 ID 할당받기
+                    
+                    # flush 후 message_id 확인
+                    message_id = message.message_id
+                    logger.info(f"🔍 Message flush 후 message_id: {message_id} (type: {type(message_id)})")
+                    
+                    if not message_id or message_id == 0:
+                        # flush 후에도 ID가 없으면 commit 후 다시 확인
+                        await db.commit()
+                        await db.refresh(message)
+                        message_id = message.message_id
+                        logger.info(f"🔍 Message commit 후 message_id: {message_id} (type: {type(message_id)})")
+                        
+                        if not message_id or message_id == 0:
+                            raise ValueError(f"Message 저장 실패: message_id가 유효하지 않음 ({message_id})")
+                    else:
+                        # ID가 있으면 commit만
+                        await db.commit()
+                        await db.refresh(message)
+                        # refresh 후 다시 확인하여 확실히 함
+                        if message.message_id and message.message_id != message_id:
+                            logger.warning(f"⚠️ Message ID 불일치: flush={message_id}, refresh={message.message_id}")
+                            message_id = message.message_id
+                    
+                    logger.info(f"✅ Message 저장 완료: 최종 message_id={message_id} (type: {type(message_id)})")
+                    
+                    # 2-2. MediaFile 저장 (message_id 확실히 검증 후 저장)
+                    # message_id가 유효한지 다시 한 번 확인
+                    if not message_id or message_id == 0:
+                        raise ValueError(f"MediaFile 저장 전 message_id 검증 실패: message_id={message_id}")
+                    
+                    # ⚠️ 중복 저장 방지: 같은 file_url이 이미 존재하는지 확인
+                    # media-producer 응답은 상대 경로로 저장되므로 파일명으로 중복 체크
+                    # file_url: "/media/1/531b264b-7515-48cd-91a4-ef775ea402b3.png"
+                    # file_name: "531b264b-7515-48cd-91a4-ef775ea402b3.png"
+                    extracted_filename = file_name
+                    if not extracted_filename and file_url:
+                        # file_url에서 파일명 추출 (마지막 경로)
+                        extracted_filename = file_url.split('/')[-1]
+                    
+                    logger.info(f"🔍 MediaFile 중복 체크: file_url={file_url}, filename={extracted_filename}")
+                    
+                    # 파일명과 프로젝트 ID로 중복 체크 (가장 확실한 방법)
+                    existing_media_query = select(MediaFile).where(
+                        MediaFile.project_id == project_id,
+                        MediaFile.tag == "chat-image",
+                        (
+                            (MediaFile.file_url == file_url) |  # 같은 file_url
+                            (MediaFile.file_name == extracted_filename)  # 같은 파일명
+                        )
+                    )
+                    existing_media_result = await db.execute(existing_media_query)
+                    existing_media = existing_media_result.scalar_one_or_none()
+                    
+                    if existing_media:
+                        logger.warning(f"⏭️ MediaFile 중복 저장 방지: 이미 존재함 (id={existing_media.id}, message_id={existing_media.message_id}, file_url={file_url})")
+                        # 기존 MediaFile 사용
+                        media_file = existing_media
+                        # message_id가 다르면 업데이트
+                        if existing_media.message_id != int(message_id):
+                            logger.info(f"🔧 MediaFile message_id 업데이트: {existing_media.message_id} -> {message_id}")
+                            existing_media.message_id = int(message_id)
+                            await db.commit()
+                            await db.refresh(media_file)
+                    else:
+                        # 새로 생성
+                        media_file = MediaFile(
+                            project_id=project_id,
+                            message_id=int(message_id),  # 명시적으로 int로 변환
+                            uploader_id=user_id,
+                            file_name=file_name,
+                            file_url=file_url,
+                            version=1,
+                            tag="chat-image",  # chat-producer에서 직접 저장한 것임을 표시
+                            created_at=datetime.now(),  # 명시적으로 설정
+                            updated_at=datetime.now()   # 명시적으로 설정
+                        )
+                        logger.info(f"🔍 MediaFile 생성: message_id={media_file.message_id} (type: {type(media_file.message_id)})")
+                        db.add(media_file)
+                        await db.flush()  # flush하여 ID 할당 확인
+                        await db.commit()
+                        await db.refresh(media_file)
+                        
+                        # MediaFile의 message_id 확인
+                        if media_file.message_id != int(message_id):
+                            logger.error(f"❌ MediaFile message_id 불일치: 저장하려던 값={message_id}, 실제 저장된 값={media_file.message_id}")
+                        else:
+                            logger.info(f"✅ MediaFile message_id 저장 확인: {media_file.message_id}")
+                    
+                    logger.info(f"✅ MediaFile 저장 완료: id={media_file.id}, message_id={media_file.message_id}")
+                    
+                    # 2-3. CanvasRoom 생성 (file_url 포함) - 중복 체크
+                    # 같은 media_id로 이미 CanvasRoom이 있는지 확인
+                    existing_canvas_query = select(CanvasRoom).where(
+                        CanvasRoom.media_id == media_file.id
+                    )
+                    existing_canvas_result = await db.execute(existing_canvas_query)
+                    existing_canvas = existing_canvas_result.scalar_one_or_none()
+                    
+                    if existing_canvas:
+                        logger.warning(f"⏭️ CanvasRoom 중복 저장 방지: 이미 존재함 (canvas_id={existing_canvas.canvas_id}, media_id={media_file.id})")
+                        canvas_room = existing_canvas
+                        canvas_id = canvas_room.canvas_id
+                    else:
+                        canvas_room = CanvasRoom(
+                            media_id=media_file.id,
+                            file_url=file_url,
+                            project_id=project_id,
+                            creator_id=user_id
+                        )
+                        db.add(canvas_room)
+                        await db.flush()  # ID 할당을 위해 flush
+                        canvas_id = canvas_room.canvas_id
+                        await db.commit()
+                        await db.refresh(canvas_room)
+                    
+                    if not canvas_id or canvas_id == 0:
+                        raise ValueError(f"CanvasRoom 생성 실패: canvas_id가 유효하지 않음 ({canvas_id})")
+                    
+                    logger.info(f"✅ CanvasRoom 생성 완료: canvas_id={canvas_id}, media_id={media_file.id}")
+                    
+                    # 2-4. 프로젝트 멤버 조회 (채팅방의 모든 유저)
+                    logger.info(f"🔍 프로젝트 멤버 조회 시작: project_id={project_id}")
+                    members_query = select(ProjectMember).where(
+                        ProjectMember.project_id == project_id
+                    )
+                    members_result = await db.execute(members_query)
+                    members = members_result.scalars().all()
+                    
+                    logger.info(f"🔍 프로젝트 멤버 조회 완료: {len(members)}명")
+                    
+                    if len(members) == 0:
+                        logger.error(f"❌ 프로젝트 멤버가 없습니다 (project_id={project_id}). CanvasLayer를 생성할 수 없습니다.")
+                        raise ValueError(f"프로젝트 멤버가 없습니다: project_id={project_id}")
+                    
+                    # 각 멤버의 user_id 로그 출력
+                    member_ids = [m.user_id for m in members]
+                    logger.info(f"🔍 멤버 user_id 목록: {member_ids}")
+                    
+                    # 2-5. 각 멤버별로 CanvasLayer 생성 (채팅방의 모든 유저마다 하나씩)
+                    layers_to_add = []
+                    for idx, member in enumerate(members):
+                        try:
+                            # 사용자 정보 조회 (레이어 이름용 - 닉네임 사용)
+                            user_query = select(User).where(User.user_id == member.user_id)
+                            user_result = await db.execute(user_query)
+                            user = user_result.scalar_one_or_none()
+                            
+                            # 레이어 이름은 유저 닉네임만 사용 (예: "이드니형님")
+                            if user and user.nickname:
+                                layer_name = user.nickname
+                            elif user:
+                                # nickname이 없는 경우 (이론적으로는 발생하지 않지만 안전장치)
+                                layer_name = user.name
+                            else:
+                                layer_name = f"User {member.user_id}"
+                            
+                            logger.info(f"🔍 CanvasLayer 생성 준비: 멤버 {idx+1}/{len(members)} - user_id={member.user_id}, nickname={layer_name}, canvas_id={canvas_id}")
+                            
+                            canvas_layer = CanvasLayer(
+                                canvas_id=int(canvas_id),  # 명시적으로 int 변환
+                                user_id=int(member.user_id),  # 명시적으로 int 변환
+                                layer_name=layer_name,
+                                is_visible=True,
+                                created_at=datetime.now()  # 명시적으로 설정
+                            )
+                            layers_to_add.append((canvas_layer, member.user_id, layer_name))
+                            
+                        except Exception as e:
+                            logger.error(f"❌ CanvasLayer 객체 생성 실패 (member {idx+1}, user_id={member.user_id}): {e}")
+                            import traceback
+                            logger.error(traceback.format_exc())
+                    
+                    # 모든 레이어를 한번에 DB에 추가
+                    layer_count = 0
+                    if layers_to_add:
+                        logger.info(f"🔍 {len(layers_to_add)}개 CanvasLayer를 DB에 추가 시작")
+                        for canvas_layer, member_user_id, layer_name in layers_to_add:
+                            try:
+                                db.add(canvas_layer)
+                                layer_count += 1
+                                logger.info(f"✅ CanvasLayer DB 추가: user_id={member_user_id}, layer_name={layer_name}")
+                            except Exception as e:
+                                logger.error(f"❌ CanvasLayer DB 추가 실패 (user_id={member_user_id}): {e}")
+                                import traceback
+                                logger.error(traceback.format_exc())
+                        
+                        # 모든 레이어 commit
+                        try:
+                            await db.flush()  # 먼저 flush하여 ID 할당 확인
+                            await db.commit()
+                            logger.info(f"✅ CanvasLayer commit 완료: {layer_count}개 레이어 저장됨 (canvas_id={canvas_id})")
+                            
+                            # 생성 확인을 위해 다시 조회
+                            check_query = select(CanvasLayer).where(CanvasLayer.canvas_id == canvas_id)
+                            check_result = await db.execute(check_query)
+                            created_layers = check_result.scalars().all()
+                            logger.info(f"🔍 DB 확인: 실제 생성된 레이어 수 = {len(created_layers)}개")
+                            for layer in created_layers:
+                                logger.info(f"   - layer_id={layer.canvas_layer_id}, user_id={layer.user_id}, layer_name={layer.layer_name}")
+                        except Exception as e:
+                            await db.rollback()
+                            logger.error(f"❌ CanvasLayer commit 실패: {e}")
+                            import traceback
+                            logger.error(traceback.format_exc())
+                            raise
+                    else:
+                        logger.warning(f"⚠️ CanvasLayer가 생성되지 않음: layers_to_add가 비어있음 (project_id={project_id})")
+                    
+                    # 2-6. Message의 canvas_id 업데이트
+                    update_stmt = update(Message).where(
+                        Message.message_id == message_id
+                    ).values(canvas_id=canvas_id)
+                    await db.execute(update_stmt)
+                    await db.commit()
+                    
+                    logger.info(f"✅ Message canvas_id 업데이트 완료: message_id={message_id}, canvas_id={canvas_id}")
+                    
+                    # 변수 저장 (최종 브로드캐스트용)
+                    saved_message_id = message_id
+                    saved_canvas_id = canvas_id
+                    saved_file_url = file_url
+                    
+                except Exception as e:
+                    await db.rollback()
+                    logger.error(f"❌ MySQL 저장 실패: {e}")
+                    import traceback
+                    logger.error(traceback.format_exc())
+                    raise
+                    
+        except Exception as e:
+            logger.error(f"❌ 이미지 저장 처리 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('image_error', {
+                'message': '이미지 저장 실패',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+            return
+        
+        # 3. Socket.IO로 프론트에 즉시 브로드캐스트
+        try:
+            # 사용자 상세 정보 조회
+            user_detail = await get_user_detail(user_id)
+            
+            # 최종 메시지 데이터 구성
+            final_message = {
+                'message_id': saved_message_id,
+                'user_id': user_id,
+                'user_info': user_detail,
+                'content': saved_file_url,
+                'message_type': 'IMAGE',
+                'canvas_id': saved_canvas_id,
+                'timestamp': datetime.now().isoformat()
+            }
+            
+            # 이미지 처리 완료 알림 (선택적 - 프론트에서 로딩 UI 제거용)
+            # 전송자도 완료를 알 수 있도록 모든 사용자에게 전송
+            await sio.emit('image_complete', {
+                'message': '이미지 처리 완료',
+                'message_id': saved_message_id,
+                'canvas_id': saved_canvas_id,
+                'user_id': user_id,
+                'content': saved_file_url,  # 파일명
+                'message_type': 'IMAGE',
+                'user_info': user_detail,
+                'timestamp': datetime.now().isoformat()
+            }, room=room)
+            
+            # 방의 모든 사용자에게 브로드캐스트 (전송자 제외 - skip_sid)
+            await socketio_service.send_message(room, final_message, skip_sid=sid)
+            
+            logger.info(f"✅ 이미지 메시지 브로드캐스트 완료: message_id={saved_message_id}, canvas_id={saved_canvas_id}")
+            
+        except Exception as e:
+            logger.error(f"❌ Socket.IO 브로드캐스트 실패: {e}")
+            # 브로드캐스트 실패는 치명적이지 않으므로 계속 진행
             
     except Exception as e:
         logger.error(f"❌ 이미지 메시지 처리 실패: {e}")

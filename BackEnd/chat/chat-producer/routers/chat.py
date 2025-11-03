@@ -311,9 +311,12 @@ async def get_project_messages(
             
             # 이미지 메시지인 경우 media_files 정보도 조회
             if msg.message_type and msg.message_type.value == "IMAGE":
-                media_query = select(MediaFile).where(MediaFile.message_id == msg.message_id)
+                media_query = select(MediaFile).where(
+                    MediaFile.message_id == msg.message_id,
+                    MediaFile.tag == "chat-image"  # chat-producer에서 저장한 것만
+                ).order_by(desc(MediaFile.created_at))  # 가장 최근 것 우선
                 media_result = await db.execute(media_query)
-                media = media_result.scalar_one_or_none()
+                media = media_result.scalars().first()  # 여러 개가 있어도 첫 번째만 가져옴
                 
                 if media:
                     message_data["media"] = {

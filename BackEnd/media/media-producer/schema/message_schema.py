@@ -42,3 +42,6 @@ class RequestMessage(BaseModel):
 # response Schema
 class ResponseMessage(BaseModel):
     message : str = Field(description="response message")
+    file_id : Optional[str] = Field(default=None, description="file id (UUID as string)")
+    file_url : Optional[str] = Field(default=None, description="file url")
+    file_name : Optional[str] = Field(default=None, description="file name")

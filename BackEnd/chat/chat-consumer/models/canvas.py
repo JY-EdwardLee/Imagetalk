@@ -29,6 +29,7 @@ class CanvasRoom(Base):
     
     canvas_id = Column(BigInteger, primary_key=True, autoincrement=True)
     media_id = Column(BigInteger, nullable=False, index=True)
+    file_url = Column(String(255), nullable=True)  # 이미지 URL (MediaFile 조인 없이 바로 접근 가능)
     creator_id = Column(BigInteger, nullable=False)  # DB의 실제 컬럼명
     project_id = Column(BigInteger, nullable=False, index=True)
     created_at = Column(DateTime, server_default=func.now())

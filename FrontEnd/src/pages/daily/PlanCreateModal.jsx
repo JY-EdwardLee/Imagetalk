@@ -11,13 +11,14 @@ const PlanCreateModal = ({
    myUserId = 1,
    initial = null,
    submitLabel = '일정 생성',
+   projectId,
 }) => {
-   const [title, setTitle] = useState('');
+   const [name, setName] = useState('');
    const [startDate, setStartDate] = useState('');
    const [startTime, setStartTime] = useState('');
    const [endDate, setEndDate] = useState('');
    const [endTime, setEndTime] = useState('');
-   const [memo, setMemo] = useState('');
+   const [description, setDescription] = useState('');
    const [colorTemp, setColorTemp] = useState('#de6969');
    const [allDay, setAllDay] = useState(false);
    const [assignees, setAssignees] = useState(() => (myUserId != null ? [myUserId] : []));
@@ -34,12 +35,12 @@ const PlanCreateModal = ({
    useEffect(() => {
       if (!isOpen) return;
       if (!initial) return;
-      setTitle(initial.title || '');
+      setName(initial.name || initial.title || '');
       setStartDate(initial.start || '');
       setStartTime(initial.time || '');
       setEndDate(initial.end || initial.start || '');
       setEndTime('');
-      setMemo(initial.description != null ? initial.description : (initial.memo || ''));
+      setDescription(initial.description != null ? initial.description : (initial.memo || ''));
       setColorTemp(initial.color || '#de6969');
       setAllDay(!initial.time);
       if (Array.isArray(initial.assigned_to)) {
@@ -69,13 +70,13 @@ const PlanCreateModal = ({
 
    const submit = () => {
       onSubmit({
-         project_id: initial?.id,
-         name: title,
+         project_id: projectId ?? initial?.project_id ?? null,
+         name,
          startDate,
          startTime,
          endDate,
          endTime,
-         description: memo,
+         description,
          color: colorTemp,
          assigned_to: assignees,
       });
@@ -96,8 +97,8 @@ const PlanCreateModal = ({
                <input
                   className="plan-create__input plan-create__input--title"
                   placeholder="일정 내용을 입력하세요."
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
+                  value={name}
+                  onChange={e => setName(e.target.value)}
                />
                <label className="plan-create__color">
                   <input
@@ -161,8 +162,8 @@ const PlanCreateModal = ({
             <div className="plan-create__group">
                <div className="plan-create__label">메모</div>
                <PlanTextField
-                  value={memo}
-                  onChange={e => setMemo(e.target.value)}
+                  value={description}
+                  onChange={e => setDescription(e.target.value)}
                   placeholder="메모를 남겨보세요."
                   rows={4}
                />
