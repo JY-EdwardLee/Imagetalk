@@ -108,16 +108,26 @@ async def lifespan(app: FastAPI):
             logger.warning("⚠️ Redis 기능이 비활성화됩니다.")
         
         # Kafka Consumer 시작
-        from services.kafka_consumer_service import get_chat_consumer
-        consumer = get_chat_consumer()
-        import asyncio
-        asyncio.create_task(consumer.start_consumer())
+        try:
+            from services.kafka_consumer_service import get_chat_consumer
+            consumer = get_chat_consumer()
+            import asyncio
+            logger.info("🚀 Kafka Consumer 태스크 생성 중...")
+            task = asyncio.create_task(consumer.start_consumer())
+            logger.info(f"✅ Kafka Consumer 태스크 생성 완료: {task}")
+            # 태스크가 시작될 때까지 잠시 대기
+            await asyncio.sleep(0.1)
+        except Exception as e:
+            logger.error(f"❌ Kafka Consumer 시작 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
         
-        # logger.info("✅ 채팅 서비스 Consumer가 시작되었습니다.")
+        logger.info("✅ 채팅 서비스 Consumer 초기화 완료")
         
     except Exception as e:
-        # logger.error(f"❌ 채팅 서비스 Consumer 시작 실패: {e}")
-        pass
+        logger.error(f"❌ 채팅 서비스 Consumer 시작 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
     
     yield  # 애플리케이션 실행
     

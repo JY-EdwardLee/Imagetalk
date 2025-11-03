@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>채팅 메시지 테스트 (텍스트 & 이미지)</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            padding: 30px;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        
+        .subtitle {
+            color: #666;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+        
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status.processing {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        input[type="number"],
+        input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-bottom: 10px;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn:active {
+            transform: translateY(0);
+        }
+        
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+        }
+        
+        .image-preview {
+            margin-top: 20px;
+            text-align: center;
+        }
+        
+        .image-preview img {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            margin-bottom: 10px;
+        }
+        
+        .log-container {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .log-title {
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        
+        .log-entry {
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 5px;
+            font-size: 14px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .log-success {
+            background: #d4edda;
+            color: #155724;
+            border-left: 4px solid #28a745;
+        }
+        
+        .log-error {
+            background: #f8d7da;
+            color: #721c24;
+            border-left: 4px solid #dc3545;
+        }
+        
+        .log-info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border-left: 4px solid #17a2b8;
+        }
+        
+        .log-warning {
+            background: #fff3cd;
+            color: #856404;
+            border-left: 4px solid #ffc107;
+        }
+        
+        .timestamp {
+            font-size: 11px;
+            color: #666;
+            margin-left: 10px;
+        }
+        
+        .clear-log {
+            margin-top: 10px;
+        }
+        
+        /* 채팅 UI 스타일 */
+        .chat-container {
+            margin-top: 30px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            background: #f8f9fa;
+            max-height: 500px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .chat-header {
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+            border-radius: 6px 6px 0 0;
+        }
+        
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            min-height: 300px;
+            max-height: 400px;
+        }
+        
+        .message {
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+            animation: fadeIn 0.3s ease-in;
+        }
+        
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .message.own {
+            align-items: flex-end;
+        }
+        
+        .message.other {
+            align-items: flex-start;
+        }
+        
+        .message-bubble {
+            max-width: 70%;
+            padding: 10px 15px;
+            border-radius: 18px;
+            word-wrap: break-word;
+            position: relative;
+        }
+        
+        .message.own .message-bubble {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        
+        .message.other .message-bubble {
+            background: white;
+            color: #333;
+            border: 1px solid #ddd;
+            border-bottom-left-radius: 4px;
+        }
+        
+        .message-image {
+            max-width: 300px;
+            border-radius: 12px;
+            margin-top: 5px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            display: block;
+        }
+        
+        .loading-spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(102, 126, 234, 0.3);
+            border-radius: 50%;
+            border-top-color: #667eea;
+            animation: spin 1s ease-in-out infinite;
+            margin: 10px auto;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .image-loading {
+            padding: 20px;
+            text-align: center;
+            color: #999;
+        }
+        
+        .message-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .message.own .message-info {
+            justify-content: flex-end;
+        }
+        
+        .profile-image {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #ddd;
+        }
+        
+        .message-sender {
+            font-weight: 600;
+            color: #667eea;
+        }
+        
+        .message-time {
+            font-size: 11px;
+            color: #999;
+            margin-left: 8px;
+        }
+        
+        .empty-chat {
+            text-align: center;
+            color: #999;
+            padding: 40px;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💬 채팅 메시지 테스트</h1>
+        <p class="subtitle">Socket.IO를 통한 텍스트 & 이미지 메시지 테스트</p>
+        
+        <div id="status" class="status disconnected">
+            🔴 연결 안 됨
+        </div>
+        
+        <div class="form-group">
+            <label for="projectId">프로젝트 ID</label>
+            <input type="number" id="projectId" placeholder="예: 1" value="1">
+        </div>
+        
+        <div class="form-group">
+            <label for="userId">사용자 ID</label>
+            <input type="number" id="userId" placeholder="예: 23" value="23">
+        </div>
+        
+        <div class="form-group">
+            <label for="chatUrl">Chat Producer URL</label>
+            <input type="text" id="chatUrl" placeholder="http://localhost:8001" value="http://localhost:8001">
+        </div>
+        
+        <button class="btn" id="connectBtn" onclick="connect()">🔌 연결</button>
+        <button class="btn btn-secondary" id="disconnectBtn" onclick="disconnect()" disabled>❌ 연결 해제</button>
+        
+        <hr style="margin: 30px 0; border: none; border-top: 2px solid #eee;">
+        
+        <h2 style="color: #333; margin-bottom: 20px; font-size: 20px;">💬 텍스트 메시지</h2>
+        
+        <div class="form-group">
+            <label for="textMessage">텍스트 메시지</label>
+            <input type="text" id="textMessage" placeholder="메시지를 입력하세요..." onkeypress="handleTextKeyPress(event)">
+        </div>
+        
+        <button class="btn" id="sendTextBtn" onclick="sendTextMessage()" disabled>📤 텍스트 전송</button>
+        
+        <hr style="margin: 30px 0; border: none; border-top: 2px solid #eee;">
+        
+        <h2 style="color: #333; margin-bottom: 20px; font-size: 20px;">📸 이미지 메시지</h2>
+        
+        <div class="form-group">
+            <label for="imageFile">이미지 파일 선택</label>
+            <input type="file" id="imageFile" accept="image/*" onchange="previewImage()">
+        </div>
+        
+        <div class="image-preview" id="imagePreview" style="display: none;">
+            <img id="previewImg" src="" alt="미리보기">
+            <p id="imageInfo"></p>
+        </div>
+        
+        <button class="btn" id="sendImageBtn" onclick="sendImage()" disabled>📤 이미지 전송</button>
+        
+        <hr style="margin: 30px 0; border: none; border-top: 2px solid #eee;">
+        
+        <div class="chat-container">
+            <div class="chat-header">
+                💬 채팅방 (프로젝트 ID: <span id="currentProjectId">-</span>)
+            </div>
+            <div class="chat-messages" id="chatMessages">
+                <div class="empty-chat">메시지가 없습니다. 메시지를 보내보세요!</div>
+            </div>
+        </div>
+        
+        <div class="log-container">
+            <div class="log-title">📋 로그</div>
+            <div id="log"></div>
+            <button class="btn btn-secondary clear-log" onclick="clearLog()">🗑️ 로그 지우기</button>
+        </div>
+    </div>
+
+    <script>
+        let socket = null;
+        let connected = false;
+        
+        function addLog(message, type = 'info') {
+            const logContainer = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            
+            const timestamp = new Date().toLocaleTimeString();
+            entry.innerHTML = `<strong>${type.toUpperCase()}</strong> ${message} <span class="timestamp">${timestamp}</span>`;
+            
+            logContainer.insertBefore(entry, logContainer.firstChild);
+            
+            // 최대 50개만 유지
+            while (logContainer.children.length > 51) {
+                logContainer.removeChild(logContainer.lastChild);
+            }
+        }
+        
+        function updateStatus(message, type) {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = `status ${type}`;
+        }
+        
+        function connect() {
+            const projectId = document.getElementById('projectId').value;
+            const userId = document.getElementById('userId').value;
+            const chatUrl = document.getElementById('chatUrl').value;
+            
+            if (!projectId || !userId || !chatUrl) {
+                alert('모든 필드를 입력해주세요!');
+                return;
+            }
+            
+            try {
+                socket = io(chatUrl, {
+                    path: '/socket.io/',
+                    transports: ['websocket', 'polling']
+                });
+                
+                socket.on('connect', () => {
+                    connected = true;
+                    currentUserId = parseInt(userId);
+                    currentProjectId = projectId;
+                    updateStatus('🟢 연결됨', 'connected');
+                    addLog('Socket.IO 연결 성공', 'success');
+                    
+                    // 방 입장
+                    socket.emit('join_room', {
+                        room: projectId.toString(),
+                        user_info: { user_id: currentUserId }
+                    });
+                    addLog(`프로젝트 방 입장: project_id=${projectId}, user_id=${userId}`, 'info');
+                    
+                    // 채팅방 헤더 업데이트
+                    document.getElementById('currentProjectId').textContent = projectId;
+                    
+                    document.getElementById('connectBtn').disabled = true;
+                    document.getElementById('disconnectBtn').disabled = false;
+                    document.getElementById('sendTextBtn').disabled = false;
+                    document.getElementById('sendImageBtn').disabled = false;
+                });
+                
+                socket.on('disconnect', () => {
+                    connected = false;
+                    updateStatus('🔴 연결 안 됨', 'disconnected');
+                    addLog('Socket.IO 연결 종료', 'warning');
+                    
+                    document.getElementById('connectBtn').disabled = false;
+                    document.getElementById('disconnectBtn').disabled = true;
+                    document.getElementById('sendTextBtn').disabled = true;
+                    document.getElementById('sendImageBtn').disabled = true;
+                });
+                
+                socket.on('connect_error', (error) => {
+                    addLog(`연결 오류: ${error.message}`, 'error');
+                });
+                
+                socket.on('image_processing', (data) => {
+                    updateStatus('🟡 이미지 처리 중...', 'processing');
+                    addLog(`🔄 이미지 처리 중...`, 'info');
+                    
+                    // 이미지 처리 중 로딩 메시지 표시
+                    const loadingMessage = {
+                        message_type: 'IMAGE',
+                        user_id: currentUserId,
+                        content: '',
+                        user_info: {
+                            user_id: currentUserId,
+                            nickname: '나',
+                            profile_image: null
+                        },
+                        timestamp: new Date().toISOString(),
+                        isLoading: true
+                    };
+                    addMessageToChat(loadingMessage);
+                });
+                
+                socket.on('image_complete', (data) => {
+                    updateStatus('🟢 연결됨', 'connected');
+                    addLog(`✅ 이미지 처리 완료: message_id=${data.message_id}, canvas_id=${data.canvas_id}`, 'success');
+                    
+                    // image_complete에 이미지 정보가 포함되어 있으므로 바로 이미지 표시 (전송자용)
+                    if (data.content && data.message_type === 'IMAGE') {
+                        console.log('image_complete로 이미지 표시:', data);
+                        addMessageToChat(data);
+                    }
+                });
+                
+                socket.on('image_error', (data) => {
+                    updateStatus('🔴 이미지 처리 오류', 'disconnected');
+                    addLog(`이미지 처리 오류: ${JSON.stringify(data)}`, 'error');
+                });
+                
+                socket.on('new_message', (data) => {
+                    updateStatus('🟢 연결됨', 'connected');
+                    addLog(`✅ 새 메시지 수신!`, 'success');
+                    addLog(`   - message_id: ${data.message_id}`, 'info');
+                    addLog(`   - canvas_id: ${data.canvas_id || 'N/A'}`, 'info');
+                    addLog(`   - content: ${data.content}`, 'info');
+                    addLog(`   - message_type: ${data.message_type}`, 'info');
+                    addLog(`   - user_id: ${data.user_id}`, 'info');
+                    if (data.user_info) {
+                        addLog(`   - user_info: ${JSON.stringify(data.user_info)}`, 'info');
+                    }
+                    
+                    // 채팅 UI에 메시지 추가
+                    addMessageToChat(data);
+                });
+                
+                socket.on('chat_message', (data) => {
+                    updateStatus('🟢 연결됨', 'connected');
+                    addLog(`💬 채팅 메시지 수신!`, 'success');
+                    addLog(`   - content: ${data.content}`, 'info');
+                    addLog(`   - message_type: ${data.message_type || 'TEXT'}`, 'info');
+                    if (data.user_info) {
+                        addLog(`   - user_info: ${JSON.stringify(data.user_info)}`, 'info');
+                    }
+                    
+                    // 채팅 UI에 메시지 추가
+                    // 이미지 메시지인 경우 로딩 메시지를 실제 이미지로 교체
+                    if (data.message_type === 'IMAGE') {
+                        addMessageToChat(data);
+                    } else {
+                        addMessageToChat(data);
+                    }
+                });
+                
+                socket.on('error', (data) => {
+                    addLog(`오류: ${JSON.stringify(data)}`, 'error');
+                });
+                
+            } catch (error) {
+                addLog(`연결 실패: ${error.message}`, 'error');
+            }
+        }
+        
+        function disconnect() {
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+                connected = false;
+                updateStatus('🔴 연결 안 됨', 'disconnected');
+                addLog('연결 해제', 'warning');
+                
+                document.getElementById('connectBtn').disabled = false;
+                document.getElementById('disconnectBtn').disabled = true;
+                document.getElementById('sendTextBtn').disabled = true;
+                document.getElementById('sendImageBtn').disabled = true;
+            }
+        }
+        
+        function previewImage() {
+            const fileInput = document.getElementById('imageFile');
+            const preview = document.getElementById('imagePreview');
+            const previewImg = document.getElementById('previewImg');
+            const imageInfo = document.getElementById('imageInfo');
+            
+            if (fileInput.files && fileInput.files[0]) {
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+                
+                reader.onload = function(e) {
+                    previewImg.src = e.target.result;
+                    preview.style.display = 'block';
+                    imageInfo.textContent = `파일명: ${file.name} (${(file.size / 1024).toFixed(2)} KB)`;
+                };
+                
+                reader.readAsDataURL(file);
+            }
+        }
+        
+        function sendTextMessage() {
+            if (!connected || !socket) {
+                alert('먼저 연결해주세요!');
+                return;
+            }
+            
+            const textInput = document.getElementById('textMessage');
+            const projectId = document.getElementById('projectId').value;
+            const content = textInput.value.trim();
+            
+            if (!content) {
+                alert('메시지를 입력해주세요!');
+                return;
+            }
+            
+            addLog(`📤 텍스트 메시지 전송 시작: ${content}`, 'info');
+            
+            // 전송 전 미리보기 표시 (전송자의 메시지)
+            const previewMessage = {
+                content: content,
+                message_type: 'TEXT',
+                user_id: currentUserId,
+                user_info: {
+                    user_id: currentUserId,
+                    nickname: '나',
+                    profile_image: null
+                },
+                timestamp: new Date().toISOString(),
+                isPreview: true  // 전송 중 플래그
+            };
+            addMessageToChat(previewMessage);
+            
+            const textMessage = {
+                content: content,
+                message_type: 'TEXT',
+                timestamp: new Date().toISOString()
+            };
+            
+            socket.emit('send_message', {
+                room: projectId.toString(),
+                message_data: textMessage
+            });
+            
+            addLog(`텍스트 메시지 전송 완료`, 'info');
+            textInput.value = ''; // 입력 필드 초기화
+        }
+        
+        function handleTextKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendTextMessage();
+            }
+        }
+        
+        function sendImage() {
+            if (!connected || !socket) {
+                alert('먼저 연결해주세요!');
+                return;
+            }
+            
+            const fileInput = document.getElementById('imageFile');
+            const projectId = document.getElementById('projectId').value;
+            
+            if (!fileInput.files || !fileInput.files[0]) {
+                alert('이미지 파일을 선택해주세요!');
+                return;
+            }
+            
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+            
+            reader.onload = function(e) {
+                const base64Data = e.target.result; // data:image/png;base64,... 형식
+                const fileName = file.name;
+                const fileExtension = fileName.split('.').pop().toLowerCase();
+                
+                addLog(`📤 이미지 전송 시작: ${fileName}`, 'info');
+                
+                const imageMessage = {
+                    content: base64Data,
+                    file_name: fileName,
+                    file_extension: fileExtension,
+                    message_type: 'IMAGE'
+                };
+                
+                socket.emit('send_message', {
+                    room: projectId.toString(),
+                    message_data: imageMessage
+                });
+                
+                addLog(`이미지 메시지 전송 완료`, 'info');
+            };
+            
+            reader.readAsDataURL(file);
+        }
+        
+        let loadingMessageIds = new Set();  // 로딩 중인 메시지 ID 추적
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        function addMessageToChat(data) {
+            const chatMessages = document.getElementById('chatMessages');
+            
+            // 빈 채팅 메시지 제거
+            const emptyChat = chatMessages.querySelector('.empty-chat');
+            if (emptyChat) {
+                emptyChat.remove();
+            }
+            
+            // 로딩 중인 이미지 메시지 업데이트 체크
+            if (data.message_type === 'IMAGE' && data.content && !data.isLoading) {
+                console.log('이미지 메시지 수신 - 로딩 메시지 교체 시도:', data);
+                // 로딩 메시지를 찾아서 교체
+                const loadingMessages = chatMessages.querySelectorAll('.message .image-loading');
+                console.log('로딩 메시지 개수:', loadingMessages.length);
+                let replaced = false;
+                for (let loadingMsg of loadingMessages) {
+                    const messageDiv = loadingMsg.closest('.message');
+                    const msgUserId = messageDiv.dataset.userId;
+                    const isLoading = messageDiv.dataset.isLoading === 'true';
+                    console.log('로딩 메시지 체크:', { msgUserId, dataUserId: data.user_id, isLoading, matches: msgUserId == data.user_id });
+                    if (messageDiv && msgUserId == data.user_id && isLoading) {
+                        // 로딩 메시지를 실제 이미지로 교체
+                        const isOwn = data.user_id === currentUserId;
+                        const userInfo = data.user_info || {};
+                        const nickname = userInfo.nickname || userInfo.name || `User ${data.user_id}`;
+                        const profileImage = userInfo.profile_image || '';
+                        const timestamp = data.timestamp ? new Date(data.timestamp).toLocaleTimeString('ko-KR', {
+                            hour: '2-digit',
+                            minute: '2-digit'
+                        }) : new Date().toLocaleTimeString('ko-KR', {
+                            hour: '2-digit',
+                            minute: '2-digit'
+                        });
+                        
+                        // 이미지 URL 구성 (content는 파일명만 저장됨)
+                        const imageUrl = `http://localhost:8003/media/${data.user_id}/${data.content}`;
+                        console.log('이미지 URL:', imageUrl, 'content:', data.content);
+                        messageDiv.innerHTML = `
+                            <div class="message-info">
+                                ${!isOwn && profileImage ? `<img src="${profileImage}" alt="${nickname}" class="profile-image" onerror="this.style.display='none'">` : ''}
+                                <span class="message-sender">${nickname}</span>
+                                <span class="message-time">${timestamp}</span>
+                            </div>
+                            <div class="message-bubble">
+                                <img src="${imageUrl}" alt="이미지" class="message-image" 
+                                     onload="console.log('이미지 로드 성공:', '${imageUrl}')"
+                                     onerror="console.error('이미지 로드 실패:', '${imageUrl}'); this.alt='이미지를 불러올 수 없습니다'; this.onerror=null;">
+                                ${data.canvas_id ? `<div style="margin-top: 5px; font-size: 11px; color: ${isOwn ? 'rgba(255,255,255,0.8)' : '#999'};">🎨 캔버스 ID: ${data.canvas_id}</div>` : ''}
+                            </div>
+                        `;
+                        messageDiv.dataset.isLoading = 'false';
+                        chatMessages.scrollTop = chatMessages.scrollHeight;
+                        replaced = true;
+                        console.log('로딩 메시지 교체 성공');
+                        break;
+                    }
+                }
+                
+                // 로딩 메시지를 찾지 못한 경우 (새 메시지로 추가)
+                if (!replaced) {
+                    console.log('로딩 메시지를 찾지 못함 - 새 메시지로 추가');
+                } else {
+                    return;  // 교체했으면 여기서 종료
+                }
+            }
+            
+            const messageDiv = document.createElement('div');
+            const isOwn = data.user_id === currentUserId;
+            messageDiv.className = `message ${isOwn ? 'own' : 'other'}`;
+            if (data.isLoading) {
+                messageDiv.dataset.isLoading = 'true';
+                messageDiv.dataset.userId = data.user_id;
+            }
+            
+            // 프로필 이미지와 닉네임
+            const userInfo = data.user_info || {};
+            const nickname = userInfo.nickname || userInfo.name || `User ${data.user_id}`;
+            const profileImage = userInfo.profile_image || '';
+            
+            // 시간 포맷
+            const timestamp = data.timestamp ? new Date(data.timestamp).toLocaleTimeString('ko-KR', {
+                hour: '2-digit',
+                minute: '2-digit'
+            }) : new Date().toLocaleTimeString('ko-KR', {
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            
+            let messageHTML = `
+                <div class="message-info">
+                    ${!isOwn && profileImage ? `<img src="${profileImage}" alt="${nickname}" class="profile-image" onerror="this.style.display='none'">` : ''}
+                    <span class="message-sender">${nickname}</span>
+                    <span class="message-time">${timestamp}</span>
+                    ${data.isPreview ? '<span style="color: #999; font-size: 10px;">(전송 중...)</span>' : ''}
+                </div>
+                <div class="message-bubble">
+            `;
+            
+            if (data.message_type === 'IMAGE') {
+                if (data.isLoading || !data.content) {
+                    // 로딩 중
+                    messageHTML += `
+                        <div class="image-loading">
+                            <div class="loading-spinner"></div>
+                            <div style="margin-top: 5px; font-size: 12px;">이미지 처리 중...</div>
+                        </div>
+                    `;
+                } else {
+                    // 이미지 표시
+                    const imageUrl = `http://localhost:8003/media/${data.user_id}/${data.content}`;
+                    console.log('새 이미지 메시지 URL:', imageUrl, 'content:', data.content, 'user_id:', data.user_id);
+                    messageHTML += `
+                        <img src="${imageUrl}" alt="이미지" class="message-image"
+                             onload="console.log('이미지 로드 성공:', '${imageUrl}')"
+                             onerror="console.error('이미지 로드 실패:', '${imageUrl}'); this.alt='이미지를 불러올 수 없습니다'; this.onerror=null;">
+                        ${data.canvas_id ? `<div style="margin-top: 5px; font-size: 11px; color: ${isOwn ? 'rgba(255,255,255,0.8)' : '#999'};">🎨 캔버스 ID: ${data.canvas_id}</div>` : ''}
+                    `;
+                }
+            } else {
+                // 텍스트 메시지
+                messageHTML += `<div>${escapeHtml(data.content)}</div>`;
+            }
+            
+            messageHTML += `</div>`;
+            messageDiv.innerHTML = messageHTML;
+            
+            chatMessages.appendChild(messageDiv);
+            
+            // 스크롤을 맨 아래로
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // 페이지 로드 시 기본 설정
+        window.addEventListener('load', () => {
+            addLog('테스트 페이지 로드 완료', 'info');
+            addLog('1. 프로젝트 ID와 사용자 ID를 입력하세요', 'info');
+            addLog('2. 연결 버튼을 클릭하세요', 'info');
+            addLog('3. 텍스트 메시지를 입력하고 전송하거나 이미지 파일을 선택하여 전송하세요', 'info');
+        });
+        
+        // 전역 함수로 export (혹시 모를 문제 방지)
+        window.sendTextMessage = sendTextMessage;
+        window.handleTextKeyPress = handleTextKeyPress;
+        window.sendImage = sendImage;
+        window.connect = connect;
+        window.disconnect = disconnect;
+        window.previewImage = previewImage;
+        window.clearLog = clearLog;
+    </script>
+</body>
+</html>
+
