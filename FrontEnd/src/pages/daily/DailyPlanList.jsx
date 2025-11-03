@@ -57,28 +57,10 @@ const DailyPlanList = ({
     };
     const start = startDate || fmt(date);
     const end = endDate || start;
-    // pick a valid user_id
-    const participantIds = Array.isArray(participants) ? participants.map((u) => Number(u.id)) : [];
-    let selectedUserId = Array.isArray(assigned_to) && assigned_to.length
-      ? Number(assigned_to[0])
-      : (effectiveMyUserId != null ? Number(effectiveMyUserId) : undefined);
-    if (projectId) {
-      if (participantIds.length === 0) {
-        if (effectiveMyUserId != null) selectedUserId = Number(effectiveMyUserId);
-      } else if (!participantIds.includes(selectedUserId)) {
-        if (participantIds.includes(Number(effectiveMyUserId))) selectedUserId = Number(effectiveMyUserId);
-        else selectedUserId = participantIds[0];
-      }
-    } else {
-      // 글로벌 일정이면 항상 내 아이디로 강제
-      selectedUserId = Number(effectiveMyUserId);
-      if (selectedUserId == null || Number.isNaN(selectedUserId)) {
-        // 사용자 로드 지연 등으로 내 아이디가 비어있을 때는 첫 참여자 아이디로 폴백
-        if (participantIds.length > 0) selectedUserId = participantIds[0];
-      }
-    }
-    if (projectId && participantIds.length > 0 && (selectedUserId == null || Number.isNaN(selectedUserId))) {
-      alert("담당자 정보를 확인할 수 없습니다.");
+    // user_id는 '생성자'로 고정: 항상 내 id 사용
+    const selectedUserId = Number(effectiveMyUserId);
+    if (!Number.isInteger(selectedUserId)) {
+      alert("사용자 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
       return;
     }
 
@@ -97,11 +79,24 @@ const DailyPlanList = ({
           : undefined,
       user_id: selectedUserId,
     };
+    // 최종 검증: user_id 정수 확인
+    if (!Number.isInteger(payload.user_id)) {
+      console.error('create validation failed: invalid user_id', {
+        effectiveMyUserId,
+        participantIds,
+        assigned_to,
+        selectedUserId,
+        projectId,
+      });
+      alert("담당자 정보를 확인할 수 없습니다.");
+      return;
+    }
     try {
       const toIso = (d, t) => {
         const iso = new Date(`${d}${t ? `T${t}` : "T00:00:00"}`).toISOString();
         return iso;
       };
+      console.debug('createSchedule: payload (pre-request)', { payload, selectedUserId, projectId });
       const req = {
         name: payload.name,
         description: payload.description,
@@ -111,6 +106,11 @@ const DailyPlanList = ({
         user_id: selectedUserId,
       };
       if (projectId) req.project_id = projectId;
+      if (!Number.isInteger(req.user_id)) {
+        console.error('createSchedule abort: user_id invalid', { req, selectedUserId, effectiveMyUserId, assigned_to });
+        alert("사용자 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        return;
+      }
       await createSchedule(req);
       addPlan(payload);
       setOpen(false);
@@ -137,25 +137,12 @@ const DailyPlanList = ({
         : d || "";
     const start = startDate || selected?.start || fmt(date);
     const end = endDate || start;
-    const participantIds = Array.isArray(participants) ? participants.map((u) => Number(u.id)) : [];
-    let selectedUserId = Array.isArray(assigned_to) && assigned_to.length
-      ? Number(assigned_to[0])
-      : (Number(selected?.user_id) || (effectiveMyUserId != null ? Number(effectiveMyUserId) : undefined));
-    if (selected?.project_id) {
-      if (participantIds.length === 0) {
-        if (effectiveMyUserId != null) selectedUserId = Number(effectiveMyUserId);
-      } else if (!participantIds.includes(selectedUserId)) {
-        if (participantIds.includes(Number(effectiveMyUserId))) selectedUserId = Number(effectiveMyUserId);
-        else selectedUserId = participantIds[0];
-      }
-    } else {
-      selectedUserId = Number(effectiveMyUserId);
-      if (selectedUserId == null || Number.isNaN(selectedUserId)) {
-        if (participantIds.length > 0) selectedUserId = participantIds[0];
-      }
-    }
-    if (selected?.project_id && participantIds.length > 0 && (selectedUserId == null || Number.isNaN(selectedUserId))) {
-      alert("담당자 정보를 확인할 수 없습니다.");
+    // user_id는 '생성자'로 고정: 수정 시에는 기존 생성자 id를 유지
+    const selectedUserId = Number.isInteger(Number(selected?.user_id))
+      ? Number(selected.user_id)
+      : Number(effectiveMyUserId);
+    if (!Number.isInteger(selectedUserId)) {
+      alert("사용자 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
       return;
     }
 
@@ -171,6 +158,17 @@ const DailyPlanList = ({
         : selected?.assigned_to,
       user_id: selectedUserId,
     };
+    if (!Number.isInteger(patch.user_id)) {
+      console.error('edit validation failed: invalid user_id', {
+        effectiveMyUserId,
+        participantIds,
+        assigned_to,
+        selectedUserId,
+        selected,
+      });
+      alert("담당자 정보를 확인할 수 없습니다.");
+      return;
+    }
 
     try {
       const toIso = (d, t) => {
@@ -178,6 +176,7 @@ const DailyPlanList = ({
         return iso;
       };
       const backendId = selected?.schedule_id ?? selected?.id_backend;
+      console.debug('updateSchedule: payload (pre-request)', { patch, selectedUserId, backendId });
       if (backendId != null) {
         const req = {
           name: patch.name,
@@ -188,6 +187,11 @@ const DailyPlanList = ({
           user_id: selectedUserId,
         };
         if (selected?.project_id) req.project_id = selected.project_id;
+        if (!Number.isInteger(req.user_id)) {
+          console.error('updateSchedule abort: user_id invalid', { req, selectedUserId, effectiveMyUserId, assigned_to, backendId });
+          alert("담당자 정보를 확인할 수 없습니다.");
+          return;
+        }
         await updateSchedule(backendId, req);
       }
       updatePlan(id || selected.id, patch);
