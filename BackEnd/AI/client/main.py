@@ -7,9 +7,8 @@ access_token = ""
 
 # API 설정
 api_key = settings.OPENAI_API_KEY
-
-# MCP 서버 URL
-mcp_server_url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
+# OpenAI API URL
+openai_api_url = "https://gms.ssafy.io/gmsapi/api.anthropic.com/v1/messages"
 
 # 회의록 예시
 meeting_transcript = """
@@ -52,12 +51,13 @@ meeting_transcript = """
 # 요청 헤더 설정
 headers = {
     "Content-Type": "application/json",
-    "Authorization": f"Bearer {api_key}"
+    "x-api-key": api_key,
+    "anthropic-version": "2023-06-01"
 }
 
 # 요청 데이터 구성
 payload = {
-    "model": "gpt-4o",
+    "model": "claude-sonnet-4-20250514",
     "messages": [
         {
             "role": "user",
@@ -80,7 +80,7 @@ payload = {
     # "tools": [
     #     {
     #         "type": "mcp",
-    #         "server_label": "schedule_agent",
+    #         "server_label": "schedule_agent", 
     #         "server_url": "https://1af9d9c2f2bf.ngrok-free.app/",
     #         "required_approval": "never"
     #     }
@@ -89,7 +89,7 @@ payload = {
 
 # 사용자 정의 서버로 POST 요청
 try:
-    response = requests.post(mcp_server_url, headers=headers, json=payload)
+    response = requests.post(openai_api_url, headers=headers, json=payload)
     response.raise_for_status()  # HTTP 에러 체크
     result = response.json()
 except requests.exceptions.RequestException as e:

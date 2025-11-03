@@ -281,6 +281,14 @@ def delete_schedule(
             'message': f"일정 삭제 중 오류: {str(e)}"
         }
 
+@mcp.resource("health_check")
+def health_check() -> dict:
+    """
+    Health check
+    """
+    return {"status": "ok"}
+
+
 if __name__ == "__main__":
     mcp.run(
         transport="streamable-http",
