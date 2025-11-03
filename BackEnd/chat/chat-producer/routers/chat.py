@@ -296,7 +296,7 @@ async def get_project_messages(
                 
                 if media:
                     message_data["media"] = {
-                        "media_id": media.media_id,
+                        "media_id": media.id,
                         "file_name": media.file_name,
                         "file_url": media.file_url,
                         "version": media.version
@@ -612,3 +612,153 @@ async def create_direct_chat(
     except Exception as e:
         logger.error(f"❌ 1대1 채팅방 생성 실패: {e}")
         raise HTTPException(status_code=500, detail=f"1대1 채팅방 생성 실패: {str(e)}")
+
+
+# ============ 테스트 엔드포인트 (Redis/MySQL 확인용) ============
+
+@router.get("/test/redis/{project_id}")
+async def test_get_redis_messages(project_id: int):
+    """
+    Redis에 저장된 메시지 조회 (테스트용)
+    
+    Args:
+        project_id: 프로젝트 ID
+        
+    Returns:
+        dict: Redis에 저장된 메시지 목록
+    """
+    try:
+        from redis_service import get_redis_service
+        
+        redis_service = get_redis_service()
+        messages = await redis_service.get_recent_messages(project_id)
+        
+        return {
+            "status": "success",
+            "project_id": project_id,
+            "redis_connected": redis_service.redis_client is not None,
+            "messages": messages if messages else [],
+            "count": len(messages) if messages else 0
+        }
+        
+    except Exception as e:
+        logger.error(f"❌ Redis 메시지 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"Redis 메시지 조회 실패: {str(e)}")
+
+
+@router.get("/test/mysql/{project_id}")
+async def test_get_mysql_messages(
+    project_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    MySQL에 저장된 메시지 조회 (테스트용)
+    
+    Args:
+        project_id: 프로젝트 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: MySQL에 저장된 메시지 목록
+    """
+    try:
+        # 메시지 조회 (최신순 정렬, 최대 50개)
+        query = select(MessageModel).where(
+            MessageModel.project_id == project_id,
+            MessageModel.is_deleted == False
+        ).order_by(desc(MessageModel.created_at)).limit(50)
+        
+        result = await db.execute(query)
+        messages = result.scalars().all()
+        
+        # 메시지 데이터 포맷
+        message_list = []
+        for msg in messages:
+            message_data = {
+                "message_id": msg.message_id,
+                "sender_id": msg.sender_id,
+                "content": msg.content,
+                "message_type": msg.message_type.value if msg.message_type else "TEXT",
+                "canvas_id": msg.canvas_id,
+                "is_updated": msg.is_updated,
+                "created_at": msg.created_at.isoformat() if msg.created_at else None,
+                "updated_at": msg.updated_at.isoformat() if msg.updated_at else None
+            }
+            message_list.append(message_data)
+        
+        return {
+            "status": "success",
+            "project_id": project_id,
+            "messages": message_list,
+            "count": len(message_list)
+        }
+        
+    except Exception as e:
+        logger.error(f"❌ MySQL 메시지 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"MySQL 메시지 조회 실패: {str(e)}")
+
+
+@router.get("/test/status")
+async def test_status():
+    """
+    테스트 환경 상태 확인
+    
+    Returns:
+        dict: Redis, Kafka, MySQL 연결 상태
+    """
+    try:
+        from redis_service import get_redis_service
+        from services.kafka_service import get_kafka_service
+        from db.database import AsyncSessionLocal
+        from sqlalchemy import text
+        
+        status = {
+            "status": "running",
+            "redis": {
+                "connected": False,
+                "error": None
+            },
+            "kafka": {
+                "connected": False,
+                "error": None
+            },
+            "mysql": {
+                "connected": False,
+                "error": None
+            }
+        }
+        
+        # Redis 상태 확인
+        try:
+            redis_service = get_redis_service()
+            if redis_service.redis_client:
+                await redis_service.redis_client.ping()
+                status["redis"]["connected"] = True
+            else:
+                status["redis"]["error"] = "Redis 클라이언트가 연결되지 않았습니다."
+        except Exception as e:
+            status["redis"]["error"] = str(e)
+        
+        # Kafka 상태 확인
+        try:
+            kafka_service = get_kafka_service()
+            if kafka_service.producer:
+                status["kafka"]["connected"] = True
+            else:
+                status["kafka"]["error"] = "Kafka Producer가 초기화되지 않았습니다."
+        except Exception as e:
+            status["kafka"]["error"] = str(e)
+        
+        # MySQL 상태 확인
+        try:
+            async with AsyncSessionLocal() as db:
+                await db.execute(text("SELECT 1"))
+                status["mysql"]["connected"] = True
+        except Exception as e:
+            status["mysql"]["error"] = str(e)
+        
+        return status
+        
+    except Exception as e:
+        logger.error(f"❌ 상태 확인 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"상태 확인 실패: {str(e)}")

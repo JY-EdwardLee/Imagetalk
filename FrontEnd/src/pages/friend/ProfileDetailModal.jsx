@@ -18,7 +18,7 @@ const ProfileDetailModal = ({
   onDeleteFriend = () => {},
   onStartDM = () => {},
 }) => {
-  const email = user?.email || "";
+  const email = user?.email || user?.user_info?.email || "";
   const name = user?.name || "";
   const nickname = user?.nickname || name;
   const currentImage = user?.profile_image || "";
@@ -96,7 +96,6 @@ const ProfileDetailModal = ({
 
           {isSelf ? (
             <div className="profiledetail__actions">
-              <button className="profiledetail__btn">비밀번호 변경하기</button>
               <button
                 className="profiledetail__btn profiledetail__btn--primary"
                 onClick={() => onSaveSelf({ nickname: editNickname, profile_image: image })}
@@ -115,7 +114,7 @@ const ProfileDetailModal = ({
               <button
                 className="profiledetail__btn"
                 style={{ color: "#e53935", borderColor: "#e53935" }}
-                onClick={() => onDeleteFriend(user?.user_id)}
+                onClick={() => onDeleteFriend(user?.friend_id)}
               >
                 친구 삭제
               </button>

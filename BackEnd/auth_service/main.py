@@ -1,5 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+import os
+from pathlib import Path
 from api import auth_router, friend_router
 # 두 가지 실행 환경을 모두 지원하는 조건부 import
 try:
@@ -13,7 +16,10 @@ except ImportError:
 app = FastAPI(
     title="Auth Service",
     description="인증 및 사용자 관리 서비스",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/api/auth/docs",
+    redoc_url="/api/auth/redoc",
+    openapi_url="/api/auth/openapi.json"
 )
 
 # CORS 설정 (HttpOnly Cookie 사용)
@@ -29,6 +35,11 @@ app.add_middleware(
 # 라우터 등록 (경로)
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(friend_router, prefix="/api/auth/friends", tags=["friends"])
+
+# 정적 파일 서빙 (아바타)
+avatar_dir = Path(settings.AVATAR_DIR)
+avatar_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/api/auth/static/avatars", StaticFiles(directory=str(avatar_dir)), name="avatars")
 
 
 if __name__ == "__main__":

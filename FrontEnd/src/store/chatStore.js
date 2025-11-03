@@ -374,6 +374,7 @@ export const useChatStore = create((set, get) => ({
     set({ chats: next });
   },
 
+  
   // 백엔드 /chat/projects 응답으로 프로젝트 채팅 목록을 병합/갱신
   hydrateProjects: (projects) => {
     const { chats } = get();

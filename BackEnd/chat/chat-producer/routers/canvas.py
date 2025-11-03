@@ -59,7 +59,7 @@ async def get_project_media_files(
         media_list = []
         for media in media_files:
             media_list.append({
-                "media_id": media.media_id,
+                "media_id": media.id,
                 "project_id": media.project_id,
                 "message_id": media.message_id,
                 "uploader_id": media.uploader_id,
@@ -92,7 +92,7 @@ async def get_media_file(
         MediaFileResponse: 미디어 파일 정보
     """
     try:
-        query = select(MediaFile).where(MediaFile.media_id == media_id)
+        query = select(MediaFile).where(MediaFile.id == media_id)
         result = await db.execute(query)
         media = result.scalar_one_or_none()
         
@@ -100,7 +100,7 @@ async def get_media_file(
             raise HTTPException(status_code=404, detail="미디어 파일을 찾을 수 없습니다")
         
         return {
-            "media_id": media.media_id,
+            "media_id": media.id,
             "project_id": media.project_id,
             "message_id": media.message_id,
             "uploader_id": media.uploader_id,
@@ -136,7 +136,7 @@ async def create_canvas_room(
     """
     try:
         # 미디어 파일 존재 확인
-        media_query = select(MediaFile).where(MediaFile.media_id == request.media_id)
+        media_query = select(MediaFile).where(MediaFile.id == request.media_id)
         media_result = await db.execute(media_query)
         media = media_result.scalar_one_or_none()
         

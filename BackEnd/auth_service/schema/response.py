@@ -81,3 +81,9 @@ class SetupEmailResponse(BaseModel):
     email: str
     message: str = "이메일 설정 성공"
 
+
+class VerifyTokenResponse(BaseModel):
+    """토큰 검증 응답"""
+    valid: bool
+    message: str
+

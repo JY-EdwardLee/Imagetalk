@@ -95,8 +95,20 @@ async def save_to_database(data):
             created_at = parse_datetime(message_data.get("created_at"))
             updated_at = parse_datetime(message_data.get("updated_at"))
             
-            # 현재 시간을 기본값으로 사용 (created_at, updated_at이 None인 경우)
+            # 현재 시간을 기본값으로 사용
             current_time = datetime.now()
+            
+            # start_date가 없으면 현재 시간을 기본값으로 설정
+            if start_date is None:
+                start_date = current_time
+                logger.warning(f"start_date가 없어서 현재 시간으로 설정: {start_date}")
+            
+            # end_date가 없으면 start_date와 동일하게 설정
+            if end_date is None:
+                end_date = start_date
+                logger.warning(f"end_date가 없어서 start_date와 동일하게 설정: {end_date}")
+            
+            # created_at, updated_at 기본값 설정
             if created_at is None:
                 created_at = current_time
             if updated_at is None:

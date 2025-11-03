@@ -2,10 +2,10 @@
 인증 API 엔드포인트
 """
 
-from fastapi import APIRouter, Depends, Response, Request, HTTPException
+from fastapi import APIRouter, Depends, Response, Request, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from database import get_db, UserTokenRepository, UserRepository, User
-from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, NaverCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse
+from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, NaverCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse, UpdateUserRequest, VerifyTokenRequest, VerifyTokenResponse
 from service import AuthService
 from service.google_oauth_service import GoogleOAuthService
 from service.kakao_oauth_service import KakaoOAuthService
@@ -13,6 +13,9 @@ from service.naver_oauth_service import NaverOAuthService
 from service.user_service import UserService
 from security import create_access_token, create_refresh_token, get_refresh_token_expiration, verify_token
 from dependencies import get_current_user
+from uuid import uuid4
+from pathlib import Path
+import os
 # 두 가지 실행 환경을 모두 지원하는 조건부 import
 try:
     # auth_service 폴더에서 직접 실행할 때
@@ -377,6 +380,91 @@ async def refresh_token(
     return TokenRefreshResponse(message="토큰 갱신 성공")
 
 
+@router.get("/verify")
+async def verify_access_token(
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Access Token 검증 (Cookie/Header 자동)
+    
+    Flow:
+    1. Cookie 또는 Authorization Header에서 Access Token 추출
+    2. JWT 토큰 검증 (get_current_user dependency에서 자동 처리)
+    3. 유효한 경우 사용자 정보 반환
+    
+    Returns:
+    - 토큰이 유효한 경우: 사용자 정보
+    - 토큰이 없거나 유효하지 않은 경우: 401 Unauthorized
+    """
+    return {
+        "message": "Access Token 검증 성공"
+    }
+
+
+@router.post("/verify-token", response_model=VerifyTokenResponse)
+async def verify_specific_token(
+    token_data: VerifyTokenRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    특정 토큰 검증 (직접 전달)
+    
+    Flow:
+    1. Request Body에서 토큰 추출
+    2. JWT 토큰 검증 (서명, 만료 시간)
+    3. 사용자 존재 여부 확인
+    4. 검증 결과 및 사용자 정보 반환
+    
+    Args:
+    - token: 검증할 JWT Access Token
+    
+    Returns:
+    - valid: 토큰 유효 여부
+    - user: 사용자 정보 (유효한 경우)
+    - message: 검증 결과 메시지
+    """
+    try:
+        # 1. JWT 토큰 검증 (서명 및 만료 시간)
+        payload = verify_token(token_data.token)
+        
+        if not payload:
+            return VerifyTokenResponse(
+                valid=False,
+                user=None,
+                message="유효하지 않은 토큰입니다."
+            )
+        
+        # 2. 사용자 ID 추출
+        user_id = payload.get("user_id")
+        if not user_id:
+            return VerifyTokenResponse(
+                valid=False,
+                user=None,
+                message="토큰에 사용자 정보가 없습니다."
+            )
+        
+        # 3. 사용자 존재 여부 확인
+        user = UserRepository.get_by_id(db, user_id)
+        if not user:
+            return VerifyTokenResponse(
+                valid=False,
+                user=None,
+                message="사용자를 찾을 수 없습니다."
+            )
+        
+        # 4. 검증 성공
+        return VerifyTokenResponse(
+            valid=True,
+            message="토큰 검증 성공"
+        )
+        
+    except Exception as e:
+        return VerifyTokenResponse(
+            valid=False,
+            message=f"토큰 검증 실패: {str(e)}"
+        )
+
+
 @router.post("/logout")
 async def logout(
     request: Request,
@@ -443,4 +531,182 @@ async def setup_email(
     return SetupEmailResponse(
         email=updated_user.email,
         message="이메일 설정 성공"
+    )
+
+@router.get("/users/me", response_model=UserResponse)
+async def get_my_info(current_user: User = Depends(get_current_user)):
+    """
+    본인 정보 조회
+    
+    현재 로그인한 사용자의 정보를 반환합니다.
+    """
+    return UserResponse(
+        user_id=current_user.user_id,
+        email=current_user.email,
+        name=current_user.name,
+        nickname=current_user.nickname,
+        language=current_user.language,
+        profile_image=current_user.profile_image,
+        social_provider=current_user.social_provider.value
+    )
+
+
+@router.get("/users/{user_id}", response_model=UserResponse)
+async def get_user(user_id: int, db: Session = Depends(get_db)):
+    """
+    특정 사용자 정보 조회
+    
+    user_id로 사용자 정보를 조회합니다.
+    """
+    user = UserRepository.get_by_id(db, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=404, 
+            detail="존재하지 않는 유저입니다."
+        )
+    return UserResponse(
+        user_id=user.user_id,
+        email=user.email,
+        name=user.name,
+        nickname=user.nickname,
+        language=user.language,
+        profile_image=user.profile_image,
+        social_provider=user.social_provider.value
+    )
+
+@router.delete("/users/me")
+async def delete_user(
+    response: Response,
+    current_user: User = Depends(get_current_user), 
+    db: Session = Depends(get_db)
+):
+    """
+    회원 탈퇴 (Soft Delete)
+    
+    Flow:
+    1. 현재 로그인한 사용자 확인 (JWT 토큰)
+    2. 사용자 Soft Delete (is_deleted=True)
+    3. Refresh Token 삭제
+    4. Cookie 삭제 (로그아웃 처리)
+    """
+    # 1. 사용자 Soft Delete
+    success = UserRepository.delete_by_id(db, current_user.user_id)
+    
+    if not success:
+        raise HTTPException(
+            status_code=404, 
+            detail="존재하지 않는 유저입니다."
+        )
+    
+    # 2. Refresh Token 삭제
+    UserTokenRepository.delete_all_user_tokens(db, current_user.user_id)
+    
+    # 3. Cookie 삭제
+    response.delete_cookie(key="access_token", path="/")
+    response.delete_cookie(key="refresh_token", path="/")
+    
+    return {"message": "회원 탈퇴가 완료되었습니다."}
+
+@router.patch("/users/me", response_model=UserResponse)
+async def update_user(
+    request: Request,
+    current_user: User = Depends(get_current_user), 
+    db: Session = Depends(get_db)
+):
+    """
+    본인 정보 수정 (단일 엔드포인트)
+    - JSON(application/json): { email, nickname, language, profile_image(optional URL) }
+    - Multipart(form-data): fields(email, nickname, language) + file(옵션)
+    - 파일이 제공되면 검증/저장/URL생성 및 기존 파일 삭제까지 처리
+    """
+    content_type = request.headers.get("content-type", "").lower()
+
+    email = nickname = language = None
+    new_profile_url = None
+
+    if content_type.startswith("multipart/form-data"):
+        form = await request.form()
+        email = form.get("email") or None
+        nickname = form.get("nickname") or None
+        language = form.get("language") or None
+
+        upload = form.get("file")
+        if upload and hasattr(upload, "filename") and upload.filename:
+            filename = upload.filename or ""
+            if "." not in filename:
+                raise HTTPException(status_code=400, detail="유효한 파일명이 아닙니다.")
+            ext = filename.rsplit(".", 1)[-1].lower()
+            if ext not in settings.ALLOWED_IMAGE_EXT:
+                raise HTTPException(status_code=400, detail="허용되지 않는 확장자입니다.")
+            # Starlette UploadFile에서 content_type 접근
+            if not upload.content_type or not upload.content_type.startswith("image/"):
+                raise HTTPException(status_code=400, detail="이미지 파일만 업로드할 수 있습니다.")
+
+            content = await upload.read()
+            max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+            if len(content) > max_bytes:
+                raise HTTPException(status_code=400, detail=f"파일 크기가 {settings.MAX_UPLOAD_SIZE_MB}MB를 초과합니다.")
+
+            user_dir = Path(settings.AVATAR_DIR) / str(current_user.user_id)
+            user_dir.mkdir(parents=True, exist_ok=True)
+            new_name = f"{uuid4().hex}.{ext}"
+            save_path = user_dir / new_name
+
+            # 이전 파일 삭제 (동일 베이스 URL일 때)
+            old_url = current_user.profile_image
+            if old_url and isinstance(old_url, str) and old_url.startswith(settings.AVATAR_BASE_URL.rstrip("/")):
+                try:
+                    relative = old_url.replace(settings.AVATAR_BASE_URL.rstrip("/"), "").lstrip("/")
+                    old_path = Path(settings.AVATAR_DIR) / relative
+                    if old_path.is_file():
+                        old_path.unlink(missing_ok=True)
+                except Exception:
+                    pass
+
+            with open(save_path, "wb") as f:
+                f.write(content)
+
+            new_profile_url = f"{settings.AVATAR_BASE_URL.rstrip('/')}/{current_user.user_id}/{new_name}"
+
+    else:
+        # JSON 본문 처리 (기존 호환)
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        data = UpdateUserRequest(**body)
+        email = data.email
+        nickname = data.nickname
+        language = data.language
+        new_profile_url = data.profile_image
+
+    # 최소 하나의 변경이 있어야 함
+    if not any([email, nickname, language, new_profile_url]):
+        raise HTTPException(status_code=400, detail="수정할 정보를 입력해주세요.")
+
+    # 이메일 중복 체크
+    if email:
+        existing_user = UserRepository.get_by_email(db, email)
+        if existing_user and existing_user.user_id != current_user.user_id:
+            raise HTTPException(status_code=400, detail="이미 사용 중인 이메일입니다.")
+
+    updated_user = UserRepository.update_by_id(
+        db=db,
+        user_id=current_user.user_id,
+        email=email,
+        nickname=nickname,
+        language=language,
+        profile_image=new_profile_url
+    )
+    if not updated_user:
+        raise HTTPException(status_code=404, detail="존재하지 않는 유저입니다.")
+
+    return UserResponse(
+        user_id=updated_user.user_id,
+        email=updated_user.email,
+        name=updated_user.name,
+        nickname=updated_user.nickname,
+        language=updated_user.language,
+        profile_image=updated_user.profile_image,
+        social_provider=updated_user.social_provider.value
     )

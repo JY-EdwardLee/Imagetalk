@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.js';
+import { useUserStore } from '../../store/userStore';
+import { tokenManager, getAuthHeaders } from '../../apis/Baseapi';
 
 export default function GoogleCallback() {
    const navigate = useNavigate();
@@ -10,6 +12,8 @@ export default function GoogleCallback() {
    const setAuthenticated = useAuthStore(s => s.setAuthenticated);
    const setUser = useAuthStore(s => s.setUser);
    const redirectPath = useAuthStore(s => s.redirectPath);
+   const setMe = useUserStore(s => s.setMe);
+   const setMeFull = useUserStore(s => s.setMeFull);
 
    useEffect(() => {
       const processGoogleCallback = async () => {
@@ -34,7 +38,7 @@ export default function GoogleCallback() {
 
          // 백엔드로 code 전송하여 JWT 및 사용자 정보 받기
          try {
-            const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+            const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
             const response = await fetch(`${apiBaseUrl}/auth/google/token`, {
                method: 'POST',
                credentials: 'include',
@@ -51,8 +55,31 @@ export default function GoogleCallback() {
 
             const data = await response.json();
 
+            // 토큰 저장 (백엔드 필드명 유연 처리)
+            const access = data.access_token || data.accessToken;
+            const refresh = data.refresh_token || data.refreshToken;
+            if (access) tokenManager.setAccessToken(access);
+            if (refresh) tokenManager.setRefreshToken(refresh);
+
             // 사용자 정보 및 인증 상태 저장
-            setUser(data.user);
+            if (data?.user) {
+               setUser(data.user);
+               try { setMeFull?.(data.user); } catch {}
+            } else {
+               try {
+                  const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
+                     method: 'GET',
+                     credentials: 'include',
+                     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', Pragma: 'no-cache', ...getAuthHeaders() },
+                     cache: 'no-store',
+                  });
+                  if (meRes.ok) {
+                     const me = await meRes.json();
+                     setUser(me);
+                     try { setMeFull?.(me); } catch {}
+                  }
+               } catch {}
+            }
             setAuthenticated(true);
             setLoading(false);
             setStatus('ok');
@@ -68,7 +95,7 @@ export default function GoogleCallback() {
       };
 
       processGoogleCallback();
-   }, [setAuthenticated, setLoading, setUser]);
+   }, [setAuthenticated, setLoading, setUser, setMeFull]);
 
    useEffect(() => {
       if (status === 'state_mismatch' || status === 'no_code' || status === 'error') {

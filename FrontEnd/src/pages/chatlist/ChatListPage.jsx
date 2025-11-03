@@ -3,18 +3,18 @@ import ProjectCreateModal from "./ProjectCreateModal";
 import InviteModal from "./InviteModal";
 import ChatTab from "./ChatTab";
 import ChatList from "./ChatList";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
+import { fetchProjects as apiFetchProjects } from "../../apis/chatApi";
 import { useChatStore } from "../../store/chatStore";
 import { useUserStore } from "../../store/userStore";
 import "./ChatListPage.css";
 
 const ChatListPage = () => {
-  const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
-  const getProjectsUrl = () => {
-    const base = SOCKET_URL;
-    const url = new URL('/chat/projects', base);
-    return url.toString();
-  };
+  const me = useUserStore((s) => s.me);
+  const getProjects = useCallback(async () => {
+    const data = await apiFetchProjects(me?.user_id);
+    return Array.isArray(data?.projects) ? data.projects : [];
+  }, [me?.user_id]);
   const [activeTab, setActiveTab] = useState("all"); // all | project | dm
   const [inviteOpen, setInviteOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -28,7 +28,6 @@ const ChatListPage = () => {
   const addProjectChat = useChatStore((s) => s.addProjectChat);
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
   const hydrateProjects = useChatStore((s) => s.hydrateProjects);
-  const me = useUserStore((s) => s.me);
   const friends = useUserStore((s) => s.friends);
   const profiles = useUserStore((s) => s.profiles);
 
@@ -42,20 +41,38 @@ const ChatListPage = () => {
     return [...base].sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
   }, [activeTab, chats]);
 
-  const handleCreateProject = (payload) => {
-    const { name, invited_user_ids } = payload || {};
-    const chat = addProjectChat({ name: name || "새 프로젝트" });
-    if (chat?.id && Array.isArray(invited_user_ids)) {
-      const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
-      const resolve = (uid) => {
-        const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
-        if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? "" };
-        return { user_id: uid, id: uid };
-      };
-      const participants = ids.map((uid) => resolve(uid));
-      setChatParticipants?.(chat.id, participants);
+  const handleCreateProject = async (payload) => {
+    try {
+      const { name, invited_user_ids } = payload || {};
+      // 백엔드에 프로젝트 생성 엔드포인트가 없으므로 로컬로만 생성 처리
+      const chat = addProjectChat({ name: name || '새 프로젝트' });
+      if (chat?.id && Array.isArray(invited_user_ids)) {
+        const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
+        const resolve = (uid) => {
+          const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
+          if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
+          return { user_id: uid, id: uid };
+        };
+        const participants = ids.map((uid) => resolve(uid));
+        setChatParticipants?.(chat.id, participants);
+      }
+    } catch {
+      // 네트워크 이슈 시에도 로컬 생성으로 폴백
+      const { name, invited_user_ids } = payload || {};
+      const chat = addProjectChat({ name: name || '새 프로젝트' });
+      if (chat?.id && Array.isArray(invited_user_ids)) {
+        const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
+        const resolve = (uid) => {
+          const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
+          if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
+          return { user_id: uid, id: uid };
+        };
+        const participants = ids.map((uid) => resolve(uid));
+        setChatParticipants?.(chat.id, participants);
+      }
+    } finally {
+      setProjectOpen(false);
     }
-    setProjectOpen(false);
   };
 
   // 메시지 변경 시 각 채팅방의 lastTime/lastTs를 최신 메시지 기준으로 재계산
@@ -66,20 +83,20 @@ const ChatListPage = () => {
   // 최초 마운트 시에도 한번 재계산하여 저장된 '방금' 등의 값을 정정
   useEffect(() => {
     recomputeChatsMeta();
-  }, []);
+  }, [recomputeChatsMeta]);
 
   // 최초 진입 시 서버 프로젝트 목록 동기화
   useEffect(() => {
-    (async () => {
+    const run = async () => {
       try {
-        const res = await fetch(getProjectsUrl());
-        if (!res.ok) return;
-        const data = await res.json();
-        const projects = Array.isArray(data?.projects) ? data.projects : [];
+        const projects = await getProjects();
         hydrateProjects(projects);
-      } catch {}
-    })();
-  }, [hydrateProjects]);
+      } catch (err) {
+        console.error('Failed to fetch projects:', err);
+      }
+    };
+    run();
+  }, [hydrateProjects, getProjects]);
 
   return (
     <div className="chatlist-page">

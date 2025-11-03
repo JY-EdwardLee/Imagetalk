@@ -156,6 +156,39 @@ class FriendService:
         return friend_request
     
     @staticmethod
+    def reject_friend_request(db: Session, friend_id: int, user_id: int) -> None:
+        """
+        친구 요청 거절 (요청 삭제)
+        
+        Args:
+            db: 데이터베이스 세션
+            friend_id: 친구 관계 ID
+            user_id: 현재 사용자 ID (요청 받은 사람)
+            
+        Raises:
+            HTTPException: 요청을 찾을 수 없거나 권한이 없는 경우
+        """
+        # 1. 친구 요청 조회
+        friend_request = db.query(Friend).filter(
+            Friend.friend_id == friend_id
+        ).first()
+        
+        if not friend_request:
+            raise HTTPException(status_code=404, detail="친구 요청을 찾을 수 없습니다")
+        
+        # 2. 권한 확인 (요청 받은 사람만 거절 가능)
+        if friend_request.receiver_id != user_id:
+            raise HTTPException(status_code=403, detail="이 요청을 거절할 권한이 없습니다")
+        
+        # 3. PENDING 상태인지 확인
+        if friend_request.status != FriendStatus.PENDING:
+            raise HTTPException(status_code=400, detail="대기 중인 요청만 거절할 수 있습니다")
+        
+        # 4. 요청 삭제
+        db.delete(friend_request)
+        db.commit()
+    
+    @staticmethod
     def get_friend_list(db: Session, user_id: int) -> List[dict]:
         """
         친구 목록 조회 (ACCEPTED 상태만)

@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     REDIS_PORT: int
     REDIS_PASSWORD: Optional[str] = None
     REDIS_DB: int
+
+    # Producer 캐시 토글
+    # PRODUCER_CACHE_ENABLED: bool = False
     
     # JWT 설정 (auth_service와 호환성을 위해 추가)
     SECRET_KEY: str
@@ -86,24 +89,11 @@ async def lifespan(app: FastAPI):
         from db.database import init_db
         await init_db()
         
-        # Redis 초기화
+        # Redis 초기화 (로컬 모듈 사용)
         try:
-            # chat 디렉토리를 Python path에 추가
-            chat_dir = Path(__file__).parent.parent.parent
-            if str(chat_dir) not in sys.path:
-                sys.path.insert(0, str(chat_dir))
-            
-            # redis_service 모듈 import 시도
-            try:
-                import redis_service
-                await redis_service.init_redis()
-                logger.info("✅ Redis 연결 성공")
-            except ImportError as e:
-                logger.warning(f"⚠️ redis_service 모듈을 찾을 수 없습니다: {e}")
-                logger.warning("⚠️ Redis 기능이 비활성화됩니다.")
-            except Exception as e:
-                logger.error(f"❌ Redis 연결 실패: {e}")
-                logger.warning("⚠️ Redis 기능이 비활성화됩니다.")
+            from redis_service import init_redis
+            await init_redis()
+            logger.info("✅ Redis 연결 성공")
         except Exception as e:
             logger.error(f"❌ Redis 초기화 실패: {e}")
             logger.warning("⚠️ Redis 기능이 비활성화됩니다.")
@@ -165,24 +155,11 @@ async def lifespan(app: FastAPI):
     # 종료 시 리소스 정리
     # logger.info("🛑 채팅 서비스 Producer 종료 중...")
     
-    # Redis 연결 종료
+    # Redis 연결 종료 (로컬 모듈 사용)
     try:
-        import sys
-        from pathlib import Path
-        
-        # chat 디렉토리를 Python path에 추가
-        chat_dir = Path(__file__).parent.parent.parent
-        if str(chat_dir) not in sys.path:
-            sys.path.insert(0, str(chat_dir))
-        
-        try:
-            import redis_service
-            await redis_service.close_redis()
-            logger.info("✅ Redis 연결 종료 완료")
-        except ImportError:
-            logger.warning("⚠️ redis_service 모듈을 찾을 수 없습니다. 종료를 건너뜁니다.")
-        except Exception as e:
-            logger.error(f"❌ Redis 종료 실패: {e}")
+        from redis_service import close_redis
+        await close_redis()
+        logger.info("✅ Redis 연결 종료 완료")
     except Exception as e:
         logger.error(f"❌ Redis 종료 실패: {e}")
     

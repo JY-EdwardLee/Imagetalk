@@ -1,142 +1,228 @@
 // 친구페이지 & 마이페이지
-import { useMemo, useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { useChatStore } from "../../store/chatStore";
-import { useUserStore } from "../../store/userStore";
-import ProfileImage from "../../components/ProfileImage";
-import ListSearchBar from "./ListSearchBar";
-import FriendList from "./FriendList";
-import AddFriendModal from "./AddFriendModal";
-import ProfileDetailModal from "./ProfileDetailModal";
-import "./FriendPage.css";
+import { useMemo, useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useChatStore } from '../../store/chatStore';
+import { useUserStore } from '../../store/userStore';
+import ProfileImage from '../../components/ProfileImage';
+import ListSearchBar from './ListSearchBar';
+import FriendList from './FriendList';
+import AddFriendModal from './AddFriendModal';
+import FriendAlarm from './FriendAlarm';
+import ProfileDetailModal from './ProfileDetailModal';
+import './FriendPage.css';
+import { getUserById, updateCurrentUser } from '../../apis/authApi';
+import { useAuthStore } from '../../store/auth';
+import { getFriendList, requestFriend, deleteFriend as apiDeleteFriend } from '../../apis/friendApi';
 
 const FriendPage = () => {
-  const navigate = useNavigate();
-  const ensureDMChat = useChatStore((s) => s.ensureDMChat);
-  const setChatParticipants = useChatStore((s) => s.setChatParticipants);
-  // 내 프로필: 전역 userStore 사용
-  const me = useUserStore((s) => s.me);
-  const setMe = useUserStore((s) => s.setMe);
-  const cacheProfile = useUserStore((s) => s.cacheProfile);
-  const addFriendStore = useUserStore((s) => s.addFriend);
+   const navigate = useNavigate();
+   const ensureDMChat = useChatStore(s => s.ensureDMChat);
+   const setChatParticipants = useChatStore(s => s.setChatParticipants);
+   // 내 프로필: 전역 userStore 사용
+   const me = useUserStore(s => s.me);
+   const setMeFull = useUserStore(s => s.setMeFull);
+   const setAuthUser = useAuthStore(s => s.setUser);
+   const cacheProfile = useUserStore(s => s.cacheProfile);
+   const addFriendStore = useUserStore(s => s.addFriend);
+   const storeFriends = useUserStore(s => s.friends);
+   const setFriends = useUserStore(s => s.setFriends);
 
-  // 친구 목록 하드코딩
-  const [friends, setFriends] = useState([
-    { user_id: 2, name: "강민우", email: "lee@example.com", profile_image: "/src/assets/강민우.png"},
-    { user_id: 3, name: "박유현", email: "kim@example.com", profile_image: "/src/assets/박유현.png" },
-    { user_id: 4, name: "박작가", email: "park@example.com", profile_image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQQFy_4xu2FVU0ujcVLz-BMwCDn2CiQyy2kGg&s" },
-    { user_id: 5, name: "사장님", email: "boss@example.com", profile_image: "https://ilovecharacter.com/news/data/20250501/p1065572674315832_650_thum.png" },
-  ]);
+   const [friends, setFriendsLocal] = useState(storeFriends);
 
-  useEffect(() => {
-    if (Array.isArray(friends)) {
-      friends.forEach((f) => {
-        cacheProfile?.(f);
-        addFriendStore?.(f);
-      });
-    }
-  }, [friends, cacheProfile, addFriendStore]);
+   // 친구 목록 새로고침 함수 (알림 수락/거절 후 재사용)
+   const refreshFriends = async () => {
+      try {
+         const res = await getFriendList();
+         const list = Array.isArray(res?.friends) ? res.friends : [];
+         setFriends(list);
+         setFriendsLocal(list);
+         list.forEach(f => {
+            cacheProfile?.(f);
+            addFriendStore?.(f);
+         });
+      } catch (e) {
+         console.error(e);
+      }
+   };
 
-  const [query, setQuery] = useState("");
-  const [addOpen, setAddOpen] = useState(false);
-  const [detailUser, setDetailUser] = useState(null); // {user, isSelf}
+   useEffect(() => {
+      // 초기 로드: 백엔드에서 친구 목록 불러오기
+      const load = async () => {
+         try {
+            const res = await getFriendList();
+            const list = Array.isArray(res?.friends) ? res.friends : [];
+            setFriends(list);
+            setFriendsLocal(list);
+            list.forEach(f => {
+               cacheProfile?.(f);
+               addFriendStore?.(f);
+            });
+         } catch (e) {
+            console.error(e);
+         }
+      };
+      load();
+   }, [setFriends, cacheProfile, addFriendStore]);
 
-  const filtered = useMemo(() => {
-    if (!query) return friends;
-    const q = query.toLowerCase();
-    return friends.filter(
-      (f) =>
-        f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q),
-    );
-  }, [friends, query]);
+   useEffect(() => {
+      setFriendsLocal(storeFriends);
+   }, [storeFriends]);
 
-  return (
-    <div className="friend-page">
-      <div className="friend-page__header">
-        <h2 className="friend-page__title">친구</h2>
-        <button
-          className="friend-page__add-btn"
-          onClick={() => setAddOpen(true)}
-          title="친구 추가"
-        >
-          ＋
-        </button>
+   const [, setLoadingProfile] = useState(false);
+   const [, setAdding] = useState(false);
+
+   const [query, setQuery] = useState('');
+   const [addOpen, setAddOpen] = useState(false);
+   const [detailUser, setDetailUser] = useState(null); // {user, isSelf}
+
+   const filtered = useMemo(() => {
+      if (!query) return friends;
+      const q = query.toLowerCase();
+      return friends.filter(f => f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q));
+   }, [friends, query]);
+
+   const openFriendDetail = async (user) => {
+      const id = user?.user_id ?? user?.id;
+      if (!id) {
+         setDetailUser({ user, isSelf: false });
+         return;
+      }
+      setLoadingProfile(true);
+      try {
+         const fresh = await getUserById(id);
+         // preserve friend relation id if present
+         const merged = user?.friend_id ? { ...fresh, friend_id: user.friend_id } : fresh;
+         setDetailUser({ user: merged, isSelf: false });
+      } catch (e) {
+         console.error(e);
+         window.alert(e?.message || '사용자 정보 조회 실패');
+      } finally {
+         setLoadingProfile(false);
+      }
+   };
+
+   return (
+      <div className="friend-page">
+         <div className="friend-page__header">
+            <h2 className="friend-page__title">친구</h2>
+            <button className="friend-page__add-btn" onClick={() => setAddOpen(true)} title="친구 추가">
+               ＋
+            </button>
+         </div>
+
+         {/* 친구 요청 알림함 */}
+         <FriendAlarm onChanged={refreshFriends} />
+
+         {/* 내 프로필 */}
+         <button className="friend-page__me" onClick={() => setDetailUser({ user: me, isSelf: true })}>
+            <ProfileImage name={me?.nickname || me?.name} src={me?.profile_image} size={36} />
+            <span className="friend-page__me__name">{me?.nickname || me?.name || '나'}</span>
+         </button>
+
+         <hr />
+
+         {/* 검색바 */}
+         <ListSearchBar value={query} onChange={setQuery} />
+
+         {/* 친구 리스트 */}
+         <FriendList items={filtered} onClickItem={openFriendDetail} />
+
+         {addOpen && (
+            <AddFriendModal
+               onClose={() => setAddOpen(false)}
+               onAdd={async ({ email }) => {
+                  if (!email) return;
+                  setAdding(true);
+                  try {
+                     await requestFriend(email);
+                     window.alert('친구 요청을 보냈습니다');
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '친구 요청 실패');
+                  } finally {
+                     setAdding(false);
+                     setAddOpen(false);
+                  }
+               }}
+            />
+         )}
+         {detailUser && (
+            <ProfileDetailModal
+               user={detailUser.user}
+               isSelf={detailUser.isSelf}
+               onClose={() => setDetailUser(null)}
+               onSaveSelf={async ({ nickname, profile_image }) => {
+                  // 서버에 프로필 저장 후, 응답으로 전역 스토어 갱신
+                  try {
+                     const updated = await updateCurrentUser({ nickname, profile_image });
+                     // 전역 스토어 동기화
+                     setMeFull(updated);
+                     setAuthUser(updated);
+                     // 프로필 캐시 최신화 (채팅/리스트에서 최신 닉네임 사용)
+                     try { cacheProfile?.(updated); } catch {}
+                     // 친구 목록도 최신화 (친구목록 카드에서 표시되는 이름/이미지 갱신)
+                     try { await refreshFriends(); } catch {}
+                     setDetailUser(null);
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '프로필 저장 실패');
+                  }
+               }}
+               onDeleteFriend={async friend_id => {
+                  if (!friend_id) return;
+                  const ok = window.confirm('친구를 삭제하시겠어요?');
+                  if (!ok) return;
+                  try {
+                     await apiDeleteFriend(friend_id);
+                     // 최신 목록으로 갱신
+                     const res = await getFriendList();
+                     const list = Array.isArray(res?.friends) ? res.friends : [];
+                     setFriends(list);
+                     setFriendsLocal(list);
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '친구 삭제 실패');
+                  } finally {
+                     setDetailUser(null);
+                  }
+               }}
+               onStartDM={friend => {
+                  if (!friend) return;
+                  // 전역 스토어에 1:1(DM) 채팅 생성/보장 후 즉시 이동
+                  const myId = Number(me?.user_id);
+                  const friendId = Number(friend?.user_id ?? friend?.id);
+                  if (!Number.isFinite(myId) || !Number.isFinite(friendId)) return;
+                  const dmId = `direct_${myId}_${friendId}`;
+
+                  const mePart = me
+                     ? {
+                          user_id: myId,
+                          id: myId,
+                          name: me.name,
+                          nickname: me.nickname,
+                          profile_image: me.profile_image,
+                       }
+                     : null;
+                  const otherPart = {
+                     user_id: friendId,
+                     id: friendId,
+                     name: friend.name,
+                     nickname: friend.nickname ?? friend.name,
+                     profile_image: friend.profile_image ?? friend.avatarUrl ?? '',
+                  };
+                  const participants = [mePart, otherPart].filter(Boolean);
+                  // 미리 DM 방을 스토어에 보장 생성 (id 고정)
+                  ensureDMChat(friend.nickname || friend.name || 'DM', dmId, participants);
+                  setChatParticipants?.(dmId, participants);
+                  setDetailUser(null);
+                  navigate(`/chat/${dmId}`, {
+                     state: { title: friend.nickname || friend.name, counterpart: friend, type: 'dm' },
+                  });
+               }}
+            />
+         )}
       </div>
-
-      {/* 내 프로필 */}
-      <button
-        className="friend-page__me"
-        onClick={() => setDetailUser({ user: me, isSelf: true })}
-      >
-        <ProfileImage
-          name={me?.nickname || me?.name}
-          src={me?.profile_image}
-          size={36}
-        />
-        <span className="friend-page__me__name">{me.nickname || me.name}</span>
-      </button>
-
-      <hr />
-
-      {/* 검색바 */}
-      <ListSearchBar value={query} onChange={setQuery} />
-
-      {/* 친구 리스트 */}
-      <FriendList
-        items={filtered}
-        onClickItem={(user) => setDetailUser({ user, isSelf: false })}
-      />
-
-      {addOpen && <AddFriendModal onClose={() => setAddOpen(false)} />}
-      {detailUser && (
-        <ProfileDetailModal
-          user={detailUser.user}
-          isSelf={detailUser.isSelf}
-          onClose={() => setDetailUser(null)}
-          onSaveSelf={(data) => {
-            // data: { name, profile_image } -> store 저장 및 로컬스토리지 반영
-            setMe(data);
-            setDetailUser(null);
-          }}
-          onDeleteFriend={(user_id) => {
-            if (!user_id) return;
-            const ok = window.confirm("친구를 삭제하시겠어요?");
-            if (!ok) return;
-            setFriends((prev) => prev.filter((f) => f.user_id !== user_id));
-            setDetailUser(null);
-          }}
-          onStartDM={(friend) => {
-            if (!friend) return;
-            // 전역 스토어에 1:1(DM) 채팅 생성/보장 후 즉시 이동
-            const mePart = me
-              ? {
-                  user_id: me.user_id,
-                  id: me.user_id,
-                  name: me.name,
-                  nickname: me.nickname,
-                  profile_image: me.profile_image,
-                }
-              : null;
-            const otherPart = {
-              user_id: friend.user_id ?? friend.id,
-              id: friend.user_id ?? friend.id,
-              name: friend.name,
-              nickname: friend.nickname ?? friend.name,
-              profile_image: friend.profile_image ?? friend.avatarUrl ?? "",
-            };
-            const participants = [mePart, otherPart].filter(Boolean);
-            const chat = ensureDMChat(friend.name, undefined, participants);
-            setDetailUser(null);
-            if (chat?.id) {
-              // persist participants on the chat item for reliable rendering
-              setChatParticipants?.(chat.id, participants);
-              navigate(`/chat/${chat.id}`, { state: { title: friend.name, counterpart: friend, type: 'dm' } });
-            }
-          }}
-        />
-      )}
-    </div>
-  );
+   );
 };
 
 export default FriendPage;

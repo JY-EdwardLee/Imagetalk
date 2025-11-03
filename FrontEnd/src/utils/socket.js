@@ -1,7 +1,7 @@
 import { io } from 'socket.io-client';
 
 // Socket.io 서버 URL 설정
-const SOCKET_URL = 'http://localhost:8080';
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL;
 
 // Socket.io 클라이언트 인스턴스
 let socket = null;
@@ -12,64 +12,68 @@ let socket = null;
  * @returns {Socket} socket 인스턴스
  */
 export const initSocket = (options = {}) => {
-  if (socket && socket.connected) {
-    console.log('Socket already connected');
-    return socket;
-  }
+   if (socket && socket.connected) {
+      console.log('Socket already connected');
+      return socket;
+   }
 
-  socket = io(SOCKET_URL, {
-    autoConnect: false, // 수동 연결 제어
-    reconnection: true, // 자동 재연결
-    reconnectionAttempts: 5, // 재연결 시도 횟수
-    reconnectionDelay: 1000, // 재연결 대기 시간 (ms)
-    transports: ['websocket', 'polling'], // 전송 방식
-    ...options,
-  });
+   socket = io(SOCKET_URL, {
+      path: '/socket.io', // Socket.io 경로 명시
+      autoConnect: false, // 수동 연결 제어
+      reconnection: true, // 자동 재연결
+      reconnectionAttempts: 5, // 재연결 시도 횟수
+      reconnectionDelay: 1000, // 재연결 대기 시간 (ms)
+      reconnectionDelayMax: 5000, // 최대 재연결 대기 시간
+      timeout: 20000, // 연결 타임아웃 (ms)
+      transports: ['websocket', 'polling'], // 전송 방식
+      withCredentials: true, // 인증 정보 포함
+      ...options,
+   });
 
-  // 연결 이벤트 리스너
-  socket.on('connect', () => {
-    console.log('Socket connected:', socket.id);
-  });
+   // 연결 이벤트 리스너
+   socket.on('connect', () => {
+      console.log('Socket connected:', socket.id);
+   });
 
-  socket.on('disconnect', (reason) => {
-    console.log('Socket disconnected:', reason);
-  });
+   socket.on('disconnect', reason => {
+      console.log('Socket disconnected:', reason);
+   });
 
-  socket.on('connect_error', (error) => {
-    console.error('Socket connection error:', error);
-  });
+   socket.on('connect_error', error => {
+      console.error('Socket connection error:', error);
+   });
 
-  socket.on('reconnect', (attemptNumber) => {
-    console.log('Socket reconnected after', attemptNumber, 'attempts');
-  });
+   socket.on('reconnect', attemptNumber => {
+      console.log('Socket reconnected after', attemptNumber, 'attempts');
+   });
 
-  socket.on('reconnect_failed', () => {
-    console.error('Socket reconnection failed');
-  });
+   socket.on('reconnect_failed', () => {
+      console.error('Socket reconnection failed');
+   });
 
-  return socket;
+   return socket;
 };
 
 /**
  * Socket.io 연결
  */
 export const connectSocket = () => {
-  if (!socket) {
-    initSocket();
-  }
-  if (!socket.connected) {
-    socket.connect();
-  }
+   if (!socket) {
+      initSocket();
+   }
+   if (!socket.connected) {
+      socket.connect();
+   }
 };
 
 /**
  * Socket.io 연결 해제
  */
 export const disconnectSocket = () => {
-  if (socket && socket.connected) {
-    socket.disconnect();
-    console.log('Socket disconnected manually');
-  }
+   if (socket && socket.connected) {
+      socket.disconnect();
+      console.log('Socket disconnected manually');
+   }
 };
 
 /**
@@ -77,7 +81,7 @@ export const disconnectSocket = () => {
  * @returns {Socket|null} socket 인스턴스
  */
 export const getSocket = () => {
-  return socket;
+   return socket;
 };
 
 /**
@@ -86,11 +90,11 @@ export const getSocket = () => {
  * @param {Function} callback - 콜백 함수
  */
 export const onSocketEvent = (event, callback) => {
-  if (socket) {
-    socket.on(event, callback);
-  } else {
-    console.warn('Socket is not initialized. Call initSocket() first.');
-  }
+   if (socket) {
+      socket.on(event, callback);
+   } else {
+      console.warn('Socket is not initialized. Call initSocket() first.');
+   }
 };
 
 /**
@@ -99,13 +103,13 @@ export const onSocketEvent = (event, callback) => {
  * @param {Function} callback - 콜백 함수 (선택)
  */
 export const offSocketEvent = (event, callback) => {
-  if (socket) {
-    if (callback) {
-      socket.off(event, callback);
-    } else {
-      socket.off(event);
-    }
-  }
+   if (socket) {
+      if (callback) {
+         socket.off(event, callback);
+      } else {
+         socket.off(event);
+      }
+   }
 };
 
 /**
@@ -114,11 +118,11 @@ export const offSocketEvent = (event, callback) => {
  * @param {*} data - 전송할 데이터
  */
 export const emitSocketEvent = (event, data) => {
-  if (socket && socket.connected) {
-    socket.emit(event, data);
-  } else {
-    console.warn('Socket is not connected. Cannot emit event:', event);
-  }
+   if (socket && socket.connected) {
+      socket.emit(event, data);
+   } else {
+      console.warn('Socket is not connected. Cannot emit event:', event);
+   }
 };
 
 /**
@@ -129,30 +133,30 @@ export const emitSocketEvent = (event, data) => {
  * @returns {Promise} 응답 데이터
  */
 export const emitSocketEventWithAck = (event, data, timeout = 5000) => {
-  return new Promise((resolve, reject) => {
-    if (!socket || !socket.connected) {
-      reject(new Error('Socket is not connected'));
-      return;
-    }
+   return new Promise((resolve, reject) => {
+      if (!socket || !socket.connected) {
+         reject(new Error('Socket is not connected'));
+         return;
+      }
 
-    const timer = setTimeout(() => {
-      reject(new Error(`Socket event "${event}" timeout`));
-    }, timeout);
+      const timer = setTimeout(() => {
+         reject(new Error(`Socket event "${event}" timeout`));
+      }, timeout);
 
-    socket.emit(event, data, (response) => {
-      clearTimeout(timer);
-      resolve(response);
-    });
-  });
+      socket.emit(event, data, response => {
+         clearTimeout(timer);
+         resolve(response);
+      });
+   });
 };
 
 export default {
-  initSocket,
-  connectSocket,
-  disconnectSocket,
-  getSocket,
-  onSocketEvent,
-  offSocketEvent,
-  emitSocketEvent,
-  emitSocketEventWithAck,
+   initSocket,
+   connectSocket,
+   disconnectSocket,
+   getSocket,
+   onSocketEvent,
+   offSocketEvent,
+   emitSocketEvent,
+   emitSocketEventWithAck,
 };

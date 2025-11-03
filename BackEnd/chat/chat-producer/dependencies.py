@@ -10,9 +10,10 @@ from typing import Optional
 import jwt
 import os
 from dotenv import load_dotenv
+from pathlib import Path
 
-# .env 파일 로드
-load_dotenv()
+# .env 파일 로드 (서비스 루트 고정)
+load_dotenv(Path(__file__).parent / ".env")
 
 # JWT 설정 (auth_service와 동일한 값 사용)
 SECRET_KEY = os.getenv("SECRET_KEY", "your-secret-key-here")

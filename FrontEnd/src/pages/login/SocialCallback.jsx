@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuthStore } from '../../store/auth.js';
+import { tokenManager, getAuthHeaders } from '../../apis/Baseapi.js';
+import { useUserStore } from '../../store/userStore.js';
+import { initSocket } from '../../socket/client.js';
 
 export default function SocialCallback() {
    const navigate = useNavigate();
@@ -11,6 +14,7 @@ export default function SocialCallback() {
    const setAuthenticated = useAuthStore(s => s.setAuthenticated);
    const setUser = useAuthStore(s => s.setUser);
    const redirectPath = useAuthStore(s => s.redirectPath);
+   const setMeFull = useUserStore(s => s.setMeFull);
 
    useEffect(() => {
       const processSocialCallback = async () => {
@@ -65,8 +69,43 @@ export default function SocialCallback() {
 
             const data = await response.json();
 
-            // 사용자 정보 및 인증 상태 저장
-            setUser(data.user);
+            // 토큰 저장 (존재 시)
+            const access = data.access_token || data.accessToken;
+            const refresh = data.refresh_token || data.refreshToken;
+            if (access) tokenManager.setAccessToken(access);
+            if (refresh) tokenManager.setRefreshToken(refresh);
+
+            // 항상 최신 사용자 정보 수화 (브라우저 캐시 회피)
+            let meJson = null;
+            try {
+              const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
+                method: 'GET',
+                credentials: 'include',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Cache-Control': 'no-cache',
+                  Pragma: 'no-cache',
+                  ...getAuthHeaders(),
+                },
+                cache: 'no-store',
+              });
+              if (meRes.ok) {
+                meJson = await meRes.json();
+              }
+            } catch {}
+
+            const finalUser = meJson || data.user || null;
+            if (finalUser) {
+              setUser(finalUser);
+              setMeFull(finalUser);
+              // Open global socket once after login
+              try {
+                const uid = Number(finalUser.user_id ?? finalUser.id);
+                const name = finalUser.nickname || finalUser.name || '나';
+                initSocket({ user_id: uid, name });
+              } catch {}
+            }
+
             setAuthenticated(true);
             setLoading(false);
 
@@ -88,7 +127,7 @@ export default function SocialCallback() {
       };
 
       processSocialCallback();
-   }, [provider, setAuthenticated, setLoading, setUser]);
+   }, [provider, setAuthenticated, setLoading, setUser, setMeFull]);
 
    useEffect(() => {
       if (status === 'state_mismatch' || status === 'no_code' || status === 'error' || status === 'invalid_provider') {

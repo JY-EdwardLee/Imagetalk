@@ -9,6 +9,7 @@ from schema import (
     SearchUserByEmailRequest, 
     AddFriendRequest, 
     AcceptFriendRequest,
+    RejectFriendRequest,
     SearchUserResponse,
     FriendRequestResponse,
     FriendRequestListResponse,
@@ -130,6 +131,27 @@ async def accept_friend_request(
     )
     
     return MessageResponse(message="친구 요청을 수락했습니다")
+
+
+@router.post("/reject", response_model=MessageResponse)
+async def reject_friend_request(
+    reject_data: RejectFriendRequest,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id)
+):
+    """
+    친구 요청 거절
+    
+    - PENDING 상태의 요청을 삭제
+    - 본인이 받은 요청만 거절 가능
+    """
+    FriendService.reject_friend_request(
+        db,
+        friend_id=reject_data.friend_id,
+        user_id=current_user_id
+    )
+    
+    return MessageResponse(message="친구 요청을 거절했습니다")
 
 
 @router.get("/list", response_model=FriendListResponse)
