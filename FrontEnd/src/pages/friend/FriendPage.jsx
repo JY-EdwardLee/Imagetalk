@@ -77,9 +77,10 @@ const FriendPage = () => {
    const [detailUser, setDetailUser] = useState(null); // {user, isSelf}
 
    const filtered = useMemo(() => {
-      if (!query) return friends;
+      const base = Array.isArray(friends) ? friends.filter(f => !f?.is_deleted) : [];
+      if (!query) return base;
       const q = query.toLowerCase();
-      return friends.filter(f => f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q));
+      return base.filter(f => f.name.toLowerCase().includes(q) || f.email.toLowerCase().includes(q));
    }, [friends, query]);
 
    const openFriendDetail = async (user) => {
@@ -171,31 +172,25 @@ const FriendPage = () => {
                      window.alert(e?.message || '프로필 저장 실패');
                   }
                }}
-               onDeleteFriend={async friend_id => {
-                  // friend_id가 없으면 현재 친구 목록에서 선택한 유저의 relation id를 찾아서 보완
-                  let fid = friend_id;
-                  if (!fid) {
-                     try {
-                        const targetUserId = Number(detailUser?.user?.user_id ?? detailUser?.user?.id);
-                        if (Number.isFinite(targetUserId)) {
-                           const entry = (friends || []).find(f => Number(f.user_id ?? f.id) === targetUserId);
-                           fid = entry?.friend_id;
-                        }
-                     } catch {}
+               onDeleteFriend={async user_id => {
+                  // 전달값은 user_id 기준. 현재 친구목록에서 relation(friend_id)을 찾아 API 호출에 사용
+                  const targetUserId = Number(user_id ?? detailUser?.user?.user_id ?? detailUser?.user?.id);
+                  if (!Number.isFinite(targetUserId)) {
+                     window.alert('삭제할 사용자를 찾을 수 없습니다.');
+                     return;
                   }
+                  const entry = (friends || []).find(f => Number(f.user_id ?? f.id) === targetUserId);
+                  const fid = entry?.friend_id;
                   if (!fid) {
-                     window.alert('친구 식별값을 찾을 수 없습니다. 목록을 새로고침한 뒤 다시 시도하세요.');
+                     window.alert('친구 관계 식별값을 찾을 수 없습니다. 목록을 새로고침한 뒤 다시 시도하세요.');
                      return;
                   }
                   const ok = window.confirm('친구를 삭제하시겠어요?');
                   if (!ok) return;
                   // 낙관적 업데이트: 내 목록에서 우선 제거
                   try {
-                     const targetUserId = Number(detailUser?.user?.user_id ?? detailUser?.user?.id);
-                     if (Number.isFinite(targetUserId)) {
-                        removeFriendStore?.(targetUserId);
-                        setFriendsLocal(prev => prev.filter(f => (f.user_id ?? f.id) !== targetUserId));
-                     }
+                     removeFriendStore?.(targetUserId);
+                     setFriendsLocal(prev => prev.filter(f => (f.user_id ?? f.id) !== targetUserId));
                   } catch {}
                   // 서버 요청
                   try {
