@@ -56,6 +56,7 @@ pipeline {
                         [name: 'auth-service', path: 'BackEnd/auth_service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service-dev', envFile: 'auth-service.env', hostPort: 8085, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'schedule-producer', path: 'BackEnd/schedule/schedule_producer', hash: env.SCHEDULE_PRODUCER_HASH, envCred: 'schedule-producer-dev', envFile: 'schedule-producer.env', hostPort: 8086, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'schedule-consumer', path: 'BackEnd/schedule/schedule_consumer', hash: env.SCHEDULE_CONSUMER_HASH, envCred: 'schedule-consumer-dev', envFile: 'schedule-consumer.env', hostPort: 8087, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'ai-server', path: 'BackEnd/AI/server', hash: env.AI_SERVER_HASH, envCred: 'ai-server-dev', envFile: 'ai-server.env', hostPort: 8088, containerPort: 8080, replicas: 2, network: 'image-net'],
                     ]
 
 

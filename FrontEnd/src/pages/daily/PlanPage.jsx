@@ -29,7 +29,7 @@ const PlanPage = () => {
     pid ? s.chats.find((c) => c.id === pid) : null,
   );
   const me = useUserStore((s) => s.me);
-  const myUserId = me?.id ?? 1;
+  const myUserId = me?.id;
   const participants = useMemo(() => {
     if (!pid) return [];
     if (chat?.type === "dm") {
@@ -55,9 +55,11 @@ const PlanPage = () => {
   // activeTab에 따른 최종 표시 목록
   const viewPlans = useMemo(() => {
     if (activeTab === "mine") {
-      return scopedPlans.filter(
-        (p) => Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId),
-      );
+      return scopedPlans.filter((p) => {
+        const assignedOk = Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId);
+        const ownerOk = p.user_id != null && Number(p.user_id) === Number(myUserId);
+        return assignedOk || ownerOk;
+      });
     }
     if (activeTab === "channel") {
       if (pid) return scopedPlans; // 방 페이지는 이미 해당 방으로 제한됨
