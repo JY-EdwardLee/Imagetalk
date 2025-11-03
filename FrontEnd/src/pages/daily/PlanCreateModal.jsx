@@ -39,7 +39,7 @@ const PlanCreateModal = ({
       setStartTime(initial.time || '');
       setEndDate(initial.end || initial.start || '');
       setEndTime('');
-      setMemo(initial.memo || '');
+      setMemo(initial.description != null ? initial.description : (initial.memo || ''));
       setColorTemp(initial.color || '#de6969');
       setAllDay(!initial.time);
       if (Array.isArray(initial.assigned_to)) {
@@ -75,7 +75,7 @@ const PlanCreateModal = ({
          startTime,
          endDate,
          endTime,
-         memo,
+         description: memo,
          color: colorTemp,
          assigned_to: assignees,
       });
