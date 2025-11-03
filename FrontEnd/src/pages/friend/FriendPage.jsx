@@ -30,11 +30,47 @@ const FriendPage = () => {
 
    const [friends, setFriendsLocal] = useState(storeFriends);
 
+   // friends API 응답을 평탄화하여 사용자 객체에 friend_id를 주입
+   const flattenFriend = (item) => {
+      if (!item) return null;
+      // 이미 평탄화된 형태
+      if ((item.user_id ?? item.id) && item.friend_id != null) return item;
+      const fid = item.friend_id ?? item.id; // relation id 후보
+      let userObj = null;
+      // 일반 케이스: user / friend / profile / user_info 등의 필드에 사용자 객체가 올 수 있음
+      userObj = item.user || item.friend || item.profile || item.user_info || null;
+      // 요청자/수신자 객체가 각각 오는 경우 처리
+      if (!userObj && (item.requester || item.receiver)) {
+         const myId = Number(me?.user_id);
+         const req = item.requester;
+         const rec = item.receiver;
+         const reqId = Number(req?.user_id ?? req?.id ?? item.requester_id);
+         const recId = Number(rec?.user_id ?? rec?.id ?? item.receiver_id);
+         if (Number.isFinite(myId)) {
+            if (Number.isFinite(reqId) && reqId !== myId) userObj = req;
+            else if (Number.isFinite(recId) && recId !== myId) userObj = rec;
+         }
+         if (!userObj) userObj = req || rec || null;
+      }
+      // 필드가 낱개로 오는 경우 처리
+      if (!userObj && (item.user_id || item.email || item.name || item.nickname)) {
+         userObj = {
+            user_id: item.user_id ?? item.id,
+            email: item.email,
+            name: item.name,
+            nickname: item.nickname ?? item.name,
+            profile_image: item.profile_image ?? item.avatarUrl,
+         };
+      }
+      return userObj ? { ...userObj, friend_id: fid } : null;
+   };
+
    // 친구 목록 새로고침 함수 (알림 수락/거절 후 재사용)
    const refreshFriends = async () => {
       try {
          const res = await getFriendList();
-         const list = Array.isArray(res?.friends) ? res.friends : [];
+         const raw = Array.isArray(res?.friends) ? res.friends : [];
+         const list = raw.map(flattenFriend).filter(Boolean);
          setFriends(list);
          setFriendsLocal(list);
          list.forEach(f => {
@@ -51,7 +87,8 @@ const FriendPage = () => {
       const load = async () => {
          try {
             const res = await getFriendList();
-            const list = Array.isArray(res?.friends) ? res.friends : [];
+            const raw = Array.isArray(res?.friends) ? res.friends : [];
+            const list = raw.map(flattenFriend).filter(Boolean);
             setFriends(list);
             setFriendsLocal(list);
             list.forEach(f => {
@@ -84,16 +121,21 @@ const FriendPage = () => {
    }, [friends, query]);
 
    const openFriendDetail = async (user) => {
+      // 원본 리스트 아이템에 담겨온 친구관계 id 보존
+      const relationId = (user && (
+         user.friend_id ?? (user.id && user.user_id !== user.id ? user.id : undefined)
+      )) || undefined;
       const id = user?.user_id ?? user?.id;
       if (!id) {
-         setDetailUser({ user, isSelf: false });
+         const payload = relationId ? { ...user, friend_id: relationId } : user;
+         setDetailUser({ user: payload, isSelf: false });
          return;
       }
       setLoadingProfile(true);
       try {
          const fresh = await getUserById(id);
          // preserve friend relation id if present
-         const merged = user?.friend_id ? { ...fresh, friend_id: user.friend_id } : fresh;
+         const merged = relationId ? { ...fresh, friend_id: relationId } : fresh;
          setDetailUser({ user: merged, isSelf: false });
       } catch (e) {
          console.error(e);
@@ -173,16 +215,10 @@ const FriendPage = () => {
                   }
                }}
                onDeleteFriend={async user_id => {
-                  // 전달값은 user_id 기준. 현재 친구목록에서 relation(friend_id)을 찾아 API 호출에 사용
+                  // 전달값은 user_id 기준. 서버도 user_id로 삭제를 받는다고 가정하고 직접 호출
                   const targetUserId = Number(user_id ?? detailUser?.user?.user_id ?? detailUser?.user?.id);
                   if (!Number.isFinite(targetUserId)) {
                      window.alert('삭제할 사용자를 찾을 수 없습니다.');
-                     return;
-                  }
-                  const entry = (friends || []).find(f => Number(f.user_id ?? f.id) === targetUserId);
-                  const fid = entry?.friend_id;
-                  if (!fid) {
-                     window.alert('친구 관계 식별값을 찾을 수 없습니다. 목록을 새로고침한 뒤 다시 시도하세요.');
                      return;
                   }
                   const ok = window.confirm('친구를 삭제하시겠어요?');
@@ -194,12 +230,27 @@ const FriendPage = () => {
                   } catch {}
                   // 서버 요청
                   try {
-                     await apiDeleteFriend(fid);
+                     // 1차: user_id로 삭제 시도 (백엔드가 user_id를 허용하는 경우)
+                     await apiDeleteFriend(targetUserId);
                      // 서버 기준 최신 목록으로 동기화 (양측 제거 보장)
                      await refreshFriends();
-                  } catch (e) {
-                     console.error(e);
-                     window.alert(e?.message || '친구 삭제 실패');
+                  } catch (e1) {
+                     // 2차: 최신 목록을 받아 relation(friend_id) 해석 후 재시도
+                     try {
+                        const res = await getFriendList();
+                        const list = Array.isArray(res?.friends) ? res.friends : [];
+                        const entry = list.find(f => Number(f.user_id ?? f.id) === targetUserId);
+                        const fid = entry?.friend_id ?? (entry && entry.id && entry.id !== entry.user_id ? entry.id : undefined);
+                        if (fid) {
+                           await apiDeleteFriend(fid);
+                           await refreshFriends();
+                        } else {
+                           throw e1;
+                        }
+                     } catch (e2) {
+                        console.error(e2);
+                        window.alert(e2?.message || '친구 삭제 실패');
+                     }
                   } finally {
                      setDetailUser(null);
                   }
