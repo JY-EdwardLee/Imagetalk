@@ -40,7 +40,7 @@ const DailyPlanList = ({
     startTime,
     endDate,
     assigned_to,
-    memo,
+    description,
     color,
   }) => {
     // 기본값 처리: 날짜가 비어 있으면 현재 선택된 date를 사용
@@ -58,7 +58,7 @@ const DailyPlanList = ({
       start,
       end,
       time: startTime || undefined,
-      memo: memo || "",
+      description: description || "",
       color: color || undefined,
       project_id: projectId ?? null,
       assigned_to: Array.isArray(assigned_to)
@@ -75,7 +75,7 @@ const DailyPlanList = ({
       await createSchedule({
         project_id: projectId ?? 0,
         name: payload.title,
-        description: payload.memo,
+        description: payload.description,
         start_date: toIso(start, startTime),
         end_date: toIso(end, startTime),
         user_id: Array.isArray(payload.assigned_to) && payload.assigned_to.length
@@ -97,7 +97,7 @@ const DailyPlanList = ({
     startTime,
     endDate,
     assigned_to,
-    memo,
+    description,
     color,
   }) => {
     if (!id && !selected) return;
@@ -112,7 +112,7 @@ const DailyPlanList = ({
       start,
       end,
       time: startTime ?? selected?.time,
-      memo: memo ?? selected?.memo,
+      description: description ?? selected?.description,
       color: color ?? selected?.color,
       assigned_to: Array.isArray(assigned_to)
         ? assigned_to
