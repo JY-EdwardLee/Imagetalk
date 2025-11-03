@@ -28,7 +28,10 @@ if str(project_root) not in sys.path:
 
 from db.database import AsyncSessionLocal
 from models.message import Message as MessageModel
-from models.canvas import MediaFile, CanvasRoom
+# ⚠️ 이미지 메시지는 chat-producer에서 직접 처리하므로 더 이상 필요 없음
+# from models.canvas import MediaFile, CanvasRoom, CanvasLayer
+from models.project import ProjectMember
+from models.user import User
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 import json
@@ -37,7 +40,9 @@ import logging
 from typing import Dict, Any, Optional
 import base64
 import httpx
+from kafka import KafkaProducer
 from core.config import settings
+from core.kafka_config import KAFKA_BROKER_URL
 import os
 from datetime import datetime
 
@@ -118,6 +123,28 @@ class KafkaConsumerService:
             logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
             logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}")
             
+            # Consumer가 파티션 할당을 받을 때까지 대기 (더 길게)
+            import time
+            logger.info("⏳ 파티션 할당 대기 중...")
+            time.sleep(5)  # 5초 대기 (Kafka 그룹 조인 완료 대기)
+            
+            # 할당된 파티션 확인
+            assigned_partitions = self.consumer.assignment()
+            if assigned_partitions:
+                logger.info(f"✅ 할당된 파티션: {assigned_partitions}")
+                
+                # 각 파티션의 현재 offset 확인
+                for tp in assigned_partitions:
+                    try:
+                        # 파티션의 최신 offset 조회
+                        end_offsets = self.consumer.end_offsets([tp])
+                        current_position = self.consumer.position(tp)
+                        logger.info(f"📊 {tp}: current_offset={current_position}, end_offset={end_offsets.get(tp, 'N/A')}")
+                    except Exception as e:
+                        logger.warning(f"⚠️ {tp} offset 조회 실패: {e}")
+            else:
+                logger.warning(f"⚠️ 할당된 파티션이 없습니다. Kafka 그룹 조인 상태를 확인하세요.")
+            
             # 메시지 처리 루프 시작
             await self._process_messages()
             
@@ -133,13 +160,36 @@ class KafkaConsumerService:
         Kafka로부터 메시지를 수신하고 처리합니다.
         """
         try:
+            logger.info("🔄 메시지 처리 루프 시작")
+            poll_count = 0
             while self.running:
                 try:
                     # 메시지 폴링 (5초 타임아웃)
                     message_batch = self.consumer.poll(timeout_ms=5000)
+                    poll_count += 1
+                    
+                    # 5번마다 상태 로그 출력 (25초마다)
+                    if poll_count % 5 == 0:
+                        # 할당된 파티션과 현재 offset 상태 확인
+                        assigned = self.consumer.assignment()
+                        if assigned:
+                            offset_info = []
+                            for tp in assigned:
+                                try:
+                                    pos = self.consumer.position(tp)
+                                    end_offsets = self.consumer.end_offsets([tp])
+                                    end_pos = end_offsets.get(tp, -1)
+                                    offset_info.append(f"{tp.topic}[{tp.partition}]: pos={pos}, end={end_pos}")
+                                except:
+                                    offset_info.append(f"{tp.topic}[{tp.partition}]: N/A")
+                            logger.info(f"🔄 폴링 중... (poll_count={poll_count}, message_batch={bool(message_batch)}, offsets={offset_info})")
+                        else:
+                            logger.info(f"🔄 폴링 중... (poll_count={poll_count}, message_batch={bool(message_batch)}, 파티션 미할당)")
                     
                     if message_batch:
+                        logger.info(f"✅ 메시지 배치 수신: {len(message_batch)}개 파티션")
                         for topic_partition, messages in message_batch.items():
+                            logger.info(f"📦 파티션 {topic_partition}에서 {len(messages)}개 메시지 수신")
                             for message in messages:
                                 await self._handle_message(topic_partition.topic, message)
                     
@@ -169,19 +219,37 @@ class KafkaConsumerService:
             data = message.value
             
             if not data:
+                logger.warning(f"⚠️ 빈 메시지 수신: topic={topic}")
                 return
             
             timestamp = datetime.now()
             
-            logger.info(f"📨 메시지 수신: {topic} - {data}")
+            logger.info(f"📨 메시지 수신: topic={topic}, partition={message.partition}, offset={message.offset}")
+            logger.info(f"📨 메시지 내용: {data}")
+            
+            # ⚠️ 이미지 메시지 조기 필터링 (KAFKA_TOPIC_CHAT인 경우)
+            if topic == KAFKA_TOPIC_CHAT:
+                metadata = (data or {}).get("metadata") or {}
+                message_type = metadata.get("message_type") or data.get("message_type") or "TEXT"
+                
+                if message_type == "IMAGE":
+                    logger.warning(f"🚫 이미지 메시지 조기 차단 (Kafka 수신 레벨): topic={topic}, message_type={message_type}")
+                    logger.warning(f"🚫 이 메시지는 _handle_chat_message로 전달되지 않습니다. chat-producer에서 이미 처리되었습니다.")
+                    logger.warning(f"🚫 메시지 내용: {str(data)[:200]}...")
+                    # 통계는 업데이트하지 않고 바로 리턴
+                    return
             
             # 토픽별 메시지 처리
             if topic == KAFKA_TOPIC_CHAT:
+                logger.info(f"✅ chat-messages 토픽으로 라우팅")
                 await self._handle_chat_message(data)
                 self.stats["chat_messages"] += 1
             elif topic == KAFKA_TOPIC_USER_EVENTS:
+                logger.info(f"✅ user-events 토픽으로 라우팅")
                 await self._handle_user_event(data)
                 self.stats["user_events"] += 1
+            else:
+                logger.warning(f"⚠️ 알 수 없는 토픽: {topic}")
             
             # 통계 업데이트
             self.stats["total_processed"] += 1
@@ -195,21 +263,48 @@ class KafkaConsumerService:
     
     async def _handle_chat_message(self, data: Dict[str, Any]):
         """
-        채팅 메시지 처리
+        채팅 메시지 처리 (새로운 구조)
+        
+        플로우:
+        1. Message 저장 (canvas_id는 None으로 시작)
+        2. 이미지인 경우: MediaFile, CanvasRoom, CanvasLayer 생성
+        3. Message의 canvas_id 업데이트
+        4. Reply topic으로 완료 이벤트 발행
         
         Args:
-            data: 메시지 데이터
+            data: 메시지 데이터 (이미지인 경우 media_id, file_url 포함)
         """
         try:
             logger.info(f"📨 채팅 메시지 처리: {data}")
             
-            # MySQL에 메시지 저장
-            message_id = await self._save_message_to_mysql(data)
-
-            # 이미지면 media-producer 업로드 트리거
             metadata = (data or {}).get("metadata") or {}
-            if (metadata.get("message_type") or "TEXT") == "IMAGE":
-                await self._upload_to_media_producer(data, message_id)
+            message_type = metadata.get("message_type") or data.get("message_type") or "TEXT"
+            
+            logger.info(f"🔍 메시지 타입 확인: message_type={message_type}, metadata={metadata}")
+            
+            # ⚠️ 이미지 메시지는 chat-producer의 handle_image_message에서 직접 처리되므로
+            # chat-consumer에서는 완전히 무시하여 중복 저장 방지
+            if message_type == "IMAGE":
+                logger.warning(f"🚫 이미지 메시지 무시 (chat-producer에서 이미 처리됨): message_type={message_type}, content={data.get('content', '')[:50]}...")
+                logger.warning(f"🚫 이 메시지는 저장되지 않습니다. 중복 저장을 방지하기 위해 완전히 무시합니다.")
+                return  # Message도 저장하지 않고 완전히 무시
+            
+            # 텍스트 메시지만 처리
+            # 1. MySQL에 메시지 저장
+            message_id = await self._save_message_to_mysql(data)
+            
+            if not message_id:
+                logger.warning("⚠️ 메시지 저장 실패 - 처리 중단")
+                return
+            
+            # 2. Reply topic으로 완료 이벤트 발행
+            await self._publish_chat_reply(
+                project_id=data.get("room_id") or data.get("project_id"),
+                user_id=data.get("user_id"),
+                message_id=message_id,
+                canvas_id=None,
+                file_url=None
+            )
             
             self.stats["chat_messages"] += 1
             
@@ -264,42 +359,57 @@ class KafkaConsumerService:
     
     # 소비자에서의 Redis 캐시 업데이트 로직은 제거되었습니다 (프로듀서 전담)
     
-    async def _upload_to_media_producer(self, data: Dict[str, Any], saved_message_id: Optional[int]):
+    # ⚠️ 이미지 메시지는 chat-producer에서 직접 처리하므로
+    # _handle_image_storage와 _update_message_canvas_id 함수는 더 이상 사용하지 않음
+    # (코드는 유지하되 호출하지 않음)
+    
+    async def _publish_chat_reply(
+        self,
+        project_id: Any,
+        user_id: Any,
+        message_id: int,
+        canvas_id: Optional[int],
+        file_url: Optional[str]
+    ):
+        """
+        chat-producer로 완료 이벤트 발행 (Reply topic)
+        
+        Args:
+            project_id: 프로젝트 ID
+            user_id: 사용자 ID
+            message_id: 메시지 ID
+            canvas_id: 캔버스 ID (이미지인 경우)
+            file_url: 이미지 URL (이미지인 경우)
+        """
         try:
-            if not settings.MEDIA_BASE_URL:
-                logger.warning("MEDIA_BASE_URL 미설정 - 업로드 스킵")
-                return
-            upload_url = settings.MEDIA_BASE_URL.rstrip('/') + "/api/media/producer/message/"
-
-            project_id = int(data.get("room_id") or data.get("project_id"))
-            uploader_id = int(data.get("user_id"))
-            md = (data.get("metadata") or {})
-            tag = md.get("tag") or ""
-            file_name = md.get("file_name") or "image.png"
-            content = data.get("content") or ""
-
-            if content.startswith("data:") and "," in content:
-                header, b64 = content.split(',', 1)
-                mime = header.split(';')[0].replace('data:', '') or 'application/octet-stream'
-                file_bytes = base64.b64decode(b64)
-            else:
-                mime = 'application/octet-stream'
-                file_bytes = content.encode('utf-8')
-
-            files = {"media_file": (file_name, file_bytes, mime)}
-            form = {
+            # Reply topic 설정
+            reply_topic = os.getenv('KAFKA_TOPIC_CHAT_REPLY', 'chat-messages-reply')
+            
+            # Producer 생성 (임시)
+            producer = KafkaProducer(
+                bootstrap_servers=KAFKA_BROKER_URL,
+                value_serializer=lambda v: json.dumps(v, ensure_ascii=False).encode('utf-8'),
+                client_id='chat_consumer_reply_producer'
+            )
+            
+            reply_data = {
                 "project_id": str(project_id),
-                "message_id": str(saved_message_id or 0),
-                "uploader_id": str(uploader_id),
-                "tag": tag
+                "user_id": str(user_id),
+                "message_id": message_id,
+                "canvas_id": canvas_id,
+                "file_url": file_url,
+                "timestamp": datetime.now().isoformat()
             }
-
-            async with httpx.AsyncClient(timeout=30) as client:
-                resp = await client.post(upload_url, data=form, files=files)
-                resp.raise_for_status()
-                logger.info(f"✅ media 업로드 호출 성공: message_id={saved_message_id}")
+            
+            future = producer.send(reply_topic, value=reply_data)
+            future.get(timeout=10)
+            producer.close()
+            
+            logger.info(f"✅ Reply 이벤트 발행 완료: message_id={message_id}, canvas_id={canvas_id}")
+            
         except Exception as e:
-            logger.error(f"❌ media 업로드 호출 실패: {e}")
+            logger.error(f"❌ Reply 이벤트 발행 실패: {e}")
+            # Reply 실패해도 메시지 저장은 완료되었으므로 계속 진행
     
     async def _handle_user_event(self, data: Dict[str, Any]):
         """

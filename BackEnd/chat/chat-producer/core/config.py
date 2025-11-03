@@ -15,6 +15,7 @@ from .kafka_config import (
     KAFKA_TOPIC_CHAT, 
     KAFKA_TOPIC_USER_EVENTS,
     KAFKA_TOPIC_CANVAS,
+    KAFKA_TOPIC_CHAT_REPLY,
     KAFKA_ADMIN_CLIENT_ID
 )
 import logging
@@ -47,6 +48,9 @@ class Settings(BaseSettings):
     REDIS_PORT: int
     REDIS_PASSWORD: Optional[str] = None
     REDIS_DB: int
+
+    # Media Producer Base URL (이미지 업로드용)
+    MEDIA_BASE_URL: Optional[str] = None
 
     # Producer 캐시 토글
     # PRODUCER_CACHE_ENABLED: bool = False
@@ -131,6 +135,13 @@ async def lifespan(app: FastAPI):
                 replication_factor=1
             ))
         
+        # 채팅 메시지 처리 완료 응답 토픽
+        if KAFKA_TOPIC_CHAT_REPLY not in admin_client.list_topics():
+            topics_to_create.append(NewTopic(
+                name=KAFKA_TOPIC_CHAT_REPLY,
+                num_partitions=3,
+                replication_factor=1
+            ))
         
         # 토픽 생성
         if topics_to_create:
@@ -145,14 +156,8 @@ async def lifespan(app: FastAPI):
         
         admin_client.close()
 
-        # media 토픽 소비자 시작 (백그라운드)
-        try:
-            from services.media_kafka_consumer import run_media_consumer
-            import asyncio
-            asyncio.create_task(run_media_consumer())
-            logger.info("✅ media 토픽 소비자 시작")
-        except Exception as e:
-            logger.error(f"❌ media 소비자 시작 실패: {e}")
+        # 이미지 메시지는 socketio_service.handle_image_message에서 직접 처리하므로
+        # media_kafka_consumer와 chat_reply_consumer는 더 이상 필요하지 않음
         
     except Exception as e:
         # logger.error(f"❌ Kafka 토픽 생성 실패: {e}")
@@ -162,7 +167,22 @@ async def lifespan(app: FastAPI):
     yield  # 애플리케이션 실행
     
     # 종료 시 리소스 정리
-    # logger.info("🛑 채팅 서비스 Producer 종료 중...")
+    logger.info("🛑 채팅 서비스 Producer 종료 중...")
+    # 이미지 메시지는 직접 처리하므로 Kafka consumer 종료 처리 불필요
+    
+    # 태스크가 있다면 취소 (선택적)
+    import asyncio
+    tasks = [t for t in asyncio.all_tasks() if not t.done()]
+    for task in tasks:
+        if 'consumer' in task.get_name().lower() or 'media' in task.get_name().lower() or 'reply' in task.get_name().lower():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+    
+    # 잠시 대기하여 consumer가 정리될 시간 제공
+    await asyncio.sleep(0.5)
     
     # Redis 연결 종료 (로컬 모듈 사용)
     try:
@@ -174,4 +194,4 @@ async def lifespan(app: FastAPI):
     
     from db.database import close_db
     await close_db()
-    # logger.info("✅ 채팅 서비스 Producer 종료 완료")
+    logger.info("✅ 채팅 서비스 Producer 종료 완료")
