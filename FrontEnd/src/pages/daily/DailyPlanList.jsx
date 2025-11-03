@@ -1,6 +1,7 @@
 // 하루 일정 리스트
 import { useState } from "react";
 import { useChatStore } from "../../store/chatStore";
+import { useUserStore } from "../../store/userStore";
 import DailyPlan from "./DailyPlan";
 import PlanAddButton from "./PlanAddButton";
 import PlanCreateModal from "./PlanCreateModal";
@@ -24,8 +25,10 @@ const DailyPlanList = ({
   items = [],
   projectId = null,
   participants = [],
-  myUserId = 1,
+  myUserId,
 }) => {
+  const storeUserId = useUserStore((s) => s.me?.id);
+  const effectiveMyUserId = storeUserId ?? myUserId;
   const [open, setOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -44,6 +47,10 @@ const DailyPlanList = ({
     description,
     color,
   }) => {
+    if (effectiveMyUserId == null && (!Array.isArray(assigned_to) || assigned_to.length === 0)) {
+      alert("사용자 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
     // 기본값 처리: 날짜가 비어 있으면 현재 선택된 date를 사용
     const fmt = (d) => {
       if (!(d instanceof Date)) return d || "";
@@ -58,15 +65,19 @@ const DailyPlanList = ({
     const participantIds = Array.isArray(participants) ? participants.map((u) => Number(u.id)) : [];
     let selectedUserId = Array.isArray(assigned_to) && assigned_to.length
       ? Number(assigned_to[0])
-      : (myUserId != null ? Number(myUserId) : undefined);
+      : (effectiveMyUserId != null ? Number(effectiveMyUserId) : undefined);
     if (projectId) {
       if (!participantIds.includes(selectedUserId)) {
-        if (participantIds.includes(Number(myUserId))) selectedUserId = Number(myUserId);
+        if (participantIds.includes(Number(effectiveMyUserId))) selectedUserId = Number(effectiveMyUserId);
         else if (participantIds.length > 0) selectedUserId = participantIds[0];
       }
     } else {
       // 글로벌 일정이면 항상 내 아이디로 강제
-      selectedUserId = Number(myUserId);
+      selectedUserId = Number(effectiveMyUserId);
+    }
+    if (selectedUserId == null || Number.isNaN(selectedUserId)) {
+      alert("담당자 정보를 확인할 수 없습니다.");
+      return;
     }
 
     const payload = {
@@ -79,8 +90,8 @@ const DailyPlanList = ({
       project_id: projectId ?? null,
       assigned_to: Array.isArray(assigned_to)
         ? assigned_to
-        : myUserId
-          ? [myUserId]
+        : effectiveMyUserId
+          ? [effectiveMyUserId]
           : undefined,
       user_id: selectedUserId,
     };
@@ -118,6 +129,10 @@ const DailyPlanList = ({
     color,
   }) => {
     if (!id && !selected) return;
+    if (effectiveMyUserId == null && (!Array.isArray(assigned_to) || assigned_to.length === 0)) {
+      alert("사용자 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      return;
+    }
     const fmt = (d) =>
       d instanceof Date
         ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
@@ -127,14 +142,18 @@ const DailyPlanList = ({
     const participantIds = Array.isArray(participants) ? participants.map((u) => Number(u.id)) : [];
     let selectedUserId = Array.isArray(assigned_to) && assigned_to.length
       ? Number(assigned_to[0])
-      : (Number(selected?.user_id) || (myUserId != null ? Number(myUserId) : undefined));
+      : (Number(selected?.user_id) || (effectiveMyUserId != null ? Number(effectiveMyUserId) : undefined));
     if (selected?.project_id) {
       if (!participantIds.includes(selectedUserId)) {
-        if (participantIds.includes(Number(myUserId))) selectedUserId = Number(myUserId);
+        if (participantIds.includes(Number(effectiveMyUserId))) selectedUserId = Number(effectiveMyUserId);
         else if (participantIds.length > 0) selectedUserId = participantIds[0];
       }
     } else {
-      selectedUserId = Number(myUserId);
+      selectedUserId = Number(effectiveMyUserId);
+    }
+    if (selectedUserId == null || Number.isNaN(selectedUserId)) {
+      alert("담당자 정보를 확인할 수 없습니다.");
+      return;
     }
 
     const patch = {
@@ -198,7 +217,7 @@ const DailyPlanList = ({
           onClose={() => setOpen(false)}
           onSubmit={handleSubmit}
           participants={participants}
-          myUserId={myUserId}
+          myUserId={effectiveMyUserId}
           projectId={projectId}
         />
       )}
@@ -231,7 +250,7 @@ const DailyPlanList = ({
           onClose={() => setEditOpen(false)}
           onSubmit={handleEditSubmit}
           participants={participants}
-          myUserId={myUserId}
+          myUserId={effectiveMyUserId}
           initial={selected}
           submitLabel="수정하기"
           projectId={projectId}

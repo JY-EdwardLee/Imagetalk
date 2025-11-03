@@ -29,7 +29,7 @@ const PlanPage = () => {
     pid ? s.chats.find((c) => c.id === pid) : null,
   );
   const me = useUserStore((s) => s.me);
-  const myUserId = me?.id ?? 1;
+  const myUserId = me?.id;
   const participants = useMemo(() => {
     if (!pid) return [];
     if (chat?.type === "dm") {
