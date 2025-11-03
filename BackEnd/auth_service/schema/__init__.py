@@ -25,7 +25,7 @@ from schema.response import (
     FriendRequestListResponse,
     FriendResponse,
     FriendListResponse,
-    MessageWithUserResponse,
+    MessageResponse,
     SetupEmailResponse,
     VerifyTokenResponse
 )
@@ -51,7 +51,7 @@ __all__ = [
     "FriendRequestListResponse",
     "FriendResponse",
     "FriendListResponse",
-    "MessageWithUserResponse",
+    "MessageResponse",
     "SetupEmailResponse",
     "VerifyTokenResponse"
 ]
