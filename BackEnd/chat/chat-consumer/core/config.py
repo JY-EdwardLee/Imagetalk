@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     REDIS_PASSWORD: Optional[str] = None
     REDIS_DB: int
 
+    # Media Producer Base URL (REST 업로드 용)
+    MEDIA_BASE_URL: Optional[str] = None
+
     # Consumer 캐시 토글 (현재 기본 비활성화)
     # CONSUMER_CACHE_ENABLED: bool = False
     

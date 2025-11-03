@@ -52,8 +52,12 @@ app.add_middleware(
 app.include_router(chat.router, prefix="/api/chat")
 app.include_router(canvas.router, prefix="/api/canvas")
 
-# Socket.IO 앱 생성 및 마운트
-socketio_app = socketio.ASGIApp(sio, app)
+# Socket.IO를 특정 경로에만 마운트 (FastAPI 앱은 그대로 사용)
+# Socket.IO는 /socket.io/ 경로에서만 동작하도록 설정
+app.mount("/socket.io", socketio.ASGIApp(sio))
+
+# 최종 앱은 FastAPI 앱 사용 (Socket.IO는 /socket.io 경로에만 마운트됨)
+socketio_app = app
 
 if __name__ == "__main__":
     """

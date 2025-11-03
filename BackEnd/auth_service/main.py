@@ -22,10 +22,10 @@ app = FastAPI(
     openapi_url="/api/auth/openapi.json"
 )
 
-# CORS 설정 (HttpOnly Cookie 사용)
+# CORS 설정 (HttpOnly Cookie 사용) - 임시로 모든 origin 허용
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_origins=["*"],  # 임시로 모든 origin 허용
     allow_credentials=True,  # Cookie 전송 허용 
     allow_methods=["*"],
     allow_headers=["*"],

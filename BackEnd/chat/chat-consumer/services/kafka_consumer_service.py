@@ -35,6 +35,9 @@ import json
 import asyncio
 import logging
 from typing import Dict, Any, Optional
+import base64
+import httpx
+from core.config import settings
 import os
 from datetime import datetime
 
@@ -201,7 +204,12 @@ class KafkaConsumerService:
             logger.info(f"📨 채팅 메시지 처리: {data}")
             
             # MySQL에 메시지 저장
-            await self._save_message_to_mysql(data)
+            message_id = await self._save_message_to_mysql(data)
+
+            # 이미지면 media-producer 업로드 트리거
+            metadata = (data or {}).get("metadata") or {}
+            if (metadata.get("message_type") or "TEXT") == "IMAGE":
+                await self._upload_to_media_producer(data, message_id)
             
             self.stats["chat_messages"] += 1
             
@@ -220,6 +228,7 @@ class KafkaConsumerService:
             user_id = data.get("user_id")
             project_id = data.get("room_id") or data.get("project_id")
             content = data.get("content")
+            metadata = (data or {}).get("metadata") or {}
             
             if not all([user_id, project_id, content]):
                 logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: {data}")
@@ -232,7 +241,7 @@ class KafkaConsumerService:
                         project_id=int(project_id),
                         sender_id=int(user_id),
                         content=content,
-                        message_type="TEXT",  # 기본값, 이미지인 경우 나중에 업데이트
+                        message_type=(metadata.get("message_type") or "TEXT"),
                         canvas_id=None,  # 이미지인 경우 나중에 업데이트
                         is_deleted=False,
                         is_updated=False
@@ -244,9 +253,7 @@ class KafkaConsumerService:
                     await session.refresh(message)
                     
                     logger.info(f"✅ 메시지 저장 완료: project_id={project_id}, sender_id={user_id}, message_id={message.message_id}")
-                    
-                    # 이미지 처리 로직 제거 - WebSocket에서 이미 처리됨
-                    
+                    return message.message_id
                 except Exception as e:
                     await session.rollback()
                     logger.error(f"❌ DB 저장 실패: {e}")
@@ -256,6 +263,43 @@ class KafkaConsumerService:
             logger.error(f"❌ MySQL 메시지 저장 실패: {e}")
     
     # 소비자에서의 Redis 캐시 업데이트 로직은 제거되었습니다 (프로듀서 전담)
+    
+    async def _upload_to_media_producer(self, data: Dict[str, Any], saved_message_id: Optional[int]):
+        try:
+            if not settings.MEDIA_BASE_URL:
+                logger.warning("MEDIA_BASE_URL 미설정 - 업로드 스킵")
+                return
+            upload_url = settings.MEDIA_BASE_URL.rstrip('/') + "/api/media/producer/message/"
+
+            project_id = int(data.get("room_id") or data.get("project_id"))
+            uploader_id = int(data.get("user_id"))
+            md = (data.get("metadata") or {})
+            tag = md.get("tag") or ""
+            file_name = md.get("file_name") or "image.png"
+            content = data.get("content") or ""
+
+            if content.startswith("data:") and "," in content:
+                header, b64 = content.split(',', 1)
+                mime = header.split(';')[0].replace('data:', '') or 'application/octet-stream'
+                file_bytes = base64.b64decode(b64)
+            else:
+                mime = 'application/octet-stream'
+                file_bytes = content.encode('utf-8')
+
+            files = {"media_file": (file_name, file_bytes, mime)}
+            form = {
+                "project_id": str(project_id),
+                "message_id": str(saved_message_id or 0),
+                "uploader_id": str(uploader_id),
+                "tag": tag
+            }
+
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.post(upload_url, data=form, files=files)
+                resp.raise_for_status()
+                logger.info(f"✅ media 업로드 호출 성공: message_id={saved_message_id}")
+        except Exception as e:
+            logger.error(f"❌ media 업로드 호출 실패: {e}")
     
     async def _handle_user_event(self, data: Dict[str, Any]):
         """
