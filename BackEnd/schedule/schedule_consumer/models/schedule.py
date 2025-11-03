@@ -24,8 +24,9 @@ class Schedule(Base):
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
     
-#     project = relationship("Project", back_populates="schedules")
-#     user = relationship("User", back_populates="schedules")
+    # 관계는 필요시 추가
+    # project = relationship("Project", back_populates="schedules")
+    # user = relationship("User", back_populates="schedules")
 
-# # 사용
+# 사용 예시:
 # schedule = session.query(Schedule).first()
