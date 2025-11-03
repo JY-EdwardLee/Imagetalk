@@ -15,6 +15,7 @@ class Schedule(Base):
     project_id : Mapped[int] = mapped_column(Integer, nullable=False)
     user_id : Mapped[int] = mapped_column(Integer, nullable=False)
     name : Mapped[String] = mapped_column(String(255), nullable=False)
+    color: Mapped[String] = mapped_column(String(255), nullable=False)
     description : Mapped[String] = mapped_column(String(255), nullable=True)
     start_date : Mapped[DateTime] = mapped_column(DateTime, nullable=False)
     end_date : Mapped[DateTime] = mapped_column(DateTime, nullable=False)
