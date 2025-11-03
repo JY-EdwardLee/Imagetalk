@@ -14,12 +14,12 @@ mcp = FastMCP(name="schedule_agent", stateless_http=True)
 
 @mcp.tool
 def create_schedule(
-    project_id: int,
     user_id: int,
     name: str,
     description: str,
     color: str,
     start_date: str,
+    project_id: int = None,
     end_date: str = None,
     schedule_type: str = "task",
     kafka_producer_url: str = KAFKA_PRODUCER_URL
@@ -29,11 +29,12 @@ def create_schedule(
     Claude가 회의록을 분석하여 적절한 파라미터를 제공합니다.
     
     Args:
-        project_id: 프로젝트 ID
         user_id: 사용자 ID
         name: 일정 제목
         description: 일정 설명
+        color: 일정 색상
         start_date: 시작일 (ISO 8601 형식: YYYY-MM-DDTHH:MM:SS)
+        project_id: 프로젝트 ID (선택)
         end_date: 종료일 (선택, ISO 8601 형식)
         schedule_type: 일정 유형 ("meeting" 또는 "task")
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
@@ -100,7 +101,7 @@ def create_multiple_schedules(
     
     Args:
         schedules: 일정 데이터 리스트. 각 항목은 다음 필드 포함:
-            - project_id: 프로젝트 ID
+            - project_id: 프로젝트 ID (선택)
             - user_id: 사용자 ID  
             - name: 일정 제목
             - description: 일정 설명
@@ -164,8 +165,8 @@ def create_multiple_schedules(
 @mcp.tool
 def update_schedule(
     schedule_id: int,
+    user_id: int,
     project_id: int = None,
-    user_id: int = None,
     name: str = None,
     description: str = None,
     color: str = None,
@@ -177,10 +178,14 @@ def update_schedule(
     일정을 수정합니다.
     
     Args:
+        schedule_id: 일정 ID (필수)
+        user_id: 사용자 ID (필수)
         project_id: 프로젝트 ID (선택)
-        user_id: 사용자 ID (선택)
-        start_date: 조회 시작일 (선택, ISO 8601)
-        end_date: 조회 종료일 (선택, ISO 8601)
+        name: 일정 제목 (선택)
+        description: 일정 설명 (선택)
+        color: 일정 색상 (선택)
+        start_date: 시작일 (선택)
+        end_date: 종료일 (선택)
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
     
     Returns:
@@ -188,23 +193,29 @@ def update_schedule(
     """
     print(f"일정 수정 요청 - Project: {project_id}, User: {user_id}")
     
-    params = {}
-    if project_id:
-        params['project_id'] = project_id
-    if user_id:
-        params['user_id'] = user_id
+    data = {}
+    data['project_id'] = project_id
+    data['user_id'] = user_id
     if start_date:
-        params['start_date'] = start_date
+        data['start_date'] = start_date
     if end_date:
-        params['end_date'] = end_date
-    
+        data['end_date'] = end_date
+    if name:
+        data['name'] = name
+    if description:
+        data['description'] = description
+    if color:
+        data['color'] = color
+
+
     try:
-        response = requests.get(
-            f"{kafka_producer_url}",
-            params=params
+        response = requests.put(
+            f"{kafka_producer_url}/{schedule_id}",
+            json=data,
+            headers={"Content-Type": "application/json"}
         )
         
-        if response.status_code == 200:
+        if response.status_code in [200, 201]:
             schedules = response.json()
             print(f"일정 수정 성공: {len(schedules)}개")
             return {
@@ -213,24 +224,68 @@ def update_schedule(
                 'schedules': schedules
             }
         else:
-            print(f"일정 조회 실패: {response.status_code}")
+            print(f"일정 수정 실패: {response.status_code}")
             return {
                 'success': False,
-                'message': f"조회 실패 (HTTP {response.status_code})",
+                'message': f"일정 수정 실패 (HTTP {response.status_code})",
                 'error': response.text
             }
             
     except Exception as e:
-        print(f"조회 오류: {str(e)}")
+        print(f"일정 수정 오류: {str(e)}")
         return {
             'success': False,
-            'message': f"조회 중 오류: {str(e)}"
+            'message': f"일정 수정 중 오류: {str(e)}"
         }
+
+@mcp.tool
+def delete_schedule(
+    schedule_id: int,
+    kafka_producer_url: str = KAFKA_PRODUCER_URL
+) -> Dict:
+    """
+        일정을 삭제합니다.
+        
+        Args:
+            schedule_id: 일정 ID (필수)
+            kafka_producer_url: 스케줄 프로듀서 서비스 URL    
+        Returns:
+            일정 목록
+    """
+    try:
+        response = requests.delete(
+            f"{kafka_producer_url}/{schedule_id}",
+            headers={"Content-Type": "application/json"}
+        )
+        
+        if response.status_code in [200, 201]:
+            schedules = response.json()
+            print(f"일정 삭제 성공: {len(schedules)}개")
+            return {
+                'success': True,
+                'count': len(schedules),
+                'schedules': schedules
+            }
+        else:
+            print(f"일정 삭제 실패: {response.status_code}")
+            return {
+                'success': False,
+                'message': f"일정 삭제 실패 (HTTP {response.status_code})",
+                'error': response.text
+            }
+            
+    except Exception as e:
+        print(f"일정 삭제 오류: {str(e)}")
+        return {
+            'success': False,
+            'message': f"일정 삭제 중 오류: {str(e)}"
+        }
+
 if __name__ == "__main__":
     mcp.run(
-        # transport="streamable-http",
-        # host="0.0.0.0",
-        # port=8000,
-        # path="/",
-        # log_level="debug",
+        transport="streamable-http",
+        host="0.0.0.0",
+        port=8000,
+        path="/",
+        log_level="debug",
     )
