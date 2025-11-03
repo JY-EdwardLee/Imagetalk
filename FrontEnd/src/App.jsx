@@ -20,7 +20,10 @@ import { useAuthStore } from './store/auth';
 function AppContent() {
    const location = useLocation();
    const hideNavbar =
-      location.pathname === '/konva-test' || location.pathname === '/canvas' || location.pathname === '/login';
+      location.pathname === '/konva-test' ||
+      location.pathname === '/login' ||
+      location.pathname === '/canvas' ||
+      location.pathname.startsWith('/canvas/');
 
    // 로그인 관련 페이지가 아닐 때만 소켓 연결 유지
    const isAuthPage =
@@ -95,6 +98,7 @@ function AppContent() {
             <Route path="/setup-email" element={<SetupEmail />} />
             <Route path="/konva-test" element={<KonvaTest />} />
             <Route path="/canvas" element={<KonvaTest />} />
+            <Route path="/canvas/:canvasId" element={<KonvaTest />} />
             <Route path="/" element={<Navigate to="/chatlist" replace />} />
             <Route path="*" element={<Navigate to="/login" replace />} />
          </Routes>
