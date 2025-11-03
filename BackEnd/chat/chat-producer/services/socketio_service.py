@@ -279,32 +279,15 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
             'timestamp': datetime.now().isoformat()
         }, room=room)
         
-        # 이미지 메시지 데이터 구성
-        image_data = {
-            'user_id': user_id,
-            'project_id': int(room),  # room은 project_id
-            'content': message_data.get('content'),  # 이미지 URL 또는 Base64
-            'message_type': 'IMAGE'
-        }
-        
-        # 이미지 처리 (캔버스 생성, DB 저장)
-        canvas_id = await process_image_message(image_data)
-        
-        if canvas_id:
-            # 처리 완료된 이미지 메시지 전송 (사용자 정보 포함)
-            final_message = {
-                'content': message_data.get('content'),
-                'user_id': user_id,
-                'message_type': 'IMAGE',
-                'canvas_id': canvas_id,
-                'timestamp': datetime.now().isoformat(),
-                'user_info': user_detail
+        # Kafka로 이미지 메시지 전송 (chat-consumer → media-consumer 체인 처리용)
+        try:
+            extra = {
+                "file_name": message_data.get('file_name'),
+                "file_extension": message_data.get('file_extension')
             }
-            
-            await socketio_service.send_message(room, final_message, skip_sid=sid)
-            logger.info(f"✅ 이미지 메시지 처리 완료: canvas_id={canvas_id}")
-        else:
-            # 처리 실패
+            await send_message_to_kafka(user_id, int(room), message_data.get('content'), MessageType.IMAGE, extra)
+        except Exception as e:
+            logger.error(f"❌ 이미지 Kafka 전송 실패: {e}")
             await sio.emit('image_error', {
                 'message': '이미지 처리 실패',
                 'timestamp': datetime.now().isoformat()
@@ -369,16 +352,22 @@ async def save_message_to_redis(project_id: int, user_id: int, content: str, mes
         logger.error(f"❌ Redis 저장 실패: {e}")
         # Redis 실패는 치명적이지 않으므로 계속 진행
 
-async def send_message_to_kafka(user_id: int, project_id: int, content: str, message_type: MessageType):
+async def send_message_to_kafka(user_id: int, project_id: int, content: str, message_type: MessageType, extra: Optional[Dict] = None):
     """Kafka로 메시지 전송 (다른 서비스와 동기화)"""
     try:
         kafka_service = get_kafka_service()
         
         # Kafka로 메시지 전송
+        metadata = {
+            "message_type": message_type.value
+        }
+        if extra:
+            metadata.update(extra)
         kafka_service.send_chat_message(
             user_id=str(user_id),
             room_id=str(project_id),
-            content=content
+            content=content,
+            metadata=metadata
         )
         
         logger.info(f"✅ Kafka 전송 완료: user_id={user_id}, project_id={project_id}")

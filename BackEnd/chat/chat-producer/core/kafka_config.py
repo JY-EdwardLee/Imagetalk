@@ -51,6 +51,11 @@ KAFKA_TOPIC_CANVAS = 'canvas-events'
 # Kafka Admin Client 설정
 KAFKA_ADMIN_CLIENT_ID = 'chat_admin_client'
 
+# 4. 미디어 업로드 완료 토픽 (media-producer 발행)
+# - 용도: 파일 저장 완료 및 file_url 통지
+# - 소비자: chat-producer (캔버스 생성 및 최종 브로드캐스트)
+KAFKA_TOPIC_MEDIA = os.getenv('KAFKA_TOPIC_MEDIA', 'media-producer-topic')
+
 # Kafka Producer 설정
 KAFKA_PRODUCER_CLIENT_ID = 'chat_producer'
 KAFKA_PRODUCER_RETRIES = 3

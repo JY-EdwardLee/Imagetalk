@@ -144,6 +144,15 @@ async def lifespan(app: FastAPI):
             pass
         
         admin_client.close()
+
+        # media 토픽 소비자 시작 (백그라운드)
+        try:
+            from services.media_kafka_consumer import run_media_consumer
+            import asyncio
+            asyncio.create_task(run_media_consumer())
+            logger.info("✅ media 토픽 소비자 시작")
+        except Exception as e:
+            logger.error(f"❌ media 소비자 시작 실패: {e}")
         
     except Exception as e:
         # logger.error(f"❌ Kafka 토픽 생성 실패: {e}")

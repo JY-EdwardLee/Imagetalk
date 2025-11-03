@@ -522,35 +522,39 @@ async def create_direct_chat(
         
         # 2. 기존 1대1 채팅방 확인
         # 두 사용자가 모두 속한 비공개 프로젝트(1대1 채팅방) 찾기
-        existing_chat_query = select(Project).join(ProjectMember).where(
+        from sqlalchemy import exists
+        
+        # 두 사용자가 모두 속한 프로젝트 찾기 (EXISTS 사용)
+        existing_chat_query = select(Project).where(
             and_(
                 Project.is_private == True,
                 Project.max_members == 2,
-                ProjectMember.user_id == user_id
-            )
-        )
-        existing_chat_result = await db.execute(existing_chat_query)
-        existing_chats = existing_chat_result.scalars().all()
-        
-        # 기존 채팅방 중에서 친구도 포함된 채팅방 찾기
-        for chat in existing_chats:
-            friend_member_query = select(ProjectMember).where(
-                and_(
-                    ProjectMember.project_id == chat.project_id,
-                    ProjectMember.user_id == friend_id
+                exists().where(
+                    and_(
+                        ProjectMember.project_id == Project.project_id,
+                        ProjectMember.user_id == user_id
+                    )
+                ),
+                exists().where(
+                    and_(
+                        ProjectMember.project_id == Project.project_id,
+                        ProjectMember.user_id == friend_id
+                    )
                 )
             )
-            friend_member_result = await db.execute(friend_member_query)
-            friend_member = friend_member_result.scalar_one_or_none()
-            
-            if friend_member:
-                # 기존 채팅방 반환
-                return {
-                    "status": "success",
-                    "project_id": chat.project_id,
-                    "name": chat.name,
-                    "is_existing": True
-                }
+        ).limit(1)
+        
+        existing_chat_result = await db.execute(existing_chat_query)
+        existing_chat = existing_chat_result.scalar_one_or_none()
+        
+        if existing_chat:
+            # 기존 채팅방 반환
+            return {
+                "status": "success",
+                "project_id": existing_chat.project_id,
+                "name": existing_chat.name,
+                "is_existing": True
+            }
         
         # 3. 새 1대1 채팅방 생성
         friend_user_query = select(User).where(User.user_id == friend_id)
