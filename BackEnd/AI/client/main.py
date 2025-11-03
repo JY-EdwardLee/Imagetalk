@@ -77,14 +77,14 @@ payload = {
 """
         }
     ],
-    "tools": [
-        {
-            "type": "mcp",
-            "server_label": "schedule_agent",
-            "server_url": "http://localhost:8000",
-            "required_approval": "never"
-        }
-    ]
+    # "tools": [
+    #     {
+    #         "type": "mcp",
+    #         "server_label": "schedule_agent",
+    #         "server_url": "https://1af9d9c2f2bf.ngrok-free.app/",
+    #         "required_approval": "never"
+    #     }
+    # ]
 }
 
 # 사용자 정의 서버로 POST 요청
