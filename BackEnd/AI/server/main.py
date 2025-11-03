@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Dict, List, Optional
 import os
 from dotenv import load_dotenv
+from starlette.responses import JSONResponse
 
 load_dotenv()
 KAFKA_PRODUCER_URL = os.getenv("KAFKA_PRODUCER_URL")
@@ -280,6 +281,9 @@ def delete_schedule(
             'success': False,
             'message': f"일정 삭제 중 오류: {str(e)}"
         }
+@mcp.custom_route("/api/mcp/health_check", methods=["GET"])
+def health_check(request):
+    return JSONResponse({"status": "healthy", "service": "mcp-server"})
 
 if __name__ == "__main__":
     mcp.run(
