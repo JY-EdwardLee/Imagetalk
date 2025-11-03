@@ -30,7 +30,7 @@ const FriendAlarm = ({ onChanged }) => {
   }, [load]);
 
   const handleAccept = async (friend_id) => {
-    if (!friend_id) return;
+    if (friend_id === undefined || friend_id === null) return;
     try {
       await acceptFriend(friend_id);
       await load();
@@ -42,7 +42,7 @@ const FriendAlarm = ({ onChanged }) => {
   };
 
   const handleReject = async (friend_id) => {
-    if (!friend_id) return;
+    if (friend_id === undefined || friend_id === null) return;
     try {
       await rejectFriend(friend_id);
       await load();
@@ -66,27 +66,37 @@ const FriendAlarm = ({ onChanged }) => {
       {!loading && !error && (
         requests.length > 0 ? (
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {requests.map((r) => (
-              <li key={r?.friend_id ?? r?.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 10px', background: '#fff', border: '1px solid #eee', borderRadius: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 28, height: 28, borderRadius: '50%', overflow: 'hidden', background: '#ddd' }}>
-                    {r?.sender_profile_image ? (
-                      <img src={r.sender_profile_image} alt={r?.sender_name || 'avatar'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    ) : (
-                      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#666', fontSize: 12 }}>{(r?.sender_nickname || r?.sender_name || 'U')?.[0]}</div>
-                    )}
+            {requests.map((r) => {
+              const displayAvatar = r?.requester_profile_image || r?.sender_profile_image || r?.profile_image || '';
+              const displayName = (
+                r?.requester_nickname || r?.requester_name ||
+                r?.sender_nickname || r?.sender_name ||
+                r?.nickname || r?.name || r?.requester_email || r?.email || '알 수 없음'
+              );
+              const displayInitial = (displayName || 'U')[0];
+              const relationId = r?.friend_id ?? r?.id;
+              return (
+                <li key={relationId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '8px 10px', background: '#fff', border: '1px solid #eee', borderRadius: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{ width: 28, height: 28, borderRadius: '50%', overflow: 'hidden', background: '#ddd' }}>
+                      {displayAvatar ? (
+                        <img src={displayAvatar} alt={displayName || 'avatar'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ) : (
+                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#666', fontSize: 12 }}>{displayInitial}</div>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span style={{ fontWeight: 600, fontSize: 14 }}>{displayName}</span>
+                      {r?.created_at && <span style={{ fontSize: 11, color: '#888' }}>{new Date(r.created_at).toLocaleString()}</span>}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <span style={{ fontWeight: 600, fontSize: 14 }}>{r?.sender_nickname || r?.sender_name || r?.email || '알 수 없음'}</span>
-                    {r?.created_at && <span style={{ fontSize: 11, color: '#888' }}>{new Date(r.created_at).toLocaleString()}</span>}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button onClick={() => handleAccept(relationId)} style={{ padding: '6px 10px', fontSize: 12, background: '#2d8f2d', color: '#fff', border: 0, borderRadius: 4 }}>수락</button>
+                    <button onClick={() => handleReject(relationId)} style={{ padding: '6px 10px', fontSize: 12, background: '#d33', color: '#fff', border: 0, borderRadius: 4 }}>거절</button>
                   </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <button onClick={() => handleAccept(r?.friend_id ?? r?.id)} style={{ padding: '6px 10px', fontSize: 12, background: '#2d8f2d', color: '#fff', border: 0, borderRadius: 4 }}>수락</button>
-                  <button onClick={() => handleReject(r?.friend_id ?? r?.id)} style={{ padding: '6px 10px', fontSize: 12, background: '#d33', color: '#fff', border: 0, borderRadius: 4 }}>거절</button>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <div style={{ fontSize: 13, color: '#666' }}>대기 중인 친구 요청이 없습니다.</div>
