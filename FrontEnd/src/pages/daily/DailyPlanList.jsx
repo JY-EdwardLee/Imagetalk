@@ -39,6 +39,7 @@ const DailyPlanList = ({
     startDate,
     startTime,
     endDate,
+    endTime,
     assigned_to,
     description,
     color,
@@ -72,16 +73,17 @@ const DailyPlanList = ({
         const iso = new Date(`${d}${t ? `T${t}` : "T00:00:00"}`).toISOString();
         return iso;
       };
-      await createSchedule({
-        project_id: projectId ?? 0,
+      const req = {
         name: payload.name,
         description: payload.description,
         start_date: toIso(start, startTime),
-        end_date: toIso(end, startTime),
+        end_date: toIso(end, endTime || startTime),
         user_id: Array.isArray(payload.assigned_to) && payload.assigned_to.length
           ? payload.assigned_to[0]
           : myUserId,
-      });
+      };
+      if (projectId) req.project_id = projectId;
+      await createSchedule(req);
       addPlan(payload);
       setOpen(false);
     } catch (e) {
