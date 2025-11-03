@@ -18,6 +18,7 @@ def create_schedule(
     user_id: int,
     name: str,
     description: str,
+    color: str,
     start_date: str,
     end_date: str = None,
     schedule_type: str = "task",
@@ -47,6 +48,7 @@ def create_schedule(
         "user_id": user_id,
         "name": name,
         "description": description,
+        "color": color,
         "start_date": start_date,
         "end_date": end_date or start_date,
         "type": schedule_type
@@ -122,12 +124,12 @@ def create_multiple_schedules(
     for schedule in schedules:
         try:
             response = requests.post(
-                f"{kafka_producer_url}/schedule/create",
+                f"{kafka_producer_url}",
                 json=schedule,
                 headers={"Content-Type": "application/json"}
             )
             
-            if response.status_code == 200:
+            if response.status_code in [200, 201]:
                 results['success_count'] += 1
                 results['details'].append({
                     'name': schedule.get('name'),
@@ -160,15 +162,19 @@ def create_multiple_schedules(
 
 
 @mcp.tool
-def get_schedules(
+def update_schedule(
+    schedule_id: int,
     project_id: int = None,
     user_id: int = None,
+    name: str = None,
+    description: str = None,
+    color: str = None,
     start_date: str = None,
     end_date: str = None,
     kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
     """
-    일정 목록을 조회합니다.
+    일정을 수정합니다.
     
     Args:
         project_id: 프로젝트 ID (선택)
@@ -180,7 +186,7 @@ def get_schedules(
     Returns:
         일정 목록
     """
-    print(f"일정 조회 요청 - Project: {project_id}, User: {user_id}")
+    print(f"일정 수정 요청 - Project: {project_id}, User: {user_id}")
     
     params = {}
     if project_id:
@@ -194,13 +200,13 @@ def get_schedules(
     
     try:
         response = requests.get(
-            f"{kafka_producer_url}/schedule/list",
+            f"{kafka_producer_url}",
             params=params
         )
         
         if response.status_code == 200:
             schedules = response.json()
-            print(f"일정 조회 성공: {len(schedules)}개")
+            print(f"일정 수정 성공: {len(schedules)}개")
             return {
                 'success': True,
                 'count': len(schedules),
