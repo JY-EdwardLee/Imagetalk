@@ -6,14 +6,12 @@ from api.project import router as project_router
 from api.message import router as message_router
 from api.media import router as media_router
 app = FastAPI()
-
-prefix = "/api"
-app.include_router(user_router, prefix=prefix)
-app.include_router(friend_router, prefix=prefix)
-app.include_router(schedule_router, prefix=prefix)
-app.include_router(project_router, prefix=prefix)
-app.include_router(message_router, prefix=prefix)
-app.include_router(media_router, prefix=prefix)
+app.include_router(user_router)
+app.include_router(friend_router)
+app.include_router(schedule_router)
+app.include_router(project_router)
+app.include_router(message_router)
+app.include_router(media_router)
 
 @app.get("/")
 def health_check_handler():
