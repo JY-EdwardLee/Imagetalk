@@ -10,7 +10,7 @@ import AddFriendModal from './AddFriendModal';
 import FriendAlarm from './FriendAlarm';
 import ProfileDetailModal from './ProfileDetailModal';
 import './FriendPage.css';
-import { getUserById, updateCurrentUser } from '../../apis/authApi';
+import { getUserById, updateCurrentUser, deleteCurrentUser, logout as apiLogout } from '../../apis/authApi';
 import { useAuthStore } from '../../store/auth';
 import { getFriendList, requestFriend, deleteFriend as apiDeleteFriend } from '../../apis/friendApi';
 
@@ -22,6 +22,7 @@ const FriendPage = () => {
    const me = useUserStore(s => s.me);
    const setMeFull = useUserStore(s => s.setMeFull);
    const setAuthUser = useAuthStore(s => s.setUser);
+   const clientLogout = useAuthStore(s => s.logout);
    const cacheProfile = useUserStore(s => s.cacheProfile);
    const addFriendStore = useUserStore(s => s.addFriend);
    const storeFriends = useUserStore(s => s.friends);
@@ -213,6 +214,22 @@ const FriendPage = () => {
                      console.error(e);
                      window.alert(e?.message || '프로필 저장 실패');
                   }
+               }}
+               onDeleteSelf={async () => {
+                  const ok = window.confirm('정말 탈퇴하시겠습니까? 이 작업은 되돌릴 수 없습니다.');
+                  if (!ok) return;
+                  try {
+                     await deleteCurrentUser();
+                     try { await apiLogout(); } catch {}
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '회원 탈퇴 실패');
+                     return;
+                  } finally {
+                     try { clientLogout(); } catch {}
+                     setDetailUser(null);
+                  }
+                  navigate('/login', { replace: true });
                }}
                onDeleteFriend={async user_id => {
                   // 전달값은 user_id 기준. 서버도 user_id로 삭제를 받는다고 가정하고 직접 호출

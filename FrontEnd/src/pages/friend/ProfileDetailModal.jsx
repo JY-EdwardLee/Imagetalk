@@ -15,6 +15,7 @@ const ProfileDetailModal = ({
   isSelf = false,
   onClose = () => {},
   onSaveSelf = () => {},
+  onDeleteSelf = () => {},
   onDeleteFriend = () => {},
   onStartDM = () => {},
 }) => {
@@ -101,6 +102,13 @@ const ProfileDetailModal = ({
                 onClick={() => onSaveSelf({ nickname: editNickname, profile_image: image })}
               >
                 저장
+              </button>
+              <button
+                className="profiledetail__btn"
+                style={{ color: "#e53935", borderColor: "#e53935" }}
+                onClick={() => onDeleteSelf()}
+              >
+                회원 탈퇴
               </button>
             </div>
           ) : (
