@@ -6,6 +6,7 @@ import PlanAddButton from "./PlanAddButton";
 import PlanCreateModal from "./PlanCreateModal";
 import PlanDetailModal from "./PlanDetailModal";
 import "./DailyPlanList.css";
+import { createSchedule } from "../../apis/scheduleApi";
 
 const formatHeader = (date) => {
   try {
@@ -33,7 +34,7 @@ const DailyPlanList = ({
   const updatePlan = useChatStore((s) => s.updatePlan);
   const removePlan = useChatStore((s) => s.removePlan);
 
-  const handleSubmit = ({
+  const handleSubmit = async ({
     title,
     startDate,
     startTime,
@@ -66,8 +67,27 @@ const DailyPlanList = ({
           ? [myUserId]
           : undefined,
     };
-    addPlan(payload);
-    setOpen(false);
+    try {
+      const toIso = (d, t) => {
+        const iso = new Date(`${d}${t ? `T${t}` : "T00:00:00"}`).toISOString();
+        return iso;
+      };
+      await createSchedule({
+        project_id: projectId ?? 0,
+        name: payload.title,
+        description: payload.memo,
+        start_date: toIso(start, startTime),
+        end_date: toIso(end, startTime),
+        user_id: Array.isArray(payload.assigned_to) && payload.assigned_to.length
+          ? payload.assigned_to[0]
+          : myUserId,
+      });
+      addPlan(payload);
+      setOpen(false);
+    } catch (e) {
+      alert(e?.message || "일정 생성 실패");
+      // 실패 시에는 로컬에 추가하지 않고 모달을 유지하여 재시도 가능하게 둡니다.
+    }
   };
 
   const handleEditSubmit = ({
