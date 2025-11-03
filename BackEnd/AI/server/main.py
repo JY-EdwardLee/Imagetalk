@@ -290,6 +290,6 @@ if __name__ == "__main__":
         transport="streamable-http",
         host="0.0.0.0",
         port=8080,
-        path="/api/mcp/",
+        path="/api/mcp/call",
         log_level="debug",
     )

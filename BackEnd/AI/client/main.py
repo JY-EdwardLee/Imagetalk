@@ -83,7 +83,7 @@ try:
         mcp_servers=[
             {
                 "type": "url",
-                "url": "https://0d865da2fe31.ngrok-free.app/api/mcp",
+                "url": "https://0d865da2fe31.ngrok-free.app/api/mcp/call",
                 "name": "schedule_agent"
             }
         ],
