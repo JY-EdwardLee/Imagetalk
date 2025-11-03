@@ -33,7 +33,7 @@ def create_schedule(
         user_id: 사용자 ID
         name: 일정 제목
         description: 일정 설명
-        color: 일정 색상
+        color: 일정 색상 (필수)
         start_date: 시작일 (ISO 8601 형식: YYYY-MM-DDTHH:MM:SS)
         project_id: 프로젝트 ID (선택)
         end_date: 종료일 (선택, ISO 8601 형식)
@@ -167,10 +167,10 @@ def create_multiple_schedules(
 def update_schedule(
     schedule_id: int,
     user_id: int,
+    color: str,
     project_id: int = None,
     name: str = None,
     description: str = None,
-    color: str = None,
     start_date: str = None,
     end_date: str = None,
     kafka_producer_url: str = KAFKA_PRODUCER_URL
@@ -181,10 +181,10 @@ def update_schedule(
     Args:
         schedule_id: 일정 ID (필수)
         user_id: 사용자 ID (필수)
+        color: 일정 색상 (필수)
         project_id: 프로젝트 ID (선택)
         name: 일정 제목 (선택)
         description: 일정 설명 (선택)
-        color: 일정 색상 (선택)
         start_date: 시작일 (선택)
         end_date: 종료일 (선택)
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
@@ -290,6 +290,6 @@ if __name__ == "__main__":
         transport="streamable-http",
         host="0.0.0.0",
         port=8080,
-        path="/",
+        path="/api/mcp",
         log_level="debug",
     )

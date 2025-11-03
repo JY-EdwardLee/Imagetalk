@@ -1,15 +1,21 @@
 import requests
 import json
 from config import settings
+from openai import OpenAI
+import anthropic
 
 # access token (필요시 설정)
 access_token = ""
 
 # API 설정
-api_key = settings.OPENAI_API_KEY
+api_key = settings.GMS_API_KEY
 # Anthropic API URL
-anthropic_api_url = "https://gms.ssafy.io/gmsapi/api.anthropic.com/v1/messages"
+anthropic_api_url = settings.ANTHROPIC_API_URL
 
+client = anthropic.Anthropic(
+    api_key=api_key,
+    base_url="https://gms.ssafy.io/gmsapi/api.anthropic.com/"
+)
 # 회의록 예시
 meeting_transcript = """
 작가:
@@ -45,20 +51,8 @@ meeting_transcript = """
 """
 
 # MCP 서버를 통한 일정 분석 및 생성
-
-# https 방식(POST)으로 LLM 통신
-
-# 요청 헤더 설정
-headers = {
-    "Content-Type": "application/json",
-    "x-api-key": api_key,
-    "anthropic-version": "2023-06-01"
-}
-
 # 요청 데이터 구성
 payload = {
-    "model": "claude-sonnet-4-20250514",
-    "max_tokens": 1024,
     "messages": [
         {
             "role": "user",
@@ -72,27 +66,32 @@ payload = {
 {meeting_transcript}
 
 단계별로 진행해주세요:
-1. 먼저 analyze_meeting_transcript로 회의록을 분석
-2. extract_schedule_items로 구조화된 일정 데이터 생성
-3. 각 일정에 대해 create_schedule_from_meeting으로 스케줄 시스템에 등록
+1. 먼저  회의록을 분석
+2. 구조화된 일정 데이터 생성
+3. 각 일정에 대해 MCP 서버를 통한 스케줄 시스템에 등록
 """
         }
-    ],
-    "mcp_servers": [{
-                    "type": "url",
-                    "url": "https://dev.ssafy-playcon.co.kr/api/mcp/",
-                    "name": "schedule_agent",
-                    "tool_configuration": {
-                        "enabled": "true",
-                        "allowed_tools": ["create_schedule", "create_multiple_schedules", "update_schedule", "delete_schedule"],
-                    }
-            }]
+    ]
 }
 
 # 사용자 정의 서버로 POST 요청
 try:
-    response = requests.post(anthropic_api_url, headers=headers, json=payload)
-    response.raise_for_status()  # HTTP 에러 체크
+    response = client.beta.messages.create(
+        model="claude-sonnet-4-20250514",
+        max_tokens=1000,
+        messages=payload.get("messages"),
+        mcp_servers=[
+            {
+                "type": "url",
+                "url": "https://dev.ssafy-playcon.co.kr/api/mcp/",
+                "name": "schedule_agent"
+            }
+        ],
+        extra_headers={
+            "anthropic-beta": "mcp-client-2025-04-04"
+        }
+    )
+    # resp.raise_for_status()  # HTTP 에러 체크
     result = response.json()
 except requests.exceptions.RequestException as e:
     print(f"요청 실패: {e}")
