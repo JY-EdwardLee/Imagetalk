@@ -5,7 +5,7 @@ from typing import Optional
 
 # Produce Message Schema (Kafka로 전송할 메시지)
 class ProduceMessage(BaseModel):
-    project_id : int = Field(description="project id")
+    project_id : Optional[int] = Field(default=None, description="project id")
     user_id : int = Field(description="uploader id")
     name : str = Field(description="media type")
     description : str = Field(description="media description")
@@ -18,7 +18,7 @@ class ProduceMessage(BaseModel):
 
 # request Schema (메타데이터만)
 class RequestMessage(BaseModel):
-    project_id : int
+    project_id : Optional[int] = Field(default=None, description="project id")
     name : str
     description : str
     color : str
@@ -29,7 +29,7 @@ class RequestMessage(BaseModel):
     @classmethod
     def as_form(
         cls,
-        project_id: int = Form(..., description="project id"),
+        project_id: Optional[int] = Form(default=None, description="project id"),
         name: str = Form(..., description="schedule name"),
         description: str = Form(..., description="schedule description"),
         color : str = Form(..., description="schedule color"),
@@ -50,7 +50,7 @@ class RequestMessage(BaseModel):
 # Update request Schema (수정용 - schedule_id 포함)
 class UpdateRequestMessage(BaseModel):
     schedule_id : int = Field(description="schedule id to update")
-    project_id : int
+    project_id : Optional[int] = Field(default=None, description="project id")
     name : str
     description : str
     color : str
@@ -62,7 +62,7 @@ class UpdateRequestMessage(BaseModel):
     def as_form(
         cls,
         schedule_id: int = Form(..., description="schedule id to update"),
-        project_id: int = Form(..., description="project id"),
+        project_id: Optional[int] = Form(default=None, description="project id"),
         name: str = Form(..., description="schedule name"),
         description: str = Form(..., description="schedule description"),
         color : str = Form(..., description="schedule color"),
@@ -84,7 +84,7 @@ class UpdateRequestMessage(BaseModel):
 # Update Produce Message Schema (Kafka로 전송할 수정 메시지)
 class UpdateProduceMessage(BaseModel):
     schedule_id : int = Field(description="schedule id to update")
-    project_id : int = Field(description="project id")
+    project_id : Optional[int] = Field(default=None, description="project id")
     user_id : int = Field(description="uploader id")
     name : str = Field(description="schedule name")
     description : str = Field(description="schedule description")
