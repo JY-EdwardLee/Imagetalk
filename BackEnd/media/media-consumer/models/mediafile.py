@@ -28,5 +28,5 @@ class MediaFile(Base):
     message = relationship("Message", back_populates="media_files")
     uploader = relationship("User", back_populates="media_files")
 
-# 사용
-media_file = session.query(MediaFile).first()
+# 사용 예시
+# media_file = session.query(MediaFile).first()
