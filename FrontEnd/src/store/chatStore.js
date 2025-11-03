@@ -97,16 +97,26 @@ const loadPlans = () => {
     if (raw) {
       const parsed = JSON.parse(raw);
       const filtered = Array.isArray(parsed)
-        ? parsed.filter((p) => !mockTitles.has(p?.title))
+        ? parsed.filter((p) => !mockTitles.has(p?.title || p?.name))
         : [];
+      // migrate: memo -> description
+      const migrated = filtered.map((p) =>
+        p && typeof p === 'object'
+          ? {
+              ...p,
+              description: p.description != null ? p.description : (p.memo != null ? p.memo : ''),
+              name: p.name != null ? p.name : (p.title != null ? p.title : ''),
+            }
+          : p,
+      );
       if (filtered.length !== parsed.length) {
         try {
-          localStorage.setItem("plans", JSON.stringify(filtered));
+          localStorage.setItem("plans", JSON.stringify(migrated));
         } catch (e) {
           console.warn("Failed to persist migrated plans", e);
         }
       }
-      return filtered;
+      return migrated;
     }
   } catch (e) {
     console.warn("Failed to load plans from localStorage", e);

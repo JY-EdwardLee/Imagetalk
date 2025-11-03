@@ -35,12 +35,12 @@ const DailyPlanList = ({
   const removePlan = useChatStore((s) => s.removePlan);
 
   const handleSubmit = async ({
-    title,
+    name,
     startDate,
     startTime,
     endDate,
     assigned_to,
-    memo,
+    description,
     color,
   }) => {
     // 기본값 처리: 날짜가 비어 있으면 현재 선택된 date를 사용
@@ -54,11 +54,11 @@ const DailyPlanList = ({
     const start = startDate || fmt(date);
     const end = endDate || start;
     const payload = {
-      title: title?.trim() || "새 일정",
+      name: name?.trim() || "새 일정",
       start,
       end,
       time: startTime || undefined,
-      memo: memo || "",
+      description: description || "",
       color: color || undefined,
       project_id: projectId ?? null,
       assigned_to: Array.isArray(assigned_to)
@@ -74,8 +74,8 @@ const DailyPlanList = ({
       };
       await createSchedule({
         project_id: projectId ?? 0,
-        name: payload.title,
-        description: payload.memo,
+        name: payload.name,
+        description: payload.description,
         start_date: toIso(start, startTime),
         end_date: toIso(end, startTime),
         user_id: Array.isArray(payload.assigned_to) && payload.assigned_to.length
@@ -92,12 +92,12 @@ const DailyPlanList = ({
 
   const handleEditSubmit = ({
     id,
-    title,
+    name,
     startDate,
     startTime,
     endDate,
     assigned_to,
-    memo,
+    description,
     color,
   }) => {
     if (!id && !selected) return;
@@ -108,11 +108,11 @@ const DailyPlanList = ({
     const start = startDate || selected?.start || fmt(date);
     const end = endDate || start;
     updatePlan(id || selected.id, {
-      title: title?.trim() || selected?.title || "일정",
+      name: name?.trim() || selected?.name || "일정",
       start,
       end,
       time: startTime ?? selected?.time,
-      memo: memo ?? selected?.memo,
+      description: description ?? selected?.description,
       color: color ?? selected?.color,
       assigned_to: Array.isArray(assigned_to)
         ? assigned_to

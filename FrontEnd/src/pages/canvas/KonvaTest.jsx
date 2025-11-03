@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva';
 import testImgUrl from '../../assets/7.5M.jpg';
 import penCursor from '../../assets/free-icon-pen-1250615.png';
@@ -49,6 +50,8 @@ function normalizeRect(r) {
 }
 
 export default function KonvaTest() {
+   const { canvasId } = useParams();
+   const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'https://dev.ssafy-playcon.co.kr/';
    const { containerRef, width, height } = useContainerSize();
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
    const imageUrl = canvasImageUrl || testImgUrl;
@@ -121,6 +124,109 @@ export default function KonvaTest() {
       // 최소 1배, 최대값은 두 축 중 작은 값으로 제한
       return Math.max(1, Math.min(maxScaleW, maxScaleH));
    }, [image, baseDisplayW, baseDisplayH]);
+
+   // Load canvas data (layers + objects) from backend when canvasId is present
+   useEffect(() => {
+      const idNum = Number(canvasId);
+      if (!Number.isFinite(idNum)) return;
+
+      const base = API_URL.endsWith('/') ? API_URL : API_URL + '/';
+      const allUrl = `${base}canvas/${idNum}/all`;
+
+      (async () => {
+         try {
+            const res = await fetch(allUrl, { method: 'GET', credentials: 'include' });
+            if (!res.ok) {
+               console.warn('[canvas all http error]', res.status);
+               return;
+            }
+            const data = await res.json();
+            // 1) background image by media_id if not set
+            if (!useDrawingStore.getState().canvasImageUrl && Number.isFinite(Number(data?.media_id))) {
+               try {
+                  const mediaUrl = `${base}canvas/media/${Number(data.media_id)}`;
+                  const mRes = await fetch(mediaUrl, { method: 'GET', credentials: 'include' });
+                  if (mRes.ok) {
+                     const m = await mRes.json();
+                     const fileUrl = m?.file_url || m?.media_file?.file_url || m?.media?.file_url;
+                     if (fileUrl) useDrawingStore.getState().setCanvasImageUrl(fileUrl);
+                  }
+               } catch (e) {
+                  console.warn('[canvas media fetch error]', e);
+               }
+            }
+
+            // 2) map layer objects -> shapes
+            const toPoints = pts => {
+               if (!Array.isArray(pts)) return [];
+               const arr = [];
+               for (const p of pts) {
+                  const x = Number(p?.x);
+                  const y = Number(p?.y);
+                  if (Number.isFinite(x) && Number.isFinite(y)) {
+                     arr.push(x, y);
+                  }
+               }
+               return arr;
+            };
+
+            const shapesFromLayers = [];
+            const layers = Array.isArray(data?.layers) ? data.layers : [];
+            for (const layer of layers) {
+               const objs = Array.isArray(layer?.objects) ? layer.objects : [];
+               // sort by z_index asc
+               objs.sort((a, b) => Number(a?.z_index || 0) - Number(b?.z_index || 0));
+               for (const obj of objs) {
+                  const type = String(obj?.object_type || '').toUpperCase();
+                  const stroke = obj?.stroke || '#ff0000';
+                  const strokeWidth = 4;
+                  if (type === 'LINE' || type === 'PEN') {
+                     shapesFromLayers.push({
+                        id: `line_${obj.canvas_layer_object_id}`,
+                        type: 'line',
+                        tool: 'pen',
+                        points: Array.isArray(obj?.points) ? toPoints(obj.points) : [],
+                        stroke,
+                        strokeWidth,
+                        tension: 0,
+                        lineCap: 'round',
+                        lineJoin: 'round',
+                        globalCompositeOperation: 'source-over',
+                     });
+                  } else if (type === 'RECTANGLE') {
+                     shapesFromLayers.push({
+                        id: `rect_${obj.canvas_layer_object_id}`,
+                        type: 'rect',
+                        x: Number(obj?.x) || 0,
+                        y: Number(obj?.y) || 0,
+                        width: Number(obj?.width) || 0,
+                        height: Number(obj?.height) || 0,
+                        stroke,
+                        strokeWidth,
+                     });
+                  } else if (type === 'CIRCLE') {
+                     shapesFromLayers.push({
+                        id: `circle_${obj.canvas_layer_object_id}`,
+                        type: 'circle',
+                        x: Number(obj?.x) || 0,
+                        y: Number(obj?.y) || 0,
+                        radius: Number(obj?.radius) || 0,
+                        stroke,
+                        strokeWidth,
+                     });
+                  }
+               }
+            }
+
+            // set into store
+            setShapes(shapesFromLayers);
+            addToHistory(shapesFromLayers);
+            setTool('select');
+         } catch (e) {
+            console.warn('[canvas all fetch error]', e);
+         }
+      })();
+   }, [canvasId, API_URL, addToHistory, setShapes, setTool]);
 
    useEffect(() => {
       if (tool === 'select' && selectedId && transformerRef.current) {
