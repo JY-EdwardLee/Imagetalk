@@ -26,6 +26,7 @@ const FriendPage = () => {
    const addFriendStore = useUserStore(s => s.addFriend);
    const storeFriends = useUserStore(s => s.friends);
    const setFriends = useUserStore(s => s.setFriends);
+   const removeFriendStore = useUserStore(s => s.removeFriend);
 
    const [friends, setFriendsLocal] = useState(storeFriends);
 
@@ -130,19 +131,21 @@ const FriendPage = () => {
          {addOpen && (
             <AddFriendModal
                onClose={() => setAddOpen(false)}
-               onAdd={async ({ email }) => {
+               onAdd={({ email }) => {
                   if (!email) return;
                   setAdding(true);
-                  try {
-                     await requestFriend(email);
-                     window.alert('친구 요청을 보냈습니다');
-                  } catch (e) {
-                     console.error(e);
-                     window.alert(e?.message || '친구 요청 실패');
-                  } finally {
-                     setAdding(false);
-                     setAddOpen(false);
-                  }
+                  (async () => {
+                     try {
+                        await requestFriend(email);
+                        window.alert('친구 요청을 보냈습니다');
+                     } catch (e) {
+                        console.error(e);
+                        window.alert(e?.message || '친구 요청 실패');
+                     } finally {
+                        setAdding(false);
+                        setAddOpen(false);
+                     }
+                  })();
                }}
             />
          )}
@@ -172,13 +175,19 @@ const FriendPage = () => {
                   if (!friend_id) return;
                   const ok = window.confirm('친구를 삭제하시겠어요?');
                   if (!ok) return;
+                  // 낙관적 업데이트: 내 목록에서 우선 제거
+                  try {
+                     const targetUserId = Number(detailUser?.user?.user_id ?? detailUser?.user?.id);
+                     if (Number.isFinite(targetUserId)) {
+                        removeFriendStore?.(targetUserId);
+                        setFriendsLocal(prev => prev.filter(f => (f.user_id ?? f.id) !== targetUserId));
+                     }
+                  } catch {}
+                  // 서버 요청
                   try {
                      await apiDeleteFriend(friend_id);
-                     // 최신 목록으로 갱신
-                     const res = await getFriendList();
-                     const list = Array.isArray(res?.friends) ? res.friends : [];
-                     setFriends(list);
-                     setFriendsLocal(list);
+                     // 서버 기준 최신 목록으로 동기화 (양측 제거 보장)
+                     await refreshFriends();
                   } catch (e) {
                      console.error(e);
                      window.alert(e?.message || '친구 삭제 실패');
