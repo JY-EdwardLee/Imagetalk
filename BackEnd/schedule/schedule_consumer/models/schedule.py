@@ -6,14 +6,16 @@ from sqlalchemy import (
     )
 from sqlalchemy.sql import func
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import ForeignKey
 from db.database import Base
+
 
 # MediaFile 모델 정의
 class Schedule(Base):
     __tablename__ = "schedule"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    project_id : Mapped[int] = mapped_column(Integer, nullable=False)
-    user_id : Mapped[int] = mapped_column(Integer, nullable=False)
+    project_id : Mapped[int] = mapped_column(ForeignKey("project.id"), nullable=True)
+    user_id : Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
     name : Mapped[String] = mapped_column(String(255), nullable=False)
     color: Mapped[String] = mapped_column(String(255), nullable=False)
     description : Mapped[String] = mapped_column(String(255), nullable=True)

@@ -1,11 +1,15 @@
-from openai import OpenAI
+import requests
+import json
 from config import settings
 
 # access token (필요시 설정)
 access_token = ""
 
-# openai client
-client = OpenAI(api_key=settings.OPENAI_API_KEY)
+# API 설정
+api_key = settings.OPENAI_API_KEY
+
+# MCP 서버 URL
+mcp_server_url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
 
 # 회의록 예시
 meeting_transcript = """
@@ -42,20 +46,22 @@ meeting_transcript = """
 """
 
 # MCP 서버를 통한 일정 분석 및 생성
-response = client.responses.create(
-    model="gpt-4o",
-    tools=[
+
+# https 방식(POST)으로 LLM 통신
+
+# 요청 헤더 설정
+headers = {
+    "Content-Type": "application/json",
+    "Authorization": f"Bearer {api_key}"
+}
+
+# 요청 데이터 구성
+payload = {
+    "model": "gpt-4o",
+    "messages": [
         {
-            "type": "mcp",
-            "server_label": "schedule_agent",
-            "server_url": "http://localhost:8000",
-            "required_approval": "never",
-            "headers": {
-                "Authorization": f"Bearer {access_token}"
-            } if access_token else {}
-        }
-    ],
-    input=f"""
+            "role": "user",
+            "content": f"""
 다음 회의록을 분석해서 일정을 추출하고 스케줄 시스템에 등록해주세요.
 
 프로젝트 ID: 1
@@ -69,7 +75,29 @@ response = client.responses.create(
 2. extract_schedule_items로 구조화된 일정 데이터 생성
 3. 각 일정에 대해 create_schedule_from_meeting으로 스케줄 시스템에 등록
 """
-)
+        }
+    ],
+    # "tools": [
+    #     {
+    #         "type": "mcp",
+    #         "server_label": "schedule_agent",
+    #         "server_url": "http://localhost:8000",
+    #         "required_approval": "never"
+    #     }
+    # ]
+}
 
-print("응답:", response)
+# 사용자 정의 서버로 POST 요청
+try:
+    response = requests.post(mcp_server_url, headers=headers, json=payload)
+    response.raise_for_status()  # HTTP 에러 체크
+    result = response.json()
+except requests.exceptions.RequestException as e:
+    print(f"요청 실패: {e}")
+    result = None
+
+if result:
+    print("응답:", result)
+else:
+    print("요청 처리 실패")
 

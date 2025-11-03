@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 load_dotenv()
 KAFKA_PRODUCER_URL = os.getenv("KAFKA_PRODUCER_URL")
 
-mcp = FastMCP(name="schedule_agent", transport="httpless")
+mcp = FastMCP(name="schedule_agent", stateless_http=True)
 
 @mcp.tool
 def create_schedule(
@@ -222,9 +222,9 @@ def get_schedules(
         }
 if __name__ == "__main__":
     mcp.run(
-        transport="streamable-http",
-        host="0.0.0.0",
-        port=8000,
-        path="/",
-        log_level="debug",
+        # transport="streamable-http",
+        # host="0.0.0.0",
+        # port=8000,
+        # path="/",
+        # log_level="debug",
     )

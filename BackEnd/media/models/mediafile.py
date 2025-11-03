@@ -8,15 +8,16 @@ from sqlalchemy import (
     )
 from sqlalchemy.sql import func, text
 from sqlalchemy.orm import relationship, Mapped, mapped_column
+from sqlalchemy import ForeignKey
 from media.db.database import Base
 
 # MediaFile 모델 정의
 class MediaFile(Base):
     __tablename__ = "media_file"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    project_id : Mapped[int] = mapped_column(Integer, nullable=False)
-    message_id : Mapped[int] = mapped_column(Integer, nullable=False)
-    uploader_id : Mapped[int] = mapped_column(Integer, nullable=False)
+    project_id : Mapped[int] = mapped_column(ForeignKey("project.id"), nullable=False)
+    message_id : Mapped[int] = mapped_column(ForeignKey("message.id"), nullable=False)
+    uploader_id : Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
     file_name : Mapped[String] = mapped_column(String(255), nullable=False)
     file_url : Mapped[String] = mapped_column(String(255), nullable=False)
     tag : Mapped[String] = mapped_column(String(255), nullable=True)
