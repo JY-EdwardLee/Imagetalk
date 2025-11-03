@@ -172,7 +172,21 @@ const FriendPage = () => {
                   }
                }}
                onDeleteFriend={async friend_id => {
-                  if (!friend_id) return;
+                  // friend_id가 없으면 현재 친구 목록에서 선택한 유저의 relation id를 찾아서 보완
+                  let fid = friend_id;
+                  if (!fid) {
+                     try {
+                        const targetUserId = Number(detailUser?.user?.user_id ?? detailUser?.user?.id);
+                        if (Number.isFinite(targetUserId)) {
+                           const entry = (friends || []).find(f => Number(f.user_id ?? f.id) === targetUserId);
+                           fid = entry?.friend_id;
+                        }
+                     } catch {}
+                  }
+                  if (!fid) {
+                     window.alert('친구 식별값을 찾을 수 없습니다. 목록을 새로고침한 뒤 다시 시도하세요.');
+                     return;
+                  }
                   const ok = window.confirm('친구를 삭제하시겠어요?');
                   if (!ok) return;
                   // 낙관적 업데이트: 내 목록에서 우선 제거
@@ -185,7 +199,7 @@ const FriendPage = () => {
                   } catch {}
                   // 서버 요청
                   try {
-                     await apiDeleteFriend(friend_id);
+                     await apiDeleteFriend(fid);
                      // 서버 기준 최신 목록으로 동기화 (양측 제거 보장)
                      await refreshFriends();
                   } catch (e) {
