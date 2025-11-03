@@ -536,7 +536,8 @@ const ChatRoom = () => {
       const imageSrc = msg?.file_url || msg?.content || null;
       if (!imageSrc) return;
       const project = isDM ? Number(dmProjectId) : Number(pid);
-      const canvasId = msg?.canvas_id != null ? Number(msg.canvas_id) : null;
+      const rawCanvasId = msg?.canvas_id ?? msg?.canvasId ?? msg?.canvas?.canvas_id;
+      const canvasId = rawCanvasId != null ? Number(rawCanvasId) : null;
       const mediaId = Number(msg?.media?.media_id ?? msg?.media_id);
 
       // 항상 캔버스에서 해당 이미지를 표시하도록 전역 상태 설정
@@ -548,6 +549,7 @@ const ChatRoom = () => {
 
       // 1) 이미 캔버스 ID가 있으면 그대로 이동
       if (Number.isFinite(canvasId)) {
+         console.log('[nav] to canvas by id', canvasId);
          navigate(`/canvas/${canvasId}`);
          return;
       }
@@ -569,6 +571,7 @@ const ChatRoom = () => {
                   data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id,
                );
                if (Number.isFinite(newCanvasId)) {
+                  console.log('[nav] to new canvas', newCanvasId);
                   navigate(`/canvas/${newCanvasId}`);
                   return;
                }
@@ -582,6 +585,7 @@ const ChatRoom = () => {
       }
 
       // 3) 실패 시: 최소한 캔버스 페이지로 이동해 로컬 캔버스로 사용
+      console.log('[nav] fallback to /canvas');
       navigate('/canvas');
    };
 
