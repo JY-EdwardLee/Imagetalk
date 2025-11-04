@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr/api';
 
 // Axios 인스턴스 생성
 const api = axios.create({
@@ -24,8 +24,8 @@ export const tokenManager = {
 };
 
 export const getAuthHeaders = () => {
-  const token = tokenManager.getAccessToken();
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  // 쿠키 기반 인증만 사용
+  return {};
 };
 
 // 토큰 갱신 중복 방지를 위한 플래그
@@ -43,13 +43,9 @@ const processQueue = (error, token = null) => {
    failedQueue = [];
 };
 
-// 요청 인터셉터: 모든 요청에 액세스 토큰 추가
+// 요청 인터셉터: 쿠키만 전송 (Authorization 헤더 주입 안 함)
 api.interceptors.request.use(
    config => {
-      const token = tokenManager.getAccessToken();
-      if (token) {
-         config.headers.Authorization = `Bearer ${token}`;
-      }
       return config;
    },
    error => {
@@ -72,8 +68,7 @@ api.interceptors.response.use(
             return new Promise((resolve, reject) => {
                failedQueue.push({ resolve, reject });
             })
-               .then(token => {
-                  originalRequest.headers.Authorization = `Bearer ${token}`;
+               .then(() => {
                   return api(originalRequest);
                })
                .catch(err => {
@@ -84,38 +79,22 @@ api.interceptors.response.use(
          originalRequest._retry = true;
          isRefreshing = true;
 
-         const refreshToken = tokenManager.getRefreshToken();
-
-         if (!refreshToken) {
-            // 리프레시 토큰이 없으면 로그아웃 처리
-            tokenManager.clearTokens();
-            window.location.href = '/login';
-            return Promise.reject(error);
-         }
-
          try {
-            // 토큰 갱신 요청
-            const response = await axios.post(
+            // 쿠키 기반 토큰 갱신 요청 (응답으로 토큰을 저장하지 않음)
+            await axios.post(
                `${API_BASE_URL}/auth/refresh`,
-               { refreshToken },
+               {},
                { withCredentials: true },
             );
 
-            const { accessToken, refreshToken: newRefreshToken } = response.data || {};
-
-            if (accessToken) tokenManager.setAccessToken(accessToken);
-            if (newRefreshToken) tokenManager.setRefreshToken(newRefreshToken);
-
             // 대기 중인 요청들 처리
-            processQueue(null, accessToken);
+            processQueue(null, null);
 
-            // 원래 요청 재시도
-            if (accessToken) originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+            // 원래 요청 재시도 (쿠키 갱신이 되었으므로 그대로 재요청)
             return api(originalRequest);
          } catch (refreshError) {
             // 토큰 갱신 실패 시 로그아웃
             processQueue(refreshError, null);
-            tokenManager.clearTokens();
             window.location.href = '/login';
             return Promise.reject(refreshError);
          } finally {
