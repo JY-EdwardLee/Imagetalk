@@ -16,10 +16,12 @@ const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_UR
 const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || SOCKET_URL;
 
 const withSlash = s => (s?.endsWith('/') ? s : `${s}/`);
+const isDataUrl = v => typeof v === 'string' && v.startsWith('data:');
 const buildImageUrl = (userId, fileName) => {
    const base = withSlash(MEDIA_BASE);
    const uid = Number(userId);
-   if (!Number.isFinite(uid) || !fileName) return null;
+   // Guard: do not treat data URLs as a server file name
+   if (!Number.isFinite(uid) || !fileName || isDataUrl(fileName)) return null;
    return `${base}media/${uid}/${fileName}`;
 };
 
@@ -399,9 +401,12 @@ const ChatRoom = () => {
                const list = Array.isArray(data?.messages) ? data.messages : [];
                const normalized = list.map(m => {
                   if (m?.message_type === 'IMAGE') {
-                     const fileName = m?.media?.file_name || m?.content || m?.media?.file_url;
-                     const url = buildImageUrl(m?.sender_id, fileName) || m?.file_url || m?.content;
-                     return { ...m, file_url: url };
+                     // Prefer media-provided filename; do NOT fall back to data URL as filename
+                     const rawName = m?.media?.file_name || m?.media?.file_url || '';
+                     const fileName = isDataUrl(rawName) ? '' : rawName;
+                     const built = buildImageUrl(m?.sender_id, fileName);
+                     const url = built || (isDataUrl(m?.file_url) ? m?.file_url : null) || (isDataUrl(m?.content) ? m?.content : null);
+                     return { ...m, file_url: url || '' };
                   }
                   return m;
                });
@@ -508,7 +513,7 @@ const ChatRoom = () => {
             if (!key) return;
             const url =
                data.message_type === 'IMAGE'
-                  ? buildImageUrl(data.user_id, data.content) || data.file_url || data.content
+                  ? (isDataUrl(data.content) ? data.content : (buildImageUrl(data.user_id, data.content) || data.file_url || data.content))
                   : data.content;
             const normalized = {
                message_id: data?.message_id ?? Date.now(),

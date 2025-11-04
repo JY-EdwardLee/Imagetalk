@@ -13,9 +13,6 @@ import KonvaTest from './pages/canvas/KonvaTest.jsx';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useEffect } from 'react';
 import { initSocket } from './socket/client';
-import { tokenManager, getAuthHeaders } from './apis/Baseapi';
-import { useUserStore } from './store/userStore';
-import { useAuthStore } from './store/auth';
 
 function AppContent() {
    const location = useLocation();
@@ -28,42 +25,6 @@ function AppContent() {
    // 로그인 관련 페이지가 아닐 때만 소켓 연결 유지
    const isAuthPage =
       location.pathname === '/login' || location.pathname.includes('/redirect') || location.pathname === '/setup-email';
-
-   // 앱 로드시 토큰이 있으면 사용자 정보 수화
-   useEffect(() => {
-      const access = tokenManager.getAccessToken();
-      if (!access) return;
-      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
-      (async () => {
-         try {
-            const res = await fetch(`${apiBaseUrl}/auth/me`, {
-               method: 'GET',
-               credentials: 'include',
-               headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-            });
-            if (res.ok) {
-               const me = await res.json();
-               try {
-                  useUserStore.getState().setMeFull(me);
-               } catch (e) {
-                  void e;
-               }
-               try {
-                  useAuthStore.getState().setUser(me);
-               } catch (e) {
-                  void e;
-               }
-               try {
-                  useAuthStore.getState().setAuthenticated(true);
-               } catch (e) {
-                  void e;
-               }
-            }
-         } catch (e) {
-            void e;
-         }
-      })();
-   }, []);
 
    useEffect(() => {
       if (!isAuthPage) {
