@@ -23,6 +23,7 @@ def create_schedule(
     project_id: int = None,
     end_date: str = None,
     schedule_type: str = "task",
+    attendees: List[str] = None,
     kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
     """
@@ -38,6 +39,7 @@ def create_schedule(
         project_id: 프로젝트 ID (선택)
         end_date: 종료일 (선택, ISO 8601 형식)
         schedule_type: 일정 유형 ("meeting" 또는 "task")
+        attendees: 참석자 목록 (선택)
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
     
     Returns:
@@ -53,7 +55,8 @@ def create_schedule(
         "color": color,
         "start_date": start_date,
         "end_date": end_date or start_date,
-        "type": schedule_type
+        "type": schedule_type,
+        "attendees": attendees
     }
     
     try:
@@ -109,6 +112,7 @@ def create_multiple_schedules(
             - start_date: 시작일 (ISO 8601)
             - end_date: 종료일 (선택)
             - type: 일정 유형 ("meeting" 또는 "task")
+            - attendees: 참석자 목록 (선택)
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
     
     Returns:
@@ -173,6 +177,7 @@ def update_schedule(
     description: str = None,
     start_date: str = None,
     end_date: str = None,
+    attendees: List[str] = None,
     kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
     """
@@ -187,6 +192,7 @@ def update_schedule(
         description: 일정 설명 (선택)
         start_date: 시작일 (선택)
         end_date: 종료일 (선택)
+        attendees: 참석자 목록 (선택)
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
     
     Returns:
@@ -207,7 +213,8 @@ def update_schedule(
         data['description'] = description
     if color:
         data['color'] = color
-
+    if attendees:
+        data['attendees'] = attendees
 
     try:
         response = requests.put(
