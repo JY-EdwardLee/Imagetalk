@@ -2,3 +2,7 @@
 ```bash
 python main.py
 ```
+
+### MCP, LLM 사용 성능 평가
+- https://github.com/SalesforceAIResearch/MCPEval
+

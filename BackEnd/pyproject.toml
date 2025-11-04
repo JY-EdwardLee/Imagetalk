@@ -22,6 +22,7 @@ dependencies = [
     "dnspython==2.8.0",
     "ecdsa==0.19.1",
     "email-validator==2.3.0",
+    "fastapi-mcp>=0.4.0",
     "fastapi[standard]==0.119.1",
     "greenlet==3.2.4",
     "h11==0.16.0",

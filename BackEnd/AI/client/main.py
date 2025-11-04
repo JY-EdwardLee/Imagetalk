@@ -1,8 +1,15 @@
+from fastapi import FastAPI
+from api.routes import ai
 import requests
 import json
 from config import settings
 from openai import OpenAI
 import anthropic
+
+app = FastAPI()
+
+app.include_router(ai.router, prefix="/api/ai", tags=["ai"])
+
 
 # access token (필요시 설정)
 access_token = ""
