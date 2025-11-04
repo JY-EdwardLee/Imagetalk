@@ -6,7 +6,7 @@ from datetime import datetime
 from dateutil import parser
 
 from db import async_session_factory
-from models.schedule import Schedule
+from models.schedule import Schedule, ScheduleAttendee
 from core.logger import logger
 
 def parse_datetime(datetime_str):
@@ -90,7 +90,6 @@ async def save_to_database(data):
         logger.debug(f"저장할 데이터: {data}")
         try:
             # 메시지 데이터에서 필요한 정보 추출
-            # data 구조: {'message': {'file_id': '247de04e-db0e-4...', 'uploader_id': 333, ...}}
             message_data = data.get("message", {})
             
             # 받은 데이터 로깅
@@ -122,7 +121,7 @@ async def save_to_database(data):
                 updated_at = current_time
             
             schedule = Schedule(
-                project_id=message_data.get("project_id", 0),  # 기본값 0
+                project_id=message_data.get("project_id", None),  # 기본값 0
                 user_id=message_data.get("user_id", 0),  # 기본값 0  
                 name=message_data.get("name", "string"),
                 color=message_data.get("color", "#000000"),  # 기본값 검정색
