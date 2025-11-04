@@ -51,7 +51,7 @@ const ChatSidePanel = ({
     if (!ok) return;
     removeChat(projectId);
     onClose?.();
-    navigate("/chatlist", { replace: true, state: { tab: "all" } });
+    navigate("/", { replace: true });
   };
 
   return (

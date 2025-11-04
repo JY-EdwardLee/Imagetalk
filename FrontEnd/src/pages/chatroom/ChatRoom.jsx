@@ -7,6 +7,8 @@ import ChatField from './ChatField';
 import ChatSidePanel from './ChatSidePanel';
 import './ChatRoom.css';
 import { useUserStore } from '../../store/userStore';
+import ProjectImage from '../chatlist/ProjectImage';
+
 // use global socket singleton
 import { getSocket } from '../../socket/client';
 // auth headers not required in test stage
@@ -53,6 +55,7 @@ const ChatRoom = () => {
    const [menuOpen, setMenuOpen] = useState(false);
    const [selectedImage, setSelectedImage] = useState(null);
    const socketRef = useRef(null);
+   const bodyRef = useRef(null);
    // (no pending queue needed when using project-based DM)
 
    // Lightweight toast
@@ -165,6 +168,7 @@ const ChatRoom = () => {
       }
       return out;
    }, [chat?.type, headerTitle, messagesForParticipants, myUserId, me, profiles, friends]);
+
    // DM helpers
    // Note: isDM already computed from route; chat?.type may be unset on first render
    const counterpartId = useMemo(() => {
@@ -306,6 +310,15 @@ const ChatRoom = () => {
       return items;
    }, [messages, storageImages]);
 
+   // Scroll to bottom on mount and whenever rendered items change
+   useEffect(() => {
+      try {
+         const el = bodyRef.current;
+         if (!el) return;
+         el.scrollTop = el.scrollHeight;
+      } catch {}
+   }, [renderItems.length]);
+
    // (removed periodic REST polling; rely on socket events and initial load)
 
    // Ensure DM has a backing numeric project_id (create or reuse existing)
@@ -378,7 +391,7 @@ const ChatRoom = () => {
             if (!Number.isFinite(Number(pid))) {
                console.warn('[init guard] invalid project id', pid);
                showToast('잘못된 프로젝트 방입니다. 목록으로 돌아갑니다.');
-               setTimeout(() => navigate('/chatlist'), 1200);
+               setTimeout(() => navigate('/', { state: { openSidebar: true } }), 1200);
                return;
             }
             try {
@@ -393,7 +406,7 @@ const ChatRoom = () => {
                   console.warn('[init messages http error]', { status: res.status, url, body });
                   showToast('채팅 불러오기에 실패했습니다.');
                   if (res.status === 404 || res.status === 400) {
-                     setTimeout(() => navigate('/chatlist'), 1200);
+                     setTimeout(() => navigate('/', { state: { openSidebar: true } }), 1200);
                   }
                   return;
                }
@@ -446,7 +459,7 @@ const ChatRoom = () => {
                      profile_image: ui?.profile_image || ui?.avatarUrl || '',
                   };
                });
-               useChatStore.getState().setChatParticipants(pid, mapped);
+               useChatStore.getState().setChatParticipants?.(pid, mapped);
             } catch (e) {
                console.warn('[init members error]', e);
             }
@@ -767,13 +780,26 @@ const ChatRoom = () => {
    return (
       <div className="chatroom">
          <div className="chatroom__header">
-            <Link to="/chatlist" aria-label="back" className="chatroom__back">
-               ←
-            </Link>
-            <div className="chatroom__title">{headerTitle}</div>
-            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">
-               ≡
-            </button>
+            <Link to="/" state={{ openSidebar: true }} aria-label="back" className="chatroom__back">←</Link>
+            <div className="chatroom__header-info">
+               <div className="chatroom__avatar">
+                  <ProjectImage
+                     type={chat?.type || (isDM ? 'dm' : 'project')}
+                     participants={participants?.map(p => ({ id: p.id, profile_image: p.profile_image }))}
+                     name={headerTitle}
+                     size={36}
+                  />
+               </div>
+               <div className="chatroom__title-wrap">
+                  <div className="chatroom__title-text">{headerTitle}</div>
+                  <div className="chatroom__subtitle">
+                     {participants && participants.length > 0
+                        ? participants.map(p => p.name).join(', ')
+                        : ''}
+                  </div>
+               </div>
+            </div>
+            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">≡</button>
             <ChatSidePanel
                open={menuOpen}
                title={headerTitle}
@@ -784,7 +810,7 @@ const ChatRoom = () => {
             />
          </div>
 
-         <div className="chatroom__body">
+         <div className="chatroom__body" ref={bodyRef}>
             {renderItems.map(it =>
                it.type === 'sep' ? (
                   <div key={it.key} className="chatroom__date-sep">
@@ -817,7 +843,7 @@ const ChatRoom = () => {
                onChange={setInput}
                onSend={handleSend}
                onSendImage={handleSendImage}
-               placeholder="메시지 입력"
+               placeholder="메시지를 입력하세요."
             />
          </div>
 

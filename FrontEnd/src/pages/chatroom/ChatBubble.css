@@ -1,7 +1,7 @@
 .bubble {
   display: flex;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 7px;
   width: 100%;
 }
 
@@ -28,30 +28,55 @@
 
 .bubble__meta {
   font-size: 12px;
-  color: #666;
+  color: #888;
   margin-bottom: 4px;
 }
 
 .bubble__body {
   display: inline-block;
   width: fit-content;
-  max-width: 30ch;
+  max-width: min(62ch, 70vw);
   border-radius: 12px;
+  padding: 6px 8px;
   background: #fff;
-  border: 1px solid #e5e5e5;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  border: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   white-space: normal;
   word-break: break-all;
   writing-mode: horizontal-tb;
   text-orientation: mixed;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+/* Left (others) bubble */
+.bubble--left .bubble__body {
+  background: #AFAFAF;
+  color: #111;
+}
+
+/* Right (mine) bubble */
+.bubble--right .bubble__body {
+  background: #4E7AFE;
+  color: #fff;
 }
 
 .bubble__time {
   font-size: 11px;
-  color: #999;
+  color: #9aa0a6;
   line-height: 1;
   padding: 0 2px;
   user-select: none;
+}
+
+/* Standalone image (no bubble background) */
+.bubble__image {
+  display: block;
+  max-width: min(320px, 70vw);
+  max-height: 320px;
+  border-radius: 10px;
+  object-fit: cover;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.06);
 }
 
 /* System (presence) message */
