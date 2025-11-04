@@ -55,32 +55,21 @@ const ChatBubble = ({
         {!isMine && name && <div className="bubble__meta">{name}</div>}
         <div style={{ display: "flex", alignItems: "flex-end", gap: 6 }}>
           {isMine && (
-            <div className="bubble__time">
-              {formatTime(message?.created_at)}
-            </div>
+            <div className="bubble__time">{formatTime(message?.created_at)}</div>
           )}
-          <div className="bubble__body">
-            {message?.message_type === "IMAGE" ? (
-              <img
-                src={message?.file_url || message?.content}
-                alt="image"
-                onClick={() => onImageClick && onImageClick(message)}
-                style={{
-                  cursor: onImageClick ? "zoom-in" : "default",
-                  maxWidth: 240,
-                  maxHeight: 240,
-                  borderRadius: 8,
-                  objectFit: "cover",
-                }}
-              />
-            ) : (
-              message?.content
-            )}
-          </div>
+          {message?.message_type === "IMAGE" ? (
+            <img
+              className="bubble__image"
+              src={message?.file_url || message?.content}
+              alt="image"
+              onClick={() => onImageClick && onImageClick(message)}
+              style={{ cursor: onImageClick ? "zoom-in" : "default" }}
+            />
+          ) : (
+            <div className="bubble__body">{message?.content}</div>
+          )}
           {!isMine && (
-            <div className="bubble__time">
-              {formatTime(message?.created_at)}
-            </div>
+            <div className="bubble__time">{formatTime(message?.created_at)}</div>
           )}
         </div>
       </div>

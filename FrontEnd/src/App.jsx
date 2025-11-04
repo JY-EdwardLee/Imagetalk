@@ -1,12 +1,11 @@
 import './App.css';
 import ChatRoom from './pages/chatroom/ChatRoom';
-import ChatListPage from './pages/chatlist/ChatListPage';
 import PlanPage from './pages/daily/PlanPage';
 import FriendPage from './pages/friend/FriendPage';
 import Navbar from './components/Navbar';
 import StoragePage from './pages/storage/StoragePage';
 import ChatImagePage from './pages/chatroom/ChatImagePage';
-import Login from './pages/login/Login.jsx';
+import Home from './pages/home/Home.jsx';
 import SocialCallback from './pages/login/SocialCallback.jsx';
 import SetupEmail from './pages/login/SetupEmail.jsx';
 import KonvaTest from './pages/canvas/KonvaTest.jsx';
@@ -14,16 +13,18 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { useEffect } from 'react';
 import { initSocket } from './socket/client';
 import { useAuthStore } from './store/auth';
+import LoginModal from './components/LoginModal.jsx';
 
 function AppContent() {
    const location = useLocation();
    const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+   const loginModalOpen = useAuthStore(s => s.loginModalOpen);
+   const setLoginModalOpen = useAuthStore(s => s.setLoginModalOpen);
    const initialized = useAuthStore(s => s.initialized);
    const loading = useAuthStore(s => s.loading);
    const bootstrap = useAuthStore(s => s.bootstrap);
    const hideNavbar =
       location.pathname === '/konva-test' ||
-      location.pathname === '/login' ||
       location.pathname === '/canvas' ||
       location.pathname.startsWith('/canvas/');
 
@@ -51,6 +52,13 @@ function AppContent() {
    }, [isAuthPage, initialized, bootstrap]);
 
    const RequireAuth = ({ children }) => {
+<<<<<<< HEAD
+      // TEMP: 디자인/프리뷰를 위해 인증 없이 접근 허용
+      // const loc = useLocation();
+      // if (!isAuthenticated) {
+      //    return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+      // }
+=======
       const loc = useLocation();
       if (!initialized || loading) {
          return <div />;
@@ -58,28 +66,34 @@ function AppContent() {
       if (!isAuthenticated) {
          return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
       }
+>>>>>>> bebcb1650002212978aa93e9b407dcf02f6d23a8
       return children;
+   };
+
+   const HomeWithLoginOpen = () => {
+      useEffect(() => { setLoginModalOpen(true); }, [setLoginModalOpen]);
+      return <Home />;
    };
 
    return (
       <>
          {!hideNavbar && <Navbar />}
+         <LoginModal open={loginModalOpen} onClose={() => setLoginModalOpen(false)} />
          <Routes>
-            <Route path="/chatlist" element={<RequireAuth><ChatListPage /></RequireAuth>} />
-            <Route path="/chat/:projectId" element={<RequireAuth><ChatRoom /></RequireAuth>} />
+            <Route path="/chat/:projectId" element={<RequireAuth><Home /></RequireAuth>} />
             <Route path="/chat/:projectId/image/:imageId" element={<RequireAuth><ChatImagePage /></RequireAuth>} />
             <Route path="/chat/:projectId/daily" element={<RequireAuth><PlanPage /></RequireAuth>} />
             <Route path="/chat/:projectId/storage" element={<RequireAuth><StoragePage /></RequireAuth>} />
             <Route path="/daily" element={<RequireAuth><PlanPage /></RequireAuth>} />
             <Route path="/friend" element={<RequireAuth><FriendPage /></RequireAuth>} />
             <Route path="/storage" element={<RequireAuth><StoragePage /></RequireAuth>} />
-            <Route path="/login" element={<Login />} />
+            <Route path="/login" element={<HomeWithLoginOpen />} />
             <Route path="/:provider/redirect" element={<SocialCallback />} />
             <Route path="/setup-email" element={<SetupEmail />} />
             <Route path="/konva-test" element={<KonvaTest />} />
             <Route path="/canvas" element={<RequireAuth><KonvaTest /></RequireAuth>} />
             <Route path="/canvas/:canvasId" element={<RequireAuth><KonvaTest /></RequireAuth>} />
-            <Route path="/" element={<Login />} />
+            <Route path="/" element={<Home />} />
             <Route path="*" element={<div style={{ padding: 24 }}>페이지를 찾을 수 없습니다.</div>} />
          </Routes>
       </>

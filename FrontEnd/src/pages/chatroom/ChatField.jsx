@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import './ChatField.css';
+import IconAttach from '../../assets/image.png';
+import IconSend from '../../assets/send.png';
 
 // 채팅 보내는 필드
 const ChatField = ({
@@ -7,7 +9,7 @@ const ChatField = ({
    onChange = () => {},
    onSend = () => {},
    onSendImage = () => {},
-   placeholder = '메시지 입력',
+   placeholder = '메시지를 입력하세요.',
 }) => {
    const [isComposing, setIsComposing] = useState(false);
 
@@ -50,12 +52,12 @@ const ChatField = ({
             placeholder={placeholder}
             className="chatfield__input"
          />
-         <button onClick={handlePickImage} className="chatfield__btn" style={{ marginRight: 8 }}>
-            이미지
-         </button>
-         <button onClick={onSend} className="chatfield__btn">
-            전송
-         </button>
+         <button onClick={handlePickImage} className="chatfield__btn chatfield__btn--icon" title="이미지 첨부" aria-label="이미지 첨부" style={{ marginRight: 0 }}>
+           <img src={IconAttach} alt="첨부" width={20} height={20} />
+        </button>
+        <button onClick={onSend} className="chatfield__btn chatfield__btn--icon" title="메시지 보내기" aria-label="메시지 보내기">
+           <img src={IconSend} alt="전송" width={20} height={20} />
+        </button>
       </div>
    );
 };
