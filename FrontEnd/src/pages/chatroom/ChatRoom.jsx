@@ -10,20 +10,11 @@ import { useUserStore } from '../../store/userStore';
 // use global socket singleton
 import { getSocket } from '../../socket/client';
 // auth headers not required in test stage
+import { isDataUrl, buildImageUrl, formatDateKey, formatDateLabel } from '../../utils/chatUtils';
+import { getMessages as apiGetMessages, getMembers as apiGetMembers, ensureDirectChat as apiEnsureDirectChat, listMyProjects as apiListMyProjects, createCanvas as apiCreateCanvas } from '../../apis/chatApi';
 
 const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
-const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || SOCKET_URL;
 const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || SOCKET_URL;
-
-const withSlash = s => (s?.endsWith('/') ? s : `${s}/`);
-const isDataUrl = v => typeof v === 'string' && v.startsWith('data:');
-const buildImageUrl = (userId, fileName) => {
-   const base = withSlash(MEDIA_BASE);
-   const uid = Number(userId);
-   // Guard: do not treat data URLs as a server file name
-   if (!Number.isFinite(uid) || !fileName || isDataUrl(fileName)) return null;
-   return `${base}media/${uid}/${fileName}`;
-};
 
 const EMPTY_MESSAGES = [];
 
@@ -72,13 +63,7 @@ const ChatRoom = () => {
    const friends = useUserStore(s => s.friends);
    const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
 
-   const getApiUrl = project_id => {
-      return `${withSlash(API_URL)}chat/projects/${project_id}/messages`;
-   };
-
-   const getMembersUrl = project_id => {
-      return `${withSlash(API_URL)}chat/projects/${project_id}/members`;
-   };
+   
 
    const resolveById = uidRaw => {
       const uid = uidRaw == null ? null : Number(uidRaw);
@@ -232,31 +217,7 @@ const ChatRoom = () => {
       }
    }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, me, profiles, friends, headerTitle]);
 
-   const formatDateKey = iso => {
-      const d = new Date(iso || Date.now());
-      if (isNaN(d)) return 'unknown';
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const da = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${da}`;
-   };
-
-   const formatDateLabel = iso => {
-      const d = new Date(iso || Date.now());
-      if (isNaN(d)) return '';
-      const today = new Date();
-      const ymd = x => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
-      const todayKey = ymd(today);
-      const yesterday = new Date(today);
-      yesterday.setDate(today.getDate() - 1);
-      const yKey = ymd(yesterday);
-      const key = ymd(d);
-      if (key === todayKey) return '오늘';
-      if (key === yKey) return '어제';
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      return `${d.getFullYear()}.${mm}.${dd}`;
-   };
+   
 
    const renderItems = useMemo(() => {
       const items = [];
@@ -314,57 +275,29 @@ const ChatRoom = () => {
       if (!parsedCounterpartId) return;
       (async () => {
          try {
-            const base = withSlash(API_URL);
-            const url = `${base}chat/direct-chat?user_id=${Number(myUserId)}&friend_id=${Number(parsedCounterpartId)}`;
-            const res = await fetch(url, {
-               method: 'POST',
-               credentials: 'include',
-            });
-            if (res.ok) {
-               const data = await res.json();
-               const proj = Number(data?.project_id);
+            const data = await apiEnsureDirectChat(Number(myUserId), Number(parsedCounterpartId));
+            const proj = Number(data?.project_id);
                if (Number.isFinite(proj)) {
                   setDmProjectId(proj);
                   return;
                }
-            } else {
-               const status = res.status;
-               const txt = await res.text().catch(() => '');
-               console.warn('[dm project ensure failed]', status, txt);
+            } catch (e) {
+               console.warn('[dm project ensure failed]', e);
                // Fallback: discover existing DM project by listing and checking members
-               const listUrl = `${base}chat/projects/${Number(myUserId)}`;
-               const listRes = await fetch(listUrl, {
-                  method: 'GET',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-               });
-               if (listRes.ok) {
-                  const listData = await listRes.json();
-                  const projects = Array.isArray(listData?.projects) ? listData.projects : [];
-                  // pick direct projects
-                  for (const p of projects) {
-                     if (String(p?.chat_type) !== 'direct') continue;
-                     const mUrl = `${base}chat/projects/${Number(p.project_id)}/members`;
-                     const mRes = await fetch(mUrl, {
-                        method: 'GET',
-                        credentials: 'include',
-                        headers: { 'Content-Type': 'application/json' },
-                     });
-                     if (!mRes.ok) continue;
-                     const mData = await mRes.json();
-                     const members = Array.isArray(mData?.members) ? mData.members : [];
-                     const hasFriend = members.some(m => Number(m?.user_id) === Number(parsedCounterpartId));
-                     const hasMe = members.some(m => Number(m?.user_id) === Number(myUserId));
-                     if (hasFriend && hasMe) {
-                        setDmProjectId(Number(p.project_id));
-                        return;
-                     }
+               const listData = await apiListMyProjects(Number(myUserId));
+               const projects = Array.isArray(listData?.projects) ? listData.projects : [];
+               for (const p of projects) {
+                  if (String(p?.chat_type) !== 'direct') continue;
+                  const mData = await apiGetMembers(Number(p.project_id));
+                  const members = Array.isArray(mData?.members) ? mData.members : [];
+                  const hasFriend = members.some(m => Number(m?.user_id) === Number(parsedCounterpartId));
+                  const hasMe = members.some(m => Number(m?.user_id) === Number(myUserId));
+                  if (hasFriend && hasMe) {
+                     setDmProjectId(Number(p.project_id));
+                     return;
                   }
                }
                showToast('DM 방을 찾지 못했습니다.');
-            }
-         } catch (e) {
-            console.warn('[dm project ensure error]', e);
          }
       })();
    }, [isDM, parsedCounterpartId, myUserId]);
@@ -382,29 +315,14 @@ const ChatRoom = () => {
                return;
             }
             try {
-               const url = getApiUrl(pid);
-               const res = await fetch(url, {
-                  method: 'GET',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-               });
-               if (!res.ok) {
-                  const body = await res.text().catch(() => '');
-                  console.warn('[init messages http error]', { status: res.status, url, body });
-                  showToast('채팅 불러오기에 실패했습니다.');
-                  if (res.status === 404 || res.status === 400) {
-                     setTimeout(() => navigate('/chatlist'), 1200);
-                  }
-                  return;
-               }
-               const data = await res.json();
+               const data = await apiGetMessages(pid);
                const list = Array.isArray(data?.messages) ? data.messages : [];
                const normalized = list.map(m => {
                   if (m?.message_type === 'IMAGE') {
                      // Prefer media-provided filename; do NOT fall back to data URL as filename
                      const rawName = m?.media?.file_name || m?.media?.file_url || '';
                      const fileName = isDataUrl(rawName) ? '' : rawName;
-                     const built = buildImageUrl(m?.sender_id, fileName);
+                     const built = buildImageUrl(m?.sender_id, fileName, MEDIA_BASE);
                      const url = built || (isDataUrl(m?.file_url) ? m?.file_url : null) || (isDataUrl(m?.content) ? m?.content : null);
                      return { ...m, file_url: url || '' };
                   }
@@ -418,22 +336,11 @@ const ChatRoom = () => {
                   if (!ids.has(m.message_id)) state.addMessage(pid, m);
                }
             } catch (e) {
-               console.warn('[init messages error]', e);
+               console.warn('[init messages http error]', e);
+               showToast('채팅 불러오기에 실패했습니다.');
             }
-
             try {
-               const url2 = getMembersUrl(pid);
-               const res2 = await fetch(url2, {
-                  method: 'GET',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-               });
-               if (!res2.ok) {
-                  const body2 = await res2.text().catch(() => '');
-                  console.warn('[init members http error]', { status: res2.status, url: url2, body: body2 });
-                  return;
-               }
-               const data2 = await res2.json();
+               const data2 = await apiGetMembers(pid);
                const members = Array.isArray(data2?.members) ? data2.members : [];
                const mapped = members.map(m => {
                   const ui = m?.user_info || {};
@@ -483,7 +390,7 @@ const ChatRoom = () => {
          try {
             const key = String(roomKey || pid);
             if (!key) return;
-            const url = buildImageUrl(data?.user_id, data?.content) || data?.file_url || data?.content;
+            const url = buildImageUrl(data?.user_id, data?.content, MEDIA_BASE) || data?.file_url || data?.content;
             const normalized = {
                message_id: data?.message_id ?? Date.now(),
                project_id: key,
@@ -513,7 +420,7 @@ const ChatRoom = () => {
             if (!key) return;
             const url =
                data.message_type === 'IMAGE'
-                  ? (isDataUrl(data.content) ? data.content : (buildImageUrl(data.user_id, data.content) || data.file_url || data.content))
+                  ? (isDataUrl(data.content) ? data.content : (buildImageUrl(data.user_id, data.content, MEDIA_BASE) || data.file_url || data.content))
                   : data.content;
             const normalized = {
                message_id: data?.message_id ?? Date.now(),
@@ -602,25 +509,12 @@ const ChatRoom = () => {
       // 2) 백엔드에 캔버스 방 생성 요청 (media_id, project_id 필요)
       if (Number.isFinite(mediaId) && Number.isFinite(project)) {
          try {
-            const base = withSlash(API_URL);
-            const url = `${base}canvas/create?user_id=${Number(myUserId)}`;
-            const res = await fetch(url, {
-               method: 'POST',
-               credentials: 'include',
-               headers: { 'Content-Type': 'application/json' },
-               body: JSON.stringify({ media_id: mediaId, project_id: project }),
-            });
-            if (res.ok) {
-               const data = await res.json();
-               const newCanvasId = Number(data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id);
-               if (Number.isFinite(newCanvasId)) {
-                  console.log('[nav] to new canvas', newCanvasId);
-                  navigate(`/canvas/${newCanvasId}`);
-                  return;
-               }
-            } else {
-               const body = await res.text().catch(() => '');
-               console.warn('[canvas create http error]', res.status, body);
+            const data = await apiCreateCanvas({ userId: Number(myUserId), mediaId: Number(mediaId), projectId: Number(project) });
+            const newCanvasId = Number(data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id);
+            if (Number.isFinite(newCanvasId)) {
+               console.log('[nav] to new canvas', newCanvasId);
+               navigate(`/canvas/${newCanvasId}`);
+               return;
             }
          } catch (e) {
             console.warn('[canvas create error]', e);
