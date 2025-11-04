@@ -1,5 +1,6 @@
-from schedule_ai import schedule_ai
+from .schedule_ai import make_schedule, transform_meeting_transcript
 
 __all__ = [
-    "schedule_ai"
+    "make_schedule",
+    "transform_meeting_transcript"
 ]

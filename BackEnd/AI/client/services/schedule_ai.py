@@ -7,7 +7,35 @@ client = anthropic.Anthropic(
     base_url=settings.ANTHROPIC_API_URL
 )
 
-def schedule_ai(payload):
+def transform_meeting_transcript(meeting_transcript, project_id, user_id):
+    """
+    회의록을 구조화된 데이터로 변환
+    """
+    payload = {
+    "messages": [
+        {
+            "role": "user",
+            "content": f"""
+    다음 회의록을 분석해서 일정을 추출하고 스케줄 시스템에 등록해주세요.
+
+    프로젝트 ID: {project_id}
+    사용자 ID: {user_id}
+
+    회의록:
+    {meeting_transcript}
+
+    단계별로 진행해주세요:
+    1. 먼저 회의록을 분석
+    2. 구조화된 일정 데이터 생성
+    3. 각 일정에 대해 MCP 서버를 통한 스케줄 시스템에 등록
+    """
+            }
+        ]
+    }
+
+    return payload
+
+def make_schedule(payload):
     """
     MCP 서버를 통한 일정 생성
     """
@@ -19,7 +47,7 @@ def schedule_ai(payload):
             mcp_servers=[
                 {
                     "type": "url",
-                    "url": "https:///api/mcp/call",
+                    "url": "https://dev.ssafy-playcon.co.kr/api/mcp/call",
                     "name": "schedule_agent"
                 }
             ],
