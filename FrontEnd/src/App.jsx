@@ -13,9 +13,11 @@ import KonvaTest from './pages/canvas/KonvaTest.jsx';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useEffect } from 'react';
 import { initSocket } from './socket/client';
+import { useAuthStore } from './store/auth';
 
 function AppContent() {
    const location = useLocation();
+   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
    const hideNavbar =
       location.pathname === '/konva-test' ||
       location.pathname === '/login' ||
@@ -42,26 +44,34 @@ function AppContent() {
       };
    }, [isAuthPage]);
 
+   const RequireAuth = ({ children }) => {
+      const loc = useLocation();
+      if (!isAuthenticated) {
+         return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+      }
+      return children;
+   };
+
    return (
       <>
          {!hideNavbar && <Navbar />}
          <Routes>
-            <Route path="/chatlist" element={<ChatListPage />} />
-            <Route path="/chat/:projectId" element={<ChatRoom />} />
-            <Route path="/chat/:projectId/image/:imageId" element={<ChatImagePage />} />
-            <Route path="/chat/:projectId/daily" element={<PlanPage />} />
-            <Route path="/chat/:projectId/storage" element={<StoragePage />} />
-            <Route path="/daily" element={<PlanPage />} />
-            <Route path="/friend" element={<FriendPage />} />
-            <Route path="/storage" element={<StoragePage />} />
+            <Route path="/chatlist" element={<RequireAuth><ChatListPage /></RequireAuth>} />
+            <Route path="/chat/:projectId" element={<RequireAuth><ChatRoom /></RequireAuth>} />
+            <Route path="/chat/:projectId/image/:imageId" element={<RequireAuth><ChatImagePage /></RequireAuth>} />
+            <Route path="/chat/:projectId/daily" element={<RequireAuth><PlanPage /></RequireAuth>} />
+            <Route path="/chat/:projectId/storage" element={<RequireAuth><StoragePage /></RequireAuth>} />
+            <Route path="/daily" element={<RequireAuth><PlanPage /></RequireAuth>} />
+            <Route path="/friend" element={<RequireAuth><FriendPage /></RequireAuth>} />
+            <Route path="/storage" element={<RequireAuth><StoragePage /></RequireAuth>} />
             <Route path="/login" element={<Login />} />
-            <Route path="/:provider/redirect" element={<SocialCallback />} />
+            <Route path=":provider/redirect" element={<SocialCallback />} />
             <Route path="/setup-email" element={<SetupEmail />} />
             <Route path="/konva-test" element={<KonvaTest />} />
-            <Route path="/canvas" element={<KonvaTest />} />
-            <Route path="/canvas/:canvasId" element={<KonvaTest />} />
-            <Route path="/" element={<Navigate to="/chatlist" replace />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
+            <Route path="/canvas" element={<RequireAuth><KonvaTest /></RequireAuth>} />
+            <Route path="/canvas/:canvasId" element={<RequireAuth><KonvaTest /></RequireAuth>} />
+            <Route path="/" element={<Navigate to="/login" replace />} />
+            <Route path="*" element={<div style={{ padding: 24 }}>페이지를 찾을 수 없습니다.</div>} />
          </Routes>
       </>
    );
