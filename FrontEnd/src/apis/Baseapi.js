@@ -31,6 +31,7 @@ export const getAuthHeaders = () => {
 // 토큰 갱신 중복 방지를 위한 플래그
 let isRefreshing = false;
 let failedQueue = [];
+let redirectInProgress = false;
 
 const processQueue = (error, token = null) => {
    failedQueue.forEach(prom => {
@@ -93,9 +94,22 @@ api.interceptors.response.use(
             // 원래 요청 재시도 (쿠키 갱신이 되었으므로 그대로 재요청)
             return api(originalRequest);
          } catch (refreshError) {
-            // 토큰 갱신 실패 시 로그아웃
+            // 토큰 갱신 실패 시: 인증 라우트가 아닌 경우에만 /login으로 이동
             processQueue(refreshError, null);
-            window.location.href = '/login';
+            try {
+               const path = window.location?.pathname || '';
+               const isAuthRoute =
+                  path === '/' ||
+                  path === '/login' ||
+                  path === '/setup-email' ||
+                  /\/(google|kakao|naver)\/redirect$/.test(path);
+               if (!isAuthRoute && !redirectInProgress) {
+                  redirectInProgress = true;
+                  window.location.href = '/login';
+               }
+            } catch (e) {
+               /* ignore */
+            }
             return Promise.reject(refreshError);
          } finally {
             isRefreshing = false;

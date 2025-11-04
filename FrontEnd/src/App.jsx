@@ -65,12 +65,12 @@ function AppContent() {
             <Route path="/friend" element={<RequireAuth><FriendPage /></RequireAuth>} />
             <Route path="/storage" element={<RequireAuth><StoragePage /></RequireAuth>} />
             <Route path="/login" element={<Login />} />
-            <Route path=":provider/redirect" element={<SocialCallback />} />
+            <Route path="/:provider/redirect" element={<SocialCallback />} />
             <Route path="/setup-email" element={<SetupEmail />} />
             <Route path="/konva-test" element={<KonvaTest />} />
             <Route path="/canvas" element={<RequireAuth><KonvaTest /></RequireAuth>} />
             <Route path="/canvas/:canvasId" element={<RequireAuth><KonvaTest /></RequireAuth>} />
-            <Route path="/" element={<Navigate to="/login" replace />} />
+            <Route path="/" element={<Login />} />
             <Route path="*" element={<div style={{ padding: 24 }}>페이지를 찾을 수 없습니다.</div>} />
          </Routes>
       </>
