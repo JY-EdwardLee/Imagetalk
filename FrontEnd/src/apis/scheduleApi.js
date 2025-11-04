@@ -64,3 +64,22 @@ export const deleteSchedule = async schedule_id => {
    }
 };
 
+// 사용자 일정 조회 API
+export const getSchedule = async user_id => {
+   const path = `/query/users/${user_id}/schedule/`;
+   try {
+      console.debug('getSchedule: request', { path });
+      const res = await api.get(path);
+      console.debug('getSchedule: success', { path, data: res.data });
+      return res.data;
+   } catch (err) {
+      console.error('getSchedule: error', {
+         path,
+         name: err?.name,
+         message: err?.message,
+         status: err?.response?.status,
+         data: err?.response?.data,
+      });
+      throw err;
+   }
+};

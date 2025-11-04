@@ -24,7 +24,7 @@ const persistMessages = (messages) => {
       const arr = Array.isArray(messages[key]) ? messages[key] : [];
       light[key] = arr.map((m) => {
         if (m?.message_type === "IMAGE") {
-          const { content, file_url, ...rest } = m || {};
+          const { content: _content, file_url: _file_url, ...rest } = m || {};
           return { ...rest, has_image: true };
         }
         return m;
@@ -90,49 +90,6 @@ const persistChats = (chats) => {
   }
 };
 
-// 일정(plan) 저장/로드
-const loadPlans = () => {
-  try {
-    const raw = localStorage.getItem("plans");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const hasMockSet = typeof mockTitles?.has === 'function';
-      const filtered = Array.isArray(parsed)
-        ? (hasMockSet ? parsed.filter((p) => !mockTitles.has(p?.title || p?.name)) : parsed)
-        : [];
-      // migrate: memo -> description
-      const migrated = filtered.map((p) =>
-        p && typeof p === 'object'
-          ? {
-              ...p,
-              description: p.description != null ? p.description : (p.memo != null ? p.memo : ''),
-              name: p.name != null ? p.name : (p.title != null ? p.title : ''),
-            }
-          : p,
-      );
-      if (filtered.length !== parsed.length) {
-        try {
-          localStorage.setItem("plans", JSON.stringify(migrated));
-        } catch (e) {
-          console.warn("Failed to persist migrated plans", e);
-        }
-      }
-      return migrated;
-    }
-  } catch (e) {
-    console.warn("Failed to load plans from localStorage", e);
-  }
-  // 기본값: 빈 배열
-  return [];
-};
-
-const persistPlans = (plans) => {
-  try {
-    localStorage.setItem("plans", JSON.stringify(plans));
-  } catch (e) {
-    console.warn("Failed to persist plans to localStorage", e);
-  }
-};
 
 export const useChatStore = create((set, get) => ({
   // 채팅 목록: localStorage에서 로드 (없으면 기본 더미 데이터)
@@ -141,8 +98,7 @@ export const useChatStore = create((set, get) => ({
   messages: loadMessages(),
   // 보관함 이미지 저장소
   storageImages: loadStorageImages(),
-  // 일정 저장소: 전역/방별 혼합 리스트 [{ id, title, start, end, time?, project_id|null }]
-  plans: loadPlans(),
+  
 
   // 프로젝트(채널) 추가. 이미 동일 이름이 있으면 기존 것을 반환
   addProjectChat: ({ name, id }) => {
@@ -341,42 +297,7 @@ export const useChatStore = create((set, get) => ({
     persistStorageImages(nextStorage);
   },
 
-  // 일정 관련 액션
-  addPlan: (plan) => {
-    // plan: { title, start, end, time?, project_id|null }
-    const { plans } = get();
-    const newItem = { id: Date.now(), ...plan };
-    const next = [...plans, newItem];
-    set({ plans: next });
-    persistPlans(next);
-    return newItem;
-  },
-
-  // 일정 수정 액션
-  updatePlan: (id, patch) => {
-    const { plans } = get();
-    const next = plans.map((p) =>
-      p.id === id ? { ...p, ...patch, id: p.id } : p,
-    );
-    set({ plans: next });
-    persistPlans(next);
-  },
-
-  removePlan: (id) => {
-    const { plans } = get();
-    const next = plans.filter((p) => p.id !== id);
-    set({ plans: next });
-    persistPlans(next);
-  },
-
-  getPlansByProject: (projectId) => {
-    const { plans } = get();
-    if (!projectId) return plans;
-    const pid = Number(projectId);
-    return plans.filter(
-      (p) => p.project_id === null || Number(p.project_id) === pid,
-    );
-  },
+  
 
   // 로컬스토리지에서 채팅방 목록을 다시 불러와 스토어에 반영 (페이지 입장 시 동기화 용도)
   hydrateChats: () => {
