@@ -17,7 +17,7 @@ from schema.request import (
     VerifyTokenRequest
 )
 from schema.response import (
-    UserResponse, 
+    UserResponse,
     LoginResponse,
     TokenRefreshResponse,
     SearchUserResponse,

@@ -1,0 +1,17 @@
+from fastapi import HTTPException, APIRouter, Depends
+
+from repository.media import MediaRepository
+from schema.response import MediaFileResponse
+
+router = APIRouter(prefix="/medias")
+
+
+@router.get("{media_id}")
+def get_media_handler(
+        media_id: int,
+        media_repo: MediaRepository = Depends(MediaRepository)
+) -> MediaFileResponse:
+    media = media_repo.get_media_by_media_id(media_id)
+    if media:
+        return MediaFileResponse.model_validate(media)
+    raise HTTPException(status_code=404, detail="Media Not Found")

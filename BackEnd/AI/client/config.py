@@ -7,6 +7,7 @@ class Settings(BaseSettings):
         case_sensitive=True,
     )
 
-    OPENAI_API_KEY: str
+    GMS_API_KEY: str
+    ANTHROPIC_API_URL: str
 
 settings = Settings()

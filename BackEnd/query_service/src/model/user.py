@@ -1,0 +1,80 @@
+import enum
+from typing import List
+
+from sqlalchemy import Column, Integer, String, ForeignKey, BigInteger, DateTime, Enum, func, Boolean
+from sqlalchemy.orm import relationship, backref
+
+from .base import Base
+from .friend import FriendStatus
+from .project import Project
+from .schedule import Schedule # Schedule이 relationship 전에 메모리에 먼저 로드되도록 import
+
+
+class SocialProvider(str, enum.Enum):
+    """소셜 로그인 제공자"""
+    google = "google"
+    kakao = "kakao"
+    naver = "naver"
+
+class User(Base):
+    """사용자 모델"""
+
+    __tablename__ = "users"
+
+    user_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    email = Column(String(100), nullable=False, unique=True)
+    name = Column(String(50), nullable=False)
+    nickname = Column(String(50), nullable=False)
+    language = Column(String(50), nullable=False)
+    profile_image = Column(String(255), nullable=True)
+    created_at = Column(DateTime, default=func.now())
+    updated_at = Column(DateTime, default=func.now(), onupdate=func.now())
+    social_provider = Column(Enum(SocialProvider), nullable=False)
+    social_id = Column(String(100), nullable=False)  # 소셜 제공자의 고유 ID
+    is_deleted = Column(Boolean, default=False)
+
+    # 친구 요청 내가 보낸 것
+    friend_requests_sent = relationship(
+        "Friend",
+        foreign_keys="[Friend.requester_id]",
+        backref=backref("requester", lazy="selectin"),
+        lazy="selectin",
+        cascade="all, delete-orphan"
+    )
+
+    # 친구 요청 내가 받은 것
+    friend_requests_received = relationship(
+        "Friend",
+        foreign_keys="[Friend.receiver_id]",
+        backref=backref("receiver", lazy="selectin"),
+        lazy="selectin",
+        cascade="all, delete-orphan"
+    )
+
+    # 실제 친구 관계 (ACCEPTED 상태인 친구들만)
+    @property
+    def friends(self) -> List["User"]:
+        return [
+            f.receiver for f in self.friend_requests_sent if f.status == FriendStatus.ACCEPTED
+        ] + [
+            f.requester for f in self.friend_requests_received if f.status == FriendStatus.ACCEPTED
+        ]
+
+    project_memberships = relationship(
+        "ProjectMember",
+        backref="user",
+        lazy="selectin",  # 또는 "joined"
+        cascade="all, delete-orphan"
+    )
+
+    @property
+    def projects(self) -> List[Project]:
+        return [pm.project for pm in self.project_memberships if pm.project is not None]
+
+
+    schedules = relationship(
+        "Schedule",
+        backref="user",
+        lazy="selectin",
+    )
+
