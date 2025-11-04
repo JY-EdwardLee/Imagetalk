@@ -1,8 +1,9 @@
 # app/models/memory.py
 from datetime import datetime
+from typing import List
 from sqlalchemy import (
     String, Integer, DateTime,
-    Enum, Boolean, List
+    Enum, Boolean
     )
 from sqlalchemy.sql import func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -33,8 +34,8 @@ class Schedule(Base):
 
 class ScheduleAttendee(Base):
     __tablename__ = "schedule_attendee"
-    schedule_id : Mapped[int] = mapped_column(Integer, ForeignKey("schedule.id", ondelete="CASCADE"), primary_key=True)
-    user_id : Mapped[int] = mapped_column(Integer, ForeignKey("user.id", ondelete="CASCADE"), primary_key=True)
+    schedule_id : Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id : Mapped[int] = mapped_column(Integer, primary_key=True)
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
 
