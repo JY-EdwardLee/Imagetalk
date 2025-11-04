@@ -21,6 +21,7 @@ def create_schedule_metadata(request_message: RequestMessage) -> ProduceMessage:
             name=request_message.name,
             description=request_message.description,
             color=request_message.color,
+            attendees=request_message.attendees,
             start_date=request_message.start_date,
             end_date=request_message.end_date,
             created_at=current_time,
@@ -68,6 +69,7 @@ def create_update_request(schedule_id: int, request_message: RequestMessage) -> 
             name=request_message.name,
             description=request_message.description,
             color=request_message.color,
+            attendees=request_message.attendees,
             start_date=request_message.start_date,
             end_date=request_message.end_date,
             user_id=request_message.user_id
@@ -95,6 +97,7 @@ def create_schedule_update_metadata(update_request_message: UpdateRequestMessage
             name=update_request_message.name,
             description=update_request_message.description,
             color=update_request_message.color,
+            attendees=update_request_message.attendees,
             start_date=update_request_message.start_date,
             end_date=update_request_message.end_date,
             updated_at=current_time,
