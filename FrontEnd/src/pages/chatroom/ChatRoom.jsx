@@ -13,8 +13,15 @@ import { getSocket } from '../../socket/client';
 
 const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
 const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || SOCKET_URL;
+const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || SOCKET_URL;
 
 const withSlash = s => (s?.endsWith('/') ? s : `${s}/`);
+const buildImageUrl = (userId, fileName) => {
+   const base = withSlash(MEDIA_BASE);
+   const uid = Number(userId);
+   if (!Number.isFinite(uid) || !fileName) return null;
+   return `${base}media/${uid}/${fileName}`;
+};
 
 const EMPTY_MESSAGES = [];
 
@@ -390,9 +397,14 @@ const ChatRoom = () => {
                }
                const data = await res.json();
                const list = Array.isArray(data?.messages) ? data.messages : [];
-               const normalized = list.map(m =>
-                  m?.message_type === 'IMAGE' ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content } : m,
-               );
+               const normalized = list.map(m => {
+                  if (m?.message_type === 'IMAGE') {
+                     const fileName = m?.media?.file_name || m?.content || m?.media?.file_url;
+                     const url = buildImageUrl(m?.sender_id, fileName) || m?.file_url || m?.content;
+                     return { ...m, file_url: url };
+                  }
+                  return m;
+               });
                const state = useChatStore.getState();
                state.ensureMessages(pid);
                const existing = state.messages[String(pid)] || [];
@@ -462,6 +474,30 @@ const ChatRoom = () => {
       };
       socket.on('image_processing', onImageProcessing);
       socket.on('canvas_update', onCanvasUpdate);
+      const onImageComplete = data => {
+         try {
+            const key = String(roomKey || pid);
+            if (!key) return;
+            const url = buildImageUrl(data?.user_id, data?.content) || data?.file_url || data?.content;
+            const normalized = {
+               message_id: data?.message_id ?? Date.now(),
+               project_id: key,
+               sender_id: data?.user_id,
+               content: url,
+               message_type: 'IMAGE',
+               canvas_id: data?.canvas_id ?? null,
+               file_url: url,
+               created_at: data?.timestamp,
+               updated_at: data?.timestamp,
+            };
+            const st = useChatStore.getState();
+            st.ensureMessages(key);
+            st.addMessage(key, normalized);
+         } catch (e) {
+            console.warn('[image_complete handler error]', e);
+         }
+      };
+      socket.on('image_complete', onImageComplete);
 
       // Fallback listener: when server omits room_id, append to current room
       const onChatMessage = data => {
@@ -470,14 +506,18 @@ const ChatRoom = () => {
             if (data.room_id != null) return; // let global handler process
             const key = String(roomKey || pid);
             if (!key) return;
+            const url =
+               data.message_type === 'IMAGE'
+                  ? buildImageUrl(data.user_id, data.content) || data.file_url || data.content
+                  : data.content;
             const normalized = {
                message_id: data?.message_id ?? Date.now(),
                project_id: key,
                sender_id: data.user_id,
-               content: data.content,
+               content: url,
                message_type: data.message_type,
                canvas_id: data.canvas_id ?? null,
-               file_url: data.message_type === 'IMAGE' ? (data.file_url || data.content) : undefined,
+               file_url: data.message_type === 'IMAGE' ? url : undefined,
                created_at: data.timestamp,
                updated_at: data.timestamp,
             };
@@ -519,6 +559,7 @@ const ChatRoom = () => {
          socket.off('disconnect', onDisconnect);
          socket.off('image_processing', onImageProcessing);
          socket.off('canvas_update', onCanvasUpdate);
+         socket.off('image_complete', onImageComplete);
          socket.off('chat_message', onChatMessage);
          try {
             if (roomKey) {
@@ -529,7 +570,6 @@ const ChatRoom = () => {
          }
          socketRef.current = null;
       };
-
    }, [roomKey, isDM, pid, dmProjectId, myUserId]);
 
    const openImage = async msg => {
@@ -567,9 +607,7 @@ const ChatRoom = () => {
             });
             if (res.ok) {
                const data = await res.json();
-               const newCanvasId = Number(
-                  data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id,
-               );
+               const newCanvasId = Number(data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id);
                if (Number.isFinite(newCanvasId)) {
                   console.log('[nav] to new canvas', newCanvasId);
                   navigate(`/canvas/${newCanvasId}`);
