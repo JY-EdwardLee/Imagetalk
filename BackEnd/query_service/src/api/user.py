@@ -1,8 +1,10 @@
 from fastapi import HTTPException, APIRouter, Depends
 
+from model.friend import FriendStatus
 from model.user import User
 from repository.user import UserRepository
-from schema.response import UserResponse, UserWithFriendsResponse, UserProjectsResponse, UserSchedulesResponse
+from schema.response import UserResponse, UserWithFriendsResponse, UserProjectsResponse, UserSchedulesResponse, \
+    UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse
 
 router = APIRouter(prefix="/users")
 
@@ -52,3 +54,45 @@ def get_user_schedules_handler(
     if user:
         return UserSchedulesResponse.model_validate(user)
     raise HTTPException(status_code=404, detail="User Not Found")
+
+
+@router.get("/{user_id}/friend-requests/received", status_code=200)
+def get_user_received_friends_requests_handler(
+    user_id: int,
+    user_repo: UserRepository = Depends(UserRepository),
+) -> UserReceivedFriendRequestsResponse:
+    user: User | None = user_repo.get_user_by_id(user_id=user_id)
+
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    pending_requests = [
+        f for f in user.friend_requests_received
+        if f.status == FriendStatus.PENDING
+    ]
+
+    return UserReceivedFriendRequestsResponse.model_validate({
+            "user_id": user.user_id,
+            "received_requests": pending_requests,
+    })
+
+@router.get("/{user_id}/friend-requests/requested", status_code=200)
+def get_user_requested_friend_requests_handler(
+        user_id: int,
+        user_repo: UserRepository = Depends(UserRepository),
+) -> UserRequestedFriendRequestsResponse:
+    user: User | None = user_repo.get_user_by_id(user_id=user_id)
+
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    pending_requests = [
+        f for f in user.friend_requests_sent
+        if f.status == FriendStatus.PENDING
+    ]
+
+    return UserRequestedFriendRequestsResponse.model_validate({
+        "user_id": user.user_id,
+        "requested_requests": pending_requests,
+    })
+

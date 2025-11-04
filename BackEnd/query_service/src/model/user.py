@@ -60,6 +60,15 @@ class User(Base):
             f.requester for f in self.friend_requests_received if f.status == FriendStatus.ACCEPTED
         ]
 
+    @property
+    def sent_requests(self) -> list["User"]:
+        return [f.receiver for f in self.friend_requests_sent if f.status == FriendStatus.PENDING]
+
+    @property
+    def received_requests(self) -> list["User"]:
+        return [f.requester for f in self.friend_requests_received if f.status == FriendStatus.PENDING]
+
+
     project_memberships = relationship(
         "ProjectMember",
         backref="user",

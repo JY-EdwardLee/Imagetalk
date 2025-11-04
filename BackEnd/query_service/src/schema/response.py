@@ -1,5 +1,6 @@
+from dataclasses import Field
 from datetime import datetime
-from typing import List
+from typing import List, Optional, Dict
 
 from pydantic import BaseModel, ConfigDict
 
@@ -17,7 +18,7 @@ class UserResponse(BaseModel):
     name: str
     nickname: str
     language: str
-    profile_image: str | None
+    profile_image: str | None = None
     social_provider: str
 
     model_config = ConfigDict(from_attributes=True)
@@ -38,7 +39,7 @@ class ProjectResponse(BaseModel):
     is_private: bool
     max_members: int
     owner_id: int
-    invite_url: str | None
+    invite_url: str | None = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -51,18 +52,42 @@ class UserProjectsResponse(BaseModel):
 
 
 class ScheduleResponse(BaseModel):
-    id: int
+    id: int | None = None
+    project_id: int | None = None
+    user_id: int | None = None
+    name: str | None = None
+    color: str | None = None
+    description: str | None = None
+    start_date: datetime | None = None
+    end_date: datetime | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ProjectSchedulesResponse(BaseModel):
     project_id: int
+    schedules: List[ScheduleResponse] | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ScheduleAttendeeResponse(BaseModel):
+    schedule_id: int
     user_id: int
-    name: str
-    color: str
-    description: str | None
-    start_date: datetime
-    end_date: datetime
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ScheduleWithAttendeesResponse(ScheduleResponse):
+    attendees: List[UserResponse] | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 
 
 class UserSchedulesResponse(BaseModel):
@@ -83,8 +108,43 @@ class FriendResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class FriendWithUserInfoResponse(BaseModel):
+    user_id: int
+    name: str
+    profile_image: str | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ReceivedFriendRequestResponse(BaseModel):
+    friend_id: int
+    requester: FriendWithUserInfoResponse
+    status: FriendStatus
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserReceivedFriendRequestsResponse(BaseModel):
+    user_id: int
+    received_requests: List[ReceivedFriendRequestResponse]
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RequestedFriendRequestResponse(BaseModel):
+    friend_id: int
+    receiver: FriendWithUserInfoResponse
+    status: FriendStatus
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserRequestedFriendRequestsResponse(BaseModel):
+    user_id: int
+    requested_requests: List[RequestedFriendRequestResponse]
+    model_config = ConfigDict(from_attributes=True)
+
+
 class ProjectMemberResponse(BaseModel):
-    user: UserResponse | None
+    user: UserResponse | None = None
     project_member_id: int
     project_id: int
     user_id: int
@@ -109,20 +169,25 @@ class MediaFileResponse(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
-    tag: str | None
+    tag: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+class MediaFileWithCanvasRoomResponse(MediaFileResponse):
+    canvas_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class MessageResponse(BaseModel):
-    user: UserResponse | None
-    media: MediaFileResponse | None
+    user: UserResponse | None = None
+    media: MediaFileResponse | None = None
     message_id: int
     project_id: int
     sender_id: int
     content: str
     message_type: MessageType
-    reply_to: int | None
+    reply_to: int | None = None
     is_deleted: bool
     is_updated: bool
     created_at: datetime
@@ -137,3 +202,75 @@ class ProjectMessagesResponse(BaseModel):
     messages: List[MessageResponse]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CanvasRoomResponse(BaseModel):
+    """캔버스 방 응답 스키마"""
+    canvas_id: int
+    media_id: int
+    project_id: int
+    creator_id: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LayerResponse(CanvasRoomResponse):
+    """레이어 응답 스키마"""
+    canvas_layer_id: int
+    canvas_id: int
+    user_id: int
+    layer_name: str
+    is_visible: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LayerObjectResponse(BaseModel):
+    """레이어 객체 응답 스키마"""
+    canvas_layer_object_id: int | None = None
+    canvas_layer_id: int | None = None
+    object_type: str | None = None
+    x: Optional[int] = None
+    y: Optional[int] = None
+    points: Optional[List[Dict[str, int]]] = None
+    fill: Optional[str] = None
+    stroke: Optional[str] = None
+    radius: Optional[int] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    z_index: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LayerCommentsResponse(BaseModel):
+    layer_comment_id: int
+    canvas_layer_id: int
+    x: int
+    y: int
+    creator_id: int
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LayerWithObjectsANDCommentsResponse(BaseModel):
+    canvas_layer_id: int
+    created_at: datetime
+    updated_at: datetime | None = None
+    objects : List[LayerObjectResponse] | None = None
+    comments: List[LayerCommentsResponse] | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CanvasRoomWithLayersResponse(CanvasRoomResponse):
+    layers: List[LayerWithObjectsANDCommentsResponse] | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
