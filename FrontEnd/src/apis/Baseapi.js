@@ -24,8 +24,8 @@ export const tokenManager = {
 };
 
 export const getAuthHeaders = () => {
-  // 쿠키 기반 인증만 사용
-  return {};
+   // 쿠키 기반 인증만 사용
+   return {};
 };
 
 // 토큰 갱신 중복 방지를 위한 플래그
@@ -82,11 +82,7 @@ api.interceptors.response.use(
 
          try {
             // 쿠키 기반 토큰 갱신 요청 (응답으로 토큰을 저장하지 않음)
-            await axios.post(
-               `${API_BASE_URL}/auth/refresh`,
-               {},
-               { withCredentials: true },
-            );
+            await axios.post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true });
 
             // 대기 중인 요청들 처리
             processQueue(null, null);
