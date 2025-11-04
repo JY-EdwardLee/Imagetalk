@@ -1,12 +1,14 @@
 // 일정 페이지
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import RcCalendar from "../../components/Calendar"; // react-calendar 래퍼 import
 import DailyPlanList from "./DailyPlanList";
 import PlanTab from "./PlanTab";
 import { useChatStore } from "../../store/chatStore";
+import { useScheduleStore } from "../../store/scheduleStore";
 import { useUserStore } from "../../store/userStore";
 import "./PlanPage.css";
+import { getSchedule } from "../../apis/scheduleApi";
 
 const fmt = (d) => {
   try {
@@ -29,7 +31,8 @@ const PlanPage = () => {
     pid ? s.chats.find((c) => c.id === pid) : null,
   );
   const me = useUserStore((s) => s.me);
-  const myUserId = me?.id;
+  const myUserId = me?.user_id;
+  const mergeFromApi = useScheduleStore((s) => s.mergeFromApi);
   const participants = useMemo(() => {
     if (!pid) return [];
     if (chat?.type === "dm") {
@@ -43,14 +46,14 @@ const PlanPage = () => {
       { id: 2, name: "이작가" },
       { id: 3, name: "박작가" },
     ];
-  }, [pid, chat?.type, chat?.name, me?.id, me?.name, myUserId]);
+  }, [pid, chat?.type, chat?.name, me?.name, myUserId]);
   // 전역 plans에서 방별로 스코프
-  const plans = useChatStore((s) => s.plans);
+  const schedules = useScheduleStore((s) => s.schedules);
   const scopedPlans = useMemo(() => {
-    if (!pid) return plans; // 글로벌 경로(/daily): 전체 표시
+    if (!pid) return schedules; // 글로벌 경로(/daily): 전체 표시
     // 방 경로(/chat/:projectId/daily): 해당 방의 일정만 표시 (전역 일정 제외)
-    return plans.filter((p) => Number(p.project_id) === pid);
-  }, [plans, pid]);
+    return schedules.filter((p) => Number(p.project_id) === pid);
+  }, [schedules, pid]);
 
   // activeTab에 따른 최종 표시 목록
   const viewPlans = useMemo(() => {
@@ -89,6 +92,21 @@ const PlanPage = () => {
     const key = fmt(value);
     return viewPlans.filter((p) => key >= p.start && key <= p.end);
   }, [value, viewPlans]);
+
+  // 최초 진입/사용자 변경 시 일정 조회 후 스토어 병합
+  useEffect(() => {
+    const uid = Number(myUserId);
+    if (!Number.isInteger(uid)) return;
+    (async () => {
+      try {
+        const res = await getSchedule(uid);
+        const list = Array.isArray(res?.schedules) ? res.schedules : [];
+        mergeFromApi(list);
+      } catch (e) {
+        console.debug("getSchedule failed", e);
+      }
+    })();
+  }, [myUserId, mergeFromApi]);
 
   // 캘린더 타일에 카운트/연속 색상 띠 렌더링
   const tileContent = ({ date, view }) => {

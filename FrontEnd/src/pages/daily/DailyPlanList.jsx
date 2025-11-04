@@ -1,13 +1,13 @@
 // 하루 일정 리스트
 import { useState } from 'react';
-import { useChatStore } from '../../store/chatStore';
+import { useScheduleStore } from '../../store/scheduleStore';
 import { useUserStore } from '../../store/userStore';
 import DailyPlan from './DailyPlan';
 import PlanAddButton from './PlanAddButton';
 import PlanCreateModal from './PlanCreateModal';
 import PlanDetailModal from './PlanDetailModal';
 import './DailyPlanList.css';
-import { createSchedule, updateSchedule, deleteSchedule } from '../../apis/scheduleApi';
+ 
 
 const formatHeader = date => {
    try {
@@ -27,9 +27,9 @@ const DailyPlanList = ({ date, items = [], projectId = null, participants = [], 
    const [detailOpen, setDetailOpen] = useState(false);
    const [editOpen, setEditOpen] = useState(false);
    const [selected, setSelected] = useState(null);
-   const addPlan = useChatStore(s => s.addPlan);
-   const updatePlan = useChatStore(s => s.updatePlan);
-   const removePlan = useChatStore(s => s.removePlan);
+   const createScheduleRemote = useScheduleStore(s => s.createScheduleRemote);
+   const updateScheduleRemote = useScheduleStore(s => s.updateScheduleRemote);
+   const deleteScheduleRemote = useScheduleStore(s => s.deleteScheduleRemote);
 
    const handleSubmit = async ({ name, startDate, startTime, endDate, endTime, assigned_to, description, color }) => {
       // 기본값 처리: 날짜가 비어 있으면 현재 선택된 date를 사용
@@ -90,8 +90,7 @@ const DailyPlanList = ({ date, items = [], projectId = null, participants = [], 
             alert('사용자 정보를 불러오지 못했습니다.');
             return;
          }
-         await createSchedule(req);
-         addPlan(payload);
+         await createScheduleRemote(req);
          setOpen(false);
       } catch (e) {
          alert(e?.message || '일정 생성 실패');
@@ -152,9 +151,8 @@ const DailyPlanList = ({ date, items = [], projectId = null, participants = [], 
                alert('담당자 정보를 확인할 수 없습니다.');
                return;
             }
-            await updateSchedule(backendId, req);
+            await updateScheduleRemote(backendId, req, id || selected.id);
          }
-         updatePlan(id || selected.id, patch);
          setEditOpen(false);
          setDetailOpen(false);
       } catch (e) {
@@ -201,9 +199,8 @@ const DailyPlanList = ({ date, items = [], projectId = null, participants = [], 
                   try {
                      const backendId = selected?.schedule_id ?? selected?.id_backend;
                      if (backendId != null) {
-                        await deleteSchedule(backendId);
+                        await deleteScheduleRemote(backendId, selected.id);
                      }
-                     removePlan(selected.id);
                      setDetailOpen(false);
                   } catch (e) {
                      alert(e?.message || '일정 삭제 실패');

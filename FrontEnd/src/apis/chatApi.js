@@ -1,14 +1,47 @@
-// Chat REST API module
-// Base URL uses VITE_API_BASE_URL (e.g., https://dev.ssafy-playcon.co.kr/api)
+// Chat REST API module (axios-based)
+// Uses shared axios instance configured in Baseapi.js
+import api from './Baseapi';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '';
-const withSlash = (s) => (s && s.endsWith('/') ? s : `${s || ''}/`);
+export async function getMessages(projectId) {
+  const pid = Number(projectId);
+  if (!Number.isFinite(pid)) throw new Error('getMessages requires valid projectId');
+  const res = await api.get(`/chat/projects/${pid}/messages`);
+  return res.data;
+}
 
+export async function getMembers(projectId) {
+  const pid = Number(projectId);
+  if (!Number.isFinite(pid)) throw new Error('getMembers requires valid projectId');
+  const res = await api.get(`/chat/projects/${pid}/members`);
+  return res.data;
+}
+
+export async function ensureDirectChat(myUserId, friendId) {
+  const uid = Number(myUserId);
+  const fid = Number(friendId);
+  if (!Number.isFinite(uid) || !Number.isFinite(fid)) throw new Error('ensureDirectChat requires user ids');
+  const res = await api.post(`/chat/direct-chat`, null, { params: { user_id: uid, friend_id: fid } });
+  return res.data;
+}
+
+export async function listMyProjects(myUserId) {
+  const uid = Number(myUserId);
+  if (!Number.isFinite(uid)) throw new Error('listMyProjects requires valid user id');
+  const res = await api.get(`/chat/projects/${uid}`);
+  return res.data;
+}
+
+// Backward-compatible alias for legacy code
 export async function fetchProjects(user_id) {
-  if (user_id == null) throw new Error('fetchProjects requires user_id');
-  const url = `${withSlash(API_BASE)}chat/projects/${Number(user_id)}`;
-  const res = await fetch(url, { credentials: 'include' });
-  if (!res.ok) throw new Error(`fetchProjects failed: ${res.status}`);
-  return res.json();
+  return listMyProjects(user_id);
+}
+
+export async function createCanvas({ userId, mediaId, projectId }) {
+  const uid = Number(userId);
+  const mid = Number(mediaId);
+  const pid = Number(projectId);
+  if (!Number.isFinite(uid) || !Number.isFinite(mid) || !Number.isFinite(pid)) throw new Error('createCanvas requires userId, mediaId, projectId');
+  const res = await api.post(`/canvas/create`, { media_id: mid, project_id: pid }, { params: { user_id: uid } });
+  return res.data;
 }
 

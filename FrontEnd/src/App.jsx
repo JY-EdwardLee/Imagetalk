@@ -20,6 +20,9 @@ function AppContent() {
    const isAuthenticated = useAuthStore(s => s.isAuthenticated);
    const loginModalOpen = useAuthStore(s => s.loginModalOpen);
    const setLoginModalOpen = useAuthStore(s => s.setLoginModalOpen);
+   const initialized = useAuthStore(s => s.initialized);
+   const loading = useAuthStore(s => s.loading);
+   const bootstrap = useAuthStore(s => s.bootstrap);
    const hideNavbar =
       location.pathname === '/konva-test' ||
       location.pathname === '/canvas' ||
@@ -30,6 +33,9 @@ function AppContent() {
       location.pathname === '/login' || location.pathname.includes('/redirect') || location.pathname === '/setup-email';
 
    useEffect(() => {
+      if (!initialized) {
+         bootstrap();
+      }
       if (!isAuthPage) {
          // 소켓 초기화 (전역 싱글톤)
          initSocket({});
@@ -43,14 +49,24 @@ function AppContent() {
             // 필요 시 특정 페이지에서 leave_room/leave_direct_chat 처리
          }
       };
-   }, [isAuthPage]);
+   }, [isAuthPage, initialized, bootstrap]);
 
    const RequireAuth = ({ children }) => {
+<<<<<<< HEAD
       // TEMP: 디자인/프리뷰를 위해 인증 없이 접근 허용
       // const loc = useLocation();
       // if (!isAuthenticated) {
       //    return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
       // }
+=======
+      const loc = useLocation();
+      if (!initialized || loading) {
+         return <div />;
+      }
+      if (!isAuthenticated) {
+         return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+      }
+>>>>>>> bebcb1650002212978aa93e9b407dcf02f6d23a8
       return children;
    };
 
