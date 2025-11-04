@@ -50,6 +50,19 @@ export const refreshToken = async () => {
 };
 
 /**
+ * 임시 로그인: 이메일만으로 로그인
+ */
+export const emailLogin = async (email) => {
+  try {
+    const { data } = await api.post('/auth/login', { email });
+    return data;
+  } catch (error) {
+    console.error('임시 로그인 API 오류:', error);
+    throw error;
+  }
+};
+
+/**
  * 현재 사용자 정보 조회
  */
 export const getCurrentUser = async () => {
