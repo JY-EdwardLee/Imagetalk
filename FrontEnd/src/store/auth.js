@@ -8,13 +8,13 @@ export const useAuthStore = create(set => ({
    loading: false,
    initialized: false,
    error: null,
-   redirectPath: '/chatlist',
+   redirectPath: '/',
    loginModalOpen: false,
    setAuthenticated: v => set({ isAuthenticated: v }),
    setUser: u => set({ user: u }),
    setLoading: v => set({ loading: v }),
    setError: e => set({ error: e }),
-   setRedirectPath: p => set({ redirectPath: p || '/chatlist' }),
+   setRedirectPath: p => set({ redirectPath: p || '/' }),
    setLoginModalOpen: v => set({ loginModalOpen: !!v }),
    bootstrap: async () => {
       set({ loading: true });

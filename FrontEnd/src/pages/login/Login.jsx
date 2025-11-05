@@ -30,7 +30,7 @@ export default function Login() {
          .join('');
 
       sessionStorage.setItem('oauth_state_google', state);
-      setRedirectPath('/chatlist');
+      setRedirectPath('/');
       setLoading(true);
 
       const params = new URLSearchParams({
@@ -54,7 +54,7 @@ export default function Login() {
          .map(b => b.toString(16).padStart(2, '0'))
          .join('');
       sessionStorage.setItem('oauth_state_kakao', state);
-      setRedirectPath('/chatlist');
+      setRedirectPath('/');
       setLoading(true);
       const params = new URLSearchParams({
          client_id: clientId,
@@ -72,7 +72,7 @@ export default function Login() {
          .map(b => b.toString(16).padStart(2, '0'))
          .join('');
       sessionStorage.setItem('oauth_state_naver', state);
-      setRedirectPath('/chatlist');
+      setRedirectPath('/');
       setLoading(true);
       const params = new URLSearchParams({
          response_type: 'code',
@@ -102,7 +102,7 @@ export default function Login() {
             } catch { void 0; }
          }
          setAuthenticated(true);
-         navigate('/chatlist', { replace: true });
+         navigate('/', { replace: true });
       } catch (e) {
          setErr(e?.response?.data?.detail || '임시 로그인에 실패했습니다.');
       } finally {
