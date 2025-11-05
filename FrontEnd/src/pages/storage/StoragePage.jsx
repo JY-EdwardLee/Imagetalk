@@ -15,19 +15,21 @@ const StoragePage = () => {
   const [query, setQuery] = useState("");
   const [topTab, setTopTab] = useState("ALL"); // ALL | MINE | BOOKMARK
   const [chatFilter, setChatFilter] = useState("all"); // all | project | dm
-  const [selectedPid, setSelectedPid] = useState(null);
+  const [selectedPids, setSelectedPids] = useState([]); // multi-select when not in project route
 
-  const effectivePid =
-    pid != null
-      ? Number(pid)
-      : selectedPid != null
-        ? Number(selectedPid)
-        : null;
+  // If route has pid, that takes precedence; otherwise use multi-selected list
+  const effectivePids = useMemo(() => {
+    if (pid != null) return [Number(pid)];
+    const unique = Array.from(new Set((selectedPids || []).map(Number).filter(Number.isFinite)));
+    return unique;
+  }, [pid, selectedPids]);
 
   const filtered = useMemo(() => {
-    let base = effectivePid
-      ? images.filter((img) => Number(img.project_id) === effectivePid)
-      : images;
+    let base = images;
+    if (effectivePids.length > 0) {
+      const set = new Set(effectivePids.map(Number));
+      base = base.filter((img) => set.has(Number(img.project_id)));
+    }
 
     if (topTab === "MINE") {
       base = base.filter((img) => Number(img.sender_id) === Number(me?.user_id));
@@ -45,7 +47,7 @@ const StoragePage = () => {
           .toLowerCase()
           .includes(q),
     );
-  }, [images, query, effectivePid, topTab, me?.user_id]);
+  }, [images, query, effectivePids, topTab, me?.user_id]);
 
   return (
     <div className="storage-page">
@@ -77,10 +79,14 @@ const StoragePage = () => {
             : ""}
           보관함
         </h2>
+      </div>
+
+      {/* search bar above filter chips (content column) */}
+      <div className="storage-search">
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="검색: 해시태그 또는 프로젝트 이름"
+          placeholder="해시태그나 프로젝트 이름을 검색해보세요."
           className="search-input"
         />
       </div>
@@ -104,8 +110,8 @@ const StoragePage = () => {
       {!pid && (
         <div className="storage-chatbar">
           <button
-            onClick={() => setSelectedPid(null)}
-            className={`chat-btn ${!effectivePid ? "is-active" : ""}`}
+            onClick={() => setSelectedPids([])}
+            className={`chat-btn ${effectivePids.length === 0 ? "is-active" : ""}`}
           >
             전체 채팅방
           </button>
@@ -120,8 +126,15 @@ const StoragePage = () => {
             .map((c) => (
               <button
                 key={c.id}
-                onClick={() => setSelectedPid(c.id)}
-                className={`chat-btn ${effectivePid === Number(c.id) ? "is-active" : ""}`}
+                onClick={() => {
+                  setSelectedPids((prev) => {
+                    const idNum = Number(c.id);
+                    const set = new Set(prev.map(Number));
+                    if (set.has(idNum)) set.delete(idNum); else set.add(idNum);
+                    return Array.from(set);
+                  });
+                }}
+                className={`chat-btn ${effectivePids.includes(Number(c.id)) ? "is-active" : ""}`}
               >
                 {c.name}
               </button>
