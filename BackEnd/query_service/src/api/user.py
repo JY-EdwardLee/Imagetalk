@@ -24,7 +24,7 @@ def get_user_handler(
         return UserResponse.model_validate(user)
     raise HTTPException(status_code=404, detail="User Not Found")
 
-@router.get("/{user_id}/with-friends", status_code=200)
+@router.get("/{user_id}/friends", status_code=200)
 def get_user_with_friends_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
