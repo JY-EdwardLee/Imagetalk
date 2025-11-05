@@ -1,5 +1,5 @@
 // 친구페이지 & 마이페이지
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useChatStore } from '../../store/chatStore';
 import { useUserStore } from '../../store/userStore';
@@ -10,7 +10,8 @@ import AddFriendModal from './AddFriendModal';
 import FriendAlarm from './FriendAlarm';
 import ProfileDetailModal from './ProfileDetailModal';
 import './FriendPage.css';
-import { getUserById, updateCurrentUser, deleteCurrentUser, logout as apiLogout } from '../../apis/authApi';
+import { userApi } from '../../apis/totalGetApi.js';
+import { updateCurrentUser, deleteCurrentUser, logout as apiLogout } from '../../apis/authApi.js';
 import { useAuthStore } from '../../store/auth';
 import { getFriendList, requestFriend, deleteFriend as apiDeleteFriend } from '../../apis/friendApi';
 
@@ -32,7 +33,7 @@ const FriendPage = () => {
    const [friends, setFriendsLocal] = useState(storeFriends);
 
    // friends API 응답을 평탄화하여 사용자 객체에 friend_id를 주입
-   const flattenFriend = (item) => {
+   const flattenFriend = useCallback((item) => {
       if (!item) return null;
       // 이미 평탄화된 형태
       if ((item.user_id ?? item.id) && item.friend_id != null) return item;
@@ -64,7 +65,7 @@ const FriendPage = () => {
          };
       }
       return userObj ? { ...userObj, friend_id: fid } : null;
-   };
+   }, [me?.user_id]);
 
    // 친구 목록 새로고침 함수 (알림 수락/거절 후 재사용)
    const refreshFriends = async () => {
@@ -101,7 +102,7 @@ const FriendPage = () => {
          }
       };
       load();
-   }, [setFriends, cacheProfile, addFriendStore]);
+   }, [flattenFriend, setFriends, cacheProfile, addFriendStore]);
 
    useEffect(() => {
       setFriendsLocal(storeFriends);
@@ -134,7 +135,7 @@ const FriendPage = () => {
       }
       setLoadingProfile(true);
       try {
-         const fresh = await getUserById(id);
+         const fresh = await userApi.getUserById(id);
          // preserve friend relation id if present
          const merged = relationId ? { ...fresh, friend_id: relationId } : fresh;
          setDetailUser({ user: merged, isSelf: false });
@@ -206,9 +207,13 @@ const FriendPage = () => {
                      setMeFull(updated);
                      setAuthUser(updated);
                      // 프로필 캐시 최신화 (채팅/리스트에서 최신 닉네임 사용)
-                     try { cacheProfile?.(updated); } catch {}
+                     try { cacheProfile?.(updated); } catch (e) {
+                       console.warn('프로필 캐시 업데이트 실패:', e);
+                     }
                      // 친구 목록도 최신화 (친구목록 카드에서 표시되는 이름/이미지 갱신)
-                     try { await refreshFriends(); } catch {}
+                     try { await refreshFriends(); } catch (e) {
+                       console.warn('친구 목록 새로고침 실패:', e);
+                     }
                      setDetailUser(null);
                   } catch (e) {
                      console.error(e);
@@ -220,13 +225,17 @@ const FriendPage = () => {
                   if (!ok) return;
                   try {
                      await deleteCurrentUser();
-                     try { await apiLogout(); } catch {}
+                     try { await apiLogout(); } catch (e) {
+                    console.warn('로그아웃 API 실패:', e);
+                  }
                   } catch (e) {
                      console.error(e);
                      window.alert(e?.message || '회원 탈퇴 실패');
                      return;
                   } finally {
-                     try { clientLogout(); } catch {}
+                     try { clientLogout(); } catch (e) {
+                    console.warn('클라이언트 로그아웃 실패:', e);
+                  }
                      setDetailUser(null);
                   }
                   navigate('/login', { replace: true });
@@ -244,7 +253,9 @@ const FriendPage = () => {
                   try {
                      removeFriendStore?.(targetUserId);
                      setFriendsLocal(prev => prev.filter(f => (f.user_id ?? f.id) !== targetUserId));
-                  } catch {}
+                  } catch (e) {
+                    console.warn('낙관적 업데이트 실패:', e);
+                  }
                   // 서버 요청
                   try {
                      // 1차: user_id로 삭제 시도 (백엔드가 user_id를 허용하는 경우)

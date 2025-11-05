@@ -103,9 +103,7 @@ export const useUserStore = create((set, get) => ({
 
    removeFriend: user_id => {
       const nowIso = new Date().toISOString();
-      const next = get().friends.map(f => (
-         f.user_id === user_id ? { ...f, is_deleted: true, updated_at: nowIso } : f
-      ));
+      const next = get().friends.map(f => (f.user_id === user_id ? { ...f, is_deleted: true, updated_at: nowIso } : f));
       set({ friends: next });
       saveJSON('user_friends', next);
    },
