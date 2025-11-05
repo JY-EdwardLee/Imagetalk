@@ -175,8 +175,8 @@
 
 .cal-more {
   position: absolute;
-  top: 8px;
-  left: 28px;
+  top: 0px;
+  left: 20px;
   font-size: 11px;
   color: #9aa0a6;
   z-index: 2;
