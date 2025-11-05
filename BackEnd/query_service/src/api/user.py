@@ -1,7 +1,9 @@
 from fastapi import HTTPException, APIRouter, Depends
 
 from model.friend import FriendStatus
+from model.message import MessageType
 from model.user import User
+from repository.message import MessageRepository
 from repository.user import UserRepository
 from schema.response import UserResponse, UserWithFriendsResponse, UserProjectsResponse, UserSchedulesResponse, \
     UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse
@@ -34,15 +36,62 @@ def get_user_with_friends_handler(
         return UserWithFriendsResponse.model_validate(user)
     raise HTTPException(status_code=404, detail="User Not Found")
 
+# @router.get("/{user_id}/projects", status_code=200)
+# def get_user_projects_handler(
+#         user_id: int,
+#         user_repo: UserRepository = Depends(UserRepository),
+# ) -> UserProjectsResponse:
+#     user: User | None = user_repo.get_user_by_id(user_id=user_id)
+#     if user:
+#         return UserProjectsResponse.model_validate(user)
+#     raise HTTPException(status_code=404, detail="User Not Found")
+
 @router.get("/{user_id}/projects", status_code=200)
 def get_user_projects_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
+        message_repo: MessageRepository = Depends(MessageRepository),
+        is_private: bool | None = None,
 ) -> UserProjectsResponse:
     user: User | None = user_repo.get_user_by_id(user_id=user_id)
-    if user:
-        return UserProjectsResponse.model_validate(user)
-    raise HTTPException(status_code=404, detail="User Not Found")
+
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    projects = user.projects
+
+    if is_private:
+        projects = [p for p in projects if p.is_private == is_private]
+
+    project_responses = []
+    for p in projects:
+        last_message = message_repo.get_last_message_by_message_project_id(p.project_id)
+        project_name = p.name
+        if is_private:
+            project_name = next((pm.user.name for pm in p.project_members if pm.user.name != user.name), user.name)
+
+        project_responses.append({
+            "project_id": p.project_id,
+            "project_name": project_name,
+            "project_description": p.description,
+            "is_private": p.is_private,
+            "max_members": p.max_members,
+            "owner_id": p.owner_id,
+            "member_count": len(p.project_members),
+            "last_message": last_message.content if last_message else None,
+            "has_image": bool(last_message and last_message.message_type == MessageType.IMAGE),
+            "unread_count": 0,  # 미완
+            "joined_at": next(
+                (pm.joined_at for pm in p.project_members if pm.user_id == user_id),
+                None,
+            ),
+        })
+
+    return UserProjectsResponse.model_validate({
+        "user_id": user.user_id,
+        "total_count": len(projects),
+        "projects": project_responses,
+    })
 
 
 @router.get("/{user_id}/schedules", status_code=200)
@@ -95,4 +144,11 @@ def get_user_requested_friend_requests_handler(
         "user_id": user.user_id,
         "requested_requests": pending_requests,
     })
+
+
+# @router.get("/{user_id}/project_invites/received", status_code=200)
+# def get_user_project_invites_received_handler(
+#         user_id: int,
+#         user_repo: UserRepository = Depends(UserRepository),
+# )
 

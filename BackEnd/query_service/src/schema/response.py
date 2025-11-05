@@ -44,9 +44,27 @@ class ProjectResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+
+class ProjectSummaryResponse(BaseModel):
+    project_id: int
+    project_name: str
+    project_description: str
+    is_private: bool
+    max_members: int
+    owner_id: int
+    member_count: int
+    last_message : str | None = None
+    has_image : bool
+    unread_count : int
+    joined_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class UserProjectsResponse(BaseModel):
     user_id: int
-    projects: List[ProjectResponse]
+    projects: List[ProjectSummaryResponse]
+    total_count: int
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -161,6 +179,28 @@ class ProjectWithMembersResponse(ProjectResponse):
     project_members: List[ProjectMemberResponse]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ProjectSummary(BaseModel):
+    project_id: int
+    name: str
+
+class SenderSummary(BaseModel):
+    user_id: int
+    email: str
+    name: str
+    nickname: str
+    language: str
+    profile_image: str | None = None
+
+
+
+
+
+class UserReceivedInvitesResponse(BaseModel):
+    user_id: int
+    # invites: List[]
+
 
 class MediaFileResponse(BaseModel):
     media_id: int
