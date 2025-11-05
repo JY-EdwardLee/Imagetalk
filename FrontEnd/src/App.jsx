@@ -52,19 +52,10 @@ function AppContent() {
    }, [isAuthPage, initialized, bootstrap]);
 
    const RequireAuth = ({ children }) => {
-      // TEMP: 디자인/프리뷰를 위해 인증 없이 접근 허용
       const loc = useLocation();
-      if (!isAuthenticated) {
-         return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
-      }
-      // const loc = useLocation();
-      // if (!initialized || loading) {
-      //    return <div />;
-      // }
-      // if (!isAuthenticated) {
-      //    return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
-      // }
-      // return children;
+      if (!initialized || loading) return <div />;
+      if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+      return children;
    };
 
    const HomeWithLoginOpen = () => {
