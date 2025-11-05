@@ -71,34 +71,15 @@ const persistStorageImages = images => {
    }
 };
 
-// 채팅방 목록 로드/저장 (새로고침 유지)
-const loadChats = () => {
-   try {
-      const raw = localStorage.getItem('chat_items');
-      if (raw) return JSON.parse(raw);
-   } catch (e) {
-      console.warn('Failed to load chats from localStorage', e);
-   }
-   return [];
-};
-
-const persistChats = chats => {
-   try {
-      localStorage.setItem('chat_items', JSON.stringify(chats));
-   } catch (e) {
-      console.warn('Failed to persist chats to localStorage', e);
-   }
-};
-
 export const useChatStore = create((set, get) => ({
-   // 채팅 목록: localStorage에서 로드 (없으면 기본 더미 데이터)
-   chats: loadChats(),
+   // 채팅 목록: 백엔드 데이터만 사용
+   chats: [],
    // 프로젝트별 메시지 저장소: { [projectId]: Message[] }
    messages: loadMessages(),
    // 보관함 이미지 저장소
    storageImages: loadStorageImages(),
 
-   // 프로젝트(채널) 추가. 이미 동일 이름이 있으면 기존 것을 반환
+   // 프로젝트(채널) 추가. 백엔드 연동 시 제거 예정
    addProjectChat: ({ name, id }) => {
       if (!name) return null;
       const { chats } = get();
@@ -116,7 +97,6 @@ export const useChatStore = create((set, get) => ({
       };
       const next = [...chats, newItem];
       set({ chats: next });
-      persistChats(next);
       return newItem;
    },
 
@@ -145,7 +125,6 @@ export const useChatStore = create((set, get) => ({
       };
       const next = [...chats, newItem];
       set({ chats: next });
-      persistChats(next);
       return newItem;
    },
 
@@ -163,7 +142,6 @@ export const useChatStore = create((set, get) => ({
          c.id === chatId ? { ...c, participants: Array.isArray(participants) ? participants : undefined } : c,
       );
       set({ chats: next });
-      persistChats(next);
    },
 
    // 메시지 관련 액션들
@@ -255,8 +233,8 @@ export const useChatStore = create((set, get) => ({
          chats: updatedChats,
          storageImages: nextStorage,
       });
+      // persist messages only
       persistMessages(nextMessages);
-      persistChats(updatedChats);
       if (nextStorage !== storageImages) persistStorageImages(nextStorage);
    },
 
@@ -275,23 +253,21 @@ export const useChatStore = create((set, get) => ({
          messages: nextMessages,
          storageImages: nextStorage,
       });
-      // persist all
-      persistChats(nextChats);
-      persistMessages(nextMessages);
-      persistStorageImages(nextStorage);
    },
 
-   // 로컬스토리지에서 채팅방 목록을 다시 불러와 스토어에 반영 (페이지 입장 시 동기화 용도)
+   // 로컬스토리지에서 채팅방 목록을 다시 불러와 스토어에 반영 (백엔드 연동 시 미사용)
    hydrateChats: () => {
-      const next = loadChats();
-      // 보관함 이미지는 여기서 정리하지 않음 (DM 이미지가 초기 로드 시 사라지는 문제 방지)
-      set({ chats: next });
+      // 백엔드 연동 시 더 이상 사용하지 않음
    },
 
    // 백엔드 /chat/projects 응답으로 프로젝트 채팅 목록을 병합/갱신
    hydrateProjects: projects => {
+      console.log('🏪 hydrateProjects 호출됨 - 받은 데이터:', projects);
       const { chats } = get();
+      console.log('📋 현재 스토어의 채팅 목록:', chats);
       const incoming = Array.isArray(projects) ? projects : [];
+      console.log('📊 처리할 프로젝트 배열:', incoming);
+      
       // Build a map for quick lookup of existing project chats by id
       const byId = new Map();
       for (const c of chats) {
@@ -302,7 +278,7 @@ export const useChatStore = create((set, get) => ({
          const exist = byId.get(pid);
          const lastMsg = p?.last_message;
          const lastMessage = lastMsg?.message_type === 'IMAGE' ? '이미지를 보냈습니다.' : lastMsg?.content || '';
-         return {
+         const result = {
             id: pid,
             type: 'project',
             name: p?.project_name || `프로젝트 #${pid}`,
@@ -312,70 +288,17 @@ export const useChatStore = create((set, get) => ({
             unread: Number(p?.unread_count) || 0,
             participants: exist?.participants,
          };
+         console.log('🔄 변환된 프로젝트:', result);
+         return result;
       });
       const others = chats.filter(c => c?.type !== 'project');
       const next = [...others, ...updatedProjects];
+      console.log('🆕 최종 채팅 목록:', next);
       set({ chats: next });
-      persistChats(next);
    },
 
-   // 기존 채팅방들의 lastTime/lastTs를 각 방의 마지막 메시지 기준으로 재계산
+   // 기존 채팅방들의 lastTime/lastTs를 각 방의 마지막 메시지 기준으로 재계산 (백엔드 연동 시 미사용)
    recomputeChatsMeta: () => {
-      const { chats, messages } = get();
-      const getMessageTimestampMs = m => {
-         const raw =
-            m?.created_at ?? m?.createdAt ?? m?.timestamp ?? m?.ts ?? m?.updated_at ?? m?.updatedAt ?? m?.message_id;
-         if (raw == null) return null;
-         if (typeof raw === 'number') return raw > 1e12 ? raw : raw * 1000;
-         if (typeof raw === 'string') {
-            let t = Date.parse(raw);
-            if (isNaN(t)) t = Date.parse(raw.replace(' ', 'T'));
-            return isNaN(t) ? null : t;
-         }
-         return null;
-      };
-      const formatLastTime = ts => {
-         if (!ts) return '';
-         const d = new Date(ts);
-         const now = new Date();
-         const ymd = x => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
-         const todayKey = ymd(now);
-         const yesterday = new Date(now);
-         yesterday.setDate(now.getDate() - 1);
-         const yKey = ymd(yesterday);
-         const key = ymd(d);
-         if (key === todayKey) {
-            const hh = String(d.getHours()).padStart(2, '0');
-            const mm = String(d.getMinutes()).padStart(2, '0');
-            return `${hh}:${mm}`;
-         }
-         if (key === yKey) return '어제';
-         const mm = String(d.getMonth() + 1).padStart(2, '0');
-         const dd = String(d.getDate()).padStart(2, '0');
-         return `${d.getFullYear()}.${mm}.${dd}`;
-      };
-
-      const updated = chats.map(c => {
-         const pid = String(c.id);
-         const list = messages[pid] || [];
-         if (!list.length)
-            return {
-               ...c,
-               lastTs: 0,
-               lastTime: '',
-               lastMessage: '',
-            };
-         const last = list[list.length - 1];
-         const ts = getMessageTimestampMs(last);
-         if (!ts) return c;
-         return {
-            ...c,
-            lastTs: ts,
-            lastTime: formatLastTime(ts),
-            lastMessage: last.message_type === 'IMAGE' ? '이미지를 보냈습니다.' : last.content,
-         };
-      });
-      set({ chats: updated });
-      persistChats(updated);
+      // 백엔드 연동 시 더 이상 사용하지 않음
    },
 }));

@@ -27,7 +27,7 @@ export async function ensureDirectChat(myUserId, friendId) {
 export async function listMyProjects(myUserId) {
   const uid = Number(myUserId);
   if (!Number.isFinite(uid)) throw new Error('listMyProjects requires valid user id');
-  const res = await api.get(`/chat/projects/${uid}`);
+  const res = await api.get(`/api/query/users/${uid}/projects`);
   return res.data;
 }
 
