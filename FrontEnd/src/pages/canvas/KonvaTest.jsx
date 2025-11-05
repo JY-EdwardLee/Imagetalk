@@ -8,6 +8,8 @@ import circleCursor from '../../assets/free-icon-circle-274355.png';
 import rectCursor from '../../assets/free-icon-squares-14254310.png';
 import DrawingToolbar from './DrawingToolbar.jsx';
 import CommentPanel from './CommentPanel.jsx';
+import { getCanvasAllData } from '../../apis/canvasApi';
+import totalGetApi from '../../apis/totalGetApi';
 import InlineCommentInput from './InlineCommentInput.jsx';
 import useDrawingStore from '../../store/drawingStore.js';
 
@@ -51,7 +53,6 @@ function normalizeRect(r) {
 
 export default function KonvaTest() {
    const { canvasId } = useParams();
-   const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'https://dev.ssafy-playcon.co.kr/';
    const { containerRef, width, height } = useContainerSize();
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
    const imageUrl = canvasImageUrl || testImgUrl;
@@ -130,27 +131,16 @@ export default function KonvaTest() {
       const idNum = Number(canvasId);
       if (!Number.isFinite(idNum)) return;
 
-      const base = API_URL.endsWith('/') ? API_URL : API_URL + '/';
-      const allUrl = `${base}canvas/${idNum}/all`;
-
       (async () => {
          try {
-            const res = await fetch(allUrl, { method: 'GET', credentials: 'include' });
-            if (!res.ok) {
-               console.warn('[canvas all http error]', res.status);
-               return;
-            }
-            const data = await res.json();
+            const data = await getCanvasAllData(idNum);
+            
             // 1) background image by media_id if not set
             if (!useDrawingStore.getState().canvasImageUrl && Number.isFinite(Number(data?.media_id))) {
                try {
-                  const mediaUrl = `${base}canvas/media/${Number(data.media_id)}`;
-                  const mRes = await fetch(mediaUrl, { method: 'GET', credentials: 'include' });
-                  if (mRes.ok) {
-                     const m = await mRes.json();
-                     const fileUrl = m?.file_url || m?.media_file?.file_url || m?.media?.file_url;
-                     if (fileUrl) useDrawingStore.getState().setCanvasImageUrl(fileUrl);
-                  }
+                  const mediaData = await totalGetApi.media.getMedia(Number(data.media_id));
+                  const fileUrl = mediaData?.file_url || mediaData?.media_file?.file_url || mediaData?.media?.file_url;
+                  if (fileUrl) useDrawingStore.getState().setCanvasImageUrl(fileUrl);
                } catch (e) {
                   console.warn('[canvas media fetch error]', e);
                }
@@ -226,7 +216,7 @@ export default function KonvaTest() {
             console.warn('[canvas all fetch error]', e);
          }
       })();
-   }, [canvasId, API_URL, addToHistory, setShapes, setTool]);
+   }, [canvasId, addToHistory, setShapes, setTool]);
 
    useEffect(() => {
       if (tool === 'select' && selectedId && transformerRef.current) {
