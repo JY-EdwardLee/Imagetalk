@@ -1,6 +1,8 @@
 .storage-page {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 240px 1fr; /* left chat list, right content */
+  grid-auto-rows: auto;
+  row-gap: 8px;
   height: 100%;
 }
 .storage-header {
@@ -8,6 +10,7 @@
   display: flex;
   gap: 8px;
   align-items: center;
+  grid-column: 1 / -1; /* span both columns */
 }
 .back-btn {
   border: 1px solid #e0e0e0;
@@ -28,14 +31,15 @@
   flex: 1;
   max-width: 360px;
   border: 1px solid #ddd;
-  border-radius: 6px;
-  padding: 8px 10px;
+  border-radius: 20px;
+  padding: 10px 14px;
 }
 .storage-top-tabs {
   display: flex;
   gap: 24px;
-  padding: 0 16px;
+  padding: 0 16px 8px;
   border-bottom: 1px solid #eee;
+  grid-column: 2; /* align with content column */
 }
 .tab-btn {
   background: none;
@@ -54,27 +58,37 @@
 }
 .storage-chatbar {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
-  padding: 12px 16px;
-  border-bottom: 1px solid #eee;
-  flex-wrap: wrap;
+  padding: 12px 10px;
+  border-right: 1px solid #edeff3;
+  grid-column: 1;
+  grid-row: 3;
+  position: sticky;
+  top: 64px; /* keep within viewport during scroll */
+  max-height: calc(100vh - 80px);
+  overflow: auto;
 }
 .chat-btn {
   background: #fff;
   color: #555;
-  border: 1px solid #dfe3ff;
-  border-radius: 8px;
-  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 10px 12px;
   cursor: pointer;
-  font-weight: 500;
+  font-weight: 600;
+  text-align: left;
 }
 .chat-btn.is-active {
   background: #eef1ff;
   color: #3940c6;
   font-weight: 700;
+  border-color: #dbe1f5;
 }
 .storage-content {
-  flex: 1;
+  grid-column: 2;
+  grid-row: 3;
   overflow: auto;
+  padding-right: 8px;
 }
