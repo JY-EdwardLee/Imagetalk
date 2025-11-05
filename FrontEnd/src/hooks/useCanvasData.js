@@ -38,6 +38,10 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool) => {
             setTool('select');
          } catch (e) {
             console.warn('[canvas all fetch error]', e);
+            // 에러 발생 시 빈 배열로 설정하여 오류 방지
+            setShapes([]);
+            addToHistory([]);
+            setTool('select');
          }
       })();
    }, [canvasId, addToHistory, setShapes, setTool]);
