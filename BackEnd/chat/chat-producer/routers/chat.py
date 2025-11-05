@@ -124,10 +124,12 @@ async def get_user_projects(
         dict: 프로젝트 목록 (최근 메시지 포함)
     """
     # JWT 토큰의 user_id와 경로 파라미터의 user_id 일치 확인
+    logger.info(f"🔐 프로젝트 목록 조회: 경로 파라미터 user_id={user_id}, JWT 토큰 user_id={current_user_id}")
     if current_user_id != user_id:
+        logger.warning(f"⚠️ 권한 오류: JWT 토큰의 user_id({current_user_id})와 경로 파라미터 user_id({user_id}) 불일치")
         raise HTTPException(
             status_code=403,
-            detail="자신의 프로젝트만 조회할 수 있습니다."
+            detail=f"자신의 프로젝트만 조회할 수 있습니다. (토큰 user_id: {current_user_id}, 요청 user_id: {user_id})"
         )
     
     try:
