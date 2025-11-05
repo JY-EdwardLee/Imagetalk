@@ -176,10 +176,12 @@
 .cal-more {
   position: absolute;
   top: 8px;
-  left: 40px;
+  left: 28px;
   font-size: 11px;
   color: #9aa0a6;
   z-index: 2;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .cal-pills {
