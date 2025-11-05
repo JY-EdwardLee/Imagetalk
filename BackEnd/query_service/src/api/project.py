@@ -18,8 +18,8 @@ def get_project_handler(
         return ProjectResponse.model_validate(project)
     raise HTTPException(status_code=404, detail="Project Not Found")
 
-@router.get("/{project_id}/with-members")
-def get_project_wiht_members_handler(
+@router.get("/{project_id}/members")
+def get_project_members_handler(
         project_id: int,
         project_repo: ProjectRepository = Depends(ProjectRepository),
 ) -> ProjectWithMembersResponse:
