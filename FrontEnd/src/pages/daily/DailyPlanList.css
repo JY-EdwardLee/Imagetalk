@@ -7,7 +7,7 @@
 .daily-list__items {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0px;
 }
 
 .daily-list__add {
