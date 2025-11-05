@@ -9,7 +9,6 @@ import Home from './pages/home/Home.jsx';
 import SocialCallback from './pages/login/SocialCallback.jsx';
 import SetupEmail from './pages/login/SetupEmail.jsx';
 import KonvaTest from './pages/canvas/KonvaTest.jsx';
-import ChatListPage from './pages/chatlist/ChatListPage.jsx';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { initSocket } from './socket/client';
@@ -105,14 +104,6 @@ function AppContent() {
                element={
                   <RequireAuth>
                      <StoragePage />
-                  </RequireAuth>
-               }
-            />
-            <Route
-               path="/chatlist"
-               element={
-                  <RequireAuth>
-                     <ChatListPage />
                   </RequireAuth>
                }
             />
