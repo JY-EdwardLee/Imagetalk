@@ -18,8 +18,79 @@ from models.user import User
 from models.canvas import MediaFile, CanvasRoom, CanvasLayer
 from models.project import ProjectMember
 from sqlalchemy import insert, select, update
+import sys
+from pathlib import Path
 
+# JWT 토큰 검증 함수 (MSA: 독립적인 구현)
+# MSA 구조: 각 서비스는 독립적으로 JWT 토큰을 검증합니다.
+# - auth_service와 동일한 SECRET_KEY와 ALGORITHM을 환경변수로 공유
+# - 서비스 간 직접 import 없이 독립적으로 동작
+import jwt
+import os
+from dotenv import load_dotenv
+
+# logger는 먼저 정의 (verify_token에서 사용)
 logger = logging.getLogger(__name__)
+
+# 환경변수 로드
+env_path = Path(__file__).parent.parent / ".env"
+if env_path.exists():
+    load_dotenv(env_path)
+
+# JWT 설정 (auth_service와 동일한 환경변수 사용)
+# MSA: 각 서비스는 독립적으로 환경변수에서 SECRET_KEY를 읽음
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM", "HS256")
+
+def verify_token(token: str):
+    """
+    JWT 토큰 검증 (MSA: 독립적인 구현)
+    
+    auth_service와 동일한 검증 로직이지만, 각 서비스에서 독립적으로 구현합니다.
+    공통점: SECRET_KEY와 ALGORITHM을 환경변수로 공유
+    
+    Args:
+        token: JWT 토큰 문자열
+        
+    Returns:
+        dict: 토큰에 포함된 데이터 (user_id, exp 등)
+        None: 토큰이 유효하지 않거나 만료된 경우
+    """
+    logger.info(f"🔐 Socket.IO JWT 토큰 검증 시작 (토큰 길이: {len(token) if token else 0})")
+    
+    if not SECRET_KEY:
+        logger.error("❌ SECRET_KEY가 설정되지 않았습니다. JWT 검증이 실패할 수 있습니다.")
+        return None
+    
+    logger.debug(f"🔑 SECRET_KEY 존재: {bool(SECRET_KEY)}, ALGORITHM: {ALGORITHM}")
+    
+    try:
+        # 토큰 디코딩
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+        
+        logger.info(f"✅ Socket.IO JWT 토큰 디코딩 성공: user_id={payload.get('user_id')}, type={payload.get('type')}, exp={payload.get('exp')}")
+        
+        # 토큰 타입 확인
+        if payload.get("type") != "access":
+            logger.warning(f"⚠️ 토큰 타입 불일치: {payload.get('type')} (기대값: access)")
+            return None
+        
+        logger.info(f"✅ Socket.IO JWT 토큰 검증 완료: user_id={payload.get('user_id')}")
+        return payload
+        
+    except jwt.ExpiredSignatureError:
+        logger.warning("⚠️ Socket.IO JWT 토큰 만료됨")
+        return None
+    except jwt.InvalidTokenError as e:
+        logger.warning(f"⚠️ Socket.IO 유효하지 않은 JWT 토큰: {e}")
+        return None
+    except Exception as e:
+        logger.error(f"❌ Socket.IO JWT 토큰 검증 오류: {e}")
+        return None
 
 # Socket.IO 서버 생성 (Redis 사용 안 함)
 # Socket.IO는 기본적으로 Redis를 사용하려고 하는데,
@@ -39,13 +110,102 @@ class SocketIOService:
         self.connected_users: Dict[str, Dict] = {}  # sid -> user_info
         self.room_users: Dict[str, List[str]] = {}  # room -> [sid1, sid2, ...]
         
-    async def on_connect(self, sid: str, environ: Dict):
-        """클라이언트 연결 시"""
-        logger.info(f"🔗 클라이언트 연결: {sid}")
+    async def on_connect(self, sid: str, environ: Dict) -> bool:
+        """
+        클라이언트 연결 시 (JWT 검증 포함)
+        
+        Returns:
+            bool: True면 연결 허용, False면 연결 거부
+        """
+        logger.info(f"🔗 클라이언트 연결 시도: {sid}")
+        
+        # JWT 토큰 검증
+        token = None
+        user_id = None
+        project_id = None
+        
+        # 1. 쿠키에서 토큰 추출 (우선순위 1: 프론트엔드에서 쿠키로 저장)
+        cookie_header = environ.get('HTTP_COOKIE', '')
+        if cookie_header:
+            import http.cookies
+            try:
+                cookies = http.cookies.SimpleCookie(cookie_header)
+                # access_token 쿠키에서 토큰 읽기
+                if 'access_token' in cookies:
+                    token = cookies['access_token'].value
+                    logger.info(f"🍪 쿠키에서 토큰 추출 성공: sid={sid}, 토큰 길이: {len(token)}")
+            except Exception as e:
+                logger.warning(f"⚠️ 쿠키 파싱 실패: {e}")
+        
+        # 2. Authorization 헤더에서 토큰 추출 (Socket.IO는 헤더를 HTTP_* 형식으로 전달)
+        # 예: Authorization 헤더 → HTTP_AUTHORIZATION
+        if not token:
+            auth_header = environ.get('HTTP_AUTHORIZATION') or environ.get('HTTP_AUTHORIZATION_BEARER')
+            if auth_header and auth_header.startswith('Bearer '):
+                token = auth_header.split(' ')[1]
+                logger.info(f"🔐 Authorization 헤더에서 토큰 추출: sid={sid}, 토큰 길이: {len(token)}")
+        
+        # 3. query string에서 토큰 추출 (token 또는 access_token) - 최후의 수단
+        if not token:
+            query_string = environ.get('QUERY_STRING', '')
+            if query_string:
+                import urllib.parse
+                params = urllib.parse.parse_qs(query_string)
+                token = params.get('token', [None])[0] or params.get('access_token', [None])[0]
+                project_id = params.get('project_id', [None])[0]
+                
+                if token:
+                    logger.info(f"🔗 Query string에서 토큰 추출: sid={sid}, 토큰 길이: {len(token)}")
+                
+                if project_id:
+                    try:
+                        project_id = int(project_id)
+                    except (ValueError, TypeError):
+                        project_id = None
+        
+        # 4. JWT 토큰 검증
+        if token:
+            logger.info(f"🔐 Socket.IO 연결 시도: sid={sid}, 토큰 존재: {bool(token)}, 토큰 길이: {len(token)}")
+            payload = verify_token(token)
+            if payload:
+                user_id = payload.get('user_id')
+                if user_id:
+                    try:
+                        user_id = int(user_id)
+                        logger.info(f"✅ Socket.IO JWT 토큰 검증 성공: sid={sid}, user_id={user_id}")
+                    except (ValueError, TypeError):
+                        user_id = None
+                        logger.warning(f"⚠️ user_id 변환 실패: {payload.get('user_id')}")
+                else:
+                    logger.warning(f"⚠️ 토큰에 user_id가 없음: sid={sid}")
+            else:
+                logger.warning(f"⚠️ Socket.IO JWT 토큰 검증 실패: sid={sid}")
+                # 보안: 토큰 검증 실패 시 연결 거부
+                logger.error(f"❌ JWT 토큰 검증 실패로 연결 거부: sid={sid}")
+                return False  # 연결 거부
+        else:
+            logger.warning(f"⚠️ Socket.IO JWT 토큰이 없습니다: sid={sid}")
+            # 보안: JWT 토큰 필수 (환경변수로 제어 가능)
+            import os
+            JWT_REQUIRED = os.getenv("JWT_REQUIRED", "true").lower() == "true"
+            
+            if JWT_REQUIRED:
+                logger.error(f"❌ JWT 토큰 필수: 연결 거부: sid={sid}")
+                return False  # 연결 거부
+            else:
+                logger.info(f"⚠️ JWT 토큰 선택사항 모드: 연결 허용 (테스트용): sid={sid}")
+        
+        # 연결 정보 저장
         self.connected_users[sid] = {
             'connected_at': datetime.now(),
-            'rooms': []
+            'rooms': [],
+            'user_id': user_id,
+            'project_id': project_id,
+            'authenticated': user_id is not None
         }
+        
+        logger.info(f"🔗 클라이언트 연결 완료: sid={sid}, user_id={user_id}, project_id={project_id}, authenticated={user_id is not None}")
+        return True  # 연결 허용
         
     async def on_disconnect(self, sid: str):
         """클라이언트 연결 해제 시"""
@@ -61,8 +221,29 @@ class SocketIOService:
             del self.connected_users[sid]
     
     async def join_room(self, sid: str, room: str, user_info: Optional[Dict] = None):
-        """방 입장"""
+        """방 입장 (보안: JWT 토큰의 user_id와 클라이언트가 보낸 user_id 일치 확인)"""
         try:
+            # 보안 검증: JWT 토큰에서 추출한 user_id와 클라이언트가 보낸 user_id 일치 확인
+            if sid in self.connected_users:
+                token_user_id = self.connected_users[sid].get('user_id')
+                client_user_id = user_info.get('user_id') if user_info else None
+                
+                # 토큰이 있고 인증된 경우, user_id 일치 확인
+                if token_user_id and self.connected_users[sid].get('authenticated', False):
+                    if client_user_id and int(client_user_id) != int(token_user_id):
+                        logger.warning(f"⚠️ 보안 경고: 토큰 user_id({token_user_id})와 클라이언트 user_id({client_user_id}) 불일치: sid={sid}")
+                        await sio.emit('error', {
+                            'message': f'보안 오류: 토큰의 사용자 ID와 일치하지 않습니다. 토큰 user_id={token_user_id}, 요청 user_id={client_user_id}',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    # 클라이언트가 보낸 user_id가 없으면 토큰의 user_id 사용
+                    if not client_user_id:
+                        if user_info is None:
+                            user_info = {}
+                        user_info['user_id'] = token_user_id
+                        logger.info(f"✅ 토큰에서 user_id 자동 설정: {token_user_id}")
+            
             await sio.enter_room(sid, room)
             
             # 사용자 정보 저장
@@ -173,8 +354,18 @@ class SocketIOService:
 # Socket.IO 이벤트 핸들러 등록
 @sio.event
 async def connect(sid, environ):
-    """클라이언트 연결 이벤트"""
-    await socketio_service.on_connect(sid, environ)
+    """
+    클라이언트 연결 이벤트
+    
+    Returns:
+        bool: False 반환 시 연결 거부
+    """
+    result = await socketio_service.on_connect(sid, environ)
+    if result is False:
+        # 연결 거부
+        await sio.disconnect(sid)
+        return False
+    return True
 
 @sio.event
 async def disconnect(sid):
@@ -231,9 +422,27 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         user_info = socketio_service.connected_users.get(sid, {})
         user_id = user_info.get('user_id')
         
+        # JWT 인증 검증
         if not user_id:
-            logger.error(f"❌ 사용자 ID 없음: {sid}")
+            logger.error(f"❌ 사용자 ID 없음 (JWT 인증 실패): {sid}")
+            await sio.emit('error', {
+                'message': '인증이 필요합니다. JWT 토큰을 확인해주세요.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
             return
+        
+        # 인증 상태 확인
+        if not user_info.get('authenticated', False):
+            logger.warning(f"⚠️ 인증되지 않은 사용자: sid={sid}, user_id={user_id}")
+            await sio.emit('error', {
+                'message': '인증이 필요합니다.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+            return
+        
+        # 보안: 토큰의 user_id가 실제 메시지를 보낼 사용자와 일치하는지 확인
+        # (이미 join_room에서 검증했지만, 추가 보안)
+        logger.info(f"🔒 메시지 전송 보안 검증: user_id={user_id}, sid={sid}")
         
         project_id = int(room)
         content = message_data.get('content')
@@ -241,10 +450,15 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 사용자 상세 정보 조회
         user_detail = await get_user_detail(user_id)
         
-        # 메시지 데이터에 사용자 정보 추가
+        # 프론트엔드 API 명세서에 맞춘 메시지 데이터 구성
+        # 프론트엔드 수신 형식: socket.on("chat_message", (data) => { ... })
+        # data에 message_type, content, user_info 포함
         enhanced_message_data = {
-            **message_data,
-            'user_info': user_detail
+            'message_type': 'TEXT',
+            'content': content,
+            'user_id': user_id,
+            'user_info': user_detail,
+            'timestamp': datetime.now().isoformat()
         }
         
         # 1. 즉시 브로드캐스트 (실시간성)
@@ -279,9 +493,26 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
         user_info = socketio_service.connected_users.get(sid, {})
         user_id = user_info.get('user_id')
         
+        # JWT 인증 검증
         if not user_id:
-            logger.error(f"❌ 사용자 ID 없음: {sid}")
+            logger.error(f"❌ 사용자 ID 없음 (JWT 인증 실패): {sid}")
+            await sio.emit('image_error', {
+                'message': '인증이 필요합니다. JWT 토큰을 확인해주세요.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
             return
+        
+        # 인증 상태 확인
+        if not user_info.get('authenticated', False):
+            logger.warning(f"⚠️ 인증되지 않은 사용자: sid={sid}, user_id={user_id}")
+            await sio.emit('image_error', {
+                'message': '인증이 필요합니다.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+            return
+        
+        # 보안: 토큰의 user_id가 실제 이미지를 보낼 사용자와 일치하는지 확인
+        logger.info(f"🔒 이미지 전송 보안 검증: user_id={user_id}, sid={sid}")
         
         project_id = int(room)
         
@@ -293,10 +524,24 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
         
         # 1. media-producer 직접 호출 (동기)
         try:
+            # 프론트엔드 API 명세서에 따르면 content에 base64 데이터를 전송
+            # message_data 구조: { content: base64Data, file_name: "image.png", file_extension: "png", message_type: "IMAGE" }
+            logger.info(f"📥 받은 message_data keys: {list(message_data.keys())}")
+            
+            image_data = message_data.get('content')  # 프론트엔드 명세서: content에 base64 데이터
+            
+            if not image_data:
+                logger.error(f"❌ 이미지 데이터가 없습니다.")
+                logger.error(f"   message_data keys: {list(message_data.keys())}")
+                logger.error(f"   message_data: {message_data}")
+                raise ValueError("이미지 데이터(content)가 필요합니다.")
+            
+            logger.info(f"📤 이미지 업로드 시작: user_id={user_id}, project_id={project_id}, file_name={message_data.get('file_name')}, image_data 길이: {len(image_data) if image_data else 0}")
+            
             media_response = await upload_to_media_producer(
                 project_id=project_id,
                 user_id=user_id,
-                image_data=message_data.get('content'),
+                image_data=image_data,
                 file_name=message_data.get('file_name'),
                 file_extension=message_data.get('file_extension')
             )
@@ -604,14 +849,15 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                 'timestamp': datetime.now().isoformat()
             }
             
-            # 이미지 처리 완료 알림 (선택적 - 프론트에서 로딩 UI 제거용)
-            # 전송자도 완료를 알 수 있도록 모든 사용자에게 전송
+            # 이미지 처리 완료 알림 (프론트엔드 API 명세서에 맞춤)
+            # 프론트엔드에서 http://localhost:8003/media/${data.user_id}/${data.content} 형식으로 사용
+            # content는 파일명만 전송 (프론트엔드에서 user_id와 조합하여 URL 생성)
             await sio.emit('image_complete', {
                 'message': '이미지 처리 완료',
                 'message_id': saved_message_id,
                 'canvas_id': saved_canvas_id,
                 'user_id': user_id,
-                'content': saved_file_url,  # 파일명
+                'content': saved_file_url,  # 파일명 (예: "xxx.png") - 프론트엔드에서 /media/{user_id}/{content}로 조합
                 'message_type': 'IMAGE',
                 'user_info': user_detail,
                 'timestamp': datetime.now().isoformat()

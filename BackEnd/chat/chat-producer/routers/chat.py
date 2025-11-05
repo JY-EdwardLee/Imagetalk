@@ -18,6 +18,11 @@ project_root = Path(__file__).parent.parent.parent.parent  # BackEnd
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
+# chat-producer 디렉토리를 Python path에 추가 (dependencies import 전에)
+chat_producer_root = Path(__file__).parent.parent
+if str(chat_producer_root) not in sys.path:
+    sys.path.insert(0, str(chat_producer_root))
+
 # 절대 경로로 import
 from db.database import get_db
 from models.message import Message as MessageModel
@@ -27,7 +32,11 @@ from models.friend import Friend, FriendStatus
 from services.socketio_service import socketio_service
 from services.kafka_service import get_kafka_service
 from schemas.chat_schemas import Message
-# from dependencies import get_current_user_id  # JWT 인증 제거
+
+# chat-producer의 dependencies.py를 명시적으로 import (auth_service와 구분)
+# sys.path에 chat_producer_root를 먼저 추가했으므로 chat-producer/dependencies.py가 우선
+import dependencies as chat_dependencies
+get_current_user_id = chat_dependencies.get_current_user_id  # JWT 인증 추가
 from typing import List, Optional
 import logging
 from datetime import datetime
@@ -65,6 +74,7 @@ async def root():
 @router.get("/projects/{user_id}")
 async def get_user_projects(
     user_id: int,
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -73,11 +83,19 @@ async def get_user_projects(
     
     Args:
         user_id: 사용자 ID (경로 파라미터)
+        current_user_id: JWT 토큰에서 추출한 현재 사용자 ID
         db: 데이터베이스 세션
         
     Returns:
         dict: 프로젝트 목록 (최근 메시지 포함)
     """
+    # JWT 토큰의 user_id와 경로 파라미터의 user_id 일치 확인
+    if current_user_id != user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="자신의 프로젝트만 조회할 수 있습니다."
+        )
+    
     try:
         # 1. 사용자가 속한 프로젝트들 조회
         project_members_query = select(ProjectMember).where(
@@ -270,6 +288,7 @@ async def get_project_users(
 @router.get("/projects/{project_id}/messages")
 async def get_project_messages(
     project_id: int,
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -343,6 +362,7 @@ async def get_project_messages(
 @router.get("/projects/{project_id}/members")
 async def get_project_members(
     project_id: int,
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -455,6 +475,7 @@ async def get_user_info(
 @router.get("/friends")
 async def get_friends(
     user_id: int = Query(...),
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -514,6 +535,7 @@ async def get_friends(
 async def create_direct_chat(
     friend_id: int,
     user_id: int = Query(...),
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
     db: AsyncSession = Depends(get_db)
 ):
     """
@@ -521,7 +543,8 @@ async def create_direct_chat(
     
     Args:
         friend_id: 친구 ID
-        user_id: 현재 사용자 ID
+        user_id: 현재 사용자 ID (Query 파라미터)
+        current_user_id: JWT 토큰에서 추출한 현재 사용자 ID
         db: 데이터베이스 세션
         
     Returns:

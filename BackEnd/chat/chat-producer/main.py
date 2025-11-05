@@ -58,6 +58,16 @@ try:
     static_dir = Path(__file__).parent / "static"
     if static_dir.exists():
         app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+        
+        # 테스트 페이지 라우트
+        @app.get("/test")
+        async def test_page():
+            """채팅 테스트 페이지"""
+            from fastapi.responses import FileResponse
+            test_file = static_dir / "test.html"
+            if test_file.exists():
+                return FileResponse(test_file)
+            return {"message": "테스트 페이지를 찾을 수 없습니다. static/test.html 파일을 확인하세요."}
 except Exception as e:
     pass  # static 디렉토리가 없어도 계속 진행
 
