@@ -308,12 +308,12 @@ const ChatRoom = () => {
             for (const p of projects) {
                if (String(p?.chat_type) !== 'direct') continue;
                const mData = await apiGetMembers(Number(p.project_id));
-               const members = Array.isArray(mData?.members) ? mData.members : [];
-               const hasFriend = members.some(m => Number(m?.user_id) === Number(parsedCounterpartId));
-               const hasMe = members.some(m => Number(m?.user_id) === Number(myUserId));
+               const members = Array.isArray(mData?.project_members) ? mData.project_members : [];
+               const hasFriend = members.some(m => Number(m?.user?.user_id) === Number(parsedCounterpartId));
+               const hasMe = members.some(m => Number(m?.user?.user_id) === Number(myUserId));
                if (hasFriend && hasMe) {
                   setDmProjectId(Number(p.project_id));
-                  return;
+                  break;
                }
             }
             showToast('DM 방을 찾지 못했습니다.');
