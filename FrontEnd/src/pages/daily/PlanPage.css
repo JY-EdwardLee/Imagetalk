@@ -2,18 +2,29 @@
   max-width: 1280px;
   margin: 0 auto;
   padding: 16px;
+  /* make parent a grid to align tab with calendar column */
+  display: grid;
+  grid-template-columns: 7fr 3fr; /* widen calendar, narrow list */
+  column-gap: 24px;
 }
 .plan-page__grid {
-  display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: 24px;
+  /* let children participate in parent grid without extra wrapper */
+  display: contents;
 }
 .plan-page__left {
   border-right: 1px solid #eee;
   padding-right: 10px;
+  grid-column: 1;
 }
 .plan-page__right {
   padding-left: 10px;
+  grid-column: 2;
+}
+
+/* center tabs relative to calendar column (left column) */
+.plan-tab {
+  grid-column: 1;
+  justify-content: center;
 }
 
 /* react-calendar 바지/범위 표시 */
