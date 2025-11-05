@@ -16,6 +16,13 @@ export const useAuthStore = create(set => ({
    setError: e => set({ error: e }),
    setRedirectPath: p => set({ redirectPath: p || '/' }),
    setLoginModalOpen: v => set({ loginModalOpen: !!v }),
+   login: (userData) => {
+      set({ 
+         isAuthenticated: true, 
+         user: userData,
+         loginModalOpen: false 
+      });
+   },
    bootstrap: async () => {
       set({ loading: true });
       try {
@@ -28,7 +35,9 @@ export const useAuthStore = create(set => ({
             try {
                const me2 = await api.get('/auth/users/me');
                user = me2?.data || null;
-            } catch {}
+            } catch {
+            // 두 번째 사용자 정보 조회 실패 시 무시
+         }
          }
          if (user) set({ user });
          set({ isAuthenticated: true });
