@@ -128,6 +128,71 @@ class RedisService:
             logger.error(f"❌ 캔버스 객체 조회 실패: {e}")
             return None
 
+    async def increment_unread_count(self, user_id: int, project_id: int):
+        """
+        특정 사용자의 읽지 않은 메시지 개수 증가
+        
+        Args:
+            user_id: 사용자 ID
+            project_id: 프로젝트 ID (채팅방 ID)
+        """
+        if not self.redis_client:
+            logger.warning(f"⚠️ Redis 클라이언트가 없습니다. user_id={user_id}, project_id={project_id}")
+            return
+        try:
+            key = f"user:{user_id}:project:{project_id}:unread_count"
+            new_count = await self.redis_client.incr(key)  # +1 증가
+            await self.redis_client.expire(key, 2592000)  # 30일 TTL
+            logger.info(f"✅ 읽지 않은 메시지 개수 증가: user_id={user_id}, project_id={project_id}, 새 개수: {new_count}")
+        except Exception as e:
+            logger.error(f"❌ 읽지 않은 메시지 개수 증가 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+
+    async def reset_unread_count(self, user_id: int, project_id: int):
+        """
+        읽지 않은 메시지 개수 초기화 (채팅방 입장 시)
+        
+        Args:
+            user_id: 사용자 ID
+            project_id: 프로젝트 ID (채팅방 ID)
+        """
+        if not self.redis_client:
+            return
+        try:
+            key = f"user:{user_id}:project:{project_id}:unread_count"
+            await self.redis_client.set(key, 0)
+            await self.redis_client.expire(key, 2592000)  # 30일 TTL
+            logger.info(f"✅ 읽지 않은 메시지 개수 초기화: user_id={user_id}, project_id={project_id}")
+        except Exception as e:
+            logger.error(f"❌ 읽지 않은 메시지 개수 초기화 실패: {e}")
+
+    async def get_unread_count(self, user_id: int, project_id: int) -> int:
+        """
+        읽지 않은 메시지 개수 조회
+        
+        Args:
+            user_id: 사용자 ID
+            project_id: 프로젝트 ID (채팅방 ID)
+            
+        Returns:
+            읽지 않은 메시지 개수 (기본값: 0)
+        """
+        if not self.redis_client:
+            logger.warning(f"⚠️ Redis 클라이언트가 없습니다. user_id={user_id}, project_id={project_id}")
+            return 0
+        try:
+            key = f"user:{user_id}:project:{project_id}:unread_count"
+            count = await self.redis_client.get(key)
+            result = int(count) if count else 0
+            logger.debug(f"📊 읽지 않은 메시지 개수 조회: user_id={user_id}, project_id={project_id}, count={result}")
+            return result
+        except Exception as e:
+            logger.error(f"❌ 읽지 않은 메시지 개수 조회 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return 0
+
 
 _redis_service: Optional[RedisService] = None
 

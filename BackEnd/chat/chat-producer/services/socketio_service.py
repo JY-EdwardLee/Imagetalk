@@ -263,6 +263,18 @@ class SocketIOService:
             
             logger.info(f"✅ 사용자 {sid}가 방 {room}에 입장")
             
+            # 읽지 않은 메시지 개수 초기화 (채팅방 입장 시)
+            # user_id는 user_info에서 가져오거나 토큰에서 가져온 user_id 사용
+            current_user_id = user_info.get('user_id') if user_info else None
+            if not current_user_id and sid in self.connected_users:
+                current_user_id = self.connected_users[sid].get('user_id')
+            
+            if current_user_id:
+                from redis_service import get_redis_service
+                redis_service = get_redis_service()
+                await redis_service.reset_unread_count(current_user_id, int(room))
+                logger.info(f"✅ 읽지 않은 메시지 개수 초기화: user_id={current_user_id}, project_id={room}")
+            
             # 방의 다른 사용자들에게 입장 알림
             await sio.emit('user_joined', {
                 'user_id': user_info.get('user_id') if user_info else None,
@@ -414,6 +426,9 @@ async def canvas_draw(sid, data):
         
         # 2. Redis에 저장 (빠른 조회용 캐싱)
         await save_canvas_to_redis(sid, room, canvas_data)
+        
+        # 3. Kafka로 전송 (MySQL 저장용 - chat-consumer가 처리)
+        await send_canvas_to_kafka(sid, room, canvas_data)
 
 async def handle_text_message(sid: str, room: str, message_data: Dict):
     """텍스트 메시지 처리 (Redis + MySQL 저장)"""
@@ -458,6 +473,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
             'content': content,
             'user_id': user_id,
             'user_info': user_detail,
+            'project_id': project_id,  # 채팅방 목록 업데이트용
             'timestamp': datetime.now().isoformat()
         }
         
@@ -467,7 +483,10 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 2. Redis에 먼저 저장 (빠른 응답을 위해)
         await save_message_to_redis(project_id, user_id, content, MessageType.TEXT)
         
-        # 3. Kafka로 전송 (chat-consumer가 MySQL에 저장)
+        # 3. 읽지 않은 메시지 개수 증가 (메시지 전송자 제외한 모든 멤버)
+        await increment_unread_count_for_members(project_id, user_id)
+        
+        # 4. Kafka로 전송 (chat-consumer가 MySQL에 저장)
         await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT)
         
         logger.info(f"✅ 텍스트 메시지 처리 완료: user_id={user_id}, project_id={project_id}")
@@ -846,6 +865,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                 'content': saved_file_url,
                 'message_type': 'IMAGE',
                 'canvas_id': saved_canvas_id,
+                'project_id': project_id,  # 채팅방 목록 업데이트용
                 'timestamp': datetime.now().isoformat()
             }
             
@@ -860,11 +880,15 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                 'content': saved_file_url,  # 파일명 (예: "xxx.png") - 프론트엔드에서 /media/{user_id}/{content}로 조합
                 'message_type': 'IMAGE',
                 'user_info': user_detail,
+                'project_id': project_id,  # 채팅방 목록 업데이트용
                 'timestamp': datetime.now().isoformat()
             }, room=room)
             
             # 방의 모든 사용자에게 브로드캐스트 (전송자 제외 - skip_sid)
             await socketio_service.send_message(room, final_message, skip_sid=sid)
+            
+            # 읽지 않은 메시지 개수 증가 (메시지 전송자 제외한 모든 멤버)
+            await increment_unread_count_for_members(project_id, user_id)
             
             logger.info(f"✅ 이미지 메시지 브로드캐스트 완료: message_id={saved_message_id}, canvas_id={saved_canvas_id}")
             
@@ -1004,6 +1028,112 @@ async def save_canvas_to_redis(sid: str, room: str, canvas_data: Dict):
     except Exception as e:
         logger.error(f"❌ 캔버스 Redis 저장 실패: {e}")
         # Redis 실패는 치명적이지 않으므로 계속 진행
+
+async def send_canvas_to_kafka(sid: str, room: str, canvas_data: Dict):
+    """캔버스 그리기 데이터를 Kafka로 전송 (MySQL 저장용)"""
+    try:
+        # 사용자 정보 가져오기
+        user_info = socketio_service.connected_users.get(sid, {})
+        user_id = user_info.get('user_id')
+        
+        if not user_id:
+            logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}, Kafka 전송 건너뜀")
+            return
+        
+        # Kafka 서비스 사용
+        from services.kafka_service import get_kafka_service
+        
+        kafka_service = get_kafka_service()
+        
+        # canvas_data에서 필수 정보 추출
+        canvas_id = canvas_data.get('canvas_id')
+        layer_id = canvas_data.get('layer_id')
+        
+        if not canvas_id or not layer_id:
+            logger.warning(f"⚠️ canvas_id 또는 layer_id 없음: canvas_data={canvas_data}, Kafka 전송 건너뜀")
+            return
+        
+        # Kafka 메시지 데이터 구성
+        # 주의: send_canvas_event가 이미 event_type, canvas_id, timestamp를 추가하므로
+        # data에는 실제 객체 데이터와 메타데이터만 포함
+        kafka_message = {
+            "layer_id": layer_id,
+            "user_id": user_id,
+            "project_id": int(room),
+            "object_type": canvas_data.get('object_type'),
+            "x": canvas_data.get('x'),
+            "y": canvas_data.get('y'),
+            "points": canvas_data.get('points'),
+            "fill": canvas_data.get('fill'),
+            "stroke": canvas_data.get('stroke'),
+            "radius": canvas_data.get('radius'),
+            "width": canvas_data.get('width'),
+            "height": canvas_data.get('height'),
+            "z_index": canvas_data.get('z_index', 0)
+        }
+        
+        # Kafka로 전송
+        # send_canvas_event가 {"event_type": ..., "canvas_id": ..., "data": kafka_message, "timestamp": ...} 형태로 전송
+        success = kafka_service.send_canvas_event(
+            event_type="canvas_object_created",
+            canvas_id=str(canvas_id),
+            data=kafka_message
+        )
+        
+        if success:
+            logger.info(f"✅ 캔버스 Kafka 전송 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        else:
+            logger.warning(f"⚠️ 캔버스 Kafka 전송 실패: canvas_id={canvas_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ 캔버스 Kafka 전송 실패: {e}")
+        # Kafka 실패는 치명적이지 않으므로 계속 진행
+
+async def increment_unread_count_for_members(project_id: int, sender_user_id: int):
+    """
+    채팅방의 모든 멤버에게 읽지 않은 메시지 개수 증가 (전송자 제외)
+    
+    Args:
+        project_id: 프로젝트 ID (채팅방 ID)
+        sender_user_id: 메시지 전송자 ID (이 사람은 제외)
+    """
+    try:
+        from redis_service import get_redis_service
+        from db.database import AsyncSessionLocal
+        from models.project import ProjectMember
+        
+        redis_service = get_redis_service()
+        
+        # 프로젝트 멤버 조회 (DB에서)
+        async with AsyncSessionLocal() as db:
+            members_query = select(ProjectMember).where(
+                ProjectMember.project_id == project_id
+            )
+            members_result = await db.execute(members_query)
+            members = members_result.scalars().all()
+            
+            # 전송자 제외한 모든 멤버에게 읽지 않은 메시지 개수 증가
+            increment_count = 0
+            for member in members:
+                if member.user_id != sender_user_id:
+                    # Redis 연결 확인
+                    if not redis_service.redis_client:
+                        logger.warning(f"⚠️ Redis 연결이 없습니다. user_id={member.user_id}, project_id={project_id}")
+                        try:
+                            await redis_service.connect()
+                        except Exception as conn_error:
+                            logger.error(f"❌ Redis 연결 실패: {conn_error}")
+                            continue
+                    
+                    await redis_service.increment_unread_count(member.user_id, project_id)
+                    increment_count += 1
+                    logger.debug(f"📈 읽지 않은 메시지 개수 증가: user_id={member.user_id}, project_id={project_id}")
+            
+            logger.info(f"✅ 읽지 않은 메시지 개수 증가 완료: project_id={project_id}, sender_user_id={sender_user_id}, 증가 대상: {increment_count}명 (총 멤버: {len(members)}명)")
+            
+    except Exception as e:
+        logger.error(f"❌ 읽지 않은 메시지 개수 증가 실패: {e}")
+        # 실패해도 메시지 전송은 계속 진행
 
 async def send_message_to_kafka(user_id: int, project_id: int, content: str, message_type: MessageType, extra: Optional[Dict] = None):
     """Kafka로 메시지 전송 (다른 서비스와 동기화)"""

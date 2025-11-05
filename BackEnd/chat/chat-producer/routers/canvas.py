@@ -25,7 +25,7 @@ from schemas.canvas_schemas import (
     LayerToggleRequest, CanvasLayersDetailResponse, CanvasFullResponse,
     CanvasAllDataResponse
 )
-from typing import List
+from typing import List, Optional
 import logging
 
 logger = logging.getLogger(__name__)
@@ -458,4 +458,162 @@ async def toggle_layer_visibility(
         await db.rollback()
         logger.error(f"❌ 레이어 토글 실패: {e}")
         raise HTTPException(status_code=500, detail=f"레이어 토글 실패: {str(e)}")
+
+
+@router.get("/{canvas_id}/redis")
+async def get_canvas_redis_objects(
+    canvas_id: int,
+    layer_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Redis에서 캔버스 객체 조회 (테스트용)
+    
+    Args:
+        canvas_id: 캔버스 ID
+        layer_id: 레이어 ID (선택사항, 없으면 모든 레이어)
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: Redis에서 조회한 캔버스 객체 목록
+    """
+    try:
+        from redis_service import get_redis_service
+        
+        redis_service = get_redis_service()
+        
+        if layer_id:
+            # 특정 레이어만 조회
+            objects = await redis_service.get_canvas_objects(canvas_id, layer_id)
+            return {
+                "canvas_id": canvas_id,
+                "layer_id": layer_id,
+                "objects": objects or [],
+                "source": "redis"
+            }
+        else:
+            # 모든 레이어 조회
+            query = select(CanvasLayer).where(CanvasLayer.canvas_id == canvas_id)
+            result = await db.execute(query)
+            layers = result.scalars().all()
+            
+            all_objects = {}
+            for layer in layers:
+                objects = await redis_service.get_canvas_objects(canvas_id, layer.canvas_layer_id)
+                if objects:
+                    all_objects[f"layer_{layer.canvas_layer_id}"] = {
+                        "layer_id": layer.canvas_layer_id,
+                        "user_id": layer.user_id,
+                        "objects": objects
+                    }
+            
+            return {
+                "canvas_id": canvas_id,
+                "layers": all_objects,
+                "source": "redis"
+            }
+            
+    except Exception as e:
+        logger.error(f"❌ Redis 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"Redis 조회 실패: {str(e)}")
+
+
+@router.get("/{canvas_id}/mysql")
+async def get_canvas_mysql_objects(
+    canvas_id: int,
+    layer_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    MySQL에서 캔버스 객체 조회 (테스트용)
+    
+    Args:
+        canvas_id: 캔버스 ID
+        layer_id: 레이어 ID (선택사항, 없으면 모든 레이어)
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: MySQL에서 조회한 캔버스 객체 목록
+    """
+    try:
+        if layer_id:
+            # 특정 레이어만 조회
+            query = select(CanvasLayerObject).where(
+                CanvasLayerObject.canvas_layer_id == layer_id
+            ).order_by(CanvasLayerObject.created_at.desc())
+            result = await db.execute(query)
+            objects = result.scalars().all()
+            
+            object_list = []
+            for obj in objects:
+                object_list.append({
+                    "canvas_layer_object_id": obj.canvas_layer_object_id,
+                    "canvas_layer_id": obj.canvas_layer_id,
+                    "object_type": obj.object_type,
+                    "x": obj.x,
+                    "y": obj.y,
+                    "points": obj.points,
+                    "fill": obj.fill,
+                    "stroke": obj.stroke,
+                    "radius": obj.radius,
+                    "width": obj.width,
+                    "height": obj.height,
+                    "z_index": obj.z_index,
+                    "created_at": obj.created_at.isoformat() if obj.created_at else None
+                })
+            
+            return {
+                "canvas_id": canvas_id,
+                "layer_id": layer_id,
+                "objects": object_list,
+                "count": len(object_list),
+                "source": "mysql"
+            }
+        else:
+            # 모든 레이어 조회
+            query = select(CanvasLayer).where(CanvasLayer.canvas_id == canvas_id)
+            result = await db.execute(query)
+            layers = result.scalars().all()
+            
+            all_objects = {}
+            for layer in layers:
+                obj_query = select(CanvasLayerObject).where(
+                    CanvasLayerObject.canvas_layer_id == layer.canvas_layer_id
+                ).order_by(CanvasLayerObject.created_at.desc())
+                obj_result = await db.execute(obj_query)
+                objects = obj_result.scalars().all()
+                
+                object_list = []
+                for obj in objects:
+                    object_list.append({
+                        "canvas_layer_object_id": obj.canvas_layer_object_id,
+                        "object_type": obj.object_type,
+                        "x": obj.x,
+                        "y": obj.y,
+                        "points": obj.points,
+                        "fill": obj.fill,
+                        "stroke": obj.stroke,
+                        "radius": obj.radius,
+                        "width": obj.width,
+                        "height": obj.height,
+                        "z_index": obj.z_index,
+                        "created_at": obj.created_at.isoformat() if obj.created_at else None
+                    })
+                
+                all_objects[f"layer_{layer.canvas_layer_id}"] = {
+                    "layer_id": layer.canvas_layer_id,
+                    "user_id": layer.user_id,
+                    "objects": object_list,
+                    "count": len(object_list)
+                }
+            
+            return {
+                "canvas_id": canvas_id,
+                "layers": all_objects,
+                "source": "mysql"
+            }
+            
+    except Exception as e:
+        logger.error(f"❌ MySQL 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"MySQL 조회 실패: {str(e)}")
 

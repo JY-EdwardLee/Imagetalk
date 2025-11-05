@@ -7,7 +7,7 @@
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Query, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, update
 import sys
 from pathlib import Path
 import httpx
@@ -45,6 +45,40 @@ from sqlalchemy import and_, or_
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+async def get_unread_count(user_id: int, project_id: int) -> int:
+    """
+    Redis에서 읽지 않은 메시지 개수 조회
+    
+    Args:
+        user_id: 사용자 ID
+        project_id: 프로젝트 ID (채팅방 ID)
+        
+    Returns:
+        읽지 않은 메시지 개수
+    """
+    try:
+        from redis_service import get_redis_service
+        redis_service = get_redis_service()
+        
+        # Redis 연결 확인
+        if not redis_service.redis_client:
+            logger.warning(f"⚠️ Redis 연결이 없습니다. user_id={user_id}, project_id={project_id}")
+            # Redis 연결 시도
+            try:
+                await redis_service.connect()
+            except Exception as conn_error:
+                logger.error(f"❌ Redis 연결 실패: {conn_error}")
+                return 0
+        
+        count = await redis_service.get_unread_count(user_id, project_id)
+        logger.debug(f"📊 읽지 않은 메시지 개수 조회: user_id={user_id}, project_id={project_id}, count={count}")
+        return count
+    except Exception as e:
+        logger.error(f"❌ 읽지 않은 메시지 개수 조회 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return 0  # 실패 시 0 반환
 
 def get_chat_type(project: Project) -> str:
     """채팅방 타입 구분"""
@@ -125,12 +159,8 @@ async def get_user_projects(
             if not project:
                 continue
             
-            # 멤버 수 조회
-            member_count_query = select(ProjectMember).where(
-                ProjectMember.project_id == project_id
-            )
-            member_count_result = await db.execute(member_count_query)
-            member_count = len(member_count_result.scalars().all())
+            # 멤버 수 조회 (DB 컬럼에서 직접 읽기)
+            member_count = project.member_count if project.member_count is not None else 0
             
             # 1대1 채팅방인 경우 상대방 닉네임 조회
             display_name = project.name  # 기본값
@@ -192,7 +222,7 @@ async def get_user_projects(
                 "member_count": member_count,
                 "last_message": last_message_data,
                 "has_image": has_image,
-                "unread_count": 0,  # TODO: Redis에서 읽지 않은 메시지 개수 조회
+                "unread_count": await get_unread_count(user_id, project_id),  # Redis에서 읽지 않은 메시지 개수 조회
                 "joined_at": member.joined_at.isoformat() if member.joined_at else None
             }
             
@@ -405,11 +435,19 @@ async def get_project_members(
             
             member_list.append(member_data)
         
+        # 프로젝트 정보 조회 (member_count 포함)
+        project_query = select(Project).where(Project.project_id == project_id)
+        project_result = await db.execute(project_query)
+        project = project_result.scalar_one_or_none()
+        
+        # DB 컬럼에서 member_count 읽기 (없으면 계산값 사용)
+        member_count = project.member_count if project and project.member_count is not None else len(member_list)
+        
         return {
             "status": "success",
             "project_id": project_id,
             "members": member_list,
-            "member_count": len(member_list)
+            "member_count": member_count
         }
         
     except Exception as e:
@@ -644,7 +682,8 @@ async def create_direct_chat(
             description="1대1 채팅",
             is_private=True,
             max_members=2,
-            owner_id=user_id
+            owner_id=user_id,
+            member_count=0  # 초기값: 멤버 추가 후 업데이트
         )
         
         db.add(project)
@@ -668,6 +707,14 @@ async def create_direct_chat(
         for member in members:
             db.add(member)
         
+        await db.commit()
+        
+        # 6. member_count 업데이트
+        await db.execute(
+            update(Project)
+            .where(Project.project_id == project.project_id)
+            .values(member_count=len(members))
+        )
         await db.commit()
         
         # 상대방 닉네임 반환 (최신 정보)
@@ -771,12 +818,14 @@ async def create_group_chat(
             raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다.")
         
         # 7. 프로젝트 생성 (그룹 채팅방: is_private=False, max_members=10 고정)
+        total_members = 1 + len(valid_participant_ids)  # 생성자 + 참여자들
         project = Project(
             name=request.name,
             description=request.description or "",
             is_private=False,  # 그룹 채팅방
             max_members=MAX_GROUP_MEMBERS,  # 고정값: 10
-            owner_id=user_id
+            owner_id=user_id,
+            member_count=0  # 초기값: 멤버 추가 후 업데이트
         )
         
         db.add(project)
@@ -809,9 +858,17 @@ async def create_group_chat(
         
         await db.commit()
         
+        # 9. member_count 업데이트
+        await db.execute(
+            update(Project)
+            .where(Project.project_id == project.project_id)
+            .values(member_count=len(members))
+        )
+        await db.commit()
+        
         logger.info(f"✅ 그룹 채팅방 멤버 추가 완료: project_id={project.project_id}, 총 {len(members)}명")
         
-        # 9. 응답 데이터 구성
+        # 10. 응답 데이터 구성
         member_info = []
         for member in members:
             member_user_query = select(User).where(User.user_id == member.user_id)
