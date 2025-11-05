@@ -133,20 +133,24 @@ export default function KonvaTest() {
 
       (async () => {
          try {
-            const data = await getCanvasAllData(idNum);
+            // 1단계: query-service로 기본 정보 조회
+            const canvasInfo = await totalGetApi.canvas.getCanvasWithLayers(idNum);
             
-            // 1) background image by media_id if not set
-            if (!useDrawingStore.getState().canvasImageUrl && Number.isFinite(Number(data?.media_id))) {
+            // 2단계: 배경 이미지 정보 조회 (query-service)
+            if (!useDrawingStore.getState().canvasImageUrl && Number.isFinite(Number(canvasInfo?.media_id))) {
                try {
-                  const mediaData = await totalGetApi.media.getMedia(Number(data.media_id));
-                  const fileUrl = mediaData?.file_url || mediaData?.media_file?.file_url || mediaData?.media?.file_url;
+                  const mediaInfo = await totalGetApi.media.getMedia(Number(canvasInfo.media_id));
+                  const fileUrl = mediaInfo?.file_url || mediaInfo?.media_file?.file_url || mediaInfo?.media?.file_url;
                   if (fileUrl) useDrawingStore.getState().setCanvasImageUrl(fileUrl);
                } catch (e) {
                   console.warn('[canvas media fetch error]', e);
                }
             }
 
-            // 2) map layer objects -> shapes
+            // 3단계: 실시간 편집을 위해 chat-producer로 상세 데이터 호출
+            const data = await getCanvasAllData(idNum);
+            
+            // 4) map layer objects -> shapes
             const toPoints = pts => {
                if (!Array.isArray(pts)) return [];
                const arr = [];
