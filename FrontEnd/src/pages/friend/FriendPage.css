@@ -1,5 +1,5 @@
 .friend-page {
-  max-width: 900px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 16px;
 }
@@ -10,16 +10,18 @@
   margin-bottom: 12px;
 }
 .friend-page__title {
-  font-size: 20px;
+  font-size: 18px;
   margin: 0;
+  font-weight: 700;
 }
 .friend-page__add-btn {
   width: 32px;
   height: 32px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 9999px;
+  background: #ffffff;
   cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
 }
 .friend-page__me {
   display: flex;
@@ -32,4 +34,46 @@
 }
 .friend-page__me__name {
   font-weight: 700;
+}
+
+/* Friend Request Inbox (FriendAlarm) */
+.friend-alarm {
+  padding: 12px !important;
+  border: 1px solid #edeff3 !important;
+  border-radius: 10px !important;
+  background: #fafbff !important;
+  margin-bottom: 12px !important;
+}
+.friend-alarm h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.friend-alarm > div:first-child { /* header row inside component */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px !important;
+}
+.friend-alarm button { /* refresh and action buttons */
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+}
+.friend-alarm ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.friend-alarm li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid #edeff3;
+  border-radius: 8px;
 }
