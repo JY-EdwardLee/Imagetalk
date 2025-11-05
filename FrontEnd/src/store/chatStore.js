@@ -278,7 +278,7 @@ export const useChatStore = create((set, get) => ({
             id: pid,
             type: isDM ? 'dm' : 'project',
             name: p?.project_name || `프로젝트 #${pid}`,
-            lastMessage: p?.last_message ?? exist?.lastMessage ?? '',
+            lastMessage: p?.has_image ? '이미지' : (p?.last_message ?? exist?.lastMessage ?? ''),
             lastTime: exist?.lastTime || '',
             lastTs: exist?.lastTs || 0,
             unread: Number(p?.unread_count) || 0,
