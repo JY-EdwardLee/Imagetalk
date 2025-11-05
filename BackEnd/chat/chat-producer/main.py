@@ -68,6 +68,15 @@ try:
             if test_file.exists():
                 return FileResponse(test_file)
             return {"message": "테스트 페이지를 찾을 수 없습니다. static/test.html 파일을 확인하세요."}
+        
+        @app.get("/test-group-chat")
+        async def test_group_chat_page():
+            """그룹 채팅방 생성 테스트 페이지"""
+            from fastapi.responses import FileResponse
+            test_file = static_dir / "test-group-chat.html"
+            if test_file.exists():
+                return FileResponse(test_file)
+            return {"message": "테스트 페이지를 찾을 수 없습니다. static/test-group-chat.html 파일을 확인하세요."}
 except Exception as e:
     pass  # static 디렉토리가 없어도 계속 진행
 

@@ -31,7 +31,7 @@ from models.project import ProjectMember, MemberRole, Project
 from models.friend import Friend, FriendStatus
 from services.socketio_service import socketio_service
 from services.kafka_service import get_kafka_service
-from schemas.chat_schemas import Message
+from schemas.chat_schemas import Message, CreateGroupChatRequest
 
 # chat-producer의 dependencies.py를 명시적으로 import (auth_service와 구분)
 # sys.path에 chat_producer_root를 먼저 추가했으므로 chat-producer/dependencies.py가 우선
@@ -685,6 +685,165 @@ async def create_direct_chat(
     except Exception as e:
         logger.error(f"❌ 1대1 채팅방 생성 실패: {e}")
         raise HTTPException(status_code=500, detail=f"1대1 채팅방 생성 실패: {str(e)}")
+
+
+@router.post("/group-chat")
+async def create_group_chat(
+    request: CreateGroupChatRequest,
+    user_id: int = Query(...),
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    그룹 채팅방 생성
+    
+    Args:
+        request: 그룹 채팅방 생성 요청 (이름, 설명, 친구 리스트, 최대 인원)
+        user_id: 현재 사용자 ID (Query 파라미터)
+        current_user_id: JWT 토큰에서 추출한 현재 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 생성된 채팅방 정보
+    """
+    try:
+        # 1. JWT 토큰의 user_id와 Query 파라미터의 user_id 일치 확인
+        if user_id != current_user_id:
+            raise HTTPException(status_code=403, detail="권한이 없습니다. 토큰의 사용자 ID와 일치하지 않습니다.")
+        
+        # 2. 그룹 채팅방 최대 인원 수 (고정값: 10)
+        MAX_GROUP_MEMBERS = 10
+        
+        # 3. 이메일로 사용자 조회 (참여자들)
+        from sqlalchemy import or_, and_
+        participant_users = []
+        invalid_emails = []
+        
+        for email in request.participant_emails:
+            # 이메일로 사용자 조회
+            user_query = select(User).where(User.email == email)
+            user_result = await db.execute(user_query)
+            user = user_result.scalar_one_or_none()
+            
+            if not user:
+                invalid_emails.append(email)
+            elif user.user_id == user_id:
+                # 자신은 제외 (생성자는 이미 포함됨)
+                continue
+            else:
+                participant_users.append(user)
+        
+        if invalid_emails:
+            raise HTTPException(
+                status_code=404,
+                detail=f"다음 이메일의 사용자를 찾을 수 없습니다: {invalid_emails}"
+            )
+        
+        if not participant_users:
+            raise HTTPException(
+                status_code=400,
+                detail="초대할 친구가 없습니다."
+            )
+        
+        # 4. 최대 인원 수 검증 (생성자 + 참여자 수)
+        total_members = 1 + len(participant_users)  # 생성자 + 참여자들
+        if total_members > MAX_GROUP_MEMBERS:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"최대 인원 수({MAX_GROUP_MEMBERS})를 초과합니다. 생성자 포함 총 {total_members}명입니다."
+            )
+        
+        # 5. 참여자 user_id 추출 (친구 관계 확인 없이 모든 참여자 포함)
+        valid_participant_ids = [user.user_id for user in participant_users]
+        
+        if not valid_participant_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="초대할 참여자가 없습니다."
+            )
+        
+        # 6. 사용자 정보 조회 (생성자)
+        current_user_query = select(User).where(User.user_id == user_id)
+        current_user_result = await db.execute(current_user_query)
+        current_user = current_user_result.scalar_one_or_none()
+        
+        if not current_user:
+            raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다.")
+        
+        # 7. 프로젝트 생성 (그룹 채팅방: is_private=False, max_members=10 고정)
+        project = Project(
+            name=request.name,
+            description=request.description or "",
+            is_private=False,  # 그룹 채팅방
+            max_members=MAX_GROUP_MEMBERS,  # 고정값: 10
+            owner_id=user_id
+        )
+        
+        db.add(project)
+        await db.commit()
+        await db.refresh(project)
+        
+        logger.info(f"✅ 그룹 채팅방 프로젝트 생성 완료: project_id={project.project_id}, name={request.name}")
+        
+        # 8. 프로젝트 멤버 추가
+        members = [
+            ProjectMember(
+                user_id=user_id,
+                project_id=project.project_id,
+                role=MemberRole.OWNER
+            )
+        ]
+        
+        # 초대받은 참여자들을 멤버로 추가
+        for participant_id in valid_participant_ids:
+            members.append(
+                ProjectMember(
+                    user_id=participant_id,
+                    project_id=project.project_id,
+                    role=MemberRole.MEMBER
+                )
+            )
+        
+        for member in members:
+            db.add(member)
+        
+        await db.commit()
+        
+        logger.info(f"✅ 그룹 채팅방 멤버 추가 완료: project_id={project.project_id}, 총 {len(members)}명")
+        
+        # 9. 응답 데이터 구성
+        member_info = []
+        for member in members:
+            member_user_query = select(User).where(User.user_id == member.user_id)
+            member_user_result = await db.execute(member_user_query)
+            member_user = member_user_result.scalar_one_or_none()
+            if member_user:
+                member_info.append({
+                    "user_id": member.user_id,
+                    "name": member_user.name,
+                    "nickname": member_user.nickname,
+                    "role": member.role.value if hasattr(member.role, 'value') else str(member.role)
+                })
+        
+        return {
+            "status": "success",
+            "project_id": project.project_id,
+            "name": project.name,
+            "description": project.description,
+            "max_members": project.max_members,
+            "member_count": len(members),
+            "members": member_info,
+            "is_private": False,
+            "created_at": project.created_at.isoformat() if project.created_at else None
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 그룹 채팅방 생성 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"그룹 채팅방 생성 실패: {str(e)}")
 
 
 # ============ 테스트 엔드포인트 (Redis/MySQL 확인용) ============
