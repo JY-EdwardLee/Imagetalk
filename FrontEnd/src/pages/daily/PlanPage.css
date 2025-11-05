@@ -137,6 +137,7 @@
   right: 6px;
   bottom: 8px;
   height: 44px;
+  z-index: 1;
 }
 .cal-band {
   position: absolute;
@@ -165,12 +166,20 @@
 }
 
 .cal-band__label {
-  font-size: 11px;
+  font-size: 10px;
   line-height: 12px;
-  color: #a36b00;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.cal-more {
+  position: absolute;
+  top: 8px;
+  left: 40px;
+  font-size: 11px;
+  color: #9aa0a6;
+  z-index: 2;
 }
 
 .cal-pills {
@@ -195,8 +204,4 @@
   font-size: 12px;
   background: #eef2ff;
   color: #374151;
-}
-.cal-more {
-  color: #9aa0a6;
-  font-size: 12px;
 }

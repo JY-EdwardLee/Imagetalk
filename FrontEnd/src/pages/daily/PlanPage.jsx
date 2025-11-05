@@ -115,23 +115,54 @@ const PlanPage = () => {
     const dayPlans = viewPlans.filter((p) => k >= p.start && k <= p.end);
 
     const maxSlots = 3;
-    const slotHeight = 14; // 12px bar + 2px spacing
+    const slotHeight = 14;
     const keyOf = (p) => String(p.id ?? p.plan_id ?? p.title ?? p.name ?? p.content ?? `${p.start}-${p.end}`);
     const hash = (s) => {
       let h = 0;
       for (let i = 0; i < s.length; i++) { h = ((h << 5) - h) + s.charCodeAt(i); h |= 0; }
       return Math.abs(h);
     };
-    const slotOf = (p) => hash(keyOf(p)) % maxSlots;
+    const slotBase = (p) => hash(keyOf(p)) % maxSlots;
 
-    const bands = dayPlans.slice(0, maxSlots).map((p) => ({
-      color: p.color || "#fdecc8",
-      isStart: k === p.start,
-      isEnd: k === p.end,
-      label: p.title || p.name || p.content || "일정",
-      slot: slotOf(p),
-    }));
-    const more = Math.max(0, dayPlans.length - maxSlots);
+    const parseColor = (c) => {
+      if (!c) return [253, 236, 200];
+      if (c.startsWith('#')) {
+        const hex = c.replace('#','');
+        const n = hex.length === 3
+          ? hex.split('').map(x => parseInt(x + x, 16))
+          : [parseInt(hex.slice(0,2),16), parseInt(hex.slice(2,4),16), parseInt(hex.slice(4,6),16)];
+        return n;
+      }
+      const m = c.match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+      return [253, 236, 200];
+    };
+    const isLight = (c) => {
+      const [r,g,b] = parseColor(c);
+      const L = (0.2126*(r/255)**2.2 + 0.7152*(g/255)**2.2 + 0.0722*(b/255)**2.2);
+      return L > 0.6;
+    };
+
+    const sorted = dayPlans.slice().sort((a,b) => keyOf(a).localeCompare(keyOf(b)));
+    const bySlot = new Map();
+    for (const p of sorted) {
+      const s = slotBase(p);
+      if (!bySlot.has(s) && bySlot.size < maxSlots) {
+        bySlot.set(s, p);
+      }
+    }
+    const bands = Array.from(bySlot.entries()).map(([s, p]) => {
+      const color = p.color || "#fdecc8";
+      return {
+        color,
+        isStart: k === p.start,
+        isEnd: k === p.end,
+        label: p.title || p.name || p.content || "일정",
+        slot: s,
+        textColor: isLight(color) ? '#111' : '#fff',
+      };
+    }).sort((a,b) => a.slot - b.slot);
+    const more = Math.max(0, dayPlans.length - bySlot.size);
     return (
       <div className="cal-bands">
         {bands.map((b, i) => (
@@ -145,7 +176,7 @@ const PlanPage = () => {
             style={{ background: b.color, top: `${b.slot * slotHeight}px` }}
           >
             {b.isStart && (
-              <span className="cal-band__label">{b.label}</span>
+              <span className="cal-band__label" style={{ color: b.textColor }}>{b.label}</span>
             )}
           </div>
         ))}
