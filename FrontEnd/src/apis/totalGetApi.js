@@ -1,6 +1,6 @@
 import api from './Baseapi.js';
 
-const QUERY_BASE_URL = '/api/query';
+const QUERY_BASE_URL = '/query';
 
 // 서버 응답을 프론트 표준 형태로 정규화
 const normalizeUser = u => {
@@ -46,14 +46,10 @@ export const userApi = {
    // 사용자 프로젝트 목록 조회
    getUserProjects: async userId => {
       try {
-         console.log('[totalGetApi.user.getUserProjects] userId:', userId);
          const response = await api.get(`${QUERY_BASE_URL}/users/${userId}/projects`);
-         console.log('[totalGetApi.user.getUserProjects] response:', response);
-         console.log('[totalGetApi.user.getUserProjects] response.data:', response.data);
          return response.data;
       } catch (error) {
          console.error('사용자 프로젝트 목록 조회 API 오류:', error);
-         console.error('Error response:', error.response?.data);
          throw error;
       }
    },
