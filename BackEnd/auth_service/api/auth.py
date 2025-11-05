@@ -589,7 +589,7 @@ async def delete_user(
     3. Refresh Token 삭제
     4. Cookie 삭제 (로그아웃 처리)
     """
-    # 1. 사용자 Soft Delete
+    # 1. 사용자 Hard Delete
     success = UserRepository.delete_by_id(db, current_user.user_id)
     
     if not success:
