@@ -29,11 +29,11 @@ export async function listMyProjects(myUserId) {
   if (!Number.isFinite(uid)) throw new Error('listMyProjects requires valid user id');
   
   console.log('🚀 API 호출 시작 - listMyProjects');
-  console.log('📍 요청 URL:', `/api/query/users/${uid}/projects`);
+  console.log('📍 요청 URL:', `/query/users/${uid}/projects`);
   console.log('🆔 사용자 ID:', uid);
   
   try {
-    const res = await api.get(`/api/query/users/${uid}/projects`);
+    const res = await api.get(`/query/users/${uid}/projects`);
     console.log('✅ API 응답 성공:', res);
     console.log('📊 응답 데이터:', res.data);
     return res.data;
