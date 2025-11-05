@@ -143,26 +143,31 @@ const PlanPage = () => {
       return L > 0.6;
     };
 
-    const sorted = dayPlans.slice().sort((a,b) => keyOf(a).localeCompare(keyOf(b)));
-    const bySlot = new Map();
+    const sorted = dayPlans.slice().sort((a,b) => {
+      const sa = slotBase(a), sb = slotBase(b);
+      if (sa !== sb) return sa - sb;
+      return keyOf(a).localeCompare(keyOf(b));
+    });
+    const taken = new Set();
+    const bands = [];
     for (const p of sorted) {
-      const s = slotBase(p);
-      if (!bySlot.has(s) && bySlot.size < maxSlots) {
-        bySlot.set(s, p);
-      }
-    }
-    const bands = Array.from(bySlot.entries()).map(([s, p]) => {
+      if (bands.length >= maxSlots) break;
+      const base = slotBase(p);
+      let s = base, tries = 0;
+      while (taken.has(s) && tries < maxSlots) { s = (s + 1) % maxSlots; tries++; }
+      if (taken.has(s)) continue;
+      taken.add(s);
       const color = p.color || "#fdecc8";
-      return {
+      bands.push({
         color,
         isStart: k === p.start,
         isEnd: k === p.end,
         label: p.title || p.name || p.content || "일정",
         slot: s,
         textColor: isLight(color) ? '#111' : '#fff',
-      };
-    }).sort((a,b) => a.slot - b.slot);
-    const more = Math.max(0, dayPlans.length - bySlot.size);
+      });
+    }
+    const more = Math.max(0, dayPlans.length - bands.length);
     return (
       <div className="cal-bands">
         {bands.map((b, i) => (
