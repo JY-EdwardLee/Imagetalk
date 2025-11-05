@@ -65,6 +65,15 @@ async def upload_to_media_producer(
         
         logger.info(f"📤 media-producer 업로드 요청: {upload_url}")
         
+        # image_data 검증
+        if not image_data:
+            logger.error(f"❌ image_data가 None입니다.")
+            raise ValueError("image_data가 필요합니다.")
+        
+        if not isinstance(image_data, str):
+            logger.error(f"❌ image_data 타입 오류: {type(image_data)}")
+            raise ValueError(f"image_data는 문자열이어야 합니다. 현재 타입: {type(image_data)}")
+        
         # 파일 이름 설정
         if not file_name:
             from datetime import datetime

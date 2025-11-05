@@ -38,6 +38,11 @@ KAFKA_TOPIC_CHAT = 'chat-messages'
     #   * user_kicked: "사용자가 강퇴되었습니다"
 KAFKA_TOPIC_USER_EVENTS = 'user-events'
 
+# 3. 캔버스 이벤트 토픽
+# - 용도: 캔버스 객체 생성/수정/삭제, 레이어 토글 등
+# - 소비자: chat-consumer (MySQL canvas_layer_objects 테이블에 저장)
+KAFKA_TOPIC_CANVAS = 'canvas-events'
+
 # Mock 모드 설정 (Kafka가 없을 때 사용)
 USE_MOCK_KAFKA = False  # False로 설정하면 실제 Kafka 사용
 
