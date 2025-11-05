@@ -102,11 +102,11 @@ export default function KonvaTest() {
       // 수신된 개별 객체를 shapes 배열에 추가
       if (data && data.object_type) {
          const newShape = {
-            id: `${data.object_type.toLowerCase()}_${Date.now()}`,
+            id: `${data.object_type.toLowerCase()}_${data.user_id}_${Date.now()}`,
             type: data.object_type.toLowerCase(),
             x: data.x || 0,
             y: data.y || 0,
-            points: data.points || [],
+            points: data.points || [], // points 배열은 그대로 사용
             stroke: data.stroke || '#ff0000',
             strokeWidth: 4,
             radius: data.radius || 0,
@@ -456,7 +456,7 @@ export default function KonvaTest() {
                      />
                   )}
 
-                  {shapes.map(s => {
+                  {(Array.isArray(shapes) ? shapes : []).map(s => {
                      const isSelected = s.id === selectedId;
                      if (s.type === 'line') {
                         return (

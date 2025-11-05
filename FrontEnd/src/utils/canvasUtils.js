@@ -12,6 +12,7 @@ export const toPoints = (pts) => {
    if (!Array.isArray(pts)) return [];
    const arr = [];
    for (const p of pts) {
+      if (!p || typeof p !== 'object') continue;
       const x = Number(p?.x);
       const y = Number(p?.y);
       if (Number.isFinite(x) && Number.isFinite(y)) {
@@ -63,6 +64,13 @@ export const createCircleShape = (obj, stroke) => {
 
 export const mapLayersToShapes = (data) => {
    const shapesFromLayers = [];
+   
+   // data가 없거나 유효하지 않은 경우 빈 배열 반환
+   if (!data || typeof data !== 'object') {
+      console.warn('[mapLayersToShapes] Invalid data:', data);
+      return shapesFromLayers;
+   }
+   
    const layers = Array.isArray(data?.layers) ? data.layers : [];
    
    for (const layer of layers) {
