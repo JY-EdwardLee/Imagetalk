@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva';
 import testImgUrl from '../../assets/7.5M.jpg';
@@ -8,51 +8,19 @@ import circleCursor from '../../assets/free-icon-circle-274355.png';
 import rectCursor from '../../assets/free-icon-squares-14254310.png';
 import DrawingToolbar from './DrawingToolbar.jsx';
 import CommentPanel from './CommentPanel.jsx';
-import { getCanvasAllData } from '../../apis/canvasApi';
-import totalGetApi from '../../apis/totalGetApi';
 import InlineCommentInput from './InlineCommentInput.jsx';
 import useDrawingStore from '../../store/drawingStore.js';
-
-function useContainerSize() {
-   const containerRef = useRef(null);
-   const [size, setSize] = useState({ width: 800, height: 600 });
-
-   useEffect(() => {
-      function handleResize() {
-         if (!containerRef.current) return;
-         const { clientWidth, clientHeight } = containerRef.current;
-         setSize({ width: clientWidth || 800, height: clientHeight || 600 });
-      }
-      handleResize();
-      window.addEventListener('resize', handleResize);
-      return () => window.removeEventListener('resize', handleResize);
-   }, []);
-
-   return { containerRef, ...size };
-}
-
-function useHTMLImage(src) {
-   const [img, setImg] = useState(null);
-   useEffect(() => {
-      const image = new window.Image();
-      image.crossOrigin = 'anonymous';
-      image.src = src;
-      image.onload = () => setImg(image);
-      return () => setImg(null);
-   }, [src]);
-   return img;
-}
-
-function normalizeRect(r) {
-   const x = r.width < 0 ? r.x + r.width : r.x;
-   const y = r.height < 0 ? r.y + r.height : r.y;
-   const width = r.width;
-   const height = r.height;
-   return { x, y, width, height };
-}
+import { useUserStore } from '../../store/userStore';
+import { useCanvasSocket } from '../../hooks/useCanvasSocket';
+import { useContainerSize } from '../../hooks/useContainerSize';
+import { useHTMLImage } from '../../hooks/useHTMLImage';
+import { useCanvasData } from '../../hooks/useCanvasData';
+import { normalizeRect } from '../../utils/canvasUtils';
 
 export default function KonvaTest() {
    const { canvasId } = useParams();
+   const { me } = useUserStore();
+   const myUserId = me?.user_id || 1;
    const { containerRef, width, height } = useContainerSize();
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
    const imageUrl = canvasImageUrl || testImgUrl;
@@ -126,101 +94,28 @@ export default function KonvaTest() {
       return Math.max(1, Math.min(maxScaleW, maxScaleH));
    }, [image, baseDisplayW, baseDisplayH]);
 
-   // Load canvas data (layers + objects) from backend when canvasId is present
-   useEffect(() => {
-      const idNum = Number(canvasId);
-      if (!Number.isFinite(idNum)) return;
+   // 캔버스 데이터 로드
+   useCanvasData(canvasId, setShapes, addToHistory, setTool);
 
-      (async () => {
-         try {
-            // 1단계: query-service로 기본 정보 조회
-            const canvasInfo = await totalGetApi.canvas.getCanvasWithLayers(idNum);
-            
-            // 2단계: 배경 이미지 정보 조회 (query-service)
-            if (!useDrawingStore.getState().canvasImageUrl && Number.isFinite(Number(canvasInfo?.media_id))) {
-               try {
-                  const mediaInfo = await totalGetApi.media.getMedia(Number(canvasInfo.media_id));
-                  const fileUrl = mediaInfo?.file_url || mediaInfo?.media_file?.file_url || mediaInfo?.media?.file_url;
-                  if (fileUrl) useDrawingStore.getState().setCanvasImageUrl(fileUrl);
-               } catch (e) {
-                  console.warn('[canvas media fetch error]', e);
-               }
-            }
-
-            // 3단계: 실시간 편집을 위해 chat-producer로 상세 데이터 호출
-            const data = await getCanvasAllData(idNum);
-            
-            // 4) map layer objects -> shapes
-            const toPoints = pts => {
-               if (!Array.isArray(pts)) return [];
-               const arr = [];
-               for (const p of pts) {
-                  const x = Number(p?.x);
-                  const y = Number(p?.y);
-                  if (Number.isFinite(x) && Number.isFinite(y)) {
-                     arr.push(x, y);
-                  }
-               }
-               return arr;
-            };
-
-            const shapesFromLayers = [];
-            const layers = Array.isArray(data?.layers) ? data.layers : [];
-            for (const layer of layers) {
-               const objs = Array.isArray(layer?.objects) ? layer.objects : [];
-               // sort by z_index asc
-               objs.sort((a, b) => Number(a?.z_index || 0) - Number(b?.z_index || 0));
-               for (const obj of objs) {
-                  const type = String(obj?.object_type || '').toUpperCase();
-                  const stroke = obj?.stroke || '#ff0000';
-                  const strokeWidth = 4;
-                  if (type === 'LINE' || type === 'PEN') {
-                     shapesFromLayers.push({
-                        id: `line_${obj.canvas_layer_object_id}`,
-                        type: 'line',
-                        tool: 'pen',
-                        points: Array.isArray(obj?.points) ? toPoints(obj.points) : [],
-                        stroke,
-                        strokeWidth,
-                        tension: 0,
-                        lineCap: 'round',
-                        lineJoin: 'round',
-                        globalCompositeOperation: 'source-over',
-                     });
-                  } else if (type === 'RECTANGLE') {
-                     shapesFromLayers.push({
-                        id: `rect_${obj.canvas_layer_object_id}`,
-                        type: 'rect',
-                        x: Number(obj?.x) || 0,
-                        y: Number(obj?.y) || 0,
-                        width: Number(obj?.width) || 0,
-                        height: Number(obj?.height) || 0,
-                        stroke,
-                        strokeWidth,
-                     });
-                  } else if (type === 'CIRCLE') {
-                     shapesFromLayers.push({
-                        id: `circle_${obj.canvas_layer_object_id}`,
-                        type: 'circle',
-                        x: Number(obj?.x) || 0,
-                        y: Number(obj?.y) || 0,
-                        radius: Number(obj?.radius) || 0,
-                        stroke,
-                        strokeWidth,
-                     });
-                  }
-               }
-            }
-
-            // set into store
-            setShapes(shapesFromLayers);
-            addToHistory(shapesFromLayers);
-            setTool('select');
-         } catch (e) {
-            console.warn('[canvas all fetch error]', e);
+   // WebSocket 연결 및 실시간 그리기
+   const handleCanvasUpdate = useCallback((data) => {
+      if (data && data.canvas_data) {
+         const { shapes: receivedShapes } = data.canvas_data;
+         if (Array.isArray(receivedShapes)) {
+            setShapes(receivedShapes);
+            addToHistory(receivedShapes);
          }
-      })();
-   }, [canvasId, addToHistory, setShapes, setTool]);
+      }
+   }, [setShapes, addToHistory]);
+
+   const { sendCanvasUpdate } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate);
+
+   // shapes가 변경될 때마다 실시간 전송
+   useEffect(() => {
+      if (shapes.length > 0) {
+         sendCanvasUpdate(shapes);
+      }
+   }, [shapes, sendCanvasUpdate, setShapes, addToHistory]);
 
    useEffect(() => {
       if (tool === 'select' && selectedId && transformerRef.current) {
