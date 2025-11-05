@@ -25,6 +25,7 @@ function AppContent() {
    const initialized = useAuthStore(s => s.initialized);
    const loading = useAuthStore(s => s.loading);
    const bootstrap = useAuthStore(s => s.bootstrap);
+   const forceOpenLogin = location.pathname === '/login';
    const hideNavbar =
       location.pathname === '/konva-test' ||
       location.pathname === '/canvas' ||
@@ -61,9 +62,6 @@ function AppContent() {
    };
 
    const HomeWithLoginOpen = () => {
-      useEffect(() => {
-         setLoginModalOpen(true);
-      }, []);
       return <Home />;
    };
 
@@ -71,7 +69,7 @@ function AppContent() {
       <>
          {!hideNavbar && <Navbar />}
          <LoginModal
-            open={loginModalOpen}
+            open={forceOpenLogin || loginModalOpen}
             onClose={() => {
                setLoginModalOpen(false);
                if (location.pathname === '/login') navigate('/');
@@ -118,30 +116,9 @@ function AppContent() {
                   </RequireAuth>
                }
             />
-            <Route
-               path="/daily"
-               element={
-                  <RequireAuth>
-                     <PlanPage />
-                  </RequireAuth>
-               }
-            />
-            <Route
-               path="/friend"
-               element={
-                  <RequireAuth>
-                     <FriendPage />
-                  </RequireAuth>
-               }
-            />
-            <Route
-               path="/storage"
-               element={
-                  <RequireAuth>
-                     <StoragePage />
-                  </RequireAuth>
-               }
-            />
+            <Route path="/daily" element={<RequireAuth><Home /></RequireAuth>} />
+            <Route path="/friend" element={<RequireAuth><Home /></RequireAuth>} />
+            <Route path="/storage" element={<RequireAuth><Home /></RequireAuth>} />
             <Route path="/login" element={<HomeWithLoginOpen />} />
             <Route path="/:provider/redirect" element={<SocialCallback />} />
             <Route path="/setup-email" element={<SetupEmail />} />
