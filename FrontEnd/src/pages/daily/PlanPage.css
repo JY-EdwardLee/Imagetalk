@@ -136,7 +136,7 @@
   left: 6px;
   right: 6px;
   bottom: 8px;
-  height: 44px;
+  height: 50px;
   z-index: 1;
 }
 .cal-band {
@@ -175,9 +175,9 @@
 
 .cal-more {
   position: absolute;
-  top: 0px;
-  left: 20px;
-  font-size: 11px;
+  bottom: -7px;
+  left: 0px;
+  font-size: 10px;
   color: #9aa0a6;
   z-index: 2;
   white-space: nowrap;

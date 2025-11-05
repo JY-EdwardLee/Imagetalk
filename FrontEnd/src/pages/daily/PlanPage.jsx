@@ -115,7 +115,7 @@ const PlanPage = () => {
     const dayPlans = viewPlans.filter((p) => k >= p.start && k <= p.end);
 
     const maxSlots = 3;
-    const slotHeight = 14;
+    const slotHeight = 15;
     const keyOf = (p) => String(p.id ?? p.plan_id ?? p.title ?? p.name ?? p.content ?? `${p.start}-${p.end}`);
     const hash = (s) => {
       let h = 0;
