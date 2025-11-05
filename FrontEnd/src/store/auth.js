@@ -22,6 +22,8 @@ export const useAuthStore = create(set => ({
          user: userData,
          loginModalOpen: false 
       });
+      // userStore에도 사용자 정보 동기화
+      useUserStore.getState().setMeFull(userData);
    },
    bootstrap: async () => {
       set({ loading: true });
@@ -39,10 +41,16 @@ export const useAuthStore = create(set => ({
             // 두 번째 사용자 정보 조회 실패 시 무시
          }
          }
-         if (user) set({ user });
+         if (user) {
+            set({ user });
+            // userStore에도 사용자 정보 동기화
+            useUserStore.getState().setMeFull(user);
+         }
          set({ isAuthenticated: true });
       } catch {
          set({ isAuthenticated: false, user: null });
+         // userStore도 초기화
+         useUserStore.getState().softDeleteMe();
       } finally {
          set({ initialized: true, loading: false });
       }

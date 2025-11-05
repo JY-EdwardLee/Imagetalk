@@ -30,8 +30,8 @@ export async function ensureDirectChat(myUserId, friendId) {
 export async function listMyChats(myUserId) {
   const uid = Number(myUserId);
   if (!Number.isFinite(uid)) throw new Error('listMyChats requires valid user id');
-  const { data } = await totalGetApi.user.getUserProjects(uid);
-  return data;
+  const response = await totalGetApi.user.getUserProjects(uid);
+  return response?.data || response;
 }
 
 // Backward-compatible aliases

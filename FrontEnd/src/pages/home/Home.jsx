@@ -53,8 +53,6 @@ export default function Home() {
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
   const hydrateProjects = useChatStore((s) => s.hydrateProjects);
   const meId = useUserStore((s) => s.me?.user_id);
-  console.log('[Home render] isAuthenticated', isAuthenticated, 'meId', meId);
-
 
   // 백엔드에서 채팅방 목록 가져오기
   useEffect(() => {
@@ -62,8 +60,9 @@ export default function Home() {
       const fetchChats = async () => {
         try {
           const res = await listMyChats(meId);
-          console.log('[listMyChats response]', res);
-          hydrateProjects(res);
+          if (res) {
+            hydrateProjects(res);
+          }
         } catch (error) {
           console.error('채팅방 목록을 불러오는데 실패했습니다:', error);
         }
