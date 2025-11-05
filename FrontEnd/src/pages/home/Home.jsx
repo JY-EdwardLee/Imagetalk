@@ -60,8 +60,18 @@ export default function Home() {
   const hydrateProjects = useChatStore((s) => s.hydrateProjects);
   const me = useUserStore((s) => s.me);
 
+  console.log('🏠 Home.jsx 컴포넌트 마운트됨');
+  console.log('✅ 인증 상태:', isAuthenticated);
+  console.log('👤 사용자 정보:', me);
+  console.log('🆔 사용자 ID:', me?.user_id);
+
   // 백엔드에서 채팅방 목록 가져오기
   useEffect(() => {
+    console.log('🔄 useEffect 실행됨');
+    console.log('✅ isAuthenticated:', isAuthenticated);
+    console.log('👤 me:', me);
+    console.log('🆔 me?.user_id:', me?.user_id);
+    
     if (isAuthenticated && me?.user_id) {
       const fetchChats = async () => {
         try {

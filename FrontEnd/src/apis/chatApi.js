@@ -27,8 +27,21 @@ export async function ensureDirectChat(myUserId, friendId) {
 export async function listMyProjects(myUserId) {
   const uid = Number(myUserId);
   if (!Number.isFinite(uid)) throw new Error('listMyProjects requires valid user id');
-  const res = await api.get(`/api/query/users/${uid}/projects`);
-  return res.data;
+  
+  console.log('🚀 API 호출 시작 - listMyProjects');
+  console.log('📍 요청 URL:', `/api/query/users/${uid}/projects`);
+  console.log('🆔 사용자 ID:', uid);
+  
+  try {
+    const res = await api.get(`/api/query/users/${uid}/projects`);
+    console.log('✅ API 응답 성공:', res);
+    console.log('📊 응답 데이터:', res.data);
+    return res.data;
+  } catch (error) {
+    console.error('❌ API 호출 실패:', error);
+    console.error('🔍 에러 상세:', error.response?.data || error.message);
+    throw error;
+  }
 }
 
 // Backward-compatible alias for legacy code
