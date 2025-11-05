@@ -38,8 +38,8 @@ const normalizeUser = u => {
 
 export const useUserStore = create((set, get) => ({
    me: (() => {
-      const u = loadJSON('user_me', null);
-      return normalizeUser(u);
+      const userId = localStorage.getItem('user_me_id');
+      return userId ? { user_id: parseInt(userId) } : null;
    })(),
 
    // 친구 목록 하드코딩
@@ -65,7 +65,9 @@ export const useUserStore = create((set, get) => ({
                if (nf?.user_id != null) out[nf.user_id] = nf;
             }
          }
-      } catch {}
+      } catch {
+         // ignore reconciliation errors
+      }
       return out;
    })(),
 
@@ -75,14 +77,14 @@ export const useUserStore = create((set, get) => ({
    setMe: partial => {
       const base = { ...get().me, ...partial, updated_at: new Date().toISOString() };
       const next = normalizeUser(base);
-      set({ me: next });
-      saveJSON('user_me', next);
+      set({ me: { user_id: next.user_id } });
+      localStorage.setItem('user_me_id', next.user_id.toString());
    },
 
    setMeFull: user => {
       const next = normalizeUser(user);
-      set({ me: next });
-      saveJSON('user_me', next);
+      set({ me: { user_id: next.user_id } });
+      localStorage.setItem('user_me_id', next.user_id.toString());
    },
 
    addFriend: user => {
@@ -123,19 +125,19 @@ export const useUserStore = create((set, get) => ({
    },
 
    softDeleteMe: () => {
-      const me = get().me;
-      const next = { ...me, is_deleted: true, updated_at: new Date().toISOString() };
-      set({ me: next });
-      saveJSON('user_me', next);
+      set({ me: null });
+      localStorage.removeItem('user_me_id');
    },
 
    resetAll: () => {
       set({ me: null, friends: [], profiles: {}, presence: {} });
       try {
-         localStorage.removeItem('user_me');
+         localStorage.removeItem('user_me_id');
          localStorage.removeItem('user_friends');
          localStorage.removeItem('user_profiles');
          localStorage.removeItem('user_presence');
-      } catch {}
+      } catch {
+         // ignore cleanup errors
+      }
    },
 }));

@@ -46,3 +46,25 @@ export async function createCanvas({ userId, mediaId, projectId }) {
   return res.data;
 }
 
+// 사용자 정보 관련 API
+export async function getUserInfo(userId) {
+  const uid = Number(userId);
+  if (!Number.isFinite(uid)) throw new Error('getUserInfo requires valid user id');
+  const res = await api.get(`/query/users/${uid}`);
+  return res.data;
+}
+
+export async function updateUserInfo(userId, updateData) {
+  const uid = Number(userId);
+  if (!Number.isFinite(uid)) throw new Error('updateUserInfo requires valid user id');
+  const res = await api.put(`/query/users/${uid}`, updateData);
+  return res.data;
+}
+
+export async function getFriends(userId) {
+  const uid = Number(userId);
+  if (!Number.isFinite(uid)) throw new Error('getFriends requires valid user id');
+  const res = await api.get(`/query/users/${uid}/friends`);
+  return res.data;
+}
+
