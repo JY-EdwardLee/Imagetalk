@@ -177,7 +177,7 @@ const PlanPage = () => {
             value={value}
             tileContent={tileContent}
             tileClassName={tileClassName}
-            calendarType="US"
+            locale="en-US"
           />
         </div>
         <div className="plan-page__right">
