@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { getCanvasAllData } from '../apis/canvasApi';
 import { mapLayersToShapes } from '../utils/canvasUtils';
 
 export const useCanvasData = (canvasId, setShapes, addToHistory, setTool) => {
@@ -11,11 +10,11 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool) => {
       (async () => {
          try {
             console.log('🔍 캔버스 데이터 로딩 시작:', { canvasId: idNum });
-            
-            // query-service 대신 chat-producer로만 데이터 로드
-            const data = await getCanvasAllData(idNum);
-            console.log('✅ 캔버스 상세 데이터:', data);
-            
+
+            // 임시로 API 호출 건너뛰고 빈 데이터로 시작
+            console.log('⚠️ API 호출 임시 중단 - 실시간 그리기만 테스트');
+            const data = { layers: [] };
+
             // map layer objects -> shapes
             const shapesFromLayers = mapLayersToShapes(data);
             console.log('✅ 변환된 shapes:', shapesFromLayers);
