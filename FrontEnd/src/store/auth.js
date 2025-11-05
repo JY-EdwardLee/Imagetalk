@@ -23,11 +23,7 @@ export const useAuthStore = create(set => ({
          loginModalOpen: false 
       });
       // userStore에도 사용자 정보 동기화
-      try {
-         useUserStore.getState().setMeFull(userData);
-      } catch (e) {
-         console.warn('Failed to sync user with userStore:', e);
-      }
+      useUserStore.getState().setMeFull(userData);
    },
    bootstrap: async () => {
       set({ loading: true });
@@ -48,21 +44,13 @@ export const useAuthStore = create(set => ({
          if (user) {
             set({ user });
             // userStore에도 사용자 정보 동기화
-            try {
-               useUserStore.getState().setMeFull(user);
-            } catch (e) {
-               console.warn('Failed to sync user with userStore:', e);
-            }
+            useUserStore.getState().setMeFull(user);
          }
          set({ isAuthenticated: true });
       } catch {
          set({ isAuthenticated: false, user: null });
          // userStore도 초기화
-         try {
-            useUserStore.getState().softDeleteMe();
-         } catch (e) {
-            console.warn('Failed to reset userStore:', e);
-         }
+         useUserStore.getState().softDeleteMe();
       } finally {
          set({ initialized: true, loading: false });
       }

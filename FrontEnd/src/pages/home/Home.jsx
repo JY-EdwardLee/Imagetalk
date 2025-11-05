@@ -53,32 +53,21 @@ export default function Home() {
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
   const hydrateProjects = useChatStore((s) => s.hydrateProjects);
   const meId = useUserStore((s) => s.me?.user_id);
-  console.log('[Home render] isAuthenticated', isAuthenticated, 'meId', meId);
-
 
   // 백엔드에서 채팅방 목록 가져오기
   useEffect(() => {
     if (isAuthenticated && meId) {
-      console.log('[Home useEffect] isAuthenticated:', isAuthenticated, 'meId:', meId);
       const fetchChats = async () => {
         try {
           const res = await listMyChats(meId);
-          console.log('[listMyChats response]', res);
-          console.log('[listMyChats response type]', typeof res);
-          console.log('[listMyChats response keys]', res ? Object.keys(res) : 'null/undefined');
           if (res) {
             hydrateProjects(res);
-          } else {
-            console.warn('listMyChats returned null or undefined');
           }
         } catch (error) {
           console.error('채팅방 목록을 불러오는데 실패했습니다:', error);
-          console.error('Error details:', error.response?.data || error.message);
         }
       };
       fetchChats();
-    } else {
-      console.log('[Home useEffect] Skipping fetch - isAuthenticated:', isAuthenticated, 'meId:', meId);
     }
   }, [isAuthenticated, meId, hydrateProjects]);
 
