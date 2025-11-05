@@ -100,7 +100,7 @@
   left: 6px;
   right: 6px;
   bottom: 8px;
-  height: 6px;
+  height: 12px;
   background: rgba(65, 132, 247, 0.3);
   border-radius: 3px;
 }
@@ -136,14 +136,19 @@
   left: 6px;
   right: 6px;
   bottom: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  height: 44px;
+  z-index: 1;
 }
 .cal-band {
-  height: 6px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 12px;
   border-radius: 0;
-  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  overflow: hidden;
 }
 .cal-band--start {
   border-top-left-radius: 12px;
@@ -158,6 +163,23 @@
 }
 .cal-band--no-right {
   margin-right: -8px;
+}
+
+.cal-band__label {
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-more {
+  position: absolute;
+  top: 8px;
+  left: 40px;
+  font-size: 11px;
+  color: #9aa0a6;
+  z-index: 2;
 }
 
 .cal-pills {
@@ -182,8 +204,4 @@
   font-size: 12px;
   background: #eef2ff;
   color: #374151;
-}
-.cal-more {
-  color: #9aa0a6;
-  font-size: 12px;
 }
