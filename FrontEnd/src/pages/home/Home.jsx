@@ -15,6 +15,7 @@ import FileIcon from "../../assets/file.png";
 import FriendPage from "../friend/FriendPage";
 import PlanPage from "../daily/PlanPage";
 import StoragePage from "../storage/StoragePage";
+import { listMyProjects } from "../../apis/chatApi";
 
 export default function Home() {
   const { projectId } = useParams();
@@ -23,7 +24,6 @@ export default function Home() {
   const [open, setOpen] = useState(true);
   const SIDE_NAVBAR_HEIGHT = 60; // sidebar bottom navbar height (px)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const setLoginModalOpen = useAuthStore((s) => s.setLoginModalOpen);
 
   const chats = useChatStore((s) => s.chats) || [];
   const [q, setQ] = useState("");
@@ -46,12 +46,39 @@ export default function Home() {
   const sortByLast = (arr) => [...arr].sort((a, b) => (b?.lastTs || 0) - (a?.lastTs || 0));
   const projects = sortByLast(chats.filter((c) => c.type === "project" && match(c)));
   const dms = sortByLast(chats.filter((c) => c.type === "dm" && match(c)));
-  const invites = [];
+  
+  console.log('🏠 Home.jsx 렌더링 - 전체 채팅:', chats);
+  console.log('📁 필터링된 프로젝트:', projects);
+  console.log('💬 필터링된 DM:', dms);
+  console.log('🔍 검색어:', q);
+  console.log('✅ 인증 상태:', isAuthenticated);
 
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
   const addProjectChat = useChatStore((s) => s.addProjectChat);
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
+  const hydrateProjects = useChatStore((s) => s.hydrateProjects);
+  const me = useUserStore((s) => s.me);
+
+  // 백엔드에서 채팅방 목록 가져오기
+  useEffect(() => {
+    if (isAuthenticated && me?.user_id) {
+      const fetchChats = async () => {
+        try {
+          console.log('🔍 채팅방 목록 요청 시작 - user_id:', me.user_id);
+          const projects = await listMyProjects(me.user_id);
+          console.log('📥 백엔드에서 받은 프로젝트 데이터:', projects);
+          hydrateProjects(projects);
+          console.log('✅ hydrateProjects 실행 완료');
+        } catch (error) {
+          console.error('❌ 채팅방 목록을 불러오는데 실패했습니다:', error);
+        }
+      };
+      fetchChats();
+    } else {
+      console.log('⚠️ 인증되지 않았거나 사용자 정보 없음 - isAuthenticated:', isAuthenticated, 'me:', me);
+    }
+  }, [isAuthenticated, me, me?.user_id, hydrateProjects]);
 
   const handleCreateProject = useCallback(async (payload) => {
     try {
@@ -151,7 +178,7 @@ export default function Home() {
                   </div>
                 </>
               ) : (
-                <ChatList activeTab="all" />
+                <ChatList items={[...projects, ...dms]} />
               )}
             </div>
             {isAuthenticated && (
@@ -234,7 +261,6 @@ export default function Home() {
 
       <main style={{ flex: 1, position: "relative", overflow: "auto" }}>
         {(() => {
-          const { projectId } = useParams();
           const path = location.pathname || "/";
           if (projectId) return <ChatRoom />;
           if (path.startsWith("/friend")) return <FriendPage />;
