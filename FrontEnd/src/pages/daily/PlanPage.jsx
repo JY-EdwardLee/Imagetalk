@@ -123,7 +123,11 @@ const PlanPage = () => {
         {bands.map((b, i) => (
           <div
             key={i}
-            className={["cal-band", b.isStart ? "cal-band--start" : "", b.isEnd ? "cal-band--end" : ""].join(" ")}
+            className={[
+              "cal-band",
+              b.isStart ? "cal-band--start" : "cal-band--no-left",
+              b.isEnd ? "cal-band--end" : "cal-band--no-right",
+            ].join(" ")}
             style={{ background: b.color }}
           />
         ))}
@@ -173,6 +177,7 @@ const PlanPage = () => {
             value={value}
             tileContent={tileContent}
             tileClassName={tileClassName}
+            calendarType="US"
           />
         </div>
         <div className="plan-page__right">
