@@ -134,7 +134,6 @@ export default function Home() {
             fontSize: 22,
             cursor: "pointer",
             marginBottom: 12,
-            marginLeft: 12,
           }}
         >
           ≡
