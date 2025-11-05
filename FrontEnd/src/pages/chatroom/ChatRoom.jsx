@@ -72,24 +72,30 @@ const ChatRoom = () => {
    const friends = useUserStore(s => s.friends);
    const myUserId = useMemo(() => meId ?? 1, [meId]);
 
-   const resolveById = useCallback(uidRaw => {
-      const uid = uidRaw == null ? null : Number(uidRaw);
-      if (uid == null || isNaN(uid)) return null;
-      return profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || null;
-   }, [profiles, friends]);
+   const resolveById = useCallback(
+      uidRaw => {
+         const uid = uidRaw == null ? null : Number(uidRaw);
+         if (uid == null || isNaN(uid)) return null;
+         return profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || null;
+      },
+      [profiles, friends],
+   );
 
-   const resolveByName = useCallback(n => {
-      if (!n) return null;
-      const byFriend = friends?.find?.(f => f.nickname === n || f.name === n);
-      if (byFriend) return byFriend;
-      if (profiles) {
-         for (const uid of Object.keys(profiles)) {
-            const p = profiles[uid];
-            if (p?.nickname === n || p?.name === n) return p;
+   const resolveByName = useCallback(
+      n => {
+         if (!n) return null;
+         const byFriend = friends?.find?.(f => f.nickname === n || f.name === n);
+         if (byFriend) return byFriend;
+         if (profiles) {
+            for (const uid of Object.keys(profiles)) {
+               const p = profiles[uid];
+               if (p?.nickname === n || p?.name === n) return p;
+            }
          }
-      }
-      return null;
-   }, [profiles, friends]);
+         return null;
+      },
+      [profiles, friends],
+   );
 
    // Messages snapshot for participants calculation only (uses route-derived key)
    const routeKey = isDirectId ? String(projectId) : String(pid || '');
@@ -157,7 +163,16 @@ const ChatRoom = () => {
          });
       }
       return out;
-   }, [chat?.type, headerTitle, messagesForParticipants, myUserId, chat?.participants, location.state?.counterpart, resolveById, resolveByName]);
+   }, [
+      chat?.type,
+      headerTitle,
+      messagesForParticipants,
+      myUserId,
+      chat?.participants,
+      location.state?.counterpart,
+      resolveById,
+      resolveByName,
+   ]);
 
    // DM helpers
    // Note: isDM already computed from route; chat?.type may be unset on first render
@@ -203,7 +218,13 @@ const ChatRoom = () => {
          const resolve = uid => profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || {};
          const meProfile = resolve(myId);
          const mePart = meProfile
-            ? { user_id: myId, id: myId, name: meProfile.name, nickname: meProfile.nickname, profile_image: meProfile.profile_image }
+            ? {
+                 user_id: myId,
+                 id: myId,
+                 name: meProfile.name,
+                 nickname: meProfile.nickname,
+                 profile_image: meProfile.profile_image,
+              }
             : { user_id: myId, id: myId };
          const otherP = otherId ? resolve(otherId) : {};
          const otherPart = otherId
@@ -347,7 +368,7 @@ const ChatRoom = () => {
                         // ignore caching errors
                      }
                   }
-                  
+
                   const normalizedMsg = {
                      message_id: m.message_id,
                      project_id: m.project_id,
@@ -380,7 +401,7 @@ const ChatRoom = () => {
                state.ensureMessages(pid);
                const existing = state.messages[String(pid)] || [];
                const ids = new Set(existing.map(m => m.message_id));
-               for (const m of [...normalized].reverse()) {
+               for (const m of normalized) {
                   if (!ids.has(m.message_id)) state.addMessage(pid, m);
                }
             } catch (e) {
@@ -393,7 +414,7 @@ const ChatRoom = () => {
                const mapped = members.map(m => {
                   const user = m?.user || {};
                   const uid = Number(user?.user_id);
-                  
+
                   // userStore에 사용자 정보 캐싱
                   if (user && uid) {
                      try {
@@ -402,7 +423,7 @@ const ChatRoom = () => {
                         // ignore caching errors
                      }
                   }
-                  
+
                   return {
                      user_id: uid,
                      role: m?.role,
@@ -768,7 +789,8 @@ const ChatRoom = () => {
                      const sid = Number(it.msg.sender_id);
                      // 백엔드 응답의 user 객체에서 정보 가져오기
                      const userFromMsg = it.msg?.user;
-                     const prof = userFromMsg || profiles?.[sid] || friends?.find?.(f => Number(f.user_id) === sid) || {};
+                     const prof =
+                        userFromMsg || profiles?.[sid] || friends?.find?.(f => Number(f.user_id) === sid) || {};
                      const displayName = prof?.nickname || prof?.name || it.msg.sender_name;
                      const avatar = prof?.profile_image || it.msg.sender_avatar;
                      return (
