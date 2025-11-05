@@ -10,7 +10,7 @@ from .canvas import CanvasRoom # relationship을 위한 CanvasRoom 미리 로딩
 # MediaFile 모델 정의
 class MediaFile(Base):
     __tablename__ = "media_file"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    media_id: Mapped[int] = mapped_column("id", Integer, primary_key=True, index=True)
     project_id : Mapped[int] = mapped_column(Integer, ForeignKey('projects.project_id'), nullable=False)
     message_id : Mapped[int] = mapped_column(Integer, ForeignKey('messages.message_id'), nullable=False)
     uploader_id : Mapped[int] = mapped_column(Integer, ForeignKey('users.user_id'), nullable=False)

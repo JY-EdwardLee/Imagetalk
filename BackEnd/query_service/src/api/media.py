@@ -1,7 +1,8 @@
 from fastapi import HTTPException, APIRouter, Depends
 
 from repository.media import MediaRepository
-from schema.response import MediaFileResponse, MediaFileWithCanvasRoomResponse
+from schema.response import MediaFileResponse, MediaFileWithCanvasRoomResponse, CanvasRoomWithLayersResponse, \
+    MediaWithCanvasResponse
 
 router = APIRouter(prefix="/medias")
 
@@ -16,12 +17,12 @@ def get_media_handler(
         return MediaFileResponse.model_validate(media)
     raise HTTPException(status_code=404, detail="Media Not Found")
 
-@router.get("/{media_id}/canvas_room")
+@router.get("/{media_id}/canvas")
 def get_media_layers_handler(
         media_id: int,
         media_repo: MediaRepository = Depends(MediaRepository),
-):
+) -> MediaWithCanvasResponse:
     media = media_repo.get_media_by_media_id(media_id)
     if media:
-        return MediaFileWithCanvasRoomResponse.model_validate(media)
+        return MediaWithCanvasResponse.model_validate(media)
     raise HTTPException(status_code=404, detail="Media Not Found")
