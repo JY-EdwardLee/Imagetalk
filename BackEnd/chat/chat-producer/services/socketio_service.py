@@ -218,7 +218,11 @@ async def canvas_draw(sid, data):
     room = data.get('room')
     canvas_data = data.get('canvas_data', {})
     if room and canvas_data:
+        # 1. 즉시 브로드캐스트 (실시간성)
         await socketio_service.send_canvas_update(room, canvas_data, skip_sid=sid)
+        
+        # 2. Redis에 저장 (빠른 조회용 캐싱)
+        await save_canvas_to_redis(sid, room, canvas_data)
 
 async def handle_text_message(sid: str, room: str, message_data: Dict):
     """텍스트 메시지 처리 (Redis + MySQL 저장)"""
@@ -679,6 +683,80 @@ async def save_message_to_redis(project_id: int, user_id: int, content: str, mes
         
     except Exception as e:
         logger.error(f"❌ Redis 저장 실패: {e}")
+        # Redis 실패는 치명적이지 않으므로 계속 진행
+
+async def save_canvas_to_redis(sid: str, room: str, canvas_data: Dict):
+    """
+    캔버스 그리기 데이터를 Redis에 저장
+    
+    Args:
+        sid: Socket.IO 세션 ID
+        room: 방 ID (project_id)
+        canvas_data: 캔버스 데이터 {
+            'canvas_id': int,
+            'layer_id': int,
+            'object_type': str,  # LINE, RECTANGLE, CIRCLE, PEN
+            'x': int,
+            'y': int,
+            'points': List[Dict],  # PEN 전용
+            'fill': str,
+            'stroke': str,
+            'radius': int,  # CIRCLE 전용
+            'width': int,  # RECTANGLE 전용
+            'height': int,  # RECTANGLE 전용
+            'z_index': int,
+            ...
+        }
+    """
+    try:
+        # 사용자 정보 가져오기
+        user_info = socketio_service.connected_users.get(sid, {})
+        user_id = user_info.get('user_id')
+        
+        if not user_id:
+            logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}, Redis 저장 건너뜀")
+            return
+        
+        # Redis 서비스 사용
+        from redis_service import get_redis_service
+        
+        redis_service = get_redis_service()
+        
+        # canvas_data에서 필수 정보 추출
+        canvas_id = canvas_data.get('canvas_id')
+        layer_id = canvas_data.get('layer_id')
+        
+        if not canvas_id or not layer_id:
+            logger.warning(f"⚠️ canvas_id 또는 layer_id 없음: canvas_data={canvas_data}, Redis 저장 건너뜀")
+            return
+        
+        # 캔버스 객체 데이터 구성
+        canvas_object = {
+            "user_id": user_id,
+            "object_type": canvas_data.get('object_type'),
+            "x": canvas_data.get('x'),
+            "y": canvas_data.get('y'),
+            "points": canvas_data.get('points'),
+            "fill": canvas_data.get('fill'),
+            "stroke": canvas_data.get('stroke'),
+            "radius": canvas_data.get('radius'),
+            "width": canvas_data.get('width'),
+            "height": canvas_data.get('height'),
+            "z_index": canvas_data.get('z_index', 0),
+            "timestamp": datetime.now().isoformat()
+        }
+        
+        # Redis에 저장
+        await redis_service.add_canvas_object_to_cache(
+            canvas_id=canvas_id,
+            layer_id=layer_id,
+            canvas_object=canvas_object
+        )
+        
+        logger.info(f"✅ 캔버스 Redis 저장 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ 캔버스 Redis 저장 실패: {e}")
         # Redis 실패는 치명적이지 않으므로 계속 진행
 
 async def send_message_to_kafka(user_id: int, project_id: int, content: str, message_type: MessageType, extra: Optional[Dict] = None):
