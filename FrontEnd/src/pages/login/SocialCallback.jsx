@@ -92,7 +92,9 @@ export default function SocialCallback() {
               if (meRes.ok) {
                 meJson = await meRes.json();
               }
-            } catch {}
+            } catch {
+              // 사용자 정보 조회 실패 시 무시
+            }
 
             const finalUser = meJson || data.user || null;
             if (finalUser) {
@@ -103,7 +105,9 @@ export default function SocialCallback() {
                 const uid = Number(finalUser.user_id ?? finalUser.id);
                 const name = finalUser.nickname || finalUser.name || '나';
                 initSocket({ user_id: uid, name });
-              } catch {}
+              } catch {
+                // 소켓 초기화 실패 시 무시
+              }
             }
 
             setAuthenticated(true);
@@ -146,7 +150,7 @@ export default function SocialCallback() {
          return () => clearTimeout(t);
       }
       if (status === 'ok') {
-         const t = setTimeout(() => navigate(redirectPath || '/chatlist', { replace: true }), 800);
+         const t = setTimeout(() => navigate(redirectPath || '/', { replace: true }), 800);
          return () => clearTimeout(t);
       }
    }, [status, navigate, redirectPath]);

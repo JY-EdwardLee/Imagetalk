@@ -11,7 +11,7 @@ from .base import Base
 
 class Schedule(Base):
     __tablename__ = "schedule"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    schedule_id: Mapped[int] = mapped_column("id", Integer, primary_key=True, index=True)
     project_id : Mapped[int] = mapped_column(Integer, ForeignKey('projects.project_id'), nullable=True)
     user_id : Mapped[int] = mapped_column(Integer, ForeignKey('users.user_id'), default=1, nullable=False)
     name : Mapped[String] = mapped_column(String(255), nullable=False)

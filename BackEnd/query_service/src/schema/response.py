@@ -52,7 +52,7 @@ class UserProjectsResponse(BaseModel):
 
 
 class ScheduleResponse(BaseModel):
-    id: int | None = None
+    schedule_id: int | None = None
     project_id: int | None = None
     user_id: int | None = None
     name: str | None = None
@@ -110,14 +110,18 @@ class FriendResponse(BaseModel):
 
 class FriendWithUserInfoResponse(BaseModel):
     user_id: int
+    email: str
     name: str
+    nickname: str
+    language: str
     profile_image: str | None = None
+    social_provider: str
     model_config = ConfigDict(from_attributes=True)
 
 
 class ReceivedFriendRequestResponse(BaseModel):
-    friend_id: int
     requester: FriendWithUserInfoResponse
+    friend_id: int
     status: FriendStatus
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
@@ -130,8 +134,8 @@ class UserReceivedFriendRequestsResponse(BaseModel):
 
 
 class RequestedFriendRequestResponse(BaseModel):
-    friend_id: int
     receiver: FriendWithUserInfoResponse
+    friend_id: int
     status: FriendStatus
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
@@ -147,7 +151,6 @@ class ProjectMemberResponse(BaseModel):
     user: UserResponse | None = None
     project_member_id: int
     project_id: int
-    user_id: int
     role: MemberRole
     joined_at: datetime
 

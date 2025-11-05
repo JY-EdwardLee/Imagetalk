@@ -10,4 +10,4 @@ class ScheduleRepository:
         self.session = session
 
     def get_schedule_by_schedule_id(self, schedule_id: int) -> Schedule:
-        return self.session.scalar(select(Schedule).where(Schedule.id == schedule_id))
+        return self.session.scalar(select(Schedule).where(Schedule.schedule_id == schedule_id))
