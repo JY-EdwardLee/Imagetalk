@@ -99,12 +99,27 @@ export default function KonvaTest() {
 
    // WebSocket 연결 및 실시간 그리기
    const handleCanvasUpdate = useCallback((data) => {
-      if (data && data.canvas_data) {
-         const { shapes: receivedShapes } = data.canvas_data;
-         if (Array.isArray(receivedShapes)) {
-            setShapes(receivedShapes);
-            addToHistory(receivedShapes);
-         }
+      // 수신된 개별 객체를 shapes 배열에 추가
+      if (data && data.object_type) {
+         const newShape = {
+            id: `${data.object_type.toLowerCase()}_${Date.now()}`,
+            type: data.object_type.toLowerCase(),
+            x: data.x || 0,
+            y: data.y || 0,
+            points: data.points || [],
+            stroke: data.stroke || '#ff0000',
+            strokeWidth: 4,
+            radius: data.radius || 0,
+            width: data.width || 0,
+            height: data.height || 0,
+            tension: 0,
+            lineCap: 'round',
+            lineJoin: 'round',
+            globalCompositeOperation: 'source-over',
+         };
+         
+         setShapes(prev => [...prev, newShape]);
+         addToHistory(prev => [...prev, newShape]);
       }
    }, [setShapes, addToHistory]);
 
