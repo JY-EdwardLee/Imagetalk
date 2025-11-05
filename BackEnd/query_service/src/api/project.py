@@ -44,7 +44,7 @@ def get_project_messages_handler(
 def get_project_with_schedule_handler(
         project_id: int,
         project_repo: ProjectRepository = Depends(ProjectRepository),
-):
+) -> ProjectSchedulesResponse:
     project: Project = project_repo.get_project_by_project_id(project_id)
     if project:
         return ProjectSchedulesResponse.model_validate(project)

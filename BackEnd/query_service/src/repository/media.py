@@ -11,4 +11,4 @@ class MediaRepository:
         self.session = session
 
     def get_media_by_media_id(self, media_id: int) -> MediaFile:
-        return self.session.scalar(select(MediaFile).where(MediaFile.id == media_id))
+        return self.session.scalar(select(MediaFile).where(MediaFile.media_id == media_id))

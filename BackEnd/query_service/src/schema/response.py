@@ -163,7 +163,7 @@ class ProjectWithMembersResponse(ProjectResponse):
     model_config = ConfigDict(from_attributes=True)
 
 class MediaFileResponse(BaseModel):
-    id: int
+    media_id: int
     project_id: int
     message_id: int
     uploader_id: int
@@ -195,25 +195,25 @@ class MessageResponse(BaseModel):
     is_updated: bool
     created_at: datetime
     updated_at: datetime
-    canvas_id: int
+    canvas_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ProjectMessagesResponse(BaseModel):
     project_id: int
-    messages: List[MessageResponse]
+    messages: List[MessageResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class CanvasRoomResponse(BaseModel):
     """캔버스 방 응답 스키마"""
-    canvas_id: int
-    media_id: int
-    project_id: int
-    creator_id: int
-    created_at: datetime
+    canvas_id: int | None = None
+    media_id: int | None = None
+    project_id: int | None = None
+    creator_id: int | None = None
+    created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -277,3 +277,11 @@ class CanvasRoomWithLayersResponse(CanvasRoomResponse):
     model_config = ConfigDict(from_attributes=True)
 
 
+class MediaWithCanvasResponse(BaseModel):
+    media_id: int
+    project_id: int
+    message_id: int
+    uploader_id: int
+    canvas: CanvasRoomWithLayersResponse | None = None
+
+    model_config = ConfigDict(from_attributes=True)
