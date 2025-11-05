@@ -138,7 +138,7 @@ class UserRepository:
     @staticmethod
     def delete_by_id(db: Session, user_id: int) -> bool:
         """
-        사용자 삭제 (Soft Delete)
+        사용자 삭제 (Hard Delete)
         
         Args:
             db: 데이터베이스 세션
@@ -148,15 +148,14 @@ class UserRepository:
             bool: 성공 여부
         """
         user = db.query(User).filter(
-            User.user_id == user_id,
-            User.is_deleted == False
+            User.user_id == user_id
         ).first()
         
         if not user:
             return False
         
-        # Soft Delete
-        user.is_deleted = True
+        # Hard Delete (FK ondelete='CASCADE'에 따라 연관 레코드 정리)
+        db.delete(user)
         db.commit()
         return True
 
