@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import './index.css';
 import App from './App.jsx';
-import { getCurrentUser } from './apis/authApi';
+import { userApi } from './apis/totalGetApi.js';
 import { useUserStore } from './store/userStore';
 
 async function bootstrapAndRender() {
@@ -14,7 +14,7 @@ async function bootstrapAndRender() {
       path === '/setup-email' ||
       /\/(google|kakao|naver)\/redirect$/.test(path);
     if (!isAuthRoute) {
-      const me = await getCurrentUser();
+      const me = await userApi.getCurrentUser();
       if (me) {
         const { setMeFull } = useUserStore.getState();
         if (typeof setMeFull === 'function') {

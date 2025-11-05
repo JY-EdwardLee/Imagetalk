@@ -13,7 +13,13 @@ import ProjectImage from '../chatlist/ProjectImage';
 import { getSocket } from '../../socket/client';
 // auth headers not required in test stage
 import { isDataUrl, buildImageUrl, formatDateKey, formatDateLabel } from '../../utils/chatUtils';
-import { getMessages as apiGetMessages, getMembers as apiGetMembers, ensureDirectChat as apiEnsureDirectChat, listMyProjects as apiListMyProjects, createCanvas as apiCreateCanvas } from '../../apis/chatApi';
+import {
+   getMessages as apiGetMessages,
+   getMembers as apiGetMembers,
+   ensureDirectChat as apiEnsureDirectChat,
+   listMyProjects as apiListMyProjects,
+   createCanvas as apiCreateCanvas,
+} from '../../apis/chatApi';
 
 const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
 const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || SOCKET_URL;
@@ -65,8 +71,6 @@ const ChatRoom = () => {
    const profiles = useUserStore(s => s.profiles);
    const friends = useUserStore(s => s.friends);
    const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
-
-   
 
    const resolveById = uidRaw => {
       const uid = uidRaw == null ? null : Number(uidRaw);
@@ -221,8 +225,6 @@ const ChatRoom = () => {
       }
    }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, me, profiles, friends, headerTitle]);
 
-   
-
    const renderItems = useMemo(() => {
       const items = [];
       let lastDay = null;
@@ -290,27 +292,27 @@ const ChatRoom = () => {
          try {
             const data = await apiEnsureDirectChat(Number(myUserId), Number(parsedCounterpartId));
             const proj = Number(data?.project_id);
-               if (Number.isFinite(proj)) {
-                  setDmProjectId(proj);
+            if (Number.isFinite(proj)) {
+               setDmProjectId(proj);
+               return;
+            }
+         } catch (e) {
+            console.warn('[dm project ensure failed]', e);
+            // Fallback: discover existing DM project by listing and checking members
+            const listData = await apiListMyProjects(Number(myUserId));
+            const projects = Array.isArray(listData?.projects) ? listData.projects : [];
+            for (const p of projects) {
+               if (String(p?.chat_type) !== 'direct') continue;
+               const mData = await apiGetMembers(Number(p.project_id));
+               const members = Array.isArray(mData?.members) ? mData.members : [];
+               const hasFriend = members.some(m => Number(m?.user_id) === Number(parsedCounterpartId));
+               const hasMe = members.some(m => Number(m?.user_id) === Number(myUserId));
+               if (hasFriend && hasMe) {
+                  setDmProjectId(Number(p.project_id));
                   return;
                }
-            } catch (e) {
-               console.warn('[dm project ensure failed]', e);
-               // Fallback: discover existing DM project by listing and checking members
-               const listData = await apiListMyProjects(Number(myUserId));
-               const projects = Array.isArray(listData?.projects) ? listData.projects : [];
-               for (const p of projects) {
-                  if (String(p?.chat_type) !== 'direct') continue;
-                  const mData = await apiGetMembers(Number(p.project_id));
-                  const members = Array.isArray(mData?.members) ? mData.members : [];
-                  const hasFriend = members.some(m => Number(m?.user_id) === Number(parsedCounterpartId));
-                  const hasMe = members.some(m => Number(m?.user_id) === Number(myUserId));
-                  if (hasFriend && hasMe) {
-                     setDmProjectId(Number(p.project_id));
-                     return;
-                  }
-               }
-               showToast('DM 방을 찾지 못했습니다.');
+            }
+            showToast('DM 방을 찾지 못했습니다.');
          }
       })();
    }, [isDM, parsedCounterpartId, myUserId]);
@@ -336,7 +338,10 @@ const ChatRoom = () => {
                      const rawName = m?.media?.file_name || m?.media?.file_url || '';
                      const fileName = isDataUrl(rawName) ? '' : rawName;
                      const built = buildImageUrl(m?.sender_id, fileName, MEDIA_BASE);
-                     const url = built || (isDataUrl(m?.file_url) ? m?.file_url : null) || (isDataUrl(m?.content) ? m?.content : null);
+                     const url =
+                        built ||
+                        (isDataUrl(m?.file_url) ? m?.file_url : null) ||
+                        (isDataUrl(m?.content) ? m?.content : null);
                      return { ...m, file_url: url || '' };
                   }
                   return m;
@@ -433,7 +438,9 @@ const ChatRoom = () => {
             if (!key) return;
             const url =
                data.message_type === 'IMAGE'
-                  ? (isDataUrl(data.content) ? data.content : (buildImageUrl(data.user_id, data.content, MEDIA_BASE) || data.file_url || data.content))
+                  ? isDataUrl(data.content)
+                     ? data.content
+                     : buildImageUrl(data.user_id, data.content, MEDIA_BASE) || data.file_url || data.content
                   : data.content;
             const normalized = {
                message_id: data?.message_id ?? Date.now(),
@@ -522,7 +529,11 @@ const ChatRoom = () => {
       // 2) 백엔드에 캔버스 방 생성 요청 (media_id, project_id 필요)
       if (Number.isFinite(mediaId) && Number.isFinite(project)) {
          try {
-            const data = await apiCreateCanvas({ userId: Number(myUserId), mediaId: Number(mediaId), projectId: Number(project) });
+            const data = await apiCreateCanvas({
+               userId: Number(myUserId),
+               mediaId: Number(mediaId),
+               projectId: Number(project),
+            });
             const newCanvasId = Number(data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id);
             if (Number.isFinite(newCanvasId)) {
                console.log('[nav] to new canvas', newCanvasId);
@@ -674,7 +685,9 @@ const ChatRoom = () => {
    return (
       <div className="chatroom">
          <div className="chatroom__header">
-            <Link to="/" state={{ openSidebar: true }} aria-label="back" className="chatroom__back">←</Link>
+            <Link to="/" state={{ openSidebar: true }} aria-label="back" className="chatroom__back">
+               ←
+            </Link>
             <div className="chatroom__header-info">
                <div className="chatroom__avatar">
                   <ProjectImage
@@ -687,13 +700,13 @@ const ChatRoom = () => {
                <div className="chatroom__title-wrap">
                   <div className="chatroom__title-text">{headerTitle}</div>
                   <div className="chatroom__subtitle">
-                     {participants && participants.length > 0
-                        ? participants.map(p => p.name).join(', ')
-                        : ''}
+                     {participants && participants.length > 0 ? participants.map(p => p.name).join(', ') : ''}
                   </div>
                </div>
             </div>
-            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">≡</button>
+            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">
+               ≡
+            </button>
             <ChatSidePanel
                open={menuOpen}
                title={headerTitle}

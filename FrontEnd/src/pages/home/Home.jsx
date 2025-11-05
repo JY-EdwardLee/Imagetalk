@@ -151,45 +151,7 @@ export default function Home() {
                   </div>
                 </>
               ) : (
-                <>
-                  <div style={{ fontWeight: 800, fontSize: 14, margin: "10px 8px 6px" }}>
-                    채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>{projects.length}</span>
-                  </div>
-                  {projects.length === 0 ? (
-                    <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>채팅이 없습니다</div>
-                  ) : (
-                    <ChatList items={projects} />
-                  )}
-
-                  <div style={{ fontWeight: 800, fontSize: 14, margin: "14px 8px 6px" }}>
-                    초대 받은 채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>{invites.length}</span>
-                  </div>
-                  {invites.length === 0 ? (
-                    <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>초대가 없습니다</div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column" }}>
-                      {invites.map((iv) => (
-                        <div key={iv.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px" }}>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontWeight: 700 }}>{iv.name}</div>
-                            <div style={{ color: "#6b7280", fontSize: 12 }}>{iv.message || "채팅에 초대되었습니다."}</div>
-                          </div>
-                          <button aria-label="accept" title="수락" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#2563eb", fontSize: 18 }}>✓</button>
-                          <button aria-label="decline" title="거절" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#6b7280", fontSize: 18 }}>✕</button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div style={{ fontWeight: 800, fontSize: 14, margin: "14px 8px 6px" }}>
-                    DM <span style={{ color: "#6b7280", fontWeight: 600 }}>{dms.length}</span>
-                  </div>
-                  {dms.length === 0 ? (
-                    <div style={{ padding: "8px 12px", color: "#777" }}>채팅이 없습니다</div>
-                  ) : (
-                    <ChatList items={dms} />
-                  )}
-                </>
+                <ChatList activeTab="all" />
               )}
             </div>
             {isAuthenticated && (
