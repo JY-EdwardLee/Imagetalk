@@ -9,12 +9,8 @@ import Home from './pages/home/Home.jsx';
 import SocialCallback from './pages/login/SocialCallback.jsx';
 import SetupEmail from './pages/login/SetupEmail.jsx';
 import KonvaTest from './pages/canvas/KonvaTest.jsx';
-<<<<<<< HEAD
 import ChatListPage from './pages/chatlist/ChatListPage.jsx';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-=======
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
->>>>>>> 864236e51bbc60683e69ec3d71f451d3d0ef5063
 import { useEffect } from 'react';
 import { initSocket } from './socket/client';
 import { useAuthStore } from './store/auth';
@@ -59,14 +55,8 @@ function AppContent() {
 
    const RequireAuth = ({ children }) => {
       const loc = useLocation();
-<<<<<<< HEAD
-      if (!isAuthenticated) {
-         return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
-      }
-=======
       if (!initialized || loading) return <div />;
       if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
->>>>>>> 864236e51bbc60683e69ec3d71f451d3d0ef5063
       return children;
    };
 
