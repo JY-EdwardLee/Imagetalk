@@ -146,66 +146,83 @@ export default function Home() {
               />
             </div>
             <div className="nice-scroll" style={{ overflowY: "auto", paddingRight: 2, flex: 1, paddingBottom: SIDE_NAVBAR_HEIGHT }}>
-              <div style={{ fontWeight: 800, fontSize: 14, margin: "10px 8px 6px" }}>
-                채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>{projects.length}</span>
-              </div>
-              {projects.length === 0 ? (
-                <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>채팅이 없습니다</div>
+              {(!isAuthenticated) ? (
+                <>
+                  <div style={{ fontWeight: 800, fontSize: 14, margin: "10px 8px 6px" }}>
+                    채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>0</span>
+                  </div>
+                  <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>
+                    채팅을 시작하려면{' '}
+                    <button onClick={() => navigate('/login')} style={{ border: 0, background: 'transparent', color: '#4E7AFE', cursor: 'pointer', padding: 0 }}>로그인</button>
+                    하세요
+                  </div>
+                </>
               ) : (
-                <ChatList items={projects} />
-              )}
+                <>
+                  <div style={{ fontWeight: 800, fontSize: 14, margin: "10px 8px 6px" }}>
+                    채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>{projects.length}</span>
+                  </div>
+                  {projects.length === 0 ? (
+                    <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>채팅이 없습니다</div>
+                  ) : (
+                    <ChatList items={projects} />
+                  )}
 
-              <div style={{ fontWeight: 800, fontSize: 14, margin: "14px 8px 6px" }}>
-                초대 받은 채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>{invites.length}</span>
-              </div>
-              {invites.length === 0 ? (
-                <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>초대가 없습니다</div>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column" }}>
-                  {invites.map((iv) => (
-                    <div key={iv.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px" }}>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 700 }}>{iv.name}</div>
-                        <div style={{ color: "#6b7280", fontSize: 12 }}>{iv.message || "채팅에 초대되었습니다."}</div>
-                      </div>
-                      <button aria-label="accept" title="수락" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#2563eb", fontSize: 18 }}>✓</button>
-                      <button aria-label="decline" title="거절" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#6b7280", fontSize: 18 }}>✕</button>
+                  <div style={{ fontWeight: 800, fontSize: 14, margin: "14px 8px 6px" }}>
+                    초대 받은 채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>{invites.length}</span>
+                  </div>
+                  {invites.length === 0 ? (
+                    <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>초대가 없습니다</div>
+                  ) : (
+                    <div style={{ display: "flex", flexDirection: "column" }}>
+                      {invites.map((iv) => (
+                        <div key={iv.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px" }}>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontWeight: 700 }}>{iv.name}</div>
+                            <div style={{ color: "#6b7280", fontSize: 12 }}>{iv.message || "채팅에 초대되었습니다."}</div>
+                          </div>
+                          <button aria-label="accept" title="수락" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#2563eb", fontSize: 18 }}>✓</button>
+                          <button aria-label="decline" title="거절" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#6b7280", fontSize: 18 }}>✕</button>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
+                  )}
 
-              <div style={{ fontWeight: 800, fontSize: 14, margin: "14px 8px 6px" }}>
-                DM <span style={{ color: "#6b7280", fontWeight: 600 }}>{dms.length}</span>
-              </div>
-              {dms.length === 0 ? (
-                <div style={{ padding: "8px 12px", color: "#777" }}>채팅이 없습니다</div>
-              ) : (
-                <ChatList items={dms} />
+                  <div style={{ fontWeight: 800, fontSize: 14, margin: "14px 8px 6px" }}>
+                    DM <span style={{ color: "#6b7280", fontWeight: 600 }}>{dms.length}</span>
+                  </div>
+                  {dms.length === 0 ? (
+                    <div style={{ padding: "8px 12px", color: "#777" }}>채팅이 없습니다</div>
+                  ) : (
+                    <ChatList items={dms} />
+                  )}
+                </>
               )}
             </div>
-            <button
-              onClick={() => setProjectOpen(true)}
-              title="새 채팅 만들기"
-              aria-label="새 채팅 만들기"
-              style={{
-                position: "absolute",
-                right: 16,
-                bottom: SIDE_NAVBAR_HEIGHT + 12,
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                border: "1px solid #e2e8f0",
-                background: "#fff",
-                boxShadow: "0 6px 24px rgba(0,0,0,0.08)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-              }}
-            >
-              <img src={AddChatIcon} alt="add chat" style={{ width: 24, height: 24 }} />
-            </button>
+            {isAuthenticated && (
+              <button
+                onClick={() => setProjectOpen(true)}
+                title="새 채팅 만들기"
+                aria-label="새 채팅 만들기"
+                style={{
+                  position: "absolute",
+                  right: 16,
+                  bottom: SIDE_NAVBAR_HEIGHT + 12,
+                  width: 44,
+                  height: 44,
+                  borderRadius: 12,
+                  border: "1px solid #e2e8f0",
+                  background: "#fff",
+                  boxShadow: "0 6px 24px rgba(0,0,0,0.08)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                }}
+              >
+                <img src={AddChatIcon} alt="add chat" style={{ width: 24, height: 24 }} />
+              </button>
+            )}
             {/* Sidebar bottom navbar */}
             <div style={{
               position: "absolute",
