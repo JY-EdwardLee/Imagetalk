@@ -7,7 +7,6 @@ import './ChatList.css';
 
 const ChatList = ({ items = [] }) => {
    const myUserId = useUserStore(s => s.me?.user_id);
-   const me = useUserStore(s => s.me);
    const profiles = useUserStore(s => s.profiles);
    const friends = useUserStore(s => s.friends);
    const messages = useChatStore(s => s.messages);
@@ -49,18 +48,22 @@ const ChatList = ({ items = [] }) => {
                        }))
                      : [];
                   if (it.type === 'dm') {
-                     const myId = myUserId ?? me?.user_id;
                      if (participants.length < 2) {
+                        let mePart = null;
+                        if (myUserId && !participants.some(p => p.user_id === myUserId)) {
+                           const meProfile = resolveUserById(myUserId);
+                           mePart = meProfile
+                              ? {
+                                   user_id: meProfile.user_id,
+                                   id: meProfile.user_id,
+                                   name: meProfile.name,
+                                   nickname: meProfile.nickname,
+                                   profile_image: meProfile.profile_image,
+                                }
+                              : null;
+                           if (mePart) participants.push(mePart);
+                        }
                         const other = resolveUserByName(it.name);
-                        const mePart = me
-                           ? {
-                                user_id: me.user_id,
-                                id: me.user_id,
-                                name: me.name,
-                                nickname: me.nickname,
-                                profile_image: me.profile_image,
-                             }
-                           : null;
                         const otherPart = other
                            ? {
                                 user_id: other.user_id ?? other.id,

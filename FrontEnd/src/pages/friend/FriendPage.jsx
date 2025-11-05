@@ -11,16 +11,17 @@ import FriendAlarm from './FriendAlarm';
 import ProfileDetailModal from './ProfileDetailModal';
 import './FriendPage.css';
 import { userApi } from '../../apis/totalGetApi.js';
-import { updateCurrentUser, deleteCurrentUser, logout as apiLogout } from '../../apis/authApi.js';
+import { deleteCurrentUser, logout as apiLogout } from '../../apis/authApi.js';
 import { useAuthStore } from '../../store/auth';
 import { getFriendList, requestFriend, deleteFriend as apiDeleteFriend } from '../../apis/friendApi';
+import { getUserInfo, updateUserInfo } from '../../apis/chatApi.js';
 
 const FriendPage = () => {
    const navigate = useNavigate();
    const ensureDMChat = useChatStore(s => s.ensureDMChat);
    const setChatParticipants = useChatStore(s => s.setChatParticipants);
-   // 내 프로필: 전역 userStore 사용
-   const me = useUserStore(s => s.me);
+   // 내 프로필: 전역 userStore에서 user_id만 가져옴
+   const meId = useUserStore(s => s.me?.user_id);
    const setMeFull = useUserStore(s => s.setMeFull);
    const setAuthUser = useAuthStore(s => s.setUser);
    const clientLogout = useAuthStore(s => s.logout);
@@ -31,6 +32,7 @@ const FriendPage = () => {
    const removeFriendStore = useUserStore(s => s.removeFriend);
 
    const [friends, setFriendsLocal] = useState(storeFriends);
+   const [myProfile, setMyProfile] = useState(null);
 
    // friends API 응답을 평탄화하여 사용자 객체에 friend_id를 주입
    const flattenFriend = useCallback((item) => {
@@ -43,7 +45,7 @@ const FriendPage = () => {
       userObj = item.user || item.friend || item.profile || item.user_info || null;
       // 요청자/수신자 객체가 각각 오는 경우 처리
       if (!userObj && (item.requester || item.receiver)) {
-         const myId = Number(me?.user_id);
+         const myId = Number(meId);
          const req = item.requester;
          const rec = item.receiver;
          const reqId = Number(req?.user_id ?? req?.id ?? item.requester_id);
@@ -65,7 +67,7 @@ const FriendPage = () => {
          };
       }
       return userObj ? { ...userObj, friend_id: fid } : null;
-   }, [me?.user_id]);
+   }, [meId]);
 
    // 친구 목록 새로고침 함수 (알림 수락/거절 후 재사용)
    const refreshFriends = async () => {
@@ -107,6 +109,21 @@ const FriendPage = () => {
    useEffect(() => {
       setFriendsLocal(storeFriends);
    }, [storeFriends]);
+
+   // 내 프로필 정보 API로 가져오기
+   useEffect(() => {
+      if (meId) {
+         const loadMyProfile = async () => {
+            try {
+               const profile = await getUserInfo(meId);
+               setMyProfile(profile);
+            } catch (e) {
+               console.error('내 프로필 로드 실패:', e);
+            }
+         };
+         loadMyProfile();
+      }
+   }, [meId]);
 
    const [, setLoadingProfile] = useState(false);
    const [, setAdding] = useState(false);
@@ -160,9 +177,9 @@ const FriendPage = () => {
          <FriendAlarm onChanged={refreshFriends} />
 
          {/* 내 프로필 */}
-         <button className="friend-page__me" onClick={() => setDetailUser({ user: me, isSelf: true })}>
-            <ProfileImage name={me?.nickname || me?.name} src={me?.profile_image} size={36} />
-            <span className="friend-page__me__name">{me?.nickname || me?.name || '나'}</span>
+         <button className="friend-page__me" onClick={() => setDetailUser({ user: myProfile, isSelf: true })}>
+            <ProfileImage name={myProfile?.nickname || myProfile?.name} src={myProfile?.profile_image} size={36} />
+            <span className="friend-page__me__name">{myProfile?.nickname || myProfile?.name || '나'}</span>
          </button>
 
          <hr />
@@ -199,13 +216,15 @@ const FriendPage = () => {
                user={detailUser.user}
                isSelf={detailUser.isSelf}
                onClose={() => setDetailUser(null)}
-               onSaveSelf={async ({ nickname, profile_image }) => {
+               onSaveSelf={async ({ nickname, email, profile_image }) => {
                   // 서버에 프로필 저장 후, 응답으로 전역 스토어 갱신
                   try {
-                     const updated = await updateCurrentUser({ nickname, profile_image });
+                     const updated = await updateUserInfo(meId, { nickname, email, profile_image });
                      // 전역 스토어 동기화
                      setMeFull(updated);
                      setAuthUser(updated);
+                     // 로컬 프로필 상태도 갱신
+                     setMyProfile(updated);
                      // 프로필 캐시 최신화 (채팅/리스트에서 최신 닉네임 사용)
                      try { cacheProfile?.(updated); } catch (e) {
                        console.warn('프로필 캐시 업데이트 실패:', e);
@@ -286,18 +305,18 @@ const FriendPage = () => {
                onStartDM={friend => {
                   if (!friend) return;
                   // 전역 스토어에 1:1(DM) 채팅 생성/보장 후 즉시 이동
-                  const myId = Number(me?.user_id);
+                  const myId = Number(meId);
                   const friendId = Number(friend?.user_id ?? friend?.id);
                   if (!Number.isFinite(myId) || !Number.isFinite(friendId)) return;
                   const dmId = `direct_${myId}_${friendId}`;
 
-                  const mePart = me
+                  const mePart = myProfile
                      ? {
                           user_id: myId,
                           id: myId,
-                          name: me.name,
-                          nickname: me.nickname,
-                          profile_image: me.profile_image,
+                          name: myProfile.name,
+                          nickname: myProfile.nickname,
+                          profile_image: myProfile.profile_image,
                        }
                      : null;
                   const otherPart = {
