@@ -64,6 +64,14 @@ export default function Home() {
   console.log('✅ 인증 상태:', isAuthenticated);
   console.log('👤 사용자 정보:', me);
   console.log('🆔 사용자 ID:', me?.user_id);
+  
+  // localStorage에서 직접 사용자 정보 확인
+  try {
+    const storedUser = localStorage.getItem('user_me');
+    console.log('💾 localStorage에 저장된 사용자 정보:', storedUser ? JSON.parse(storedUser) : null);
+  } catch (e) {
+    console.log('💾 localStorage 읽기 실패:', e);
+  }
 
   // 백엔드에서 채팅방 목록 가져오기
   useEffect(() => {
