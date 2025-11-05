@@ -195,14 +195,14 @@ class MessageResponse(BaseModel):
     is_updated: bool
     created_at: datetime
     updated_at: datetime
-    canvas_id: int
+    canvas_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ProjectMessagesResponse(BaseModel):
     project_id: int
-    messages: List[MessageResponse]
+    messages: List[MessageResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
