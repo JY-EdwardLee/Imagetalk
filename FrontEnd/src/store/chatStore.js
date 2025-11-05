@@ -87,7 +87,21 @@ export const useChatStore = create((set, get) => ({
       const pid = String(projectId);
       const { messages, chats, storageImages } = get();
       const list = messages[pid] || [];
-      const nextMessages = { ...messages, [pid]: [...list, msg] };
+      
+      // 중복 메시지 체크 (message_id로 확인)
+      const existingMessage = list.find(m => m.message_id === msg.message_id);
+      if (existingMessage) {
+         return; // 이미 존재하는 메시지는 추가하지 않음
+      }
+      
+      // 메시지 개수 제한 (최근 100개만 유지)
+      const MAX_MESSAGES = 100;
+      let updatedList = [...list, msg];
+      if (updatedList.length > MAX_MESSAGES) {
+         updatedList = updatedList.slice(-MAX_MESSAGES);
+      }
+      
+      const nextMessages = { ...messages, [pid]: updatedList };
 
       // 채팅 목록의 lastMessage, lastTs 업데이트
       const getMessageTimestampMs = m => {
@@ -178,6 +192,22 @@ export const useChatStore = create((set, get) => ({
          messages: nextMessages,
          storageImages: nextStorage,
       });
+   },
+
+   // 활성 채팅방이 아닌 메시지 정리 (메모리 최적화)
+   cleanupInactiveMessages: (activeProjectIds) => {
+      const { messages } = get();
+      const activeIds = new Set(activeProjectIds.map(String));
+      const nextMessages = {};
+      
+      // 활성 채팅방의 메시지만 유지
+      Object.keys(messages).forEach(pid => {
+         if (activeIds.has(pid)) {
+            nextMessages[pid] = messages[pid];
+         }
+      });
+      
+      set({ messages: nextMessages });
    },
 
    // 로컬스토리지에서 채팅방 목록을 다시 불러와 스토어에 반영 (백엔드 연동 시 미사용)
