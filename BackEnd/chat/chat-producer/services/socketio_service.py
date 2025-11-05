@@ -1190,8 +1190,10 @@ async def join_direct_chat(sid, data):
         socketio_service.room_users[room_id].append(sid)
         
         await sio.emit('joined_direct_chat', {
+            'type': 'joined_direct_chat',  # 명세서에 맞춤
             'room': room_id,
-            'friend_id': friend_id
+            'friend_id': friend_id,
+            'timestamp': datetime.now().isoformat()  # 명세서에 맞춤
         }, room=sid)
         
         # 방 사용자 목록 전송

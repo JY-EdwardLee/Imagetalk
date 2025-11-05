@@ -15,7 +15,7 @@ import FileIcon from "../../assets/file.png";
 import FriendPage from "../friend/FriendPage";
 import PlanPage from "../daily/PlanPage";
 import StoragePage from "../storage/StoragePage";
-import { listMyProjects } from "../../apis/chatApi";
+import { listMyChats } from "../../apis/chatApi";
 
 export default function Home() {
   const { projectId } = useParams();
@@ -53,6 +53,7 @@ export default function Home() {
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
   const hydrateProjects = useChatStore((s) => s.hydrateProjects);
   const meId = useUserStore((s) => s.me?.user_id);
+  console.log('[Home render] isAuthenticated', isAuthenticated, 'meId', meId);
 
 
   // 백엔드에서 채팅방 목록 가져오기
@@ -60,8 +61,9 @@ export default function Home() {
     if (isAuthenticated && meId) {
       const fetchChats = async () => {
         try {
-          const projects = await listMyProjects(meId);
-          hydrateProjects(projects);
+          const res = await listMyChats(meId);
+          console.log('[listMyChats response]', res);
+          hydrateProjects(res);
         } catch (error) {
           console.error('채팅방 목록을 불러오는데 실패했습니다:', error);
         }
