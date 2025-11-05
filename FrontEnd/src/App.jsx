@@ -70,22 +70,98 @@ function AppContent() {
    return (
       <>
          {!hideNavbar && <Navbar />}
-         <LoginModal open={loginModalOpen} onClose={() => { setLoginModalOpen(false); if (location.pathname === '/login') navigate('/'); }} />
+         <LoginModal
+            open={loginModalOpen}
+            onClose={() => {
+               setLoginModalOpen(false);
+               if (location.pathname === '/login') navigate('/');
+            }}
+         />
          <Routes>
-            <Route path="/chat/:projectId" element={<RequireAuth><Home /></RequireAuth>} />
-            <Route path="/chat/:projectId/image/:imageId" element={<RequireAuth><ChatImagePage /></RequireAuth>} />
-            <Route path="/chat/:projectId/daily" element={<RequireAuth><PlanPage /></RequireAuth>} />
-            <Route path="/chat/:projectId/storage" element={<RequireAuth><StoragePage /></RequireAuth>} />
-            <Route path="/chatlist" element={<RequireAuth><ChatListPage /></RequireAuth>} />
-            <Route path="/daily" element={<RequireAuth><PlanPage /></RequireAuth>} />
-            <Route path="/friend" element={<RequireAuth><FriendPage /></RequireAuth>} />
-            <Route path="/storage" element={<RequireAuth><StoragePage /></RequireAuth>} />
+            <Route
+               path="/chat/:projectId"
+               element={
+                  <RequireAuth>
+                     <Home />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/chat/:projectId/image/:imageId"
+               element={
+                  <RequireAuth>
+                     <ChatImagePage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/chat/:projectId/daily"
+               element={
+                  <RequireAuth>
+                     <PlanPage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/chat/:projectId/storage"
+               element={
+                  <RequireAuth>
+                     <StoragePage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/chatlist"
+               element={
+                  <RequireAuth>
+                     <ChatListPage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/daily"
+               element={
+                  <RequireAuth>
+                     <PlanPage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/friend"
+               element={
+                  <RequireAuth>
+                     <FriendPage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/storage"
+               element={
+                  <RequireAuth>
+                     <StoragePage />
+                  </RequireAuth>
+               }
+            />
             <Route path="/login" element={<HomeWithLoginOpen />} />
             <Route path="/:provider/redirect" element={<SocialCallback />} />
             <Route path="/setup-email" element={<SetupEmail />} />
             <Route path="/konva-test" element={<KonvaTest />} />
-            <Route path="/canvas" element={<RequireAuth><KonvaTest /></RequireAuth>} />
-            <Route path="/canvas/:canvasId" element={<RequireAuth><KonvaTest /></RequireAuth>} />
+            <Route
+               path="/canvas"
+               element={
+                  <RequireAuth>
+                     <KonvaTest />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/canvas/:canvasId"
+               element={
+                  <RequireAuth>
+                     <KonvaTest />
+                  </RequireAuth>
+               }
+            />
             <Route path="/" element={<Home />} />
             <Route path="*" element={<div style={{ padding: 24 }}>페이지를 찾을 수 없습니다.</div>} />
          </Routes>
