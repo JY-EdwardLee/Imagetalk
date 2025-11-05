@@ -113,11 +113,25 @@ const PlanPage = () => {
     if (view !== "month") return null;
     const k = fmt(date);
     const dayPlans = viewPlans.filter((p) => k >= p.start && k <= p.end);
-    const bands = dayPlans.slice(0, 3).map((p) => ({
-      color: p.color || "#cfe0ff",
+
+    const maxSlots = 3;
+    const slotHeight = 14; // 12px bar + 2px spacing
+    const keyOf = (p) => String(p.id ?? p.plan_id ?? p.title ?? p.name ?? p.content ?? `${p.start}-${p.end}`);
+    const hash = (s) => {
+      let h = 0;
+      for (let i = 0; i < s.length; i++) { h = ((h << 5) - h) + s.charCodeAt(i); h |= 0; }
+      return Math.abs(h);
+    };
+    const slotOf = (p) => hash(keyOf(p)) % maxSlots;
+
+    const bands = dayPlans.slice(0, maxSlots).map((p) => ({
+      color: p.color || "#fdecc8",
       isStart: k === p.start,
       isEnd: k === p.end,
+      label: p.title || p.name || p.content || "일정",
+      slot: slotOf(p),
     }));
+    const more = Math.max(0, dayPlans.length - maxSlots);
     return (
       <div className="cal-bands">
         {bands.map((b, i) => (
@@ -128,9 +142,16 @@ const PlanPage = () => {
               b.isStart ? "cal-band--start" : "cal-band--no-left",
               b.isEnd ? "cal-band--end" : "cal-band--no-right",
             ].join(" ")}
-            style={{ background: b.color }}
-          />
+            style={{ background: b.color, top: `${b.slot * slotHeight}px` }}
+          >
+            {b.isStart && (
+              <span className="cal-band__label">{b.label}</span>
+            )}
+          </div>
         ))}
+        {more > 0 && (
+          <div className="cal-more">+{more} more</div>
+        )}
       </div>
     );
   };
