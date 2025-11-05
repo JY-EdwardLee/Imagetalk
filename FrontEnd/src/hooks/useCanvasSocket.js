@@ -4,10 +4,26 @@ import { getSocket, emitCanvasDraw } from '../socket/client';
 export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) => {
    // 실시간 그리기 전송 함수
    const sendCanvasUpdate = useCallback((shapesData) => {
-      if (!canvasId) return;
+      if (!canvasId || !Array.isArray(shapesData)) return;
+      
+      // 백엔드가 기대하는 개별 객체 형식으로 변환
+      // 가장 최근에 추가된 shape만 전송 (증분 업데이트)
+      const latestShape = shapesData[shapesData.length - 1];
+      if (!latestShape) return;
       
       const canvasData = {
-         shapes: shapesData,
+         canvas_id: parseInt(canvasId),
+         layer_id: 1, // TODO: 실제 레이어 ID로 변경
+         object_type: latestShape.type?.toUpperCase() || 'LINE',
+         x: latestShape.x || 0,
+         y: latestShape.y || 0,
+         points: latestShape.points || [],
+         fill: latestShape.fill || null,
+         stroke: latestShape.stroke || '#ff0000',
+         radius: latestShape.radius || null,
+         width: latestShape.width || null,
+         height: latestShape.height || null,
+         z_index: shapesData.length - 1,
          user_id: myUserId,
          timestamp: new Date().toISOString()
       };
@@ -34,7 +50,7 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
          console.log('🎨 캔버스 업데이트 수신:', data);
          
          // 자신이 보낸 메시지는 무시 (무한 루프 방지)
-         if (data && data.canvas_data && data.canvas_data.user_id === myUserId) {
+         if (data && data.user_id === myUserId) {
             console.log('⏭️ 자신이 보낸 데이터는 무시');
             return;
          }
