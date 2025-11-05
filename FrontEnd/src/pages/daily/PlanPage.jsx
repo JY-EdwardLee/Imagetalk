@@ -112,35 +112,22 @@ const PlanPage = () => {
   const tileContent = ({ date, view }) => {
     if (view !== "month") return null;
     const k = fmt(date);
-    const c = countsMap[k] || 0;
     const dayPlans = viewPlans.filter((p) => k >= p.start && k <= p.end);
-    // 최대 3개까지만 밴드로 표시 (겹침 방지)
-    const bands = dayPlans.slice(0, 3).map((p) => ({
-      color: p.color || "#4184f7",
-      start: p.start,
-      end: p.end,
-      isStart: k === p.start,
-      isEnd: k === p.end,
-    }));
+    const pills = dayPlans.slice(0, 2);
+    const more = Math.max(0, dayPlans.length - 2);
     return (
-      <>
-        {c ? <span className="cal-badge">{c}</span> : null}
-        {bands.length > 0 && (
-          <div className="cal-bands">
-            {bands.map((b, i) => (
-              <div
-                key={i}
-                className={[
-                  "cal-band",
-                  b.isStart ? "cal-band--start" : "",
-                  b.isEnd ? "cal-band--end" : "",
-                ].join(" ")}
-                style={{ background: b.color }}
-              />
-            ))}
+      <div className="cal-pills">
+        {pills.map((p, i) => (
+          <div
+            key={i}
+            className="cal-pill"
+            style={{ background: (p.color || "#eef2ff"), color: "#374151" }}
+          >
+            {(p.title || p.name || p.content || "일정")}
           </div>
-        )}
-      </>
+        ))}
+        {more > 0 && <div className="cal-more">+{more} more</div>}
+      </div>
     );
   };
 
