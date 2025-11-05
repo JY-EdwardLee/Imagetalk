@@ -337,18 +337,44 @@ const ChatRoom = () => {
                const data = await apiGetMessages(pid);
                const list = Array.isArray(data?.messages) ? data.messages : [];
                const normalized = list.map(m => {
+                  // 백엔드 응답의 user 객체에서 정보 가져오기
+                  const userFromMsg = m.user;
+                  if (userFromMsg) {
+                     // userStore에 사용자 정보 캐싱
+                     try {
+                        useUserStore.getState().cacheProfile(userFromMsg);
+                     } catch {
+                        // ignore caching errors
+                     }
+                  }
+                  
+                  const normalizedMsg = {
+                     message_id: m.message_id,
+                     project_id: m.project_id,
+                     sender_id: m.sender_id,
+                     content: m.content,
+                     message_type: m.message_type,
+                     reply_to: m.reply_to,
+                     is_deleted: m.is_deleted,
+                     is_updated: m.is_updated,
+                     created_at: m.created_at,
+                     updated_at: m.updated_at,
+                     canvas_id: m.canvas_id,
+                     user: m.user,
+                     media: m.media,
+                  };
+
                   if (m?.message_type === 'IMAGE') {
-                     // Prefer media-provided filename; do NOT fall back to data URL as filename
                      const rawName = m?.media?.file_name || m?.media?.file_url || '';
                      const fileName = isDataUrl(rawName) ? '' : rawName;
                      const built = buildImageUrl(m?.sender_id, fileName, MEDIA_BASE);
                      const url =
                         built ||
-                        (isDataUrl(m?.file_url) ? m?.file_url : null) ||
-                        (isDataUrl(m?.content) ? m?.content : null);
-                     return { ...m, file_url: url || '' };
+                        (isDataUrl(m?.file_url) ? m.file_url : null) ||
+                        (isDataUrl(m?.content) ? m.content : null);
+                     return { ...normalizedMsg, file_url: url || '' };
                   }
-                  return m;
+                  return normalizedMsg;
                });
                const state = useChatStore.getState();
                state.ensureMessages(pid);
@@ -363,16 +389,26 @@ const ChatRoom = () => {
             }
             try {
                const data2 = await apiGetMembers(pid);
-               const members = Array.isArray(data2?.members) ? data2.members : [];
+               const members = Array.isArray(data2?.project_members) ? data2.project_members : [];
                const mapped = members.map(m => {
-                  const ui = m?.user_info || {};
-                  const uid = Number(m?.user_id);
+                  const user = m?.user || {};
+                  const uid = Number(user?.user_id);
+                  
+                  // userStore에 사용자 정보 캐싱
+                  if (user && uid) {
+                     try {
+                        useUserStore.getState().cacheProfile(user);
+                     } catch {
+                        // ignore caching errors
+                     }
+                  }
+                  
                   return {
                      user_id: uid,
                      role: m?.role,
-                     nickname: ui?.nickname || ui?.name || '',
-                     name: ui?.name || ui?.nickname || '',
-                     profile_image: ui?.profile_image || ui?.avatarUrl || '',
+                     nickname: user?.nickname || user?.name || '',
+                     name: user?.name || user?.nickname || '',
+                     profile_image: user?.profile_image || '',
                   };
                });
                useChatStore.getState().setChatParticipants?.(pid, mapped);
@@ -730,7 +766,9 @@ const ChatRoom = () => {
                ) : (
                   (() => {
                      const sid = Number(it.msg.sender_id);
-                     const prof = profiles?.[sid] || friends?.find?.(f => Number(f.user_id) === sid) || {};
+                     // 백엔드 응답의 user 객체에서 정보 가져오기
+                     const userFromMsg = it.msg?.user;
+                     const prof = userFromMsg || profiles?.[sid] || friends?.find?.(f => Number(f.user_id) === sid) || {};
                      const displayName = prof?.nickname || prof?.name || it.msg.sender_name;
                      const avatar = prof?.profile_image || it.msg.sender_avatar;
                      return (

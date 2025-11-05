@@ -1,83 +1,12 @@
 import { create } from 'zustand';
 
-const loadMessages = () => {
-   try {
-      const raw = localStorage.getItem('chat_messages');
-      return raw ? JSON.parse(raw) : {};
-   } catch (e) {
-      console.warn('Failed to load chat messages from localStorage', e);
-      return {};
-   }
-};
-
-const persistMessages = messages => {
-   try {
-      localStorage.setItem('chat_messages', JSON.stringify(messages));
-      return;
-   } catch (e) {
-      console.warn('Failed to persist chat messages to localStorage (first attempt)', e);
-   }
-   // Fallback: strip heavy image contents and retry
-   try {
-      const light = {};
-      for (const key of Object.keys(messages || {})) {
-         const arr = Array.isArray(messages[key]) ? messages[key] : [];
-         light[key] = arr.map(m => {
-            if (m?.message_type === 'IMAGE') {
-               const { content: _content, file_url: _file_url, ...rest } = m || {};
-               return { ...rest, has_image: true };
-            }
-            return m;
-         });
-      }
-      localStorage.setItem('chat_messages', JSON.stringify(light));
-   } catch (e2) {
-      console.warn('Failed to persist chat messages to localStorage (light retry)', e2);
-   }
-};
-
-const loadStorageImages = () => {
-   try {
-      const raw = localStorage.getItem('storage_images');
-      return raw ? JSON.parse(raw) : [];
-   } catch (e) {
-      console.warn('Failed to load storage images from localStorage', e);
-      return [];
-   }
-};
-
-const persistStorageImages = images => {
-   try {
-      localStorage.setItem('storage_images', JSON.stringify(images));
-      return;
-   } catch (e) {
-      console.warn('Failed to persist storage images to localStorage (first attempt)', e);
-   }
-   // Fallback: cap the number of images and retry
-   try {
-      let capList = Array.isArray(images) ? images.slice(-100) : [];
-      while (capList.length > 0) {
-         try {
-            localStorage.setItem('storage_images', JSON.stringify(capList));
-            return;
-         } catch {
-            capList = capList.slice(Math.ceil(capList.length / 2)); // shrink by half and retry
-         }
-      }
-      // If all else fails, store empty list
-      localStorage.setItem('storage_images', JSON.stringify([]));
-   } catch (e2) {
-      console.warn('Failed to persist storage images to localStorage (capped retry)', e2);
-   }
-};
-
 export const useChatStore = create((set, get) => ({
    // 채팅 목록: 백엔드 데이터만 사용
    chats: [],
    // 프로젝트별 메시지 저장소: { [projectId]: Message[] }
-   messages: loadMessages(),
+   messages: {},
    // 보관함 이미지 저장소
-   storageImages: loadStorageImages(),
+   storageImages: [],
 
    // 프로젝트(채널) 추가. 백엔드 연동 시 제거 예정
    addProjectChat: ({ name, id }) => {
@@ -151,7 +80,6 @@ export const useChatStore = create((set, get) => ({
       if (!messages[pid]) {
          const next = { ...messages, [pid]: [] };
          set({ messages: next });
-         persistMessages(next);
       }
    },
 
@@ -233,9 +161,6 @@ export const useChatStore = create((set, get) => ({
          chats: updatedChats,
          storageImages: nextStorage,
       });
-      // persist messages only
-      persistMessages(nextMessages);
-      if (nextStorage !== storageImages) persistStorageImages(nextStorage);
    },
 
    // 방 나가기: 채팅 목록에서 제거하고, 해당 방의 메시지 및 보관함 이미지를 삭제
@@ -274,20 +199,32 @@ export const useChatStore = create((set, get) => ({
          const pid = Number(p?.project_id);
          const exist = byId.get(pid);
          const isDM = !!p?.is_private;
+         
+         // 백엔드 응답의 project_members에서 참여자 정보 추출
+         const participants = Array.isArray(p?.project_members) 
+            ? p.project_members.map(m => ({
+                 user_id: m.user?.user_id,
+                 role: m.role,
+                 nickname: m.user?.nickname || m.user?.name || '',
+                 name: m.user?.name || m.user?.nickname || '',
+                 profile_image: m.user?.profile_image || '',
+              }))
+            : exist?.participants || [];
+         
          return {
             id: pid,
             type: isDM ? 'dm' : 'project',
-            name: p?.project_name || `프로젝트 #${pid}`,
+            name: p?.name || p?.project_name || `프로젝트 #${pid}`,
             lastMessage: p?.has_image ? '이미지' : (p?.last_message ?? exist?.lastMessage ?? ''),
             lastTime: exist?.lastTime || '',
             lastTs: exist?.lastTs || 0,
             unread: Number(p?.unread_count) || 0,
-            participants: exist?.participants,
-            description: p?.project_description || '',
+            participants,
+            description: p?.description || p?.project_description || '',
             is_private: !!p?.is_private,
             max_members: p?.max_members || 0,
             owner_id: p?.owner_id ?? null,
-            created_at: p?.joined_at || '',
+            created_at: p?.created_at || p?.joined_at || '',
          };
       });
       // Keep chats that are not represented in the new response (e.g., local temp rooms)

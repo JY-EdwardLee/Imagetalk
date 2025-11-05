@@ -1,22 +1,5 @@
 import { create } from 'zustand';
 
-const loadJSON = (key, def) => {
-   try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : def;
-   } catch {
-      return def;
-   }
-};
-
-const saveJSON = (key, val) => {
-   try {
-      localStorage.setItem(key, JSON.stringify(val));
-   } catch (e) {
-      console.warn('Failed to save to localStorage', key, e);
-   }
-};
-
 // helper: normalize to ERD shape (module scope to avoid TDZ on store init)
 const normalizeUser = u => {
    if (!u) return null;
@@ -42,37 +25,14 @@ export const useUserStore = create((set, get) => ({
       return userId ? { user_id: parseInt(userId) } : null;
    })(),
 
-   // 친구 목록 하드코딩
-   friends: (() => {
-      const arr = loadJSON('user_friends', []);
-      return Array.isArray(arr) ? arr.map(u => normalizeUser(u)) : [];
-   })(),
+   // 친구 목록
+   friends: [],
 
-   // { [user_id]: profile }
-   profiles: (() => {
-      const obj = loadJSON('user_profiles', {});
-      const out = {};
-      for (const k of Object.keys(obj)) {
-         const n = normalizeUser(obj[k]);
-         if (n?.user_id != null) out[n.user_id] = n;
-      }
-      // Reconcile with current friends list to override stale avatars/names
-      try {
-         const rawFriends = loadJSON('user_friends', []);
-         if (Array.isArray(rawFriends)) {
-            for (const f of rawFriends) {
-               const nf = normalizeUser(f);
-               if (nf?.user_id != null) out[nf.user_id] = nf;
-            }
-         }
-      } catch {
-         // ignore reconciliation errors
-      }
-      return out;
-   })(),
+   // 프로필 캐시
+   profiles: {},
 
-   // { [user_id]: { online, lastSeen } }
-   presence: loadJSON('user_presence', {}),
+   // 프레즌스 상태
+   presence: {},
 
    setMe: partial => {
       const base = { ...get().me, ...partial, updated_at: new Date().toISOString() };
@@ -94,26 +54,22 @@ export const useUserStore = create((set, get) => ({
       if (friends.some(f => f.user_id === u.user_id)) return;
       const next = [...friends, u];
       set({ friends: next });
-      saveJSON('user_friends', next);
    },
 
    setFriends: users => {
       const arr = Array.isArray(users) ? users.map(u => normalizeUser(u)).filter(Boolean) : [];
       set({ friends: arr });
-      saveJSON('user_friends', arr);
    },
 
    removeFriend: user_id => {
       const nowIso = new Date().toISOString();
       const next = get().friends.map(f => (f.user_id === user_id ? { ...f, is_deleted: true, updated_at: nowIso } : f));
       set({ friends: next });
-      saveJSON('user_friends', next);
    },
 
    setPresence: (user_id, presence) => {
       const next = { ...get().presence, [user_id]: presence };
       set({ presence: next });
-      saveJSON('user_presence', next);
    },
 
    cacheProfile: profile => {
@@ -121,7 +77,6 @@ export const useUserStore = create((set, get) => ({
       if (!u) return;
       const next = { ...get().profiles, [u.user_id]: u };
       set({ profiles: next });
-      saveJSON('user_profiles', next);
    },
 
    softDeleteMe: () => {
@@ -133,9 +88,6 @@ export const useUserStore = create((set, get) => ({
       set({ me: null, friends: [], profiles: {}, presence: {} });
       try {
          localStorage.removeItem('user_me_id');
-         localStorage.removeItem('user_friends');
-         localStorage.removeItem('user_profiles');
-         localStorage.removeItem('user_presence');
       } catch {
          // ignore cleanup errors
       }
