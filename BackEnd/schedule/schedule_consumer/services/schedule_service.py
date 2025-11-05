@@ -6,8 +6,9 @@ from datetime import datetime
 from dateutil import parser
 
 from db import async_session_factory
-from models.schedule import Schedule
+from models.schedule import Schedule, ScheduleAttendee
 from core.logger import logger
+from sqlalchemy import delete
 
 def parse_datetime(datetime_str):
     """
@@ -90,12 +91,14 @@ async def save_to_database(data):
         logger.debug(f"저장할 데이터: {data}")
         try:
             # 메시지 데이터에서 필요한 정보 추출
-            # data 구조: {'message': {'file_id': '247de04e-db0e-4...', 'uploader_id': 333, ...}}
             message_data = data.get("message", {})
             
             # 받은 데이터 로깅
             logger.debug(f"추출된 message_data: {message_data}")
             
+            # 참석자 데이터 추출
+            attendees = message_data.get("attendees")
+
             # datetime 필드들을 파싱
             start_date = parse_datetime(message_data.get("start_date"))
             end_date = parse_datetime(message_data.get("end_date"))
@@ -120,9 +123,9 @@ async def save_to_database(data):
                 created_at = current_time
             if updated_at is None:
                 updated_at = current_time
-            
+
             schedule = Schedule(
-                project_id=message_data.get("project_id", 0),  # 기본값 0
+                project_id=message_data.get("project_id", None),  # 기본값 0
                 user_id=message_data.get("user_id", 0),  # 기본값 0  
                 name=message_data.get("name", "string"),
                 color=message_data.get("color", "#000000"),  # 기본값 검정색
@@ -141,6 +144,19 @@ async def save_to_database(data):
             session.add(schedule)
             await session.commit()
             await session.refresh(schedule)
+            
+            # attendees 처리 - Schedule 생성 후 ScheduleAttendee 레코드들 생성
+            if attendees and isinstance(attendees, list):
+                for user_id in attendees:
+                    if user_id:  # user_id가 유효한 경우만
+                        schedule_attendee = ScheduleAttendee(
+                            schedule_id=schedule.id,
+                            user_id=user_id
+                        )
+                        session.add(schedule_attendee)
+                
+                await session.commit()
+                logger.info(f"ScheduleAttendee 생성 완료 - Schedule ID: {schedule.id}, Attendees: {attendees}")
             
             logger.info(f"Schedule 생성 완료 - ID: {schedule.id}, Name: {schedule.name}, Project: {schedule.project_id}, User: {schedule.user_id}")
             
@@ -179,6 +195,20 @@ async def update_to_database(data):
                 logger.error(f"ID {schedule_id}에 해당하는 스케줄을 찾을 수 없습니다.")
                 return
             
+            # 참석자 정보 업데이트
+            attendees = message_data.get("attendees")
+            if attendees:
+                # 기존 참석자 정보 삭제
+                await session.execute(delete(ScheduleAttendee).where(ScheduleAttendee.schedule_id == schedule_id))
+                # 새로운 참석자 정보 추가
+                for user_id in attendees:
+                    schedule_attendee = ScheduleAttendee(
+                        schedule_id=schedule_id,
+                        user_id=user_id
+                    )
+                    session.add(schedule_attendee)
+                await session.commit()
+
             # datetime 필드들을 파싱
             start_date = parse_datetime(message_data.get("start_date"))
             end_date = parse_datetime(message_data.get("end_date"))

@@ -2,40 +2,23 @@
  * 일정 관련 API 모듈
  */
 
-import { getAuthHeaders } from './Baseapi';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr/api';
+import api from './Baseapi';
 
 // 일정 생성 API
 export const createSchedule = async schedule => {
-   const url = `${API_BASE_URL}/schedule/producer/message/`;
+   const path = '/schedule/producer/message/';
    try {
-      console.debug('createSchedule: request', { url, payload: schedule });
-      const res = await fetch(url, {
-         method: 'POST',
-         credentials: 'include',
-         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-         body: JSON.stringify(schedule),
-      });
-      if (!res.ok) {
-         const text = await res.text().catch(() => '');
-         console.error('createSchedule: response not ok', {
-            url,
-            status: res.status,
-            statusText: res.statusText,
-            body: text,
-         });
-         throw new Error(`createSchedule failed: ${res.status}`);
-      }
-      const data = await res.json();
-      console.debug('createSchedule: success', { url, data });
-      return data;
+      console.debug('createSchedule: request', { path, payload: schedule });
+      const res = await api.post(path, schedule);
+      console.debug('createSchedule: success', { path, data: res.data });
+      return res.data;
    } catch (err) {
-      console.error('createSchedule: network error', {
-         url,
+      console.error('createSchedule: error', {
+         path,
          name: err?.name,
          message: err?.message,
-         stack: err?.stack,
+         status: err?.response?.status,
+         data: err?.response?.data,
       });
       throw err;
    }
@@ -43,34 +26,19 @@ export const createSchedule = async schedule => {
 
 // 일정 수정 API
 export const updateSchedule = async (schedule_id, schedule) => {
-   const url = `${API_BASE_URL}/schedule/producer/message/${schedule_id}/`;
+   const path = `/schedule/producer/message/${schedule_id}/`;
    try {
-      console.debug('updateSchedule: request', { url, payload: schedule });
-      const res = await fetch(url, {
-         method: 'PUT',
-         credentials: 'include',
-         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-         body: JSON.stringify(schedule),
-      });
-      if (!res.ok) {
-         const text = await res.text().catch(() => '');
-         console.error('updateSchedule: response not ok', {
-            url,
-            status: res.status,
-            statusText: res.statusText,
-            body: text,
-         });
-         throw new Error(`updateSchedule failed: ${res.status}`);
-      }
-      const data = await res.json();
-      console.debug('updateSchedule: success', { url, data });
-      return data;
+      console.debug('updateSchedule: request', { path, payload: schedule });
+      const res = await api.put(path, schedule);
+      console.debug('updateSchedule: success', { path, data: res.data });
+      return res.data;
    } catch (err) {
-      console.error('updateSchedule: network error', {
-         url,
+      console.error('updateSchedule: error', {
+         path,
          name: err?.name,
          message: err?.message,
-         stack: err?.stack,
+         status: err?.response?.status,
+         data: err?.response?.data,
       });
       throw err;
    }
@@ -78,33 +46,39 @@ export const updateSchedule = async (schedule_id, schedule) => {
 
 // 일정 삭제 API
 export const deleteSchedule = async schedule_id => {
-   const url = `${API_BASE_URL}/schedule/producer/message/${schedule_id}/`;
+   const path = `/schedule/producer/message/${schedule_id}/`;
    try {
-      console.debug('deleteSchedule: request', { url });
-      const res = await fetch(url, {
-         method: 'DELETE',
-         credentials: 'include',
-         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-      });
-      if (!res.ok) {
-         const text = await res.text().catch(() => '');
-         console.error('deleteSchedule: response not ok', {
-            url,
-            status: res.status,
-            statusText: res.statusText,
-            body: text,
-         });
-         throw new Error(`deleteSchedule failed: ${res.status}`);
-      }
-      const data = await res.json();
-      console.debug('deleteSchedule: success', { url, data });
-      return data;
+      console.debug('deleteSchedule: request', { path });
+      const res = await api.delete(path);
+      console.debug('deleteSchedule: success', { path, data: res.data });
+      return res.data;
    } catch (err) {
-      console.error('deleteSchedule: network error', {
-         url,
+      console.error('deleteSchedule: error', {
+         path,
          name: err?.name,
          message: err?.message,
-         stack: err?.stack,
+         status: err?.response?.status,
+         data: err?.response?.data,
+      });
+      throw err;
+   }
+};
+
+// 사용자 일정 조회 API
+export const getSchedule = async user_id => {
+   const path = `/query/users/${user_id}/schedule/`;
+   try {
+      console.debug('getSchedule: request', { path });
+      const res = await api.get(path);
+      console.debug('getSchedule: success', { path, data: res.data });
+      return res.data;
+   } catch (err) {
+      console.error('getSchedule: error', {
+         path,
+         name: err?.name,
+         message: err?.message,
+         status: err?.response?.status,
+         data: err?.response?.data,
       });
       throw err;
    }

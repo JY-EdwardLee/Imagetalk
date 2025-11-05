@@ -6,7 +6,7 @@ from schema.response import FriendResponse
 router = APIRouter(prefix="/friends")
 
 
-@router.get("{friend_id}")
+@router.get("/{friend_id}")
 def get_friend_handler(
         friend_id: int,
         friend_repo: FriendRepository = Depends(FriendRepository),
@@ -15,4 +15,6 @@ def get_friend_handler(
     if friend:
         return FriendResponse.model_validate(friend)
     raise HTTPException(status_code=404, detail="Friend Not Found")
+
+
 

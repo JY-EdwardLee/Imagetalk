@@ -5,6 +5,7 @@ from sqlalchemy import (
 from sqlalchemy.sql import func, text
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 from .base import Base
+from .canvas import CanvasRoom # relationship을 위한 CanvasRoom 미리 로딩
 
 # MediaFile 모델 정의
 class MediaFile(Base):
@@ -19,3 +20,7 @@ class MediaFile(Base):
     version : Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
+
+    canvas = relationship("CanvasRoom", backref="media_file", lazy="selectin")
+
+

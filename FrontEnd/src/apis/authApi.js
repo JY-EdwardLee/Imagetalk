@@ -2,8 +2,7 @@
  * 인증/인가 관련 API 모듈
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
-import { getAuthHeaders } from './Baseapi';
+import api from './Baseapi';
 
 // 서버 응답을 프론트 표준 형태로 정규화
 const normalizeUser = (u) => {
@@ -29,21 +28,7 @@ const normalizeUser = (u) => {
  */
 export const logout = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/auth/logout`, {
-      method: 'POST',
-      credentials: 'include', // 쿠키 포함
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-      },
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || '로그아웃 실패');
-    }
-
-    const data = await response.json();
+    const { data } = await api.post('/auth/logout');
     return data;
   } catch (error) {
     console.error('로그아웃 API 오류:', error);
@@ -56,23 +41,23 @@ export const logout = async () => {
  */
 export const refreshToken = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error('토큰 갱신 실패');
-    }
-
-    const data = await response.json();
+    const { data } = await api.post('/auth/refresh');
     return data;
   } catch (error) {
     console.error('토큰 갱신 API 오류:', error);
+    throw error;
+  }
+};
+
+/**
+ * 임시 로그인: 이메일만으로 로그인
+ */
+export const emailLogin = async (email) => {
+  try {
+    const { data } = await api.post('/auth/login', { email });
+    return data;
+  } catch (error) {
+    console.error('임시 로그인 API 오류:', error);
     throw error;
   }
 };
@@ -82,20 +67,7 @@ export const refreshToken = async () => {
  */
 export const getCurrentUser = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/auth/me`, {
-      method: 'GET',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error('사용자 정보 조회 실패');
-    }
-
-    const data = await response.json();
+    const { data } = await api.get('/auth/users/me');
     return normalizeUser(data) || data;
   } catch (error) {
     console.error('사용자 정보 조회 API 오류:', error);
@@ -108,28 +80,7 @@ export const getCurrentUser = async () => {
  */
 export const getUserById = async (userId) => {
   try {
-    const response = await fetch(`${API_BASE_URL}/auth/users/${encodeURIComponent(userId)}`, {
-      method: 'GET',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-      },
-    });
-
-    if (!response.ok) {
-      try {
-        const errorData = await response.json();
-        const detail = Array.isArray(errorData?.detail)
-          ? errorData.detail.map((d) => d?.msg).filter(Boolean).join(', ')
-          : errorData?.detail;
-        throw new Error(detail || '사용자 정보 조회 실패');
-      } catch (_) {
-        throw new Error('사용자 정보 조회 실패');
-      }
-    }
-
-    const data = await response.json();
+    const { data } = await api.get(`/auth/users/${encodeURIComponent(userId)}`);
     return normalizeUser(data) || data;
   } catch (error) {
     console.error('사용자 프로필 조회 API 오류:', error);
@@ -144,18 +95,12 @@ export const getUserById = async (userId) => {
  *   profile_image가 data URL일 경우 파일 업로드 처리
  */
 export const updateCurrentUser = async ({ email, nickname, language, profile_image } = {}) => {
-  const url = `${API_BASE_URL}/auth/users/me`;
-
   const isDataUrl = typeof profile_image === 'string' && /^data:image\//.test(profile_image);
 
   const send = async (method, body, headers) => {
-    const res = await fetch(url, {
-      method,
-      credentials: 'include',
-      headers,
-      body,
-    });
-    return res;
+    if (method === 'PATCH') return api.patch('/auth/users/me', body, { headers });
+    if (method === 'PUT') return api.put('/auth/users/me', body, { headers });
+    return api.request({ url: '/auth/users/me', method, data: body, headers });
   };
 
   try {
@@ -170,19 +115,12 @@ export const updateCurrentUser = async ({ email, nickname, language, profile_ima
       if (language != null) fd.append('language', language);
       fd.append('file', blob, `avatar.${ext}`);
 
-      let res = await send('PATCH', fd, { ...getAuthHeaders() });
+      let res = await send('PATCH', fd, {});
       if (res.status === 405) {
         // 서버가 PATCH 미지원 시 PUT 재시도
-        res = await send('PUT', fd, { ...getAuthHeaders() });
+        res = await send('PUT', fd, {});
       }
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        const detail = Array.isArray(err?.detail)
-          ? err.detail.map((d) => d?.msg).filter(Boolean).join(', ')
-          : (err?.detail || err?.message);
-        throw new Error(detail || '프로필 업데이트 실패');
-      }
-      const data = await res.json();
+      const data = res.data;
       return normalizeUser(data) || data;
     }
 
@@ -193,22 +131,11 @@ export const updateCurrentUser = async ({ email, nickname, language, profile_ima
     if (language != null) payload.language = language;
     if (profile_image != null) payload.profile_image = profile_image; // URL 전달 시
 
-    let res = await send(
-      'PATCH',
-      JSON.stringify(payload),
-      { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    );
+    let res = await send('PATCH', payload, { 'Content-Type': 'application/json' });
     if (res.status === 405) {
-      res = await send('PUT', JSON.stringify(payload), { 'Content-Type': 'application/json', ...getAuthHeaders() });
+      res = await send('PUT', payload, { 'Content-Type': 'application/json' });
     }
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const detail = Array.isArray(err?.detail)
-        ? err.detail.map((d) => d?.msg).filter(Boolean).join(', ')
-        : (err?.detail || err?.message);
-      throw new Error(detail || '프로필 업데이트 실패');
-    }
-    const data = await res.json();
+    const data = res.data;
     return normalizeUser(data) || data;
   } catch (error) {
     console.error('내 프로필 수정 API 오류:', error);
@@ -217,25 +144,7 @@ export const updateCurrentUser = async ({ email, nickname, language, profile_ima
 };
 export const deleteCurrentUser = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/auth/users/me`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders(),
-      },
-    });
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      const detail = Array.isArray(err?.detail)
-        ? err.detail.map((d) => d?.msg).filter(Boolean).join(', ')
-        : (err?.detail || err?.message);
-      throw new Error(detail || '회원 탈퇴 실패');
-    }
-
-    // 서버가 메시지 또는 유저 객체를 반환할 수 있음
-    const data = await response.json().catch(() => ({}));
+    const { data } = await api.delete('/auth/users/me');
     return data;
   } catch (error) {
     console.error('회원 탈퇴 API 오류:', error);

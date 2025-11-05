@@ -1,27 +1,32 @@
 import './App.css';
 import ChatRoom from './pages/chatroom/ChatRoom';
-import ChatListPage from './pages/chatlist/ChatListPage';
 import PlanPage from './pages/daily/PlanPage';
 import FriendPage from './pages/friend/FriendPage';
 import Navbar from './components/Navbar';
 import StoragePage from './pages/storage/StoragePage';
 import ChatImagePage from './pages/chatroom/ChatImagePage';
-import Login from './pages/login/Login.jsx';
+import Home from './pages/home/Home.jsx';
 import SocialCallback from './pages/login/SocialCallback.jsx';
 import SetupEmail from './pages/login/SetupEmail.jsx';
 import KonvaTest from './pages/canvas/KonvaTest.jsx';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import ChatListPage from './pages/chatlist/ChatListPage.jsx';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { initSocket } from './socket/client';
-import { tokenManager, getAuthHeaders } from './apis/Baseapi';
-import { useUserStore } from './store/userStore';
 import { useAuthStore } from './store/auth';
+import LoginModal from './components/LoginModal.jsx';
 
 function AppContent() {
    const location = useLocation();
+   const navigate = useNavigate();
+   const isAuthenticated = useAuthStore(s => s.isAuthenticated);
+   const loginModalOpen = useAuthStore(s => s.loginModalOpen);
+   const setLoginModalOpen = useAuthStore(s => s.setLoginModalOpen);
+   const initialized = useAuthStore(s => s.initialized);
+   const loading = useAuthStore(s => s.loading);
+   const bootstrap = useAuthStore(s => s.bootstrap);
    const hideNavbar =
       location.pathname === '/konva-test' ||
-      location.pathname === '/login' ||
       location.pathname === '/canvas' ||
       location.pathname.startsWith('/canvas/');
 
@@ -29,43 +34,10 @@ function AppContent() {
    const isAuthPage =
       location.pathname === '/login' || location.pathname.includes('/redirect') || location.pathname === '/setup-email';
 
-   // 앱 로드시 토큰이 있으면 사용자 정보 수화
    useEffect(() => {
-      const access = tokenManager.getAccessToken();
-      if (!access) return;
-      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
-      (async () => {
-         try {
-            const res = await fetch(`${apiBaseUrl}/auth/me`, {
-               method: 'GET',
-               credentials: 'include',
-               headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-            });
-            if (res.ok) {
-               const me = await res.json();
-               try {
-                  useUserStore.getState().setMeFull(me);
-               } catch (e) {
-                  void e;
-               }
-               try {
-                  useAuthStore.getState().setUser(me);
-               } catch (e) {
-                  void e;
-               }
-               try {
-                  useAuthStore.getState().setAuthenticated(true);
-               } catch (e) {
-                  void e;
-               }
-            }
-         } catch (e) {
-            void e;
-         }
-      })();
-   }, []);
-
-   useEffect(() => {
+      if (!initialized) {
+         bootstrap();
+      }
       if (!isAuthPage) {
          // 소켓 초기화 (전역 싱글톤)
          initSocket({});
@@ -79,28 +51,119 @@ function AppContent() {
             // 필요 시 특정 페이지에서 leave_room/leave_direct_chat 처리
          }
       };
-   }, [isAuthPage]);
+   }, [isAuthPage, initialized, bootstrap]);
+
+   const RequireAuth = ({ children }) => {
+      const loc = useLocation();
+      if (!initialized || loading) return <div />;
+      if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+      return children;
+   };
+
+   const HomeWithLoginOpen = () => {
+      useEffect(() => {
+         setLoginModalOpen(true);
+      }, []);
+      return <Home />;
+   };
 
    return (
       <>
          {!hideNavbar && <Navbar />}
+         <LoginModal
+            open={loginModalOpen}
+            onClose={() => {
+               setLoginModalOpen(false);
+               if (location.pathname === '/login') navigate('/');
+            }}
+         />
          <Routes>
-            <Route path="/chatlist" element={<ChatListPage />} />
-            <Route path="/chat/:projectId" element={<ChatRoom />} />
-            <Route path="/chat/:projectId/image/:imageId" element={<ChatImagePage />} />
-            <Route path="/chat/:projectId/daily" element={<PlanPage />} />
-            <Route path="/chat/:projectId/storage" element={<StoragePage />} />
-            <Route path="/daily" element={<PlanPage />} />
-            <Route path="/friend" element={<FriendPage />} />
-            <Route path="/storage" element={<StoragePage />} />
-            <Route path="/login" element={<Login />} />
+            <Route
+               path="/chat/:projectId"
+               element={
+                  <RequireAuth>
+                     <Home />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/chat/:projectId/image/:imageId"
+               element={
+                  <RequireAuth>
+                     <ChatImagePage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/chat/:projectId/daily"
+               element={
+                  <RequireAuth>
+                     <PlanPage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/chat/:projectId/storage"
+               element={
+                  <RequireAuth>
+                     <StoragePage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/chatlist"
+               element={
+                  <RequireAuth>
+                     <ChatListPage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/daily"
+               element={
+                  <RequireAuth>
+                     <PlanPage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/friend"
+               element={
+                  <RequireAuth>
+                     <FriendPage />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/storage"
+               element={
+                  <RequireAuth>
+                     <StoragePage />
+                  </RequireAuth>
+               }
+            />
+            <Route path="/login" element={<HomeWithLoginOpen />} />
             <Route path="/:provider/redirect" element={<SocialCallback />} />
             <Route path="/setup-email" element={<SetupEmail />} />
             <Route path="/konva-test" element={<KonvaTest />} />
-            <Route path="/canvas" element={<KonvaTest />} />
-            <Route path="/canvas/:canvasId" element={<KonvaTest />} />
-            <Route path="/" element={<Navigate to="/chatlist" replace />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
+            <Route
+               path="/canvas"
+               element={
+                  <RequireAuth>
+                     <KonvaTest />
+                  </RequireAuth>
+               }
+            />
+            <Route
+               path="/canvas/:canvasId"
+               element={
+                  <RequireAuth>
+                     <KonvaTest />
+                  </RequireAuth>
+               }
+            />
+            <Route path="/" element={<Home />} />
+            <Route path="*" element={<div style={{ padding: 24 }}>페이지를 찾을 수 없습니다.</div>} />
          </Routes>
       </>
    );

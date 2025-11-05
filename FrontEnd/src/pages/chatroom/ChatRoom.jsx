@@ -7,14 +7,16 @@ import ChatField from './ChatField';
 import ChatSidePanel from './ChatSidePanel';
 import './ChatRoom.css';
 import { useUserStore } from '../../store/userStore';
+import ProjectImage from '../chatlist/ProjectImage';
+
 // use global socket singleton
 import { getSocket } from '../../socket/client';
 // auth headers not required in test stage
+import { isDataUrl, buildImageUrl, formatDateKey, formatDateLabel } from '../../utils/chatUtils';
+import { getMessages as apiGetMessages, getMembers as apiGetMembers, ensureDirectChat as apiEnsureDirectChat, listMyProjects as apiListMyProjects, createCanvas as apiCreateCanvas } from '../../apis/chatApi';
 
 const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
-const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || SOCKET_URL;
-
-const withSlash = s => (s?.endsWith('/') ? s : `${s}/`);
+const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || SOCKET_URL;
 
 const EMPTY_MESSAGES = [];
 
@@ -44,6 +46,7 @@ const ChatRoom = () => {
    const [menuOpen, setMenuOpen] = useState(false);
    const [selectedImage, setSelectedImage] = useState(null);
    const socketRef = useRef(null);
+   const bodyRef = useRef(null);
    // (no pending queue needed when using project-based DM)
 
    // Lightweight toast
@@ -63,13 +66,7 @@ const ChatRoom = () => {
    const friends = useUserStore(s => s.friends);
    const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
 
-   const getApiUrl = project_id => {
-      return `${withSlash(API_URL)}chat/projects/${project_id}/messages`;
-   };
-
-   const getMembersUrl = project_id => {
-      return `${withSlash(API_URL)}chat/projects/${project_id}/members`;
-   };
+   
 
    const resolveById = uidRaw => {
       const uid = uidRaw == null ? null : Number(uidRaw);
@@ -156,6 +153,7 @@ const ChatRoom = () => {
       }
       return out;
    }, [chat?.type, headerTitle, messagesForParticipants, myUserId, me, profiles, friends]);
+
    // DM helpers
    // Note: isDM already computed from route; chat?.type may be unset on first render
    const counterpartId = useMemo(() => {
@@ -223,31 +221,7 @@ const ChatRoom = () => {
       }
    }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, me, profiles, friends, headerTitle]);
 
-   const formatDateKey = iso => {
-      const d = new Date(iso || Date.now());
-      if (isNaN(d)) return 'unknown';
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const da = String(d.getDate()).padStart(2, '0');
-      return `${y}-${m}-${da}`;
-   };
-
-   const formatDateLabel = iso => {
-      const d = new Date(iso || Date.now());
-      if (isNaN(d)) return '';
-      const today = new Date();
-      const ymd = x => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
-      const todayKey = ymd(today);
-      const yesterday = new Date(today);
-      yesterday.setDate(today.getDate() - 1);
-      const yKey = ymd(yesterday);
-      const key = ymd(d);
-      if (key === todayKey) return '오늘';
-      if (key === yKey) return '어제';
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      return `${d.getFullYear()}.${mm}.${dd}`;
-   };
+   
 
    const renderItems = useMemo(() => {
       const items = [];
@@ -297,6 +271,15 @@ const ChatRoom = () => {
       return items;
    }, [messages, storageImages]);
 
+   // Scroll to bottom on mount and whenever rendered items change
+   useEffect(() => {
+      try {
+         const el = bodyRef.current;
+         if (!el) return;
+         el.scrollTop = el.scrollHeight;
+      } catch {}
+   }, [renderItems.length]);
+
    // (removed periodic REST polling; rely on socket events and initial load)
 
    // Ensure DM has a backing numeric project_id (create or reuse existing)
@@ -305,57 +288,29 @@ const ChatRoom = () => {
       if (!parsedCounterpartId) return;
       (async () => {
          try {
-            const base = withSlash(API_URL);
-            const url = `${base}chat/direct-chat?user_id=${Number(myUserId)}&friend_id=${Number(parsedCounterpartId)}`;
-            const res = await fetch(url, {
-               method: 'POST',
-               credentials: 'include',
-            });
-            if (res.ok) {
-               const data = await res.json();
-               const proj = Number(data?.project_id);
+            const data = await apiEnsureDirectChat(Number(myUserId), Number(parsedCounterpartId));
+            const proj = Number(data?.project_id);
                if (Number.isFinite(proj)) {
                   setDmProjectId(proj);
                   return;
                }
-            } else {
-               const status = res.status;
-               const txt = await res.text().catch(() => '');
-               console.warn('[dm project ensure failed]', status, txt);
+            } catch (e) {
+               console.warn('[dm project ensure failed]', e);
                // Fallback: discover existing DM project by listing and checking members
-               const listUrl = `${base}chat/projects/${Number(myUserId)}`;
-               const listRes = await fetch(listUrl, {
-                  method: 'GET',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-               });
-               if (listRes.ok) {
-                  const listData = await listRes.json();
-                  const projects = Array.isArray(listData?.projects) ? listData.projects : [];
-                  // pick direct projects
-                  for (const p of projects) {
-                     if (String(p?.chat_type) !== 'direct') continue;
-                     const mUrl = `${base}chat/projects/${Number(p.project_id)}/members`;
-                     const mRes = await fetch(mUrl, {
-                        method: 'GET',
-                        credentials: 'include',
-                        headers: { 'Content-Type': 'application/json' },
-                     });
-                     if (!mRes.ok) continue;
-                     const mData = await mRes.json();
-                     const members = Array.isArray(mData?.members) ? mData.members : [];
-                     const hasFriend = members.some(m => Number(m?.user_id) === Number(parsedCounterpartId));
-                     const hasMe = members.some(m => Number(m?.user_id) === Number(myUserId));
-                     if (hasFriend && hasMe) {
-                        setDmProjectId(Number(p.project_id));
-                        return;
-                     }
+               const listData = await apiListMyProjects(Number(myUserId));
+               const projects = Array.isArray(listData?.projects) ? listData.projects : [];
+               for (const p of projects) {
+                  if (String(p?.chat_type) !== 'direct') continue;
+                  const mData = await apiGetMembers(Number(p.project_id));
+                  const members = Array.isArray(mData?.members) ? mData.members : [];
+                  const hasFriend = members.some(m => Number(m?.user_id) === Number(parsedCounterpartId));
+                  const hasMe = members.some(m => Number(m?.user_id) === Number(myUserId));
+                  if (hasFriend && hasMe) {
+                     setDmProjectId(Number(p.project_id));
+                     return;
                   }
                }
                showToast('DM 방을 찾지 못했습니다.');
-            }
-         } catch (e) {
-            console.warn('[dm project ensure error]', e);
          }
       })();
    }, [isDM, parsedCounterpartId, myUserId]);
@@ -369,30 +324,23 @@ const ChatRoom = () => {
             if (!Number.isFinite(Number(pid))) {
                console.warn('[init guard] invalid project id', pid);
                showToast('잘못된 프로젝트 방입니다. 목록으로 돌아갑니다.');
-               setTimeout(() => navigate('/chatlist'), 1200);
+               setTimeout(() => navigate('/', { state: { openSidebar: true } }), 1200);
                return;
             }
             try {
-               const url = getApiUrl(pid);
-               const res = await fetch(url, {
-                  method: 'GET',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-               });
-               if (!res.ok) {
-                  const body = await res.text().catch(() => '');
-                  console.warn('[init messages http error]', { status: res.status, url, body });
-                  showToast('채팅 불러오기에 실패했습니다.');
-                  if (res.status === 404 || res.status === 400) {
-                     setTimeout(() => navigate('/chatlist'), 1200);
-                  }
-                  return;
-               }
-               const data = await res.json();
+               const data = await apiGetMessages(pid);
                const list = Array.isArray(data?.messages) ? data.messages : [];
-               const normalized = list.map(m =>
-                  m?.message_type === 'IMAGE' ? { ...m, file_url: m?.media?.file_url || m?.file_url || m?.content } : m,
-               );
+               const normalized = list.map(m => {
+                  if (m?.message_type === 'IMAGE') {
+                     // Prefer media-provided filename; do NOT fall back to data URL as filename
+                     const rawName = m?.media?.file_name || m?.media?.file_url || '';
+                     const fileName = isDataUrl(rawName) ? '' : rawName;
+                     const built = buildImageUrl(m?.sender_id, fileName, MEDIA_BASE);
+                     const url = built || (isDataUrl(m?.file_url) ? m?.file_url : null) || (isDataUrl(m?.content) ? m?.content : null);
+                     return { ...m, file_url: url || '' };
+                  }
+                  return m;
+               });
                const state = useChatStore.getState();
                state.ensureMessages(pid);
                const existing = state.messages[String(pid)] || [];
@@ -401,22 +349,11 @@ const ChatRoom = () => {
                   if (!ids.has(m.message_id)) state.addMessage(pid, m);
                }
             } catch (e) {
-               console.warn('[init messages error]', e);
+               console.warn('[init messages http error]', e);
+               showToast('채팅 불러오기에 실패했습니다.');
             }
-
             try {
-               const url2 = getMembersUrl(pid);
-               const res2 = await fetch(url2, {
-                  method: 'GET',
-                  credentials: 'include',
-                  headers: { 'Content-Type': 'application/json' },
-               });
-               if (!res2.ok) {
-                  const body2 = await res2.text().catch(() => '');
-                  console.warn('[init members http error]', { status: res2.status, url: url2, body: body2 });
-                  return;
-               }
-               const data2 = await res2.json();
+               const data2 = await apiGetMembers(pid);
                const members = Array.isArray(data2?.members) ? data2.members : [];
                const mapped = members.map(m => {
                   const ui = m?.user_info || {};
@@ -429,7 +366,7 @@ const ChatRoom = () => {
                      profile_image: ui?.profile_image || ui?.avatarUrl || '',
                   };
                });
-               useChatStore.getState().setChatParticipants(pid, mapped);
+               useChatStore.getState().setChatParticipants?.(pid, mapped);
             } catch (e) {
                console.warn('[init members error]', e);
             }
@@ -462,6 +399,30 @@ const ChatRoom = () => {
       };
       socket.on('image_processing', onImageProcessing);
       socket.on('canvas_update', onCanvasUpdate);
+      const onImageComplete = data => {
+         try {
+            const key = String(roomKey || pid);
+            if (!key) return;
+            const url = buildImageUrl(data?.user_id, data?.content, MEDIA_BASE) || data?.file_url || data?.content;
+            const normalized = {
+               message_id: data?.message_id ?? Date.now(),
+               project_id: key,
+               sender_id: data?.user_id,
+               content: url,
+               message_type: 'IMAGE',
+               canvas_id: data?.canvas_id ?? null,
+               file_url: url,
+               created_at: data?.timestamp,
+               updated_at: data?.timestamp,
+            };
+            const st = useChatStore.getState();
+            st.ensureMessages(key);
+            st.addMessage(key, normalized);
+         } catch (e) {
+            console.warn('[image_complete handler error]', e);
+         }
+      };
+      socket.on('image_complete', onImageComplete);
 
       // Fallback listener: when server omits room_id, append to current room
       const onChatMessage = data => {
@@ -470,14 +431,18 @@ const ChatRoom = () => {
             if (data.room_id != null) return; // let global handler process
             const key = String(roomKey || pid);
             if (!key) return;
+            const url =
+               data.message_type === 'IMAGE'
+                  ? (isDataUrl(data.content) ? data.content : (buildImageUrl(data.user_id, data.content, MEDIA_BASE) || data.file_url || data.content))
+                  : data.content;
             const normalized = {
                message_id: data?.message_id ?? Date.now(),
                project_id: key,
                sender_id: data.user_id,
-               content: data.content,
+               content: url,
                message_type: data.message_type,
                canvas_id: data.canvas_id ?? null,
-               file_url: data.message_type === 'IMAGE' ? (data.file_url || data.content) : undefined,
+               file_url: data.message_type === 'IMAGE' ? url : undefined,
                created_at: data.timestamp,
                updated_at: data.timestamp,
             };
@@ -519,6 +484,7 @@ const ChatRoom = () => {
          socket.off('disconnect', onDisconnect);
          socket.off('image_processing', onImageProcessing);
          socket.off('canvas_update', onCanvasUpdate);
+         socket.off('image_complete', onImageComplete);
          socket.off('chat_message', onChatMessage);
          try {
             if (roomKey) {
@@ -529,7 +495,6 @@ const ChatRoom = () => {
          }
          socketRef.current = null;
       };
-
    }, [roomKey, isDM, pid, dmProjectId, myUserId]);
 
    const openImage = async msg => {
@@ -557,27 +522,12 @@ const ChatRoom = () => {
       // 2) 백엔드에 캔버스 방 생성 요청 (media_id, project_id 필요)
       if (Number.isFinite(mediaId) && Number.isFinite(project)) {
          try {
-            const base = withSlash(API_URL);
-            const url = `${base}canvas/create?user_id=${Number(myUserId)}`;
-            const res = await fetch(url, {
-               method: 'POST',
-               credentials: 'include',
-               headers: { 'Content-Type': 'application/json' },
-               body: JSON.stringify({ media_id: mediaId, project_id: project }),
-            });
-            if (res.ok) {
-               const data = await res.json();
-               const newCanvasId = Number(
-                  data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id,
-               );
-               if (Number.isFinite(newCanvasId)) {
-                  console.log('[nav] to new canvas', newCanvasId);
-                  navigate(`/canvas/${newCanvasId}`);
-                  return;
-               }
-            } else {
-               const body = await res.text().catch(() => '');
-               console.warn('[canvas create http error]', res.status, body);
+            const data = await apiCreateCanvas({ userId: Number(myUserId), mediaId: Number(mediaId), projectId: Number(project) });
+            const newCanvasId = Number(data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id);
+            if (Number.isFinite(newCanvasId)) {
+               console.log('[nav] to new canvas', newCanvasId);
+               navigate(`/canvas/${newCanvasId}`);
+               return;
             }
          } catch (e) {
             console.warn('[canvas create error]', e);
@@ -724,13 +674,26 @@ const ChatRoom = () => {
    return (
       <div className="chatroom">
          <div className="chatroom__header">
-            <Link to="/chatlist" aria-label="back" className="chatroom__back">
-               ←
-            </Link>
-            <div className="chatroom__title">{headerTitle}</div>
-            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">
-               ≡
-            </button>
+            <Link to="/" state={{ openSidebar: true }} aria-label="back" className="chatroom__back">←</Link>
+            <div className="chatroom__header-info">
+               <div className="chatroom__avatar">
+                  <ProjectImage
+                     type={chat?.type || (isDM ? 'dm' : 'project')}
+                     participants={participants?.map(p => ({ id: p.id, profile_image: p.profile_image }))}
+                     name={headerTitle}
+                     size={36}
+                  />
+               </div>
+               <div className="chatroom__title-wrap">
+                  <div className="chatroom__title-text">{headerTitle}</div>
+                  <div className="chatroom__subtitle">
+                     {participants && participants.length > 0
+                        ? participants.map(p => p.name).join(', ')
+                        : ''}
+                  </div>
+               </div>
+            </div>
+            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">≡</button>
             <ChatSidePanel
                open={menuOpen}
                title={headerTitle}
@@ -741,7 +704,7 @@ const ChatRoom = () => {
             />
          </div>
 
-         <div className="chatroom__body">
+         <div className="chatroom__body" ref={bodyRef}>
             {renderItems.map(it =>
                it.type === 'sep' ? (
                   <div key={it.key} className="chatroom__date-sep">
@@ -774,7 +737,7 @@ const ChatRoom = () => {
                onChange={setInput}
                onSend={handleSend}
                onSendImage={handleSendImage}
-               placeholder="메시지 입력"
+               placeholder="메시지를 입력하세요."
             />
          </div>
 

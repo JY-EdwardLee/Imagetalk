@@ -188,6 +188,7 @@ pipeline {
                                                     docker service create \
                                                         --with-registry-auth \
                                                         --name ${svc.name} \
+                                                        --env TZ=Asia/Seoul \
                                                         --replicas ${svc.replicas} \
                                                         --mount type=bind,source=${ENV_PATH}/${svc.envFile},destination=/app/.env \
                                                         --network image-net \

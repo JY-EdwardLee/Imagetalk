@@ -1,3 +1,3 @@
-from .schedule import Schedule
+from .schedule import Schedule, ScheduleAttendee
 
-__all__ = ["Schedule",]
+__all__ = ["Schedule", "ScheduleAttendee"]

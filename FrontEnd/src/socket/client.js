@@ -5,7 +5,8 @@ import { useUserStore } from '../store/userStore';
 let socket = null;
 let initialized = false;
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
+const RAW_BASE = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
+const SOCKET_URL = String(RAW_BASE || '').replace(/\/?api\/?$/i, '');
 
 export function initSocket({ user_id, name }) {
   if (initialized && socket?.connected) return socket;
