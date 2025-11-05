@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict
 
 from model.friend import FriendStatus
 from model.message import MessageType
-from model.project import MemberRole
+from model.project import MemberRole, InviteStatus
 from model.user import User
 from repository.media import MediaRepository
 
@@ -167,15 +167,15 @@ class UserRequestedFriendRequestsResponse(BaseModel):
 
 class ProjectMemberResponse(BaseModel):
     user: UserResponse | None = None
-    project_member_id: int
-    project_id: int
     role: MemberRole
     joined_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class ProjectWithMembersResponse(ProjectResponse):
+class ProjectWithMembersResponse(BaseModel):
+    project_id : int
+    member_count: int
     project_members: List[ProjectMemberResponse]
 
     model_config = ConfigDict(from_attributes=True)
@@ -184,6 +184,14 @@ class ProjectWithMembersResponse(ProjectResponse):
 class ProjectSummary(BaseModel):
     project_id: int
     name: str
+    description: str | None = None
+    is_private: bool
+    max_members: int
+    owner_id: int
+    invite_url: str | None = None
+    member_count: int
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
 
 class SenderSummary(BaseModel):
     user_id: int
@@ -192,14 +200,30 @@ class SenderSummary(BaseModel):
     nickname: str
     language: str
     profile_image: str | None = None
+    model_config = ConfigDict(from_attributes=True)
+
+class ProjectInvitesResponse(BaseModel):
+    invite_id: int
+    project: ProjectSummary
+
+    model_config = ConfigDict(from_attributes=True)
+
+class UserReceivedProjectInvitesResponse(BaseModel):
+    invites: List[ProjectInvitesResponse]
+    invite_count: int
+    model_config = ConfigDict(from_attributes=True)
+
+class DmInvitesResponse(BaseModel):
+    invite_id: int
+    sender: SenderSummary
+    model_config = ConfigDict(from_attributes=True)
 
 
+class UserReceivedDmInvitesResponse(BaseModel):
+    invites: List[DmInvitesResponse]
+    invite_count: int
+    model_config = ConfigDict(from_attributes=True)
 
-
-
-class UserReceivedInvitesResponse(BaseModel):
-    user_id: int
-    # invites: List[]
 
 
 class MediaFileResponse(BaseModel):

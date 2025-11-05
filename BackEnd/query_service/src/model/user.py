@@ -76,19 +76,19 @@ class User(Base):
         cascade="all, delete-orphan"
     )
 
-    # invites_received = relationship(
-    #     "ProjectInvite",
-    #     foreign_keys="[ProjectInvite.receiver_id]",
-    #     back_populates="receiver",
-    #     lazy="selectin",
-    # )
-    #
-    # invites_requested = relationship(
-    #     "ProjectInvite",
-    #     foreign_keys="[ProjectInvite.sender_id]",
-    #     back_populates="sender",
-    #     lazy="selectin",
-    # )
+    invites_received = relationship(
+        "ProjectInvite",
+        foreign_keys="[ProjectInvite.receiver_id]",
+        backref="receiver",
+        lazy="selectin",
+    )
+
+    invites_requested = relationship(
+        "ProjectInvite",
+        foreign_keys="[ProjectInvite.sender_id]",
+        backref="sender",
+        lazy="selectin",
+    )
 
     @property
     def projects(self) -> List[Project]:

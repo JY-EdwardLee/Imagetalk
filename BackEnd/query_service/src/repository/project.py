@@ -1,9 +1,11 @@
+from typing import List, Any
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from fastapi import Depends
 
 from db.connection import get_db
-from model.project import Project
+from model.project import Project, InviteStatus, ProjectInvite
 
 
 class ProjectRepository:
@@ -12,3 +14,28 @@ class ProjectRepository:
 
     def get_project_by_project_id(self, project_id: int) -> Project:
         return self.session.scalar(select(Project).where(Project.project_id == project_id))
+
+    def get_project_invites_by_user_id(self, user_id: int) -> list[ProjectInvite]:
+        stmt = (
+            select(ProjectInvite)
+            .join(Project, ProjectInvite.project_id == Project.project_id)
+            .where(
+                ProjectInvite.receiver_id == user_id,
+                ProjectInvite.status == InviteStatus.PENDING,
+                Project.is_private.is_(False)
+            )
+        )
+        return list(self.session.scalars(stmt).all())
+
+
+    def get_dm_invites_by_user_id(self, user_id: int) -> list[ProjectInvite]:
+        stmt = (
+            select(ProjectInvite)
+            .join(Project, ProjectInvite.project_id == Project.project_id)
+            .where(
+                ProjectInvite.receiver_id == user_id,
+                ProjectInvite.status == InviteStatus.PENDING,
+                Project.is_private.is_(True)
+            )
+        )
+        return list(self.session.scalars(stmt).all())
