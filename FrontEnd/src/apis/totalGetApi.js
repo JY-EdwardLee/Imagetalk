@@ -1,6 +1,4 @@
-import api from './Baseapi.js';
-
-const QUERY_BASE_URL = '/query';
+import api, { queryApi } from './Baseapi.js';
 
 // 서버 응답을 프론트 표준 형태로 정규화
 const normalizeUser = u => {
@@ -24,7 +22,7 @@ export const userApi = {
    // 기본 사용자 정보 조회
    getUser: async userId => {
       try {
-         const { data } = await api.get(`${QUERY_BASE_URL}/users/${userId}`);
+         const { data } = await queryApi.get(`/users/${userId}`);
          return normalizeUser(data) || data;
       } catch (error) {
          console.error('사용자 정보 조회 API 오류:', error);
@@ -35,7 +33,7 @@ export const userApi = {
    // 사용자 정보 + 친구 목록 조회
    getUserWithFriends: async userId => {
       try {
-         const { data } = await api.get(`${QUERY_BASE_URL}/users/${userId}/friends`);
+         const { data } = await queryApi.get(`/users/${userId}/friends`);
          return data;
       } catch (error) {
          console.error('사용자 정보(친구 포함) 조회 API 오류:', error);
@@ -46,7 +44,7 @@ export const userApi = {
    // 사용자 프로젝트 목록 조회
    getUserProjects: async userId => {
       try {
-         const response = await api.get(`${QUERY_BASE_URL}/users/${userId}/projects`);
+         const response = await queryApi.get(`/users/${userId}/projects`);
          return response.data;
       } catch (error) {
          console.error('사용자 프로젝트 목록 조회 API 오류:', error);
@@ -57,7 +55,7 @@ export const userApi = {
    // 사용자 스케줄 목록 조회
    getUserSchedules: async userId => {
       try {
-         const { data } = await api.get(`${QUERY_BASE_URL}/users/${userId}/schedules`);
+         const { data } = await queryApi.get(`/users/${userId}/schedules`);
          return data;
       } catch (error) {
          console.error('사용자 스케줄 목록 조회 API 오류:', error);
@@ -68,7 +66,7 @@ export const userApi = {
    // 받은 친구 요청 목록 조회
    getUserReceivedFriendRequests: async userId => {
       try {
-         const { data } = await api.get(`${QUERY_BASE_URL}/users/${userId}/friend-requests/received`);
+         const { data } = await queryApi.get(`/users/${userId}/friend-requests/received`);
          return data;
       } catch (error) {
          console.error('받은 친구 요청 목록 조회 API 오류:', error);
@@ -79,7 +77,7 @@ export const userApi = {
    // 보낸 친구 요청 목록 조회
    getUserRequestedFriendRequests: async userId => {
       try {
-         const { data } = await api.get(`${QUERY_BASE_URL}/users/${userId}/friend-requests/requested`);
+         const { data } = await queryApi.get(`/users/${userId}/friend-requests/requested`);
          return data;
       } catch (error) {
          console.error('보낸 친구 요청 목록 조회 API 오류:', error);
@@ -113,55 +111,55 @@ export const userApi = {
 // Friend API
 export const friendApi = {
    // 친구 정보 조회
-   getFriend: friendId => api.get(`${QUERY_BASE_URL}/friends/${friendId}`),
+   getFriend: friendId => queryApi.get(`/friends/${friendId}`),
 };
 
 // Schedule API
 export const scheduleApi = {
    // 스케줄 정보 조회
-   getSchedule: scheduleId => api.get(`${QUERY_BASE_URL}/schedules/${scheduleId}`),
+   getSchedule: scheduleId => queryApi.get(`/schedules/${scheduleId}`),
 
    // 스케줄 + 참석자 목록 조회
-   getScheduleWithAttendees: scheduleId => api.get(`${QUERY_BASE_URL}/schedules/${scheduleId}/users`),
+   getScheduleWithAttendees: scheduleId => queryApi.get(`/schedules/${scheduleId}/users`),
 };
 
 // Project API
 export const projectApi = {
    // 프로젝트 정보 조회
-   getProject: projectId => api.get(`${QUERY_BASE_URL}/projects/${projectId}`),
+   getProject: projectId => queryApi.get(`/projects/${projectId}`),
 
    // 프로젝트 + 멤버 목록 조회
-   getProjectMembers: projectId => api.get(`${QUERY_BASE_URL}/projects/${projectId}/members`),
+   getProjectMembers: projectId => queryApi.get(`/projects/${projectId}/members`),
 
    // 프로젝트 + 메시지 목록 조회
-   getProjectMessages: projectId => api.get(`${QUERY_BASE_URL}/projects/${projectId}/messages`),
+   getProjectMessages: projectId => queryApi.get(`/projects/${projectId}/messages`),
 
    // 프로젝트 + 스케줄 목록 조회
-   getProjectSchedules: projectId => api.get(`${QUERY_BASE_URL}/projects/${projectId}/schedules`),
+   getProjectSchedules: projectId => queryApi.get(`/projects/${projectId}/schedules`),
 };
 
 // Message API
 export const messageApi = {
    // 메시지 정보 조회
-   getMessage: messageId => api.get(`${QUERY_BASE_URL}/messages/${messageId}`),
+   getMessage: messageId => queryApi.get(`/messages/${messageId}`),
 };
 
 // Media API
 export const mediaApi = {
    // 미디어 파일 정보 조회
-   getMedia: mediaId => api.get(`${QUERY_BASE_URL}/medias/${mediaId}`),
+   getMedia: mediaId => queryApi.get(`/medias/${mediaId}`),
 
    // 미디어 파일 + 캔버스 룸 정보 조회
-   getMediaWithCanvasRoom: mediaId => api.get(`${QUERY_BASE_URL}/medias/${mediaId}/canvas_room`),
+   getMediaWithCanvasRoom: mediaId => queryApi.get(`/medias/${mediaId}/canvas_room`),
 };
 
 // Canvas API
 export const canvasApi = {
    // 캔버스 룸 정보 조회
-   getCanvas: canvasId => api.get(`${QUERY_BASE_URL}/canvas/${canvasId}`),
+   getCanvas: canvasId => queryApi.get(`/canvas/${canvasId}`),
 
    // 캔버스 룸 + 레이어 정보 조회
-   getCanvasWithLayers: canvasId => api.get(`${QUERY_BASE_URL}/canvas/${canvasId}/layers`),
+   getCanvasWithLayers: canvasId => queryApi.get(`/canvas/${canvasId}/layers`),
 };
 
 // 통합 API 객체
