@@ -260,40 +260,37 @@ export const useChatStore = create((set, get) => ({
       // 백엔드 연동 시 더 이상 사용하지 않음
    },
 
-   // 백엔드 /chat/projects 응답으로 프로젝트 채팅 목록을 병합/갱신
-   hydrateProjects: projects => {
-      console.log('🏪 hydrateProjects 호출됨 - 받은 데이터:', projects);
+   // 백엔드 /query/users/{user_id}/projects 응답으로 프로젝트 채팅 목록을 병합/갱신
+   hydrateProjects: responseData => {
       const { chats } = get();
-      console.log('📋 현재 스토어의 채팅 목록:', chats);
-      const incoming = Array.isArray(projects) ? projects : [];
-      console.log('📊 처리할 프로젝트 배열:', incoming);
+      const projects = responseData?.projects || [];
       
       // Build a map for quick lookup of existing project chats by id
       const byId = new Map();
       for (const c of chats) {
          if (c?.type === 'project') byId.set(Number(c.id), c);
       }
-      const updatedProjects = incoming.map(p => {
+      const updatedProjects = projects.map(p => {
          const pid = Number(p.project_id);
          const exist = byId.get(pid);
-         const lastMsg = p?.last_message;
-         const lastMessage = lastMsg?.message_type === 'IMAGE' ? '이미지를 보냈습니다.' : lastMsg?.content || '';
-         const result = {
+         return {
             id: pid,
             type: 'project',
-            name: p?.project_name || `프로젝트 #${pid}`,
-            lastMessage,
+            name: p?.name || `프로젝트 #${pid}`,
+            lastMessage: exist?.lastMessage || '',
             lastTime: exist?.lastTime || '',
             lastTs: exist?.lastTs || 0,
-            unread: Number(p?.unread_count) || 0,
+            unread: 0,
             participants: exist?.participants,
+            description: p?.description || '',
+            is_private: p?.is_private || false,
+            max_members: p?.max_members || 0,
+            owner_id: p?.owner_id || null,
+            created_at: p?.created_at || '',
          };
-         console.log('🔄 변환된 프로젝트:', result);
-         return result;
       });
       const others = chats.filter(c => c?.type !== 'project');
       const next = [...others, ...updatedProjects];
-      console.log('🆕 최종 채팅 목록:', next);
       set({ chats: next });
    },
 

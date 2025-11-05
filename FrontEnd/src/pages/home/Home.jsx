@@ -46,12 +46,6 @@ export default function Home() {
   const sortByLast = (arr) => [...arr].sort((a, b) => (b?.lastTs || 0) - (a?.lastTs || 0));
   const projects = sortByLast(chats.filter((c) => c.type === "project" && match(c)));
   const dms = sortByLast(chats.filter((c) => c.type === "dm" && match(c)));
-  
-  console.log('🏠 Home.jsx 렌더링 - 전체 채팅:', chats);
-  console.log('📁 필터링된 프로젝트:', projects);
-  console.log('💬 필터링된 DM:', dms);
-  console.log('🔍 검색어:', q);
-  console.log('✅ 인증 상태:', isAuthenticated);
 
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
@@ -60,41 +54,19 @@ export default function Home() {
   const hydrateProjects = useChatStore((s) => s.hydrateProjects);
   const me = useUserStore((s) => s.me);
 
-  console.log('🏠 Home.jsx 컴포넌트 마운트됨');
-  console.log('✅ 인증 상태:', isAuthenticated);
-  console.log('👤 사용자 정보:', me);
-  console.log('🆔 사용자 ID:', me?.user_id);
-  
-  // localStorage에서 직접 사용자 정보 확인
-  try {
-    const storedUser = localStorage.getItem('user_me');
-    console.log('💾 localStorage에 저장된 사용자 정보:', storedUser ? JSON.parse(storedUser) : null);
-  } catch (e) {
-    console.log('💾 localStorage 읽기 실패:', e);
-  }
 
   // 백엔드에서 채팅방 목록 가져오기
   useEffect(() => {
-    console.log('🔄 useEffect 실행됨');
-    console.log('✅ isAuthenticated:', isAuthenticated);
-    console.log('👤 me:', me);
-    console.log('🆔 me?.user_id:', me?.user_id);
-    
     if (isAuthenticated && me?.user_id) {
       const fetchChats = async () => {
         try {
-          console.log('🔍 채팅방 목록 요청 시작 - user_id:', me.user_id);
           const projects = await listMyProjects(me.user_id);
-          console.log('📥 백엔드에서 받은 프로젝트 데이터:', projects);
           hydrateProjects(projects);
-          console.log('✅ hydrateProjects 실행 완료');
         } catch (error) {
-          console.error('❌ 채팅방 목록을 불러오는데 실패했습니다:', error);
+          console.error('채팅방 목록을 불러오는데 실패했습니다:', error);
         }
       };
       fetchChats();
-    } else {
-      console.log('⚠️ 인증되지 않았거나 사용자 정보 없음 - isAuthenticated:', isAuthenticated, 'me:', me);
     }
   }, [isAuthenticated, me, me?.user_id, hydrateProjects]);
 
