@@ -105,7 +105,7 @@ const ChatRoom = () => {
    });
 
    const participants = useMemo(() => {
-      if (chat?.type === 'dm') {
+      if (chat?.is_private) { // is_private가 true이면 DM
          // DM: me + counterpart (prefer navigation state, then name, then recent messages)
          const otherFromState = location.state?.counterpart;
          const other =
@@ -164,7 +164,7 @@ const ChatRoom = () => {
       }
       return out;
    }, [
-      chat?.type,
+      chat?.is_private,
       headerTitle,
       messagesForParticipants,
       myUserId,
@@ -752,7 +752,7 @@ const ChatRoom = () => {
             <div className="chatroom__header-info">
                <div className="chatroom__avatar">
                   <ProjectImage
-                     type={chat?.type || (isDM ? 'dm' : 'project')}
+                     type={chat?.is_private ? 'dm' : 'project'}
                      participants={participants?.map(p => ({ id: p.id, profile_image: p.profile_image }))}
                      name={headerTitle}
                      size={36}
