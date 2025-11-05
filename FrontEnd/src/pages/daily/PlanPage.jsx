@@ -108,25 +108,29 @@ const PlanPage = () => {
     })();
   }, [myUserId, mergeFromApi]);
 
-  // 캘린더 타일에 카운트/연속 색상 띠 렌더링
+  // 캘린더 타일에 연속 막대 표시 (최대 3개 스택)
   const tileContent = ({ date, view }) => {
     if (view !== "month") return null;
     const k = fmt(date);
     const dayPlans = viewPlans.filter((p) => k >= p.start && k <= p.end);
-    const pills = dayPlans.slice(0, 2);
-    const more = Math.max(0, dayPlans.length - 2);
+    const bands = dayPlans.slice(0, 3).map((p) => ({
+      color: p.color || "#cfe0ff",
+      isStart: k === p.start,
+      isEnd: k === p.end,
+    }));
     return (
-      <div className="cal-pills">
-        {pills.map((p, i) => (
+      <div className="cal-bands">
+        {bands.map((b, i) => (
           <div
             key={i}
-            className="cal-pill"
-            style={{ background: (p.color || "#eef2ff"), color: "#374151" }}
-          >
-            {(p.title || p.name || p.content || "일정")}
-          </div>
+            className={[
+              "cal-band",
+              b.isStart ? "cal-band--start" : "cal-band--no-left",
+              b.isEnd ? "cal-band--end" : "cal-band--no-right",
+            ].join(" ")}
+            style={{ background: b.color }}
+          />
         ))}
-        {more > 0 && <div className="cal-more">+{more} more</div>}
       </div>
     );
   };
@@ -173,6 +177,7 @@ const PlanPage = () => {
             value={value}
             tileContent={tileContent}
             tileClassName={tileClassName}
+            locale="en-US"
           />
         </div>
         <div className="plan-page__right">

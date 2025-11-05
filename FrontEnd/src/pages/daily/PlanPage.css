@@ -70,6 +70,14 @@
   min-height: 96px;
   background: #fff;
 }
+.react-calendar__month-view__days__day abbr {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-weight: 500;
+  color: inherit;
+  font-size: 13px;
+}
 .react-calendar__tile:enabled:hover {
   background: #fafbff;
 }
@@ -77,28 +85,13 @@
   background: #fafcff;
 }
 .react-calendar__tile--active {
-  outline: 2px solid rgba(78,122,254,0.25);
+  /* outline: 2px solid rgba(78,122,254,0.25); */
   background: #f4f7ff;
 }
-
-/* 날짜 우측 상단 갯수 배지 - 둥근 알약 형태 */
-.cal-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  background: #eaf1ff;
-  color: #3b59ff;
-  border: 1px solid #d5e2ff;
-  border-radius: 999px;
-  padding: 0 6px;
-  font-size: 10px;
-  line-height: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
+.react-calendar__month-view__days__day--neighboringMonth {
+  color: #a5acb8;
 }
+
 
 /* 기간 하이라이트 - 날짜 숫자 아래 얇은 형광펜 바 */
 .cal-range::after {
@@ -150,6 +143,7 @@
 .cal-band {
   height: 6px;
   border-radius: 0;
+  position: relative;
 }
 .cal-band--start {
   border-top-left-radius: 12px;
@@ -158,6 +152,12 @@
 .cal-band--end {
   border-top-right-radius: 12px;
   border-bottom-right-radius: 12px;
+}
+.cal-band--no-left {
+  margin-left: -8px;
+}
+.cal-band--no-right {
+  margin-right: -8px;
 }
 
 .cal-pills {
