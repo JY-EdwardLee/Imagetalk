@@ -20,7 +20,7 @@ export default function Home() {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [open, setOpen] = useState(() => !!projectId || (location.state?.openSidebar === true));
+  const [open, setOpen] = useState(true);
   const SIDE_NAVBAR_HEIGHT = 60; // sidebar bottom navbar height (px)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const setLoginModalOpen = useAuthStore((s) => s.setLoginModalOpen);
@@ -91,14 +91,7 @@ export default function Home() {
     if (projectId) setOpen(true);
   }, [projectId]);
 
-  // Open sidebar when arriving from chat with state { openSidebar: true }
-  useEffect(() => {
-    const p = location?.pathname || "/";
-    // Always show sidebar on non-chat pages, or when explicitly requested via state
-    if (!projectId && (location?.state?.openSidebar || p === "/" || p.startsWith("/friend") || p.startsWith("/daily") || p.startsWith("/storage"))) {
-      setOpen(true);
-    }
-  }, [location?.state?.openSidebar, location?.pathname, projectId]);
+  
 
   return (
     <div style={{ display: "flex", height: "calc(100vh - 49px)" }}>
