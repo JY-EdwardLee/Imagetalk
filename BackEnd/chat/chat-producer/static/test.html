@@ -505,6 +505,14 @@
             // 쿠키가 자동으로 전송되므로 Authorization 헤더는 선택사항
             // 백엔드가 쿠키에서 토큰을 읽으므로 여기서는 credentials만 설정
             
+            // 디버깅: 쿠키 확인
+            const token = getCookie('access_token');
+            if (token) {
+                console.log(`🔐 fetchWithAuth: 쿠키에서 토큰 읽기 완료 (토큰 길이: ${token.length}), URL: ${url}`);
+            } else {
+                console.warn(`⚠️ fetchWithAuth: 쿠키에 토큰이 없습니다. URL: ${url}`);
+            }
+            
             return fetch(url, {
                 ...options,
                 headers,
@@ -563,10 +571,23 @@
                 console.log(`[사용자${userNum}] 쿠키에 토큰이 없습니다. 연결 시도 (토큰 없음)`);
             }
             
+            console.log(`[사용자${userNum}] Socket.IO 연결 시도 시작:`);
+            console.log(`  - BASE_URL: ${BASE_URL}`);
+            console.log(`  - Socket.IO 객체 존재: ${typeof io !== 'undefined'}`);
+            console.log(`  - 연결 옵션:`, socketOptions);
+            
+            // Socket.IO 객체가 로드되었는지 확인
+            if (typeof io === 'undefined') {
+                alert('Socket.IO 클라이언트 라이브러리가 로드되지 않았습니다. 페이지를 새로고침해주세요.');
+                console.error('Socket.IO 클라이언트 라이브러리 없음');
+                return;
+            }
+            
             const socket = io(BASE_URL, socketOptions);
+            console.log(`[사용자${userNum}] Socket.IO 객체 생성 완료, 연결 대기 중...`);
             
             socket.on('connect', () => {
-                console.log(`[사용자${userNum}] 연결됨:`, socket.id);
+                console.log(`[사용자${userNum}] ✅ Socket.IO 연결 성공:`, socket.id);
                 const statusMsg = token ? '✅ 연결됨 (쿠키에서 JWT 토큰 읽음)' : '⚠️ 연결됨 (쿠키에 토큰 없음)';
                 updateStatus(userNum, true, statusMsg);
                 
@@ -586,7 +607,14 @@
             });
             
             socket.on('connect_error', (error) => {
-                console.error(`[사용자${userNum}] 연결 오류:`, error);
+                console.error(`[사용자${userNum}] ❌ Socket.IO 연결 오류:`, error);
+                console.error(`[사용자${userNum}] 연결 오류 상세:`, {
+                    message: error.message,
+                    description: error.description,
+                    context: error.context,
+                    type: error.type,
+                    error: error
+                });
                 updateStatus(userNum, false, `❌ 연결 실패: ${error.message || error}`);
             });
             
@@ -974,39 +1002,64 @@
         function closeCanvas() {
             const container = document.getElementById('canvasContainer');
             container.classList.remove('active');
+            
+            // 캔버스 데이터 초기화 (다음에 열 때 깨끗한 상태로 시작)
+            canvasData.canvasId = null;
+            canvasData.layerId = null;
+            canvasData.imageUrl = null;
+            backgroundImage = null;
+            
+            // 캔버스 클리어
+            if (canvas && ctx) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
         }
         
         async function initCanvas(imageUrl, canvasId) {
             canvas = document.getElementById('canvas');
             ctx = canvas.getContext('2d');
             
-            const img = new Image();
-            // CORS 에러 방지: crossOrigin 속성 제거 (채팅방과 동일하게)
-            // 캔버스에서 픽셀 데이터를 읽지 않으므로 crossOrigin 불필요
-            img.onload = function() {
-                // 배경 이미지 저장
-                backgroundImage = img;
-                
-                // 캔버스 크기를 이미지에 맞춤
-                canvas.width = Math.min(img.width, window.innerWidth - 40);
-                canvas.height = Math.min(img.height, window.innerHeight - 100);
-                
-                // 이미지를 배경으로 그리기
-                redrawCanvas();
+            // 이미지 로드를 Promise로 감싸서 await 사용 가능하게 함
+            const imgLoadPromise = new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = function() {
+                    // 배경 이미지 저장
+                    backgroundImage = img;
+                    
+                    // 캔버스 크기를 이미지에 맞춤
+                    canvas.width = Math.min(img.width, window.innerWidth - 40);
+                    canvas.height = Math.min(img.height, window.innerHeight - 100);
+                    
+                    // 이미지를 배경으로 그리기
+                    redrawCanvas();
+                    
+                    resolve();
+                };
+                img.onerror = function() {
+                    console.error('❌ 배경 이미지 로드 실패:', imageUrl);
+                    alert('배경 이미지를 로드할 수 없습니다. 이미지 URL을 확인해주세요.');
+                    reject(new Error('이미지 로드 실패'));
+                };
+                img.src = imageUrl;
+            });
+            
+            try {
+                // 이미지 로드 완료 대기
+                await imgLoadPromise;
                 
                 // 기존 레이어 데이터 로드 및 그리기
                 if (canvasId) {
-                    loadCanvasLayers(canvasId).then(() => {
-                        // 레이어 로드 후 객체 그리기 (배경 이미지 위에)
-                        loadCanvasObjects(canvasId);
-                    });
+                    console.log(`🔍 캔버스 초기화: canvas_id=${canvasId}, 레이어 및 객체 로드 시작`);
+                    
+                    // 레이어 로드 후 객체 그리기 (배경 이미지 위에)
+                    await loadCanvasLayers(canvasId);
+                    // 모든 레이어의 객체를 배경 이미지 위에 그리기
+                    await loadCanvasObjects(canvasId);
+                    console.log('✅ 캔버스 초기화 완료: 배경 이미지 + 모든 레이어 객체');
                 }
-            };
-            img.onerror = function() {
-                console.error('❌ 배경 이미지 로드 실패:', imageUrl);
-                alert('배경 이미지를 로드할 수 없습니다. 이미지 URL을 확인해주세요.');
-            };
-            img.src = imageUrl;
+            } catch (error) {
+                console.error('❌ 캔버스 초기화 실패:', error);
+            }
             
             // 캔버스 이벤트 리스너 (중복 방지)
             canvas.removeEventListener('mousedown', startDrawing);
@@ -1022,7 +1075,10 @@
         
         // 캔버스 다시 그리기 (배경 이미지만, 객체는 제외)
         function redrawCanvas() {
-            if (!canvas || !ctx || !backgroundImage) return;
+            if (!canvas || !ctx || !backgroundImage) {
+                console.warn('⚠️ redrawCanvas: 캔버스 또는 배경 이미지가 없습니다.');
+                return;
+            }
             
             // 캔버스 초기화
             ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1032,22 +1088,38 @@
         }
         
         // 캔버스 전체 다시 그리기 (배경 이미지 + 모든 객체)
-        function redrawCanvasWithObjects() {
-            if (!canvas || !ctx || !backgroundImage) return;
+        async function redrawCanvasWithObjects() {
+            if (!canvas || !ctx || !backgroundImage) {
+                console.warn('⚠️ redrawCanvasWithObjects: 캔버스 또는 배경 이미지가 없습니다.');
+                return;
+            }
             
             // 배경 이미지 그리기
             redrawCanvas();
             
             // 저장된 모든 객체 다시 그리기 (다른 사용자가 그린 것 포함)
             if (canvasData.canvasId) {
-                loadCanvasObjects(canvasData.canvasId);
+                await loadCanvasObjects(canvasData.canvasId);
+                console.log('✅ 캔버스 전체 다시 그리기 완료');
             }
         }
         
         async function loadCanvasObjects(canvasId) {
-            if (!canvas || !ctx) return;
+            if (!canvas || !ctx) {
+                console.warn('⚠️ 캔버스가 초기화되지 않았습니다.');
+                return;
+            }
+            
+            // 배경 이미지가 로드되지 않았으면 대기
+            if (!backgroundImage) {
+                console.warn('⚠️ 배경 이미지가 아직 로드되지 않았습니다. 잠시 후 다시 시도합니다.');
+                // 이미지 로드 완료를 기다리기 위해 setTimeout 사용
+                setTimeout(() => loadCanvasObjects(canvasId), 100);
+                return;
+            }
             
             try {
+                console.log(`🔍 캔버스 객체 로드 시작: canvas_id=${canvasId}`);
                 const response = await fetchWithAuth(`${BASE_URL}/api/canvas/${canvasId}/all`);
                 if (!response.ok) {
                     if (response.status === 401) {
@@ -1058,18 +1130,26 @@
                 }
                 const data = await response.json();
                 
-                if (data.layers) {
-                    // 모든 레이어의 객체 그리기
+                console.log(`📊 캔버스 데이터 수신: layers=${data.layers?.length || 0}, total_objects=${data.total_objects || 0}`);
+                
+                if (data.layers && data.layers.length > 0) {
+                    let totalDrawn = 0;
+                    // 모든 레이어의 객체 그리기 (배경 이미지 위에)
                     data.layers.forEach(layer => {
-                        if (layer.objects) {
+                        if (layer.objects && layer.objects.length > 0) {
+                            console.log(`🎨 레이어 ${layer.canvas_layer_id} (user_id=${layer.user_id}): 객체 ${layer.objects.length}개 그리기`);
                             layer.objects.forEach(obj => {
                                 drawCanvasObject(obj);
+                                totalDrawn++;
                             });
                         }
                     });
+                    console.log(`✅ 캔버스 객체 그리기 완료: 총 ${totalDrawn}개 객체`);
+                } else {
+                    console.log('ℹ️ 표시할 캔버스 객체가 없습니다.');
                 }
             } catch (error) {
-                console.error('캔버스 객체 로드 실패:', error);
+                console.error('❌ 캔버스 객체 로드 실패:', error);
             }
         }
         
