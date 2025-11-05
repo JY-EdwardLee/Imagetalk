@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useChatStore } from '../../store/chatStore';
 import useDrawingStore from '../../store/drawingStore';
@@ -67,17 +67,18 @@ const ChatRoom = () => {
       setToast(String(msg || ''));
       toastTimerRef.current = setTimeout(() => setToast(null), ms);
    };
-   const me = useUserStore(s => s.me);
+   const meId = useUserStore(s => s.me?.user_id);
    const profiles = useUserStore(s => s.profiles);
    const friends = useUserStore(s => s.friends);
-   const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
+   const myUserId = useMemo(() => meId ?? 1, [meId]);
 
-   const resolveById = uidRaw => {
+   const resolveById = useCallback(uidRaw => {
       const uid = uidRaw == null ? null : Number(uidRaw);
       if (uid == null || isNaN(uid)) return null;
       return profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || null;
-   };
-   const resolveByName = n => {
+   }, [profiles, friends]);
+
+   const resolveByName = useCallback(n => {
       if (!n) return null;
       const byFriend = friends?.find?.(f => f.nickname === n || f.name === n);
       if (byFriend) return byFriend;
@@ -88,7 +89,7 @@ const ChatRoom = () => {
          }
       }
       return null;
-   };
+   }, [profiles, friends]);
 
    // Messages snapshot for participants calculation only (uses route-derived key)
    const routeKey = isDirectId ? String(projectId) : String(pid || '');
@@ -115,10 +116,10 @@ const ChatRoom = () => {
             })();
          const meEntry = {
             id: Number(myUserId),
-            name: me?.nickname || me?.name || '나',
+            name: '나',
             isOwner: true,
-            avatarUrl: me?.profile_image || '',
-            profile_image: me?.profile_image || '',
+            avatarUrl: '',
+            profile_image: '',
          };
          const otherEntry = other
             ? {
@@ -149,14 +150,14 @@ const ChatRoom = () => {
       if (!hasMe) {
          out.unshift({
             id: Number(myUserId),
-            name: me?.nickname || me?.name || '나',
+            name: '나',
             isOwner: true,
-            avatarUrl: me?.profile_image || '',
-            profile_image: me?.profile_image || '',
+            avatarUrl: '',
+            profile_image: '',
          });
       }
       return out;
-   }, [chat?.type, headerTitle, messagesForParticipants, myUserId, me, profiles, friends]);
+   }, [chat?.type, headerTitle, messagesForParticipants, myUserId, chat?.participants, location.state?.counterpart, resolveById, resolveByName]);
 
    // DM helpers
    // Note: isDM already computed from route; chat?.type may be unset on first render
@@ -200,8 +201,9 @@ const ChatRoom = () => {
          const myId = Number(myUserId);
          const otherId = Number(parsedCounterpartId);
          const resolve = uid => profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || {};
-         const mePart = me
-            ? { user_id: myId, id: myId, name: me.name, nickname: me.nickname, profile_image: me.profile_image }
+         const meProfile = resolve(myId);
+         const mePart = meProfile
+            ? { user_id: myId, id: myId, name: meProfile.name, nickname: meProfile.nickname, profile_image: meProfile.profile_image }
             : { user_id: myId, id: myId };
          const otherP = otherId ? resolve(otherId) : {};
          const otherPart = otherId
@@ -223,7 +225,7 @@ const ChatRoom = () => {
       } catch (e) {
          console.warn('[ensure dm on mount error]', e);
       }
-   }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, me, profiles, friends, headerTitle]);
+   }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, profiles, friends, headerTitle]);
 
    const renderItems = useMemo(() => {
       const items = [];
@@ -271,7 +273,7 @@ const ChatRoom = () => {
          items.push({ type: 'msg', key: m.message_id, msg });
       }
       return items;
-   }, [messages, storageImages]);
+   }, [messages, storageImages, pid]);
 
    // Scroll to bottom on mount and whenever rendered items change
    useEffect(() => {
@@ -279,7 +281,9 @@ const ChatRoom = () => {
          const el = bodyRef.current;
          if (!el) return;
          el.scrollTop = el.scrollHeight;
-      } catch {}
+      } catch {
+         // ignore scroll errors
+      }
    }, [renderItems.length]);
 
    // (removed periodic REST polling; rely on socket events and initial load)
@@ -464,7 +468,7 @@ const ChatRoom = () => {
 
       const userInfo = {
          user_id: Number(myUserId),
-         name: useUserStore.getState().me?.nickname || useUserStore.getState().me?.name || '나',
+         name: '나',
       };
       try {
          if (isDM) {
@@ -502,7 +506,7 @@ const ChatRoom = () => {
          }
          socketRef.current = null;
       };
-   }, [roomKey, isDM, pid, dmProjectId, myUserId]);
+   }, [roomKey, isDM, pid, dmProjectId, myUserId, navigate]);
 
    const openImage = async msg => {
       const imageSrc = msg?.file_url || msg?.content || null;

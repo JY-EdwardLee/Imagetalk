@@ -52,15 +52,15 @@ export default function Home() {
   const addProjectChat = useChatStore((s) => s.addProjectChat);
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
   const hydrateProjects = useChatStore((s) => s.hydrateProjects);
-  const me = useUserStore((s) => s.me);
+  const meId = useUserStore((s) => s.me?.user_id);
 
 
   // 백엔드에서 채팅방 목록 가져오기
   useEffect(() => {
-    if (isAuthenticated && me?.user_id) {
+    if (isAuthenticated && meId) {
       const fetchChats = async () => {
         try {
-          const projects = await listMyProjects(me.user_id);
+          const projects = await listMyProjects(meId);
           hydrateProjects(projects);
         } catch (error) {
           console.error('채팅방 목록을 불러오는데 실패했습니다:', error);
@@ -68,7 +68,7 @@ export default function Home() {
       };
       fetchChats();
     }
-  }, [isAuthenticated, me, me?.user_id, hydrateProjects]);
+  }, [isAuthenticated, meId, hydrateProjects]);
 
   const handleCreateProject = useCallback(async (payload) => {
     try {

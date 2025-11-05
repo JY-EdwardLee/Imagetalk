@@ -265,32 +265,35 @@ export const useChatStore = create((set, get) => ({
       const { chats } = get();
       const projects = responseData?.projects || [];
       
-      // Build a map for quick lookup of existing project chats by id
+      // Build a map for quick lookup of existing chats by id (any type)
       const byId = new Map();
       for (const c of chats) {
-         if (c?.type === 'project') byId.set(Number(c.id), c);
+         byId.set(Number(c.id), c);
       }
-      const updatedProjects = projects.map(p => {
-         const pid = Number(p.project_id);
+      const updated = projects.map(p => {
+         const pid = Number(p?.project_id);
          const exist = byId.get(pid);
+         const isDM = !!p?.is_private;
          return {
             id: pid,
-            type: 'project',
-            name: p?.name || `프로젝트 #${pid}`,
-            lastMessage: exist?.lastMessage || '',
+            type: isDM ? 'dm' : 'project',
+            name: p?.project_name || `프로젝트 #${pid}`,
+            lastMessage: p?.last_message ?? exist?.lastMessage ?? '',
             lastTime: exist?.lastTime || '',
             lastTs: exist?.lastTs || 0,
-            unread: 0,
+            unread: Number(p?.unread_count) || 0,
             participants: exist?.participants,
-            description: p?.description || '',
-            is_private: p?.is_private || false,
+            description: p?.project_description || '',
+            is_private: !!p?.is_private,
             max_members: p?.max_members || 0,
-            owner_id: p?.owner_id || null,
-            created_at: p?.created_at || '',
+            owner_id: p?.owner_id ?? null,
+            created_at: p?.joined_at || '',
          };
       });
-      const others = chats.filter(c => c?.type !== 'project');
-      const next = [...others, ...updatedProjects];
+      // Keep chats that are not represented in the new response (e.g., local temp rooms)
+      const incomingIds = new Set(updated.map(c => Number(c.id)));
+      const leftovers = chats.filter(c => !incomingIds.has(Number(c.id)));
+      const next = [...leftovers, ...updated];
       set({ chats: next });
    },
 

@@ -60,7 +60,7 @@ def get_user_projects_handler(
 
     projects = user.projects
 
-    if is_private:
+    if is_private is not None:
         projects = [p for p in projects if p.is_private == is_private]
 
     project_responses = []

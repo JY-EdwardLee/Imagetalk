@@ -11,6 +11,7 @@ from core.kafka_config import (
     KAFKA_BROKER_URL,
     KAFKA_TOPIC_CHAT,
     KAFKA_TOPIC_USER_EVENTS,
+    KAFKA_TOPIC_CANVAS,
     KAFKA_CONSUMER_GROUP_ID,
     KAFKA_CONSUMER_CLIENT_ID,
     KAFKA_CONSUMER_AUTO_OFFSET_RESET,
@@ -109,6 +110,7 @@ class KafkaConsumerService:
             self.consumer = KafkaConsumer(
                 KAFKA_TOPIC_CHAT,
                 KAFKA_TOPIC_USER_EVENTS,
+                KAFKA_TOPIC_CANVAS,
                 bootstrap_servers=KAFKA_BROKER_URL,
                 group_id=KAFKA_CONSUMER_GROUP_ID,
                 client_id=KAFKA_CONSUMER_CLIENT_ID,
@@ -121,7 +123,7 @@ class KafkaConsumerService:
             
             self.running = True
             logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
-            logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}")
+            logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}")
             
             # Consumer가 파티션 할당을 받을 때까지 대기 (더 길게)
             import time
@@ -248,6 +250,10 @@ class KafkaConsumerService:
                 logger.info(f"✅ user-events 토픽으로 라우팅")
                 await self._handle_user_event(data)
                 self.stats["user_events"] += 1
+            elif topic == KAFKA_TOPIC_CANVAS:
+                logger.info(f"✅ canvas-events 토픽으로 라우팅")
+                await self._handle_canvas_event(data)
+                self.stats["canvas_events"] = self.stats.get("canvas_events", 0) + 1
             else:
                 logger.warning(f"⚠️ 알 수 없는 토픽: {topic}")
             
@@ -411,6 +417,105 @@ class KafkaConsumerService:
             logger.error(f"❌ Reply 이벤트 발행 실패: {e}")
             # Reply 실패해도 메시지 저장은 완료되었으므로 계속 진행
     
+    async def _handle_canvas_event(self, data: Dict[str, Any]):
+        """
+        캔버스 이벤트 처리 (MySQL 저장)
+        
+        플로우:
+        1. Kafka에서 canvas_object_created 이벤트 수신
+        2. CanvasLayerObject를 MySQL에 저장
+        
+        Args:
+            data: 캔버스 이벤트 데이터 {
+                "event_type": "canvas_object_created",
+                "canvas_id": int,
+                "layer_id": int,
+                "user_id": int,
+                "project_id": int,
+                "data": {
+                    "object_type": str,
+                    "x": int,
+                    "y": int,
+                    "points": List[Dict],
+                    "fill": str,
+                    "stroke": str,
+                    "radius": int,
+                    "width": int,
+                    "height": int,
+                    "z_index": int
+                },
+                "timestamp": str
+            }
+        """
+        try:
+            logger.info(f"🎨 캔버스 이벤트 처리 시작: {data}")
+            
+            event_type = data.get("event_type")
+            
+            if event_type != "canvas_object_created":
+                logger.warning(f"⚠️ 지원하지 않는 캔버스 이벤트 타입: {event_type}")
+                return
+            
+            # Kafka 메시지 구조: {"event_type": "...", "canvas_id": "...", "data": {...}, "timestamp": "..."}
+            canvas_id = data.get("canvas_id")
+            object_data = data.get("data", {})  # 실제 객체 데이터
+            
+            # object_data에서 메타데이터와 객체 속성 추출
+            layer_id = object_data.get("layer_id")
+            user_id = object_data.get("user_id")
+            
+            # canvas_id는 문자열로 올 수 있으므로 정수 변환
+            try:
+                canvas_id = int(canvas_id) if canvas_id else None
+            except (ValueError, TypeError):
+                canvas_id = None
+            
+            if not all([canvas_id, layer_id, user_id]):
+                logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+                logger.warning(f"⚠️ 받은 데이터 구조: {data}")
+                return
+            
+            # MySQL에 CanvasLayerObject 저장
+            async with AsyncSessionLocal() as session:
+                try:
+                    from models.canvas import CanvasLayerObject
+                    
+                    canvas_object = CanvasLayerObject(
+                        canvas_layer_id=int(layer_id),
+                        object_type=object_data.get("object_type", "PEN"),
+                        x=object_data.get("x"),
+                        y=object_data.get("y"),
+                        points=object_data.get("points"),  # JSON으로 자동 변환
+                        fill=object_data.get("fill"),
+                        stroke=object_data.get("stroke"),
+                        radius=object_data.get("radius"),
+                        width=object_data.get("width"),
+                        height=object_data.get("height"),
+                        z_index=object_data.get("z_index", 0)
+                    )
+                    
+                    logger.info(f"📝 CanvasLayerObject 생성: layer_id={layer_id}, object_type={object_data.get('object_type')}, x={object_data.get('x')}, y={object_data.get('y')}")
+                    
+                    session.add(canvas_object)
+                    await session.commit()
+                    await session.refresh(canvas_object)
+                    
+                    logger.info(f"✅ 캔버스 객체 MySQL 저장 완료: canvas_id={canvas_id}, layer_id={layer_id}, object_id={canvas_object.canvas_layer_object_id}, user_id={user_id}")
+                    logger.info(f"✅ 저장된 객체: object_type={object_data.get('object_type')}, x={object_data.get('x')}, y={object_data.get('y')}")
+                    
+                except Exception as e:
+                    await session.rollback()
+                    logger.error(f"❌ 캔버스 객체 MySQL 저장 실패: {e}")
+                    import traceback
+                    logger.error(traceback.format_exc())
+                    raise
+                    
+        except Exception as e:
+            logger.error(f"❌ 캔버스 이벤트 처리 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            self.stats["errors"] += 1
+    
     async def _handle_user_event(self, data: Dict[str, Any]):
         """
         사용자 이벤트 처리 (입장/퇴장 등)
@@ -494,7 +599,7 @@ class KafkaConsumerService:
             "status": "running" if self.running else "stopped",
             "stats": self.stats,
             "kafka_broker": KAFKA_BROKER_URL,
-            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS]
+            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_CANVAS]
         }
 
 # 전역 Consumer 인스턴스

@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>채팅 테스트 페이지</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            height: calc(100vh - 40px);
+            display: flex;
+            gap: 20px;
+        }
+        
+        .chat-list-panel {
+            width: 350px;
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+        
+        .chat-panel {
+            flex: 1;
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .panel {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .chat-rooms-list {
+            max-height: calc(100vh - 400px);
+            overflow-y: auto;
+        }
+        
+        .chat-room-item {
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: white;
+        }
+        
+        .chat-room-item:hover {
+            background: #f5f5f5;
+            border-color: #4CAF50;
+        }
+        
+        .chat-room-item.active {
+            background: #e8f5e9;
+            border-color: #4CAF50;
+            border-width: 2px;
+        }
+        
+        .chat-room-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .chat-room-name {
+            font-weight: bold;
+            font-size: 16px;
+            color: #333;
+        }
+        
+        .unread-badge {
+            background: #f44336;
+            color: white;
+            border-radius: 12px;
+            padding: 2px 8px;
+            font-size: 12px;
+            font-weight: bold;
+            min-width: 20px;
+            text-align: center;
+        }
+        
+        .chat-room-preview {
+            font-size: 13px;
+            color: #666;
+            margin-top: 5px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .chat-room-time {
+            font-size: 11px;
+            color: #999;
+            margin-top: 5px;
+        }
+        
+        h1 {
+            font-size: 24px;
+            margin-bottom: 20px;
+            color: #333;
+        }
+        
+        h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #555;
+            border-bottom: 2px solid #4CAF50;
+            padding-bottom: 5px;
+        }
+        
+        .input-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            color: #666;
+        }
+        
+        input[type="number"],
+        input[type="text"],
+        input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        
+        button:hover {
+            background: #45a049;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+        
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .messages {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 15px;
+            background: #fafafa;
+            margin-bottom: 15px;
+        }
+        
+        .message {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 4px;
+            background: white;
+            border-left: 4px solid #4CAF50;
+        }
+        
+        .message.sent {
+            border-left-color: #2196F3;
+        }
+        
+        .message-header {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        
+        .message-content {
+            word-wrap: break-word;
+        }
+        
+        .message-image {
+            max-width: 200px;
+            max-height: 200px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 5px;
+        }
+        
+        .message-image:hover {
+            opacity: 0.8;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #4CAF50;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .canvas-container {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #2c2c2c;
+            z-index: 1000;
+            flex-direction: column;
+        }
+        
+        .canvas-container.active {
+            display: flex;
+        }
+        
+        .canvas-header {
+            background: #1e1e1e;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: white;
+        }
+        
+        .canvas-tools {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        .canvas-tools button {
+            background: #4CAF50;
+            padding: 8px 15px;
+        }
+        
+        .canvas-tools button.active {
+            background: #2196F3;
+        }
+        
+        .canvas-wrapper {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        #canvas {
+            cursor: crosshair;
+            background: white;
+        }
+        
+        .canvas-layers {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .layer-item {
+            padding: 5px;
+            margin: 2px 0;
+            cursor: pointer;
+            border-radius: 2px;
+        }
+        
+        .layer-item:hover {
+            background: rgba(255,255,255,0.1);
+        }
+        
+        .layer-item.active {
+            background: #4CAF50;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 채팅방 목록 패널 (왼쪽) -->
+        <div class="chat-list-panel" id="chatListPanel">
+            <h1>채팅방 목록</h1>
+            <div class="input-group">
+                <label>User ID:</label>
+                <input type="number" id="userId1" value="1">
+            </div>
+            <div class="input-group">
+                <label>이름:</label>
+                <input type="text" id="userName1" value="사용자1">
+            </div>
+            <div class="input-group">
+                <label>JWT Token:</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="text" id="token1" placeholder="JWT 토큰 입력 후 저장 버튼 클릭" style="font-size: 12px; flex: 1;">
+                    <button onclick="saveTokenToCookie()" style="margin: 0;">저장</button>
+                </div>
+                <small style="color: #4CAF50; font-size: 11px; display: block; margin-top: 5px;">
+                    💡 저장 버튼을 누르면 쿠키에 저장됩니다.
+                </small>
+                <small style="color: #f44336; font-size: 11px; font-weight: bold; display: block; margin-top: 5px;">
+                    ⚠️ 보안: 토큰의 user_id와 User ID가 일치해야 합니다!
+                </small>
+            </div>
+            <button onclick="loadChatRooms()">채팅방 목록 불러오기</button>
+            <div id="status1" class="status disconnected">연결 안 됨</div>
+            
+            <h2 style="margin-top: 20px;">채팅방 목록</h2>
+            <div id="chatRoomsList" class="chat-rooms-list">
+                <div style="text-align: center; color: #999; padding: 20px;">
+                    채팅방 목록을 불러오세요
+                </div>
+            </div>
+        </div>
+        
+        <!-- 채팅방 패널 (오른쪽) -->
+        <div class="chat-panel" id="chatPanel" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h1 id="chatRoomTitle">채팅방</h1>
+                <button onclick="closeChatRoom()" style="background: #f44336;">닫기</button>
+            </div>
+            <div style="display: none;">
+                <input type="number" id="projectId1" value="6">
+            </div>
+            <div id="status2" class="status disconnected">연결 안 됨</div>
+            
+            <h2>메시지</h2>
+            <div id="messages1" class="messages"></div>
+            <div class="input-group">
+                <input type="text" id="messageInput1" placeholder="메시지 입력..." onkeypress="handleKeyPress(event, 1)">
+                <button onclick="sendTextMessage(1)">전송</button>
+            </div>
+            <div class="input-group">
+                <input type="file" id="imageInput1" accept="image/*">
+                <button onclick="sendImageMessage(1)">이미지 전송</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 캔버스 전체 화면 -->
+    <div id="canvasContainer" class="canvas-container">
+        <div class="canvas-header">
+            <div>
+                <h2 style="color: white; margin: 0;">이미지 피드백 페이지</h2>
+                <div style="font-size: 12px; color: #aaa;">Canvas ID: <span id="currentCanvasId">-</span> | Layer ID: <span id="currentLayerId">-</span></div>
+                <div style="margin-top: 10px; display: flex; gap: 10px;">
+                    <button onclick="refreshRedisData()" style="padding: 5px 10px; font-size: 12px; background: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer;">Redis 조회</button>
+                    <button onclick="refreshMySQLData()" style="padding: 5px 10px; font-size: 12px; background: #2196F3; color: white; border: none; border-radius: 4px; cursor: pointer;">MySQL 조회</button>
+                </div>
+            </div>
+            <div class="canvas-tools">
+                <button onclick="setTool('pen')" id="tool-pen" class="active">펜</button>
+                <button onclick="setTool('circle')" id="tool-circle">원</button>
+                <button onclick="setTool('rect')" id="tool-rect">사각형</button>
+                <button onclick="clearCanvas()">초기화</button>
+                <button onclick="closeCanvas()">닫기</button>
+            </div>
+        </div>
+        <div class="canvas-wrapper">
+            <canvas id="canvas"></canvas>
+            <div class="canvas-layers">
+                <div style="font-weight: bold; margin-bottom: 10px;">레이어</div>
+                <div id="layersList"></div>
+            </div>
+        </div>
+        <div id="canvasLogs" style="position: fixed; bottom: 0; left: 0; right: 0; height: 200px; background: #1e1e1e; color: #00ff00; padding: 10px; font-family: monospace; font-size: 12px; overflow-y: auto; z-index: 1000; display: none;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                <strong>실시간 로그</strong>
+                <button onclick="document.getElementById('canvasLogs').style.display='none'" style="background: #f44336; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;">닫기</button>
+            </div>
+            <div id="logContent" style="height: 150px; overflow-y: auto;"></div>
+        </div>
+        <div id="dataDisplay" style="position: fixed; bottom: 0; right: 0; width: 400px; max-height: 400px; background: white; border: 1px solid #ccc; padding: 10px; font-family: monospace; font-size: 11px; overflow-y: auto; z-index: 1001; display: none; box-shadow: -2px -2px 10px rgba(0,0,0,0.2);">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                <strong>데이터 조회 결과</strong>
+                <button onclick="document.getElementById('dataDisplay').style.display='none'" style="background: #f44336; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer;">닫기</button>
+            </div>
+            <div id="dataContent" style="max-height: 350px; overflow-y: auto;"></div>
+        </div>
+    </div>
+    
+    <script>
+        const BASE_URL = window.location.origin;
+        const sockets = {};
+        
+        // 쿠키에서 토큰 읽기 함수
+        function getCookie(name) {
+            const value = `; ${document.cookie}`;
+            const parts = value.split(`; ${name}=`);
+            if (parts.length === 2) return parts.pop().split(';').shift();
+            return null;
+        }
+        
+        // 쿠키에 토큰 저장 함수
+        function saveTokenToCookie() {
+            const tokenInput = document.getElementById('token1');
+            const token = tokenInput.value.trim();
+            
+            if (!token) {
+                alert('토큰을 입력해주세요.');
+                return;
+            }
+            
+            // 쿠키에 access_token으로 저장 (만료: 7일)
+            const expires = new Date();
+            expires.setTime(expires.getTime() + (7 * 24 * 60 * 60 * 1000));
+            document.cookie = `access_token=${token}; expires=${expires.toUTCString()}; path=/; SameSite=Lax`;
+            
+            alert('✅ 토큰이 쿠키에 저장되었습니다! 이제 연결 버튼을 눌러주세요.');
+            console.log('🍪 토큰 쿠키 저장 완료');
+        }
+        
+        // 페이지 로드 시 쿠키에서 토큰 읽어서 입력 필드에 표시
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedToken = getCookie('access_token');
+            if (savedToken) {
+                document.getElementById('token1').value = savedToken;
+                console.log('🍪 쿠키에서 토큰 읽기 완료');
+            }
+        });
+        const canvasData = {
+            canvasId: null,
+            layerId: null,
+            projectId: null,
+            userId: null,
+            imageUrl: null,
+            tool: 'pen',
+            isDrawing: false,
+            startX: 0,
+            startY: 0,
+            currentPath: []
+        };
+        
+        let canvas = null;
+        let ctx = null;
+        let backgroundImage = null; // 배경 이미지 저장
+        
+        // JWT 토큰을 포함한 fetch 헬퍼 함수 (쿠키에서 자동으로 읽힘)
+        function fetchWithAuth(url, options = {}) {
+            const headers = {
+                'Content-Type': 'application/json',
+                ...options.headers
+            };
+            
+            // 쿠키가 자동으로 전송되므로 Authorization 헤더는 선택사항
+            // 백엔드가 쿠키에서 토큰을 읽으므로 여기서는 credentials만 설정
+            
+            return fetch(url, {
+                ...options,
+                headers,
+                credentials: 'include' // 쿠키 자동 전송
+            });
+        }
+        
+        // 페이지 로드 시 자동으로 채팅방 목록 불러오기
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedToken = getCookie('access_token');
+            if (savedToken) {
+                document.getElementById('token1').value = savedToken;
+                console.log('🍪 쿠키에서 토큰 읽기 완료');
+            }
+        });
+        
+        function connectSocket(userNum) {
+            const userIdEl = document.getElementById(`userId${userNum}`);
+            const projectIdEl = document.getElementById(`projectId${userNum}`);
+            const userNameEl = document.getElementById(`userName${userNum}`);
+            const tokenEl = document.getElementById(`token${userNum}`);
+            
+            if (!userIdEl || !projectIdEl || !userNameEl) {
+                alert(`사용자 ${userNum}의 입력 필드를 찾을 수 없습니다.`);
+                console.error('요소를 찾을 수 없음:', {userIdEl, projectIdEl, userNameEl});
+                return;
+            }
+            
+            const userId = userIdEl.value;
+            const projectId = projectIdEl.value;
+            const userName = userNameEl.value;
+            
+            // 쿠키에서 토큰 읽기
+            const token = getCookie('access_token');
+            
+            if (sockets[userNum]?.connected) {
+                alert('이미 연결되어 있습니다.');
+                return;
+            }
+            
+            // Socket.IO 연결 옵션 (쿠키에서 토큰 자동 전송)
+            const socketOptions = {
+                path: '/socket.io',
+                transports: ['websocket', 'polling'],
+                reconnectionAttempts: 5,
+                timeout: 10000,
+                withCredentials: true, // 쿠키 자동 전송
+                query: {
+                    project_id: projectId
+                }
+            };
+            
+            if (token) {
+                console.log(`[사용자${userNum}] 쿠키에서 토큰 읽기 완료, 연결 시도 (토큰 길이: ${token.length})`);
+            } else {
+                console.log(`[사용자${userNum}] 쿠키에 토큰이 없습니다. 연결 시도 (토큰 없음)`);
+            }
+            
+            const socket = io(BASE_URL, socketOptions);
+            
+            socket.on('connect', () => {
+                console.log(`[사용자${userNum}] 연결됨:`, socket.id);
+                const statusMsg = token ? '✅ 연결됨 (쿠키에서 JWT 토큰 읽음)' : '⚠️ 연결됨 (쿠키에 토큰 없음)';
+                updateStatus(userNum, true, statusMsg);
+                
+                // 방 입장
+                socket.emit('join_room', {
+                    room: String(projectId),
+                    user_info: {
+                        user_id: parseInt(userId),
+                        name: userName
+                    }
+                });
+            });
+            
+            socket.on('disconnect', () => {
+                console.log(`[사용자${userNum}] 연결 해제`);
+                updateStatus(userNum, false);
+            });
+            
+            socket.on('connect_error', (error) => {
+                console.error(`[사용자${userNum}] 연결 오류:`, error);
+                updateStatus(userNum, false, `❌ 연결 실패: ${error.message || error}`);
+            });
+            
+            socket.on('error', (data) => {
+                console.error(`[사용자${userNum}] Socket.IO 오류:`, data);
+                if (data.message && (data.message.includes('인증') || data.message.includes('보안'))) {
+                    updateStatus(userNum, false, `❌ 오류: ${data.message}`);
+                    alert(`보안 오류: ${data.message}\n\n토큰의 user_id와 입력한 User ID가 일치해야 합니다.`);
+                }
+            });
+            
+            // 채팅 메시지 수신
+            socket.on('chat_message', (data) => {
+                console.log(`[사용자${userNum}] 메시지 수신:`, data);
+                
+                // 이미지 메시지이고 본인이 보낸 경우, 로딩 메시지 업데이트
+                const userId = document.getElementById(`userId${userNum}`).value;
+                if (data.message_type === 'IMAGE' && data.user_id == userId) {
+                    // 본인이 보낸 이미지 메시지면 로딩 메시지를 업데이트
+                    updateImageMessage(userNum, data);
+                } else {
+                    // 다른 사용자의 메시지 또는 텍스트 메시지는 그대로 추가
+                    addMessage(userNum, data, false);
+                }
+                
+                // 채팅방 목록의 읽지 않은 메시지 개수 업데이트 (실시간)
+                updateUnreadCountInList(data.project_id || currentProjectId);
+            });
+            
+            // 이미지 처리 완료
+            socket.on('image_complete', (data) => {
+                console.log(`[사용자${userNum}] 이미지 완료:`, data);
+                updateImageMessage(userNum, data);
+                
+                // 채팅방 목록의 읽지 않은 메시지 개수 업데이트 (실시간)
+                updateUnreadCountInList(data.project_id || currentProjectId);
+            });
+            
+            // 캔버스 업데이트 수신
+            // 캔버스 업데이트 수신 (모든 사용자에게)
+            socket.on('canvas_update', (data) => {
+                console.log(`[사용자${userNum}] 캔버스 업데이트 수신:`, data);
+                // 캔버스 화면이 열려있을 때만 그리기
+                if (document.getElementById('canvasContainer').classList.contains('active')) {
+                    drawReceivedCanvas(data);
+                }
+            });
+            
+            sockets[userNum] = socket;
+        }
+        
+        function disconnectSocket(userNum) {
+            if (sockets[userNum]) {
+                sockets[userNum].disconnect();
+                sockets[userNum] = null;
+                updateStatus(userNum, false);
+            }
+        }
+        
+        function updateStatus(userNum, connected, message = null) {
+            const statusEl = document.getElementById(`status${userNum}`);
+            if (connected) {
+                statusEl.textContent = message || '연결됨';
+                statusEl.className = 'status connected';
+            } else {
+                statusEl.textContent = message || '연결 안 됨';
+                statusEl.className = 'status disconnected';
+            }
+        }
+        
+        function sendTextMessage(userNum) {
+            const socket = sockets[userNum];
+            const projectId = document.getElementById(`projectId${userNum}`).value;
+            const messageInput = document.getElementById(`messageInput${userNum}`);
+            const content = messageInput.value.trim();
+            
+            if (!socket || !socket.connected) {
+                alert('먼저 연결하세요.');
+                return;
+            }
+            
+            if (!content) return;
+            
+            socket.emit('send_message', {
+                room: String(projectId),
+                message_data: {
+                    content: content,
+                    message_type: 'TEXT'
+                }
+            });
+            
+            // 옵티미스틱 업데이트
+            const userId = document.getElementById(`userId${userNum}`).value;
+            const userName = document.getElementById(`userName${userNum}`).value;
+            addMessage(userNum, {
+                user_id: parseInt(userId),
+                content: content,
+                message_type: 'TEXT',
+                timestamp: new Date().toISOString()
+            }, true);
+            
+            messageInput.value = '';
+        }
+        
+        async function sendImageMessage(userNum) {
+            const socket = sockets[userNum];
+            const projectId = document.getElementById(`projectId${userNum}`).value;
+            const imageInput = document.getElementById(`imageInput${userNum}`);
+            const file = imageInput.files[0];
+            
+            if (!socket || !socket.connected) {
+                alert('먼저 연결하세요.');
+                return;
+            }
+            
+            if (!file) {
+                alert('이미지를 선택하세요.');
+                return;
+            }
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const base64 = e.target.result;
+                const userId = document.getElementById(`userId${userNum}`).value;
+                const userName = document.getElementById(`userName${userNum}`).value;
+                
+                // 로딩 메시지 추가
+                const tempId = `temp_${Date.now()}`;
+                addMessage(userNum, {
+                    message_id: tempId,
+                    user_id: parseInt(userId),
+                    content: '',
+                    message_type: 'IMAGE',
+                    file_url: null,
+                    isLoading: true,
+                    timestamp: new Date().toISOString()
+                }, true);
+                
+                // 프론트엔드 API 명세서에 맞춤: content에 base64 데이터 전송
+                socket.emit('send_message', {
+                    room: String(projectId),
+                    message_data: {
+                        message_type: 'IMAGE',
+                        content: base64,  // 프론트엔드 명세서: content에 base64 데이터
+                        file_name: file.name,
+                        file_extension: file.name.split('.').pop()
+                    }
+                });
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        function addMessage(userNum, data, isSent) {
+            const messagesDiv = document.getElementById(`messages${userNum}`);
+            if (!messagesDiv) return; // 채팅방이 열려있지 않으면 추가하지 않음
+            
+            const userId = document.getElementById(`userId${userNum}`).value;
+            const userName = document.getElementById(`userName${userNum}`).value;
+            const isImage = data.message_type === 'IMAGE';
+            const isCurrentUser = data.user_id == userId;
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isSent ? 'sent' : ''}`;
+            if (data.message_id) {
+                messageDiv.setAttribute('data-message-id', data.message_id);
+            }
+            // user_id도 속성으로 저장 (로딩 메시지 찾기용)
+            if (data.user_id) {
+                messageDiv.setAttribute('data-user-id', data.user_id);
+            }
+            
+            const time = new Date(data.timestamp || Date.now()).toLocaleTimeString('ko-KR');
+            const senderName = data.user_info?.name || data.user_info?.nickname || `사용자${data.user_id}` || userName;
+            
+            let contentHtml = '';
+            if (isImage) {
+                if (data.isLoading || !data.content) {
+                    contentHtml = `
+                        <div style="display: flex; align-items: center; gap: 10px; padding: 10px;">
+                            <div class="spinner"></div>
+                            <span>이미지 처리 중...</span>
+                        </div>
+                    `;
+                } else {
+                    // 프론트엔드 API 명세서에 맞춤: https://dev.ssafy-playcon.co.kr/media/${data.user_id}/${data.content}
+                    // data.content는 파일명만 전송됨 (예: "xxx.png")
+                    let fileName = data.content || '';
+                    if (fileName && fileName.includes('/')) {
+                        fileName = fileName.split('/').pop();
+                    }
+                    const imageUrl = `https://dev.ssafy-playcon.co.kr/media/${data.user_id}/${fileName}`;
+                    contentHtml = `
+                        <img src="${imageUrl}" alt="이미지" class="message-image" 
+                             onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'200\\' height=\\'200\\'%3E%3Ctext x=\\'50%25\\' y=\\'50%25\\' text-anchor=\\'middle\\' dy=\\'.3em\\'%3E이미지 로드 실패%3C/text%3E%3C/svg%3E';"
+                             onclick="openCanvas(${data.canvas_id || 'null'}, ${data.message_id || 'null'}, '${imageUrl}')">
+                    `;
+                }
+            } else {
+                contentHtml = `<div class="message-content">${escapeHtml(data.content)}</div>`;
+            }
+            
+            messageDiv.innerHTML = `
+                <div class="message-header">
+                    ${isCurrentUser ? '나' : senderName} | ${time}
+                </div>
+                ${contentHtml}
+            `;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+        
+        function updateImageMessage(userNum, data) {
+            const messagesDiv = document.getElementById(`messages${userNum}`);
+            const userId = document.getElementById(`userId${userNum}`).value;
+            
+            // content에서 파일명 추출 (전체 경로일 수도 있고 파일명만일 수도 있음)
+            let fileName = data.content || '';
+            if (fileName && fileName.includes('/')) {
+                // 전체 경로인 경우: "/media/1/xxx.png" -> "xxx.png"
+                fileName = fileName.split('/').pop();
+            }
+            
+            // 메시지 찾기: 1) message_id로 찾기, 2) temp_ ID로 찾기, 3) 본인이 보낸 가장 최근 로딩 메시지
+            let messageEl = null;
+            
+            if (data.message_id) {
+                messageEl = messagesDiv.querySelector(`[data-message-id="${data.message_id}"]`);
+            }
+            
+            if (!messageEl) {
+                // temp_로 시작하는 메시지 찾기 (본인이 보낸 로딩 메시지)
+                const tempMessages = messagesDiv.querySelectorAll('[data-message-id^="temp_"]');
+                for (let tempMsg of tempMessages) {
+                    const msgUserId = tempMsg.getAttribute('data-user-id');
+                    if (msgUserId == userId) {
+                        messageEl = tempMsg;
+                        break;
+                    }
+                }
+            }
+            
+            if (!messageEl) {
+                // 본인이 보낸 가장 최근 로딩 중인 이미지 메시지 찾기
+                const allMessages = messagesDiv.querySelectorAll('.message');
+                for (let i = allMessages.length - 1; i >= 0; i--) {
+                    const msg = allMessages[i];
+                    const msgUserId = msg.getAttribute('data-user-id');
+                    const msgContent = msg.innerHTML;
+                    if (msgUserId == userId && msgContent.includes('이미지 처리 중')) {
+                        messageEl = msg;
+                        break;
+                    }
+                }
+            }
+            
+            if (messageEl) {
+                // 프론트엔드 API 명세서에 맞춤: https://dev.ssafy-playcon.co.kr/media/${data.user_id}/${fileName}
+                const imageUrl = `https://dev.ssafy-playcon.co.kr/media/${data.user_id}/${fileName}`;
+                
+                // message_id 속성 업데이트
+                if (data.message_id) {
+                    messageEl.setAttribute('data-message-id', data.message_id);
+                }
+                
+                messageEl.innerHTML = `
+                    <div class="message-header">
+                        ${data.user_info?.name || '나'} | ${new Date(data.timestamp || Date.now()).toLocaleTimeString('ko-KR')}
+                    </div>
+                    <img src="${imageUrl}" alt="이미지" class="message-image" 
+                         onerror="this.onerror=null; this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'200\\' height=\\'200\\'%3E%3Ctext x=\\'50%25\\' y=\\'50%25\\' text-anchor=\\'middle\\' dy=\\'.3em\\'%3E이미지 로드 실패%3C/text%3E%3C/svg%3E';"
+                         onclick="openCanvas(${data.canvas_id || 'null'}, ${data.message_id || 'null'}, '${imageUrl}')">
+                `;
+                
+                console.log(`✅ 이미지 메시지 업데이트 완료: message_id=${data.message_id}, url=${imageUrl}`);
+            } else {
+                console.warn(`⚠️ 업데이트할 로딩 메시지를 찾을 수 없습니다. message_id=${data.message_id}, content=${data.content}`);
+                // 메시지를 찾지 못했으면 새로 추가
+                addMessage(userNum, {
+                    ...data,
+                    content: fileName || data.content || '',
+                    message_type: 'IMAGE'
+                }, data.user_id == userId);
+            }
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function handleKeyPress(event, userNum) {
+            if (event.key === 'Enter') {
+                sendTextMessage(userNum);
+            }
+        }
+        
+        async function openCanvas(canvasId, messageId, imageUrl) {
+            // canvasId가 없으면 messageId로 조회
+            if (!canvasId && messageId) {
+                try {
+                    const response = await fetchWithAuth(`${BASE_URL}/api/chat/messages/${messageId}`);
+                    if (!response.ok) {
+                        if (response.status === 401) {
+                            alert('인증이 필요합니다. JWT 토큰을 입력해주세요.');
+                            return;
+                        }
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+                    const data = await response.json();
+                    if (data.message?.canvas_id) {
+                        canvasId = data.message.canvas_id;
+                    } else {
+                        alert('Canvas ID를 찾을 수 없습니다. 이미지가 아직 처리 중일 수 있습니다.');
+                        return;
+                    }
+                } catch (error) {
+                    console.error('Canvas ID 조회 실패:', error);
+                    alert('Canvas ID를 가져오는데 실패했습니다.');
+                    return;
+                }
+            }
+            
+            if (!canvasId) {
+                alert('Canvas ID가 없습니다.');
+                return;
+            }
+            
+            canvasData.canvasId = canvasId;
+            canvasData.imageUrl = imageUrl;
+            canvasData.projectId = document.getElementById('projectId1').value;
+            canvasData.userId = document.getElementById('userId1').value;
+            
+            // 캔버스 컨테이너 표시
+            const container = document.getElementById('canvasContainer');
+            container.classList.add('active');
+            
+            // 캔버스 초기화
+            await initCanvas(imageUrl, canvasId);
+            
+            // 현재 사용자 소켓에 canvas 이벤트 리스너 추가
+            if (sockets[1]?.connected) {
+                document.getElementById('currentCanvasId').textContent = canvasId;
+            }
+        }
+        
+        async function loadCanvasLayers(canvasId) {
+            try {
+                const response = await fetchWithAuth(`${BASE_URL}/api/canvas/${canvasId}/all`);
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        alert('인증이 필요합니다. JWT 토큰을 입력해주세요.');
+                        return;
+                    }
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const data = await response.json();
+                
+                if (data.layers) {
+                    // 현재 사용자의 레이어 찾기
+                    const currentUserId = parseInt(canvasData.userId);
+                    const userLayer = data.layers.find(layer => layer.user_id === currentUserId);
+                    
+                    if (userLayer) {
+                        canvasData.layerId = userLayer.canvas_layer_id;
+                        document.getElementById('currentLayerId').textContent = userLayer.canvas_layer_id;
+                    }
+                    
+                    // 레이어 목록 표시
+                    const layersList = document.getElementById('layersList');
+                    layersList.innerHTML = '';
+                    data.layers.forEach(layer => {
+                        const layerDiv = document.createElement('div');
+                        layerDiv.className = `layer-item ${layer.user_id === currentUserId ? 'active' : ''}`;
+                        layerDiv.textContent = `Layer ${layer.canvas_layer_id} (User ${layer.user_id})`;
+                        layersList.appendChild(layerDiv);
+                    });
+                }
+            } catch (error) {
+                console.error('레이어 로드 실패:', error);
+            }
+        }
+        
+        function closeCanvas() {
+            const container = document.getElementById('canvasContainer');
+            container.classList.remove('active');
+        }
+        
+        async function initCanvas(imageUrl, canvasId) {
+            canvas = document.getElementById('canvas');
+            ctx = canvas.getContext('2d');
+            
+            const img = new Image();
+            // CORS 에러 방지: crossOrigin 속성 제거 (채팅방과 동일하게)
+            // 캔버스에서 픽셀 데이터를 읽지 않으므로 crossOrigin 불필요
+            img.onload = function() {
+                // 배경 이미지 저장
+                backgroundImage = img;
+                
+                // 캔버스 크기를 이미지에 맞춤
+                canvas.width = Math.min(img.width, window.innerWidth - 40);
+                canvas.height = Math.min(img.height, window.innerHeight - 100);
+                
+                // 이미지를 배경으로 그리기
+                redrawCanvas();
+                
+                // 기존 레이어 데이터 로드 및 그리기
+                if (canvasId) {
+                    loadCanvasLayers(canvasId).then(() => {
+                        // 레이어 로드 후 객체 그리기 (배경 이미지 위에)
+                        loadCanvasObjects(canvasId);
+                    });
+                }
+            };
+            img.onerror = function() {
+                console.error('❌ 배경 이미지 로드 실패:', imageUrl);
+                alert('배경 이미지를 로드할 수 없습니다. 이미지 URL을 확인해주세요.');
+            };
+            img.src = imageUrl;
+            
+            // 캔버스 이벤트 리스너 (중복 방지)
+            canvas.removeEventListener('mousedown', startDrawing);
+            canvas.removeEventListener('mousemove', draw);
+            canvas.removeEventListener('mouseup', stopDrawing);
+            canvas.removeEventListener('mouseout', stopDrawing);
+            
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseout', stopDrawing);
+        }
+        
+        // 캔버스 다시 그리기 (배경 이미지만, 객체는 제외)
+        function redrawCanvas() {
+            if (!canvas || !ctx || !backgroundImage) return;
+            
+            // 캔버스 초기화
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // 배경 이미지 그리기
+            ctx.drawImage(backgroundImage, 0, 0, canvas.width, canvas.height);
+        }
+        
+        // 캔버스 전체 다시 그리기 (배경 이미지 + 모든 객체)
+        function redrawCanvasWithObjects() {
+            if (!canvas || !ctx || !backgroundImage) return;
+            
+            // 배경 이미지 그리기
+            redrawCanvas();
+            
+            // 저장된 모든 객체 다시 그리기 (다른 사용자가 그린 것 포함)
+            if (canvasData.canvasId) {
+                loadCanvasObjects(canvasData.canvasId);
+            }
+        }
+        
+        async function loadCanvasObjects(canvasId) {
+            if (!canvas || !ctx) return;
+            
+            try {
+                const response = await fetchWithAuth(`${BASE_URL}/api/canvas/${canvasId}/all`);
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        alert('인증이 필요합니다. JWT 토큰을 입력해주세요.');
+                        return;
+                    }
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const data = await response.json();
+                
+                if (data.layers) {
+                    // 모든 레이어의 객체 그리기
+                    data.layers.forEach(layer => {
+                        if (layer.objects) {
+                            layer.objects.forEach(obj => {
+                                drawCanvasObject(obj);
+                            });
+                        }
+                    });
+                }
+            } catch (error) {
+                console.error('캔버스 객체 로드 실패:', error);
+            }
+        }
+        
+        function drawCanvasObject(obj) {
+            if (!canvas || !ctx) return;
+            
+            // 배경 이미지 위에 그리기 (이미지는 유지)
+            ctx.strokeStyle = obj.stroke || '#000000';
+            ctx.fillStyle = obj.fill || 'transparent';
+            ctx.lineWidth = 2;
+            
+            if (obj.object_type === 'PEN' && obj.points && obj.points.length > 0) {
+                ctx.beginPath();
+                ctx.moveTo(obj.points[0].x, obj.points[0].y);
+                for (let i = 1; i < obj.points.length; i++) {
+                    ctx.lineTo(obj.points[i].x, obj.points[i].y);
+                }
+                ctx.stroke();
+            } else if (obj.object_type === 'CIRCLE' && obj.radius) {
+                ctx.beginPath();
+                ctx.arc(obj.x, obj.y, obj.radius, 0, 2 * Math.PI);
+                ctx.stroke();
+                if (obj.fill) ctx.fill();
+            } else if (obj.object_type === 'RECTANGLE') {
+                ctx.strokeRect(obj.x, obj.y, obj.width, obj.height);
+                if (obj.fill) ctx.fillRect(obj.x, obj.y, obj.width, obj.height);
+            }
+        }
+        
+        function setTool(tool) {
+            canvasData.tool = tool;
+            document.querySelectorAll('.canvas-tools button[id^="tool-"]').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.getElementById(`tool-${tool}`).classList.add('active');
+        }
+        
+        function startDrawing(e) {
+            canvasData.isDrawing = true;
+            const rect = canvas.getBoundingClientRect();
+            canvasData.startX = e.clientX - rect.left;
+            canvasData.startY = e.clientY - rect.top;
+            canvasData.currentPath = [{x: canvasData.startX, y: canvasData.startY}];
+        }
+        
+        function draw(e) {
+            if (!canvasData.isDrawing) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            if (canvasData.tool === 'pen') {
+                // 배경 이미지 위에 그리기 (이미지는 유지)
+                ctx.beginPath();
+                ctx.moveTo(canvasData.startX, canvasData.startY);
+                ctx.lineTo(x, y);
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                canvasData.startX = x;
+                canvasData.startY = y;
+                canvasData.currentPath.push({x, y});
+            }
+        }
+        
+        function stopDrawing(e) {
+            if (!canvasData.isDrawing) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            if (canvasData.tool === 'pen' && canvasData.currentPath.length > 0) {
+                // 캔버스 그리기 데이터 전송
+                if (canvasData.layerId) {
+                    const drawData = {
+                        canvas_id: canvasData.canvasId,
+                        layer_id: canvasData.layerId,
+                        object_type: 'PEN',
+                        points: canvasData.currentPath,
+                        stroke: '#000000',
+                        z_index: 0
+                    };
+                    addLog('📝 PEN 그리기 완료 → 전송', { points_count: canvasData.currentPath.length });
+                    sendCanvasDraw(drawData);
+                }
+            } else if (canvasData.tool === 'circle') {
+                const radius = Math.sqrt(
+                    Math.pow(x - canvasData.startX, 2) + 
+                    Math.pow(y - canvasData.startY, 2)
+                );
+                ctx.beginPath();
+                ctx.arc(canvasData.startX, canvasData.startY, radius, 0, 2 * Math.PI);
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                
+                if (canvasData.layerId) {
+                    const drawData = {
+                        canvas_id: canvasData.canvasId,
+                        layer_id: canvasData.layerId,
+                        object_type: 'CIRCLE',
+                        x: canvasData.startX,
+                        y: canvasData.startY,
+                        radius: radius,
+                        stroke: '#000000',
+                        z_index: 0
+                    };
+                    addLog('⭕ CIRCLE 그리기 완료 → 전송', drawData);
+                    sendCanvasDraw(drawData);
+                }
+            } else if (canvasData.tool === 'rect') {
+                ctx.strokeRect(
+                    canvasData.startX, 
+                    canvasData.startY, 
+                    x - canvasData.startX, 
+                    y - canvasData.startY
+                );
+                
+                if (canvasData.layerId) {
+                    const drawData = {
+                        canvas_id: canvasData.canvasId,
+                        layer_id: canvasData.layerId,
+                        object_type: 'RECTANGLE',
+                        x: canvasData.startX,
+                        y: canvasData.startY,
+                        width: x - canvasData.startX,
+                        height: y - canvasData.startY,
+                        stroke: '#000000',
+                        z_index: 0
+                    };
+                    addLog('⬜ RECTANGLE 그리기 완료 → 전송', drawData);
+                    sendCanvasDraw(drawData);
+                }
+            }
+            
+            canvasData.isDrawing = false;
+            canvasData.currentPath = [];
+        }
+        
+        function sendCanvasDraw(canvasData) {
+            const socket = sockets[1];
+            const projectId = document.getElementById('projectId1').value;
+            
+            if (!socket || !socket.connected) {
+                alert('먼저 연결하세요.');
+                return;
+            }
+            
+            socket.emit('canvas_draw', {
+                room: String(projectId),
+                canvas_data: canvasData
+            });
+            
+            addLog('📤 캔버스 그리기 전송:', canvasData);
+            console.log('캔버스 그리기 전송:', canvasData);
+        }
+        
+        // 로그 추가 함수
+        function addLog(message, data = null) {
+            const logContent = document.getElementById('logContent');
+            if (!logContent) return;
+            
+            const logEl = document.createElement('div');
+            const timestamp = new Date().toLocaleTimeString('ko-KR');
+            logEl.innerHTML = `<span style="color: #888;">[${timestamp}]</span> ${message}`;
+            if (data) {
+                logEl.innerHTML += ` <pre style="display: inline; margin: 0; color: #00ff00;">${JSON.stringify(data, null, 2).substring(0, 200)}</pre>`;
+            }
+            logContent.appendChild(logEl);
+            logContent.scrollTop = logContent.scrollHeight;
+            
+            // 로그 영역 자동 표시
+            document.getElementById('canvasLogs').style.display = 'block';
+        }
+        
+        // Redis 데이터 조회
+        async function refreshRedisData() {
+            const canvasId = canvasData.canvasId;
+            if (!canvasId) {
+                alert('캔버스가 열려있지 않습니다.');
+                return;
+            }
+            
+            try {
+                addLog('🔍 Redis 조회 시작...', { canvas_id: canvasId });
+                const response = await fetchWithAuth(`${BASE_URL}/api/canvas/${canvasId}/redis`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const data = await response.json();
+                addLog('✅ Redis 조회 완료', data);
+                displayData('Redis', data);
+            } catch (error) {
+                addLog('❌ Redis 조회 실패', { error: error.message });
+                console.error('Redis 조회 실패:', error);
+            }
+        }
+        
+        // MySQL 데이터 조회
+        async function refreshMySQLData() {
+            const canvasId = canvasData.canvasId;
+            if (!canvasId) {
+                alert('캔버스가 열려있지 않습니다.');
+                return;
+            }
+            
+            try {
+                addLog('🔍 MySQL 조회 시작...', { canvas_id: canvasId });
+                const response = await fetchWithAuth(`${BASE_URL}/api/canvas/${canvasId}/mysql`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const data = await response.json();
+                addLog('✅ MySQL 조회 완료', data);
+                displayData('MySQL', data);
+            } catch (error) {
+                addLog('❌ MySQL 조회 실패', { error: error.message });
+                console.error('MySQL 조회 실패:', error);
+            }
+        }
+        
+        // 데이터 표시 함수
+        function displayData(source, data) {
+            const dataContent = document.getElementById('dataContent');
+            const dataDisplay = document.getElementById('dataDisplay');
+            if (!dataContent || !dataDisplay) return;
+            
+            dataContent.innerHTML = `<div style="margin-bottom: 10px;"><strong style="color: ${source === 'Redis' ? '#4CAF50' : '#2196F3'};">[${source}]</strong></div><pre style="white-space: pre-wrap; word-wrap: break-word;">${JSON.stringify(data, null, 2)}</pre>`;
+            dataDisplay.style.display = 'block';
+        }
+        
+        function drawReceivedCanvas(data) {
+            if (!canvas || !ctx) return;
+            
+            console.log('🎨 다른 사용자 그림 수신 (레이어별 겹쳐서 표시):', data);
+            
+            // 배경 이미지 위에 그리기 (이미지는 유지)
+            // 레이어별로 겹쳐서 보이도록 그리기 (각 레이어는 독립적으로 표시)
+            ctx.strokeStyle = data.stroke || '#000000';
+            ctx.fillStyle = data.fill || 'transparent';
+            ctx.lineWidth = 2;
+            
+            if (data.object_type === 'PEN' && data.points && data.points.length > 0) {
+                // PEN 타입: 점들을 연결하여 선 그리기
+                ctx.beginPath();
+                ctx.moveTo(data.points[0].x, data.points[0].y);
+                for (let i = 1; i < data.points.length; i++) {
+                    ctx.lineTo(data.points[i].x, data.points[i].y);
+                }
+                ctx.stroke();
+                console.log(`✅ PEN 객체 그리기 완료: ${data.points.length}개 점, layer_id=${data.layer_id}`);
+            } else if (data.object_type === 'CIRCLE') {
+                // CIRCLE 타입: 원 그리기
+                ctx.beginPath();
+                ctx.arc(data.x, data.y, data.radius, 0, 2 * Math.PI);
+                ctx.stroke();
+                if (data.fill) ctx.fill();
+                console.log(`✅ CIRCLE 객체 그리기 완료: x=${data.x}, y=${data.y}, radius=${data.radius}, layer_id=${data.layer_id}`);
+            } else if (data.object_type === 'RECTANGLE') {
+                // RECTANGLE 타입: 사각형 그리기
+                ctx.strokeRect(data.x, data.y, data.width, data.height);
+                if (data.fill) ctx.fillRect(data.x, data.y, data.width, data.height);
+                console.log(`✅ RECTANGLE 객체 그리기 완료: x=${data.x}, y=${data.y}, w=${data.width}, h=${data.height}, layer_id=${data.layer_id}`);
+            }
+            
+            // 레이어별로 겹쳐서 보이므로 모든 레이어의 그림이 배경 이미지 위에 표시됨
+            console.log(`📊 레이어 겹침 표시: 배경 이미지 + 모든 레이어의 그림`);
+        }
+        
+        function clearCanvas() {
+            if (!canvas || !ctx) return;
+            // 배경 이미지만 다시 그리기 (그리기 객체는 모두 제거)
+            if (backgroundImage) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(backgroundImage, 0, 0, canvas.width, canvas.height);
+            } else {
+                // 배경 이미지가 없으면 다시 로드
+                const img = new Image();
+                // CORS 에러 방지: crossOrigin 속성 제거
+                img.onload = function() {
+                    backgroundImage = img;
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                };
+                img.onerror = function() {
+                    console.error('❌ 배경 이미지 재로드 실패:', canvasData.imageUrl);
+                };
+                img.src = canvasData.imageUrl;
+            }
+        }
+        
+        // 현재 선택된 채팅방 ID
+        let currentProjectId = null;
+        
+        // 채팅방 목록 불러오기
+        async function loadChatRooms() {
+            const userId = document.getElementById('userId1').value;
+            const chatRoomsList = document.getElementById('chatRoomsList');
+            
+            if (!userId) {
+                alert('User ID를 입력해주세요.');
+                return;
+            }
+            
+            try {
+                chatRoomsList.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">로딩 중...</div>';
+                
+                const response = await fetchWithAuth(`${BASE_URL}/api/chat/projects/${userId}`);
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        alert('인증이 필요합니다. JWT 토큰을 입력해주세요.');
+                        return;
+                    }
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                // 디버깅: 받은 데이터 확인
+                console.log('📥 채팅방 목록 응답:', data);
+                if (data.projects && data.projects.length > 0) {
+                    console.log('📋 첫 번째 채팅방 unread_count:', data.projects[0].unread_count);
+                    renderChatRooms(data.projects);
+                } else {
+                    chatRoomsList.innerHTML = '<div style="text-align: center; color: #999; padding: 20px;">채팅방이 없습니다</div>';
+                }
+            } catch (error) {
+                console.error('채팅방 목록 조회 실패:', error);
+                chatRoomsList.innerHTML = `<div style="text-align: center; color: #f44336; padding: 20px;">오류: ${error.message}</div>`;
+            }
+        }
+        
+        // 채팅방 목록 렌더링
+        function renderChatRooms(projects) {
+            const chatRoomsList = document.getElementById('chatRoomsList');
+            chatRoomsList.innerHTML = '';
+            
+            projects.forEach(project => {
+                const roomItem = document.createElement('div');
+                roomItem.className = 'chat-room-item';
+                roomItem.setAttribute('data-project-id', project.project_id);
+                
+                if (currentProjectId == project.project_id) {
+                    roomItem.classList.add('active');
+                }
+                
+                // 최근 메시지 미리보기
+                let preview = '메시지가 없습니다';
+                let timeText = '';
+                
+                if (project.last_message) {
+                    if (project.last_message.message_type === 'IMAGE') {
+                        preview = '📷 이미지';
+                    } else {
+                        preview = project.last_message.content || '메시지가 없습니다';
+                        if (preview.length > 30) {
+                            preview = preview.substring(0, 30) + '...';
+                        }
+                    }
+                    
+                    if (project.last_message.created_at) {
+                        const msgTime = new Date(project.last_message.created_at);
+                        timeText = msgTime.toLocaleString('ko-KR', { 
+                            month: 'short', 
+                            day: 'numeric', 
+                            hour: '2-digit', 
+                            minute: '2-digit' 
+                        });
+                    }
+                }
+                
+                // 읽지 않은 메시지 개수 확인 (디버깅)
+                const unreadCount = project.unread_count || 0;
+                console.log(`📊 채팅방 ${project.project_id} (${project.project_name}): unread_count=${unreadCount}, type=${typeof unreadCount}`);
+                
+                // 읽지 않은 메시지 배지 (null/undefined 처리)
+                const unreadBadge = unreadCount > 0 
+                    ? `<span class="unread-badge">${unreadCount}</span>` 
+                    : '';
+                
+                roomItem.innerHTML = `
+                    <div class="chat-room-header">
+                        <div class="chat-room-name">${escapeHtml(project.project_name)}</div>
+                        ${unreadBadge}
+                    </div>
+                    <div class="chat-room-preview">${escapeHtml(preview)}</div>
+                    ${timeText ? `<div class="chat-room-time">${timeText}</div>` : ''}
+                `;
+                
+                roomItem.onclick = () => openChatRoom(project.project_id, project.project_name);
+                
+                chatRoomsList.appendChild(roomItem);
+            });
+        }
+        
+        // 채팅방 열기
+        async function openChatRoom(projectId, roomName) {
+            // 현재 채팅방 저장
+            currentProjectId = projectId;
+            
+            // Project ID 입력 필드 업데이트
+            document.getElementById('projectId1').value = projectId;
+            
+            // 채팅방 제목 업데이트
+            document.getElementById('chatRoomTitle').textContent = roomName;
+            
+            // 채팅방 패널 표시
+            document.getElementById('chatPanel').style.display = 'flex';
+            
+            // 채팅방 목록에서 활성화 표시
+            document.querySelectorAll('.chat-room-item').forEach(item => {
+                item.classList.remove('active');
+                if (item.getAttribute('data-project-id') == projectId) {
+                    item.classList.add('active');
+                    // 읽지 않은 메시지 배지 제거 (현재 채팅방이므로)
+                    const badge = item.querySelector('.unread-badge');
+                    if (badge) badge.remove();
+                }
+            });
+            
+            // 메시지 영역 초기화
+            document.getElementById('messages1').innerHTML = '';
+            
+            // Socket.IO 연결
+            connectSocket(1);
+            
+            // 메시지 히스토리 불러오기
+            await loadMessages(projectId);
+        }
+        
+        // 채팅방 닫기
+        function closeChatRoom() {
+            document.getElementById('chatPanel').style.display = 'none';
+            disconnectSocket(1);
+            currentProjectId = null;
+            
+            // 채팅방 목록에서 활성화 제거
+            document.querySelectorAll('.chat-room-item').forEach(item => {
+                item.classList.remove('active');
+            });
+        }
+        
+        // 메시지 히스토리 불러오기
+        async function loadMessages(projectId) {
+            try {
+                const response = await fetchWithAuth(`${BASE_URL}/api/chat/projects/${projectId}/messages`);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const data = await response.json();
+                
+                if (data.messages && data.messages.length > 0) {
+                    const messagesDiv = document.getElementById('messages1');
+                    messagesDiv.innerHTML = '';
+                    
+                    // 메시지를 시간순으로 정렬 (오래된 것부터)
+                    const sortedMessages = [...data.messages].reverse();
+                    
+                    sortedMessages.forEach(msg => {
+                        const userId = document.getElementById('userId1').value;
+                        addMessage(1, {
+                            message_id: msg.message_id,
+                            user_id: msg.sender_id,
+                            content: msg.content,
+                            message_type: msg.message_type,
+                            canvas_id: msg.canvas_id,
+                            timestamp: msg.created_at,
+                            user_info: msg.user_info || { name: `사용자${msg.sender_id}` }
+                        }, msg.sender_id == userId);
+                    });
+                }
+            } catch (error) {
+                console.error('메시지 히스토리 로드 실패:', error);
+            }
+        }
+        
+        // 채팅방 목록의 읽지 않은 메시지 개수 실시간 업데이트
+        async function updateUnreadCountInList(projectId) {
+            if (!projectId || projectId == currentProjectId) {
+                // 현재 열려있는 채팅방이면 읽지 않은 메시지 개수는 0
+                const roomItem = document.querySelector(`[data-project-id="${projectId}"]`);
+                if (roomItem && projectId == currentProjectId) {
+                    const badge = roomItem.querySelector('.unread-badge');
+                    if (badge) badge.remove();
+                }
+                return;
+            }
+            
+            // 채팅방 목록 다시 불러오기 (간단하게)
+            const userId = document.getElementById('userId1').value;
+            if (!userId) return;
+            
+            try {
+                const response = await fetchWithAuth(`${BASE_URL}/api/chat/projects/${userId}`);
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.projects) {
+                        const project = data.projects.find(p => p.project_id == projectId);
+                        if (project) {
+                            const roomItem = document.querySelector(`[data-project-id="${projectId}"]`);
+                            if (roomItem) {
+                                const header = roomItem.querySelector('.chat-room-header');
+                                if (header) {
+                                    const existingBadge = header.querySelector('.unread-badge');
+                                    if (project.unread_count > 0) {
+                                        if (existingBadge) {
+                                            existingBadge.textContent = project.unread_count;
+                                        } else {
+                                            const badge = document.createElement('span');
+                                            badge.className = 'unread-badge';
+                                            badge.textContent = project.unread_count;
+                                            header.appendChild(badge);
+                                        }
+                                    } else {
+                                        if (existingBadge) existingBadge.remove();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('읽지 않은 메시지 개수 업데이트 실패:', error);
+            }
+        }
+    </script>
+</body>
+</html>
+
