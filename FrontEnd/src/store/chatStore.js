@@ -81,6 +81,8 @@ export const useChatStore = create((set, get) => ({
          const next = { ...messages, [pid]: [] };
          set({ messages: next });
       }
+      // 이미 메시지 배열이 존재하면 초기화하지 않고 그대로 반환
+      return messages[pid] || [];
    },
 
    addMessage: (projectId, msg) => {
@@ -88,8 +90,13 @@ export const useChatStore = create((set, get) => ({
       const { messages, chats, storageImages } = get();
       const list = messages[pid] || [];
       
-      // 중복 메시지 체크 (message_id로 확인)
-      const existingMessage = list.find(m => m.message_id === msg.message_id);
+      // 중복 메시지 체크 (message_id로 확인) - 더 강력한 체크
+      const existingMessage = list.find(m => 
+         m.message_id === msg.message_id || 
+         (m.sender_id === msg.sender_id && 
+          m.content === msg.content && 
+          m.created_at === msg.created_at)
+      );
       if (existingMessage) {
          return; // 이미 존재하는 메시지는 추가하지 않음
       }
