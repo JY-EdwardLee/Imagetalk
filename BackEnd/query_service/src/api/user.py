@@ -4,9 +4,11 @@ from model.friend import FriendStatus
 from model.message import MessageType
 from model.user import User
 from repository.message import MessageRepository
+from repository.project import ProjectRepository
 from repository.user import UserRepository
 from schema.response import UserResponse, UserWithFriendsResponse, UserProjectsResponse, UserSchedulesResponse, \
-    UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse
+    UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse, UserReceivedProjectInvitesResponse, \
+    UserReceivedDmInvitesResponse
 
 router = APIRouter(prefix="/users")
 
@@ -69,6 +71,8 @@ def get_user_projects_handler(
         project_name = p.name
         if is_private:
             project_name = next((pm.user.name for pm in p.project_members if pm.user.name != user.name), user.name)
+
+        # unread_count - user:{user_id}:project:{project_id}:unread_count , redis 키 형식
 
         project_responses.append({
             "project_id": p.project_id,
@@ -146,9 +150,24 @@ def get_user_requested_friend_requests_handler(
     })
 
 
-# @router.get("/{user_id}/project_invites/received", status_code=200)
-# def get_user_project_invites_received_handler(
-#         user_id: int,
-#         user_repo: UserRepository = Depends(UserRepository),
-# )
+@router.get("/{user_id}/project_invites/received", status_code=200)
+def get_user_project_invites_received_handler(
+        user_id: int,
+        project_repo: ProjectRepository = Depends(ProjectRepository),
+) -> UserReceivedProjectInvitesResponse:
+    invites = project_repo.get_project_invites_by_user_id(user_id=user_id)
+    if invites:
+        return UserReceivedProjectInvitesResponse.model_validate(
+            {"invites": invites, "invite_count": len(invites)}
+        )
+    raise HTTPException(status_code=404, detail="Project Invites Not Found")
 
+@router.get("/{user_id}/dm_invites/received", status_code=200)
+def get_user_dm_invites_received_handler(
+        user_id: int,
+        project_repo: ProjectRepository = Depends(ProjectRepository),
+) -> UserReceivedDmInvitesResponse:
+    invites = project_repo.get_dm_invites_by_user_id(user_id=user_id)
+    return UserReceivedDmInvitesResponse.model_validate(
+            {"invites": invites, "invite_count": len(invites)}
+    )

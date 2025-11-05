@@ -29,11 +29,14 @@ class Project(Base):
     owner_id = Column(BigInteger, nullable=False)
     invite_url = Column(String(255), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+    member_count = Column(Integer, nullable=False, default=0)
 
     project_members = relationship("ProjectMember", backref="project", lazy="selectin")
     messages = relationship("Message", backref="project",
                             order_by="Message.created_at.asc()",
                             lazy="selectin")
+
+    project_invites = relationship("ProjectInvite", backref="project", lazy="selectin")
 
 
 class ProjectMember(Base):
@@ -61,8 +64,3 @@ class ProjectInvite(Base):
     receiver_id = Column(BigInteger, ForeignKey('users.user_id'), nullable=False)
     status = Column(SQLEnum(InviteStatus), default=InviteStatus.PENDING)
     created_at = Column(DateTime, server_default=func.now())
-
-    # sender = relationship("User", foreign_keys="[sender_id]", back_populates="invites_requested")
-    # receiver = relationship("User", foreign_keys="[receiver_id]", back_populates="invites_received")
-    #
-    # project = relationship("Project", foreign_keys="[project_id]", back_populates="invites")
