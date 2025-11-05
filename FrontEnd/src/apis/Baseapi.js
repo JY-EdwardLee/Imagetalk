@@ -2,13 +2,22 @@ import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr/api';
 
-// Axios 인스턴스 생성
+// Axios 인스턴스 생성 (chat-producer용)
 const api = axios.create({
    baseURL: API_BASE_URL,
    headers: {
       'Content-Type': 'application/json',
    },
    withCredentials: true, // 쿠키 전송을 위해 필요
+});
+
+// Query Service용 Axios 인스턴스
+const queryApi = axios.create({
+   baseURL: `${API_BASE_URL}/query`,
+   headers: {
+      'Content-Type': 'application/json',
+   },
+   withCredentials: true,
 });
 
 // 토큰 관리 유틸리티 - 추후 https로 구현시 localstorage대신 cookie사용
@@ -103,7 +112,7 @@ api.interceptors.response.use(
                   redirectInProgress = true;
                   window.location.href = '/login';
                }
-            } catch (e) {
+            } catch {
                /* ignore */
             }
             return Promise.reject(refreshError);
@@ -146,3 +155,4 @@ export const handleApiError = error => {
 };
 
 export default api;
+export { queryApi };

@@ -47,7 +47,7 @@ const ChatList = ({ items = [] }) => {
                           profile_image: p.profile_image ?? '',
                        }))
                      : [];
-                  if (it.type === 'dm') {
+                  if (it.is_private) { // is_private가 true이면 DM
                      if (participants.length < 2) {
                         let mePart = null;
                         if (myUserId && !participants.some(p => p.user_id === myUserId)) {

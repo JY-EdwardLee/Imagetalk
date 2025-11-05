@@ -105,7 +105,7 @@ const ChatRoom = () => {
    });
 
    const participants = useMemo(() => {
-      if (chat?.type === 'dm') {
+      if (chat?.is_private) { // is_private가 true이면 DM
          // DM: me + counterpart (prefer navigation state, then name, then recent messages)
          const otherFromState = location.state?.counterpart;
          const other =
@@ -164,7 +164,7 @@ const ChatRoom = () => {
       }
       return out;
    }, [
-      chat?.type,
+      chat?.is_private,
       headerTitle,
       messagesForParticipants,
       myUserId,
@@ -398,11 +398,15 @@ const ChatRoom = () => {
                   return normalizedMsg;
                });
                const state = useChatStore.getState();
-               state.ensureMessages(pid);
-               const existing = state.messages[String(pid)] || [];
-               const ids = new Set(existing.map(m => m.message_id));
+               const existingMessages = state.ensureMessages(pid); // ensureMessages가 기존 메시지 반환
+               const ids = new Set(existingMessages.map(m => m.message_id));
+               
+               // 서버에서 받은 메시지 중 기존에 없는 것만 추가
                for (const m of normalized) {
-                  if (!ids.has(m.message_id)) state.addMessage(pid, m);
+                  if (!ids.has(m.message_id)) {
+                     state.addMessage(pid, m);
+                     ids.add(m.message_id); // 추가된 ID를 Set에 추가하여 중복 방지
+                  }
                }
             } catch (e) {
                console.warn('[init messages http error]', e);
@@ -752,7 +756,7 @@ const ChatRoom = () => {
             <div className="chatroom__header-info">
                <div className="chatroom__avatar">
                   <ProjectImage
-                     type={chat?.type || (isDM ? 'dm' : 'project')}
+                     type={chat?.is_private ? 'dm' : 'project'}
                      participants={participants?.map(p => ({ id: p.id, profile_image: p.profile_image }))}
                      name={headerTitle}
                      size={36}

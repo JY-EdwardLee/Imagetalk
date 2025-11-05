@@ -81,6 +81,8 @@ export const useChatStore = create((set, get) => ({
          const next = { ...messages, [pid]: [] };
          set({ messages: next });
       }
+      // 이미 메시지 배열이 존재하면 초기화하지 않고 그대로 반환
+      return messages[pid] || [];
    },
 
    addMessage: (projectId, msg) => {
@@ -88,8 +90,13 @@ export const useChatStore = create((set, get) => ({
       const { messages, chats, storageImages } = get();
       const list = messages[pid] || [];
       
-      // 중복 메시지 체크 (message_id로 확인)
-      const existingMessage = list.find(m => m.message_id === msg.message_id);
+      // 중복 메시지 체크 (message_id로 확인) - 더 강력한 체크
+      const existingMessage = list.find(m => 
+         m.message_id === msg.message_id || 
+         (m.sender_id === msg.sender_id && 
+          m.content === msg.content && 
+          m.created_at === msg.created_at)
+      );
       if (existingMessage) {
          return; // 이미 존재하는 메시지는 추가하지 않음
       }
@@ -228,7 +235,7 @@ export const useChatStore = create((set, get) => ({
       const updated = projects.map(p => {
          const pid = Number(p?.project_id);
          const exist = byId.get(pid);
-         const isDM = !!p?.is_private;
+         const isPrivate = !!p?.is_private; // is_private가 true이면 DM
          
          // 백엔드 응답의 project_members에서 참여자 정보 추출
          const participants = Array.isArray(p?.project_members) 
@@ -243,7 +250,7 @@ export const useChatStore = create((set, get) => ({
          
          return {
             id: pid,
-            type: isDM ? 'dm' : 'project',
+            type: isPrivate ? 'dm' : 'project', // is_private 기반으로 type 결정
             name: p?.name || p?.project_name || `프로젝트 #${pid}`,
             lastMessage: p?.has_image ? '이미지' : (p?.last_message ?? exist?.lastMessage ?? ''),
             lastTime: exist?.lastTime || '',
@@ -251,7 +258,7 @@ export const useChatStore = create((set, get) => ({
             unread: Number(p?.unread_count) || 0,
             participants,
             description: p?.description || p?.project_description || '',
-            is_private: !!p?.is_private,
+            is_private: isPrivate, // is_private 값 유지
             max_members: p?.max_members || 0,
             owner_id: p?.owner_id ?? null,
             created_at: p?.created_at || p?.joined_at || '',

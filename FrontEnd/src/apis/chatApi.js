@@ -49,8 +49,22 @@ export async function createCanvas({ userId, mediaId, projectId }) {
    const pid = Number(projectId);
    if (!Number.isFinite(uid) || !Number.isFinite(mid) || !Number.isFinite(pid))
       throw new Error('createCanvas requires userId, mediaId, projectId');
-   const res = await api.post(`/canvas/create`, { media_id: mid, project_id: pid }, { params: { user_id: uid } });
-   return res.data;
+   
+   try {
+      const res = await api.post(`/canvas/create`, { media_id: mid, project_id: pid }, { params: { user_id: uid } });
+      
+      // 응답이 JSON인지 확인
+      if (typeof res.data === 'string' && res.data.trim().startsWith('<!doctype')) {
+         throw new Error('Server returned HTML instead of JSON - check API endpoint');
+      }
+      
+      return res.data;
+   } catch (error) {
+      console.error('Canvas creation API error:', error);
+      console.error('Request URL:', `/canvas/create?user_id=${uid}`);
+      console.error('Request data:', { media_id: mid, project_id: pid });
+      throw error;
+   }
 }
 
 // Note: For user info, prefer totalGetApi.user.getUser(userId)
