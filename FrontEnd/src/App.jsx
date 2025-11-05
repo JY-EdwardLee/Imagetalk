@@ -9,8 +9,12 @@ import Home from './pages/home/Home.jsx';
 import SocialCallback from './pages/login/SocialCallback.jsx';
 import SetupEmail from './pages/login/SetupEmail.jsx';
 import KonvaTest from './pages/canvas/KonvaTest.jsx';
+<<<<<<< HEAD
 import ChatListPage from './pages/chatlist/ChatListPage.jsx';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+=======
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+>>>>>>> 864236e51bbc60683e69ec3d71f451d3d0ef5063
 import { useEffect } from 'react';
 import { initSocket } from './socket/client';
 import { useAuthStore } from './store/auth';
@@ -18,6 +22,7 @@ import LoginModal from './components/LoginModal.jsx';
 
 function AppContent() {
    const location = useLocation();
+   const navigate = useNavigate();
    const isAuthenticated = useAuthStore(s => s.isAuthenticated);
    const loginModalOpen = useAuthStore(s => s.loginModalOpen);
    const setLoginModalOpen = useAuthStore(s => s.setLoginModalOpen);
@@ -53,11 +58,15 @@ function AppContent() {
    }, [isAuthPage, initialized, bootstrap]);
 
    const RequireAuth = ({ children }) => {
-      // TEMP: 디자인/프리뷰를 위해 인증 없이 접근 허용
       const loc = useLocation();
+<<<<<<< HEAD
       if (!isAuthenticated) {
          return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
       }
+=======
+      if (!initialized || loading) return <div />;
+      if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+>>>>>>> 864236e51bbc60683e69ec3d71f451d3d0ef5063
       return children;
    };
 
@@ -71,7 +80,7 @@ function AppContent() {
    return (
       <>
          {!hideNavbar && <Navbar />}
-         <LoginModal open={loginModalOpen} onClose={() => setLoginModalOpen(false)} />
+         <LoginModal open={loginModalOpen} onClose={() => { setLoginModalOpen(false); if (location.pathname === '/login') navigate('/'); }} />
          <Routes>
             <Route path="/chat/:projectId" element={<RequireAuth><Home /></RequireAuth>} />
             <Route path="/chat/:projectId/image/:imageId" element={<RequireAuth><ChatImagePage /></RequireAuth>} />

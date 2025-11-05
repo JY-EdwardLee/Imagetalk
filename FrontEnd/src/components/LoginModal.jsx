@@ -22,7 +22,7 @@ export default function LoginModal({ open, onClose }) {
       .join("");
 
     sessionStorage.setItem("oauth_state_google", state);
-    setRedirectPath("/chatlist");
+    setRedirectPath("/");
     setLoading(true);
 
     const params = new URLSearchParams({
@@ -47,7 +47,7 @@ export default function LoginModal({ open, onClose }) {
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
     sessionStorage.setItem("oauth_state_kakao", state);
-    setRedirectPath("/chatlist");
+    setRedirectPath("/");
     setLoading(true);
     const params = new URLSearchParams({
       client_id: clientId,
@@ -66,7 +66,7 @@ export default function LoginModal({ open, onClose }) {
       .map((b) => b.toString(16).padStart(2, "0"))
       .join("");
     sessionStorage.setItem("oauth_state_naver", state);
-    setRedirectPath("/chatlist");
+    setRedirectPath("/");
     setLoading(true);
     const params = new URLSearchParams({
       response_type: "code",

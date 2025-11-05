@@ -20,9 +20,20 @@ export const useAuthStore = create(set => ({
       set({ loading: true });
       try {
          await api.post('/auth/refresh', {});
+         let user = null;
+         try {
+            const me1 = await api.get('/auth/me');
+            user = me1?.data || null;
+         } catch {
+            try {
+               const me2 = await api.get('/auth/users/me');
+               user = me2?.data || null;
+            } catch {}
+         }
+         if (user) set({ user });
          set({ isAuthenticated: true });
       } catch {
-         set({ isAuthenticated: false });
+         set({ isAuthenticated: false, user: null });
       } finally {
          set({ initialized: true, loading: false });
       }
