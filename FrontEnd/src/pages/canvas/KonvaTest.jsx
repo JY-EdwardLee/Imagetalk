@@ -99,14 +99,28 @@ export default function KonvaTest() {
 
    // WebSocket 연결 및 실시간 그리기
    const handleCanvasUpdate = useCallback((data) => {
+      console.log('🎨 캔버스 업데이트 수신:', data);
+      
       // 수신된 개별 객체를 shapes 배열에 추가
       if (data && data.object_type) {
+         // points 배열 형식 변환 확인
+         let processedPoints = [];
+         if (Array.isArray(data.points)) {
+            // 만약 [{x, y}, {x, y}] 형식이면 [x, y, x, y]로 변환
+            if (data.points.length > 0 && typeof data.points[0] === 'object') {
+               processedPoints = data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)]);
+            } else {
+               // 이미 [x, y, x, y] 형식이면 그대로 사용
+               processedPoints = data.points.map(Number);
+            }
+         }
+         
          const newShape = {
             id: `${data.object_type.toLowerCase()}_${data.user_id}_${Date.now()}`,
             type: data.object_type.toLowerCase(),
             x: data.x || 0,
             y: data.y || 0,
-            points: data.points || [], // points 배열은 그대로 사용
+            points: processedPoints, // 변환된 points 배열 사용
             stroke: data.stroke || '#ff0000',
             strokeWidth: 4,
             radius: data.radius || 0,
@@ -118,6 +132,7 @@ export default function KonvaTest() {
             globalCompositeOperation: 'source-over',
          };
          
+         console.log('🎨 생성된 shape:', newShape);
          setShapes(prev => [...prev, newShape]);
          addToHistory(prev => [...prev, newShape]);
       }
