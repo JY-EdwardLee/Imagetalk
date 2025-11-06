@@ -476,13 +476,87 @@ async def generate_canvas_object_id(canvas_id: int, layer_id: int) -> int:
         import uuid
         return int(uuid.uuid4().hex[:8], 16)
 
+async def generate_canvas_comment_id(canvas_id: int, layer_id: int) -> int:
+    """
+    Redis atomic increment로 즉시 말풍선 ID 생성 (MySQL 저장 전)
+    
+    Args:
+        canvas_id: 캔버스 ID
+        layer_id: 레이어 ID
+        
+    Returns:
+        int: 생성된 말풍선 ID (layer_comment_id)
+    """
+    try:
+        from redis_service import get_redis_service
+        redis_service = get_redis_service()
+        
+        if not redis_service or not redis_service.redis_client:
+            logger.warning("⚠️ Redis가 없어서 UUID 사용")
+            import uuid
+            # UUID를 숫자로 변환 (간단히 앞 8자리만 사용)
+            return int(uuid.uuid4().hex[:8], 16)
+        
+        # Redis 키 생성: 전역적으로 유니크한 말풍선 ID 생성
+        # layer_comment_id는 PRIMARY KEY이므로 전역적으로 유니크해야 함
+        key = f"canvas:global:next_comment_id"
+        
+        # Atomic increment (원자적으로 증가)
+        next_id = await redis_service.redis_client.incr(key)
+        
+        # 처음 실행 시 MySQL 전역 최대값과 동기화
+        if next_id == 1:
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayerComment
+                from sqlalchemy import select, func
+                
+                async with AsyncSessionLocal() as db:
+                    # 전역 최대 ID 조회 (모든 레이어 포함)
+                    query = select(func.max(CanvasLayerComment.layer_comment_id))
+                    result = await db.execute(query)
+                    max_id = result.scalar()
+                    
+                    if max_id:
+                        # MySQL 최대값으로 Redis 초기화
+                        await redis_service.redis_client.set(key, max_id)
+                        # 다시 증가
+                        next_id = await redis_service.redis_client.incr(key)
+                        logger.info(f"✅ Redis 말풍선 ID 생성기 초기화: 전역 max_id={max_id}, next_id={next_id}")
+            except Exception as e:
+                logger.warning(f"⚠️ MySQL 최대값 조회 실패 (무시하고 계속): {e}")
+        
+        logger.debug(f"🔍 말풍선 ID 생성: canvas_id={canvas_id}, layer_id={layer_id}, comment_id={next_id}")
+        return next_id
+        
+    except Exception as e:
+        logger.error(f"❌ 말풍선 ID 생성 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # 실패 시 UUID 사용
+        import uuid
+        return int(uuid.uuid4().hex[:8], 16)
+
 @sio.event
 async def canvas_draw(sid, data):
     """캔버스 그리기 이벤트"""
     room = data.get('room')
     canvas_data = data.get('canvas_data', {})
+    logger.info(f"📥 canvas_draw 요청 수신: room={room}, canvas_data keys={list(canvas_data.keys())}")
     if room and canvas_data:
-        # 1. 즉시 ID 생성 (MySQL 저장 전, Redis atomic increment 사용)
+        # 1. 사용자 정보 확인
+        user_info = socketio_service.connected_users.get(sid, {})
+        user_id = user_info.get('user_id')
+        
+        if not user_id:
+            logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}")
+            await sio.emit('error', {
+                'message': '인증이 필요합니다.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+            return
+        
+        # 2. canvas_id와 layer_id 확인
         canvas_id = canvas_data.get('canvas_id')
         layer_id = canvas_data.get('layer_id')
         
@@ -494,18 +568,63 @@ async def canvas_draw(sid, data):
             }, room=sid)
             return
         
+        # 3. 레이어 존재 여부 확인 (자동 생성 없음)
+        try:
+            from db.database import AsyncSessionLocal
+            from models.canvas import CanvasLayer
+            from sqlalchemy import select
+            
+            async with AsyncSessionLocal() as db:
+                # canvas_id와 layer_id 모두 확인 (다른 캔버스의 레이어 사용 방지)
+                layer_query = select(CanvasLayer).where(
+                    CanvasLayer.canvas_layer_id == int(layer_id),
+                    CanvasLayer.canvas_id == int(canvas_id)  # canvas_id도 함께 확인
+                )
+                layer_result = await db.execute(layer_query)
+                layer = layer_result.scalar_one_or_none()
+                
+                if not layer:
+                    logger.error(f"❌ 레이어가 존재하지 않음: layer_id={layer_id}, canvas_id={canvas_id}, user_id={user_id}")
+                    await sio.emit('error', {
+                        'message': f'유효하지 않은 레이어 ID입니다. (layer_id={layer_id}, canvas_id={canvas_id})',
+                        'timestamp': datetime.now().isoformat()
+                    }, room=sid)
+                    return  # 요청 거부
+                
+                # 레이어 소유자 확인
+                if layer.user_id != user_id:
+                    logger.warning(f"⚠️ 레이어 소유자 불일치: layer.user_id={layer.user_id}, request_user_id={user_id}")
+                    await sio.emit('error', {
+                        'message': '본인의 레이어만 사용할 수 있습니다.',
+                        'timestamp': datetime.now().isoformat()
+                    }, room=sid)
+                    return
+                
+                logger.info(f"✅ 레이어 검증 완료: layer_id={layer_id}, user_id={user_id}, canvas_id={layer.canvas_id}")
+                
+        except Exception as e:
+            logger.error(f"❌ 레이어 확인 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('error', {
+                'message': f'레이어 확인 실패: {str(e)}',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+            return
+        
+        # 4. 즉시 ID 생성 (MySQL 저장 전, Redis atomic increment 사용)
         object_id = await generate_canvas_object_id(canvas_id, layer_id)
         
-        # 2. ID를 canvas_data에 포함
+        # 5. ID를 canvas_data에 포함
         canvas_data['canvas_layer_object_id'] = object_id
         
-        # 3. 즉시 브로드캐스트 (ID 포함, 모든 사람에게 - 요청자 포함)
+        # 6. 즉시 브로드캐스트 (ID 포함, 모든 사람에게 - 요청자 포함)
         await socketio_service.send_canvas_update(room, canvas_data, skip_sid=None)
         
-        # 4. Redis에 저장 (ID 확정됨)
+        # 7. Redis에 저장 (ID 확정됨)
         await save_canvas_to_redis(sid, room, canvas_data)
         
-        # 5. Kafka로 전송 (비동기 MySQL 저장, ID는 이미 확정)
+        # 8. Kafka로 전송 (비동기 MySQL 저장, ID는 이미 확정)
         await send_canvas_to_kafka(sid, room, canvas_data)
 
 @sio.event
@@ -632,6 +751,589 @@ async def canvas_erase(sid, data):
                 'message': f'객체 삭제 실패: {str(e)}',
                 'timestamp': datetime.now().isoformat()
             }, room=sid)
+
+@sio.event
+async def canvas_comment_create(sid, data):
+    """말풍선 생성 이벤트 (첫 댓글 포함)"""
+    room = data.get('room')
+    comment_data = data.get('comment_data', {})
+    
+    if room and comment_data:
+        try:
+            # 사용자 정보 확인
+            user_info = socketio_service.connected_users.get(sid, {})
+            user_id = user_info.get('user_id')
+            
+            if not user_id:
+                logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}")
+                await sio.emit('error', {
+                    'message': '인증이 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 필수 데이터 확인
+            canvas_id = comment_data.get('canvas_id')
+            layer_id = comment_data.get('layer_id')
+            x = comment_data.get('x')
+            y = comment_data.get('y')
+            content = comment_data.get('content')
+            
+            if not all([canvas_id, layer_id, x is not None, y is not None, content]):
+                logger.warning(f"⚠️ 필수 데이터 누락: {comment_data}")
+                await sio.emit('error', {
+                    'message': '필수 데이터가 누락되었습니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            logger.info(f"💬 말풍선 생성 요청: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}, x={x}, y={y}")
+            
+            # user_id로 프로필 이미지 조회
+            profile_image = None
+            try:
+                from db.database import AsyncSessionLocal
+                from models.user import User
+                from sqlalchemy import select
+                
+                async with AsyncSessionLocal() as db:
+                    user_query = select(User).where(
+                        User.user_id == int(user_id)
+                    )
+                    user_result = await db.execute(user_query)
+                    user = user_result.scalar_one_or_none()
+                    
+                    if user:
+                        profile_image = user.profile_image
+                        logger.info(f"✅ 프로필 이미지 조회 완료: user_id={user_id}, profile_image={profile_image}")
+                    else:
+                        logger.warning(f"⚠️ 사용자를 찾을 수 없음: user_id={user_id}")
+            except Exception as e:
+                logger.warning(f"⚠️ 프로필 이미지 조회 실패 (무시하고 계속): {e}")
+            
+            # 레이어 소유자 확인 (본인 레이어에만 말풍선 생성 가능)
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayer
+                from sqlalchemy import select
+                
+                async with AsyncSessionLocal() as db:
+                    layer_query = select(CanvasLayer).where(
+                        CanvasLayer.canvas_layer_id == int(layer_id)
+                    )
+                    layer_result = await db.execute(layer_query)
+                    layer = layer_result.scalar_one_or_none()
+                    
+                    if not layer:
+                        logger.warning(f"⚠️ 레이어를 찾을 수 없음: layer_id={layer_id}")
+                        await sio.emit('error', {
+                            'message': '레이어를 찾을 수 없습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    # 본인 레이어인지 확인
+                    if layer.user_id != user_id:
+                        logger.warning(f"⚠️ 권한 없음: 레이어 소유자={layer.user_id}, 요청자={user_id}")
+                        await sio.emit('error', {
+                            'message': '본인의 레이어에만 말풍선을 생성할 수 있습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    logger.info(f"✅ 레이어 소유자 확인 완료: layer_id={layer_id}")
+            
+            except Exception as e:
+                logger.error(f"❌ 레이어 확인 실패: {e}")
+                import traceback
+                logger.error(traceback.format_exc())
+                await sio.emit('error', {
+                    'message': f'레이어 확인 실패: {str(e)}',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 1. 즉시 ID 생성 (MySQL 저장 전, Redis atomic increment 사용)
+            logger.info(f"🔍 말풍선 ID 생성 시작: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+            comment_id = await generate_canvas_comment_id(canvas_id, layer_id)
+            logger.info(f"✅ 말풍선 ID 생성 완료: layer_comment_id={comment_id}")
+            
+            # 2. ID를 comment_data에 포함
+            comment_update_data = {
+                'action': 'comment_create',
+                'layer_comment_id': comment_id,  # Redis에서 생성한 ID 즉시 포함
+                'canvas_id': canvas_id,
+                'layer_id': layer_id,
+                'x': x,
+                'y': y,
+                'creator_id': user_id,
+                'profile_image': profile_image,  # 프로필 이미지 포함
+                'content': content,
+                'timestamp': datetime.now().isoformat()
+            }
+            logger.debug(f"📦 말풍선 데이터 구성: {comment_update_data}")
+            
+            # 3. 즉시 브로드캐스트 (ID 포함, 모든 사람에게 - 요청자 포함)
+            logger.info(f"📡 말풍선 브로드캐스트 시작: room={room}, layer_comment_id={comment_id}")
+            await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
+            logger.info(f"✅ 말풍선 브로드캐스트 완료: room={room}, layer_comment_id={comment_id}")
+            
+            # 4. Redis에 저장 (ID 확정됨)
+            logger.info(f"💾 Redis 저장 시작: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={comment_id}")
+            await save_comment_to_redis(sid, room, comment_update_data)
+            logger.info(f"✅ Redis 저장 완료: layer_comment_id={comment_id}")
+            
+            # 5. Kafka로 전송 (비동기 MySQL 저장, ID는 이미 확정)
+            logger.info(f"📨 Kafka 전송 시작: event_type=comment_created, layer_comment_id={comment_id}")
+            await send_comment_to_kafka(sid, room, comment_update_data, 'comment_created')
+            logger.info(f"✅ Kafka 전송 완료: layer_comment_id={comment_id}")
+            
+            logger.info(f"✅ 말풍선 생성 요청 처리 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}, layer_comment_id={comment_id}")
+            
+        except Exception as e:
+            logger.error(f"❌ 말풍선 생성 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('error', {
+                'message': f'말풍선 생성 실패: {str(e)}',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+
+@sio.event
+async def canvas_comment_add(sid, data):
+    """기존 말풍선에 댓글 추가 이벤트"""
+    room = data.get('room')
+    thread_data = data.get('thread_data', {})
+    
+    if room and thread_data:
+        try:
+            # 사용자 정보 확인
+            user_info = socketio_service.connected_users.get(sid, {})
+            user_id = user_info.get('user_id')
+            
+            if not user_id:
+                logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}")
+                await sio.emit('error', {
+                    'message': '인증이 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 필수 데이터 확인
+            layer_comment_id = thread_data.get('layer_comment_id')
+            content = thread_data.get('content')
+            
+            if not all([layer_comment_id, content]):
+                logger.warning(f"⚠️ 필수 데이터 누락: {thread_data}")
+                await sio.emit('error', {
+                    'message': 'layer_comment_id와 content가 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            logger.info(f"💬 댓글 추가 요청: layer_comment_id={layer_comment_id}, user_id={user_id}")
+            
+            # 말풍선 존재 확인
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayerComment
+                from sqlalchemy import select
+                
+                async with AsyncSessionLocal() as db:
+                    comment_query = select(CanvasLayerComment).where(
+                        CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                    )
+                    comment_result = await db.execute(comment_query)
+                    comment = comment_result.scalar_one_or_none()
+                    
+                    if not comment:
+                        logger.warning(f"⚠️ 말풍선을 찾을 수 없음: layer_comment_id={layer_comment_id}")
+                        await sio.emit('error', {
+                            'message': '말풍선을 찾을 수 없습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    logger.debug(f"✅ 말풍선 존재 확인: layer_comment_id={layer_comment_id}")
+            
+            except Exception as e:
+                logger.error(f"❌ 말풍선 확인 실패: {e}")
+                import traceback
+                logger.error(traceback.format_exc())
+                await sio.emit('error', {
+                    'message': f'말풍선 확인 실패: {str(e)}',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # canvas_id와 layer_id를 comment에서 가져오기
+            canvas_id = comment.layer.canvas_id
+            layer_id = comment.layer.canvas_layer_id
+            
+            # 1. 즉시 브로드캐스트
+            comment_update_data = {
+                'action': 'comment_add_thread',
+                'layer_comment_id': layer_comment_id,
+                'canvas_id': canvas_id,  # 프론트엔드에서 필터링을 위해 추가
+                'layer_id': layer_id,  # 프론트엔드에서 필터링을 위해 추가
+                'user_id': user_id,
+                'content': content,
+                'timestamp': datetime.now().isoformat()
+            }
+            await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
+            
+            # 2. Redis 업데이트 (canvas_id, layer_id 포함)
+            thread_data_with_ids = {
+                **comment_update_data,
+                'canvas_id': canvas_id,
+                'layer_id': layer_id
+            }
+            await update_comment_thread_in_redis(sid, room, thread_data_with_ids)
+            
+            # 3. Kafka로 전송 (나중에 구현)
+            await send_comment_to_kafka(sid, room, comment_update_data, 'comment_thread_added')
+            
+            logger.info(f"✅ 댓글 추가 요청 처리 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
+            
+        except Exception as e:
+            logger.error(f"❌ 댓글 추가 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('error', {
+                'message': f'댓글 추가 실패: {str(e)}',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+
+@sio.event
+async def canvas_comment_delete(sid, data):
+    """말풍선 삭제 이벤트 (본인 레이어만)"""
+    room = data.get('room')
+    delete_data = data.get('delete_data', {})
+    
+    if room and delete_data:
+        try:
+            # 사용자 정보 확인
+            user_info = socketio_service.connected_users.get(sid, {})
+            user_id = user_info.get('user_id')
+            
+            if not user_id:
+                logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}")
+                await sio.emit('error', {
+                    'message': '인증이 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 필수 데이터 확인
+            layer_comment_id = delete_data.get('layer_comment_id')
+            
+            if not layer_comment_id:
+                logger.warning(f"⚠️ layer_comment_id 없음: {delete_data}")
+                await sio.emit('error', {
+                    'message': 'layer_comment_id가 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            logger.info(f"🗑️ 말풍선 삭제 요청: layer_comment_id={layer_comment_id}, user_id={user_id}")
+            
+            # 권한 확인: 본인 레이어의 말풍선만 삭제 가능
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayerComment
+                from sqlalchemy import select
+                
+                async with AsyncSessionLocal() as db:
+                    comment_query = select(CanvasLayerComment).where(
+                        CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                    )
+                    comment_result = await db.execute(comment_query)
+                    comment = comment_result.scalar_one_or_none()
+                    
+                    if not comment:
+                        logger.warning(f"⚠️ 말풍선을 찾을 수 없음: layer_comment_id={layer_comment_id}")
+                        await sio.emit('error', {
+                            'message': '말풍선을 찾을 수 없습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    # 레이어 소유자 확인
+                    if comment.layer.user_id != user_id:
+                        logger.warning(f"⚠️ 권한 없음: 레이어 소유자={comment.layer.user_id}, 요청자={user_id}")
+                        await sio.emit('error', {
+                            'message': '본인이 만든 말풍선만 삭제할 수 있습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    logger.info(f"✅ 말풍선 삭제 권한 확인 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
+                    
+                    # canvas_id와 layer_id를 comment에서 가져오기
+                    canvas_id = comment.layer.canvas_id
+                    layer_id = comment.layer.canvas_layer_id
+            
+            except Exception as e:
+                logger.error(f"❌ 말풍선 확인 실패: {e}")
+                import traceback
+                logger.error(traceback.format_exc())
+                await sio.emit('error', {
+                    'message': f'말풍선 확인 실패: {str(e)}',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 1. 즉시 브로드캐스트
+            comment_update_data = {
+                'action': 'comment_delete',
+                'layer_comment_id': layer_comment_id,
+                'canvas_id': canvas_id,  # 프론트엔드에서 필터링을 위해 추가
+                'layer_id': layer_id  # 프론트엔드에서 필터링을 위해 추가
+            }
+            await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
+            
+            # 2. Redis에서 제거 (나중에 구현)
+            await delete_comment_from_redis(sid, room, layer_comment_id)
+            
+            # 3. Kafka로 전송 (나중에 구현)
+            await send_comment_to_kafka(sid, room, {'layer_comment_id': layer_comment_id}, 'comment_deleted')
+            
+            logger.info(f"✅ 말풍선 삭제 요청 처리 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
+            
+        except Exception as e:
+            logger.error(f"❌ 말풍선 삭제 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('error', {
+                'message': f'말풍선 삭제 실패: {str(e)}',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+
+# 말풍선 관련 Redis/Kafka 함수들
+async def save_comment_to_redis(sid: str, room: str, comment_data: Dict):
+    """말풍선 데이터를 Redis에 저장"""
+    try:
+        from redis_service import get_redis_service
+        redis_service = get_redis_service()
+        
+        if not redis_service or not redis_service.redis_client:
+            logger.warning("⚠️ Redis가 없어서 말풍선 저장 건너뜀")
+            return
+        
+        canvas_id = comment_data.get('canvas_id')
+        layer_id = comment_data.get('layer_id')
+        layer_comment_id = comment_data.get('layer_comment_id')
+        
+        if not canvas_id or not layer_id:
+            logger.warning(f"⚠️ canvas_id 또는 layer_id 없음: {comment_data}, Redis 저장 건너뜀")
+            return
+        
+        logger.debug(f"🔍 Redis 저장 시도: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+        
+        # Redis에 저장
+        await redis_service.add_canvas_comment_to_cache(
+            canvas_id=int(canvas_id),
+            layer_id=int(layer_id),
+            comment=comment_data
+        )
+        
+        logger.info(f"✅ 말풍선 Redis 저장 완료: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+        
+        # 저장 확인 (디버깅용)
+        try:
+            saved_comments = await redis_service.get_canvas_comments(int(canvas_id), int(layer_id))
+            if saved_comments:
+                found = any(c.get('layer_comment_id') == layer_comment_id for c in saved_comments)
+                if found:
+                    logger.debug(f"✅ Redis 저장 확인됨: layer_comment_id={layer_comment_id} (총 {len(saved_comments)}개 말풍선)")
+                else:
+                    logger.warning(f"⚠️ Redis 저장 후 확인 실패: layer_comment_id={layer_comment_id}를 찾을 수 없음")
+        except Exception as verify_error:
+            logger.debug(f"🔍 Redis 저장 확인 건너뜀: {verify_error}")
+            
+    except Exception as e:
+        logger.error(f"❌ 말풍선 Redis 저장 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # Redis 실패는 치명적이지 않으므로 계속 진행
+
+async def update_comment_thread_in_redis(sid: str, room: str, thread_data: Dict):
+    """말풍선 쓰레드를 Redis에 업데이트"""
+    try:
+        from redis_service import get_redis_service
+        redis_service = get_redis_service()
+        
+        if not redis_service or not redis_service.redis_client:
+            logger.warning("⚠️ Redis가 없어서 댓글 저장 건너뜀")
+            return
+        
+        layer_comment_id = thread_data.get('layer_comment_id')
+        canvas_id = thread_data.get('canvas_id')
+        layer_id = thread_data.get('layer_id')
+        
+        if not all([layer_comment_id, canvas_id, layer_id]):
+            logger.warning(f"⚠️ 필수 데이터 없음: layer_comment_id={layer_comment_id}, canvas_id={canvas_id}, layer_id={layer_id}, Redis 저장 건너뜀")
+            return
+        
+        # Redis에 댓글 추가
+        await redis_service.add_comment_thread_to_cache(
+            canvas_id=int(canvas_id),
+            layer_id=int(layer_id),
+            layer_comment_id=int(layer_comment_id),
+            thread=thread_data
+        )
+        
+        logger.debug(f"✅ 말풍선 댓글 Redis 저장 완료: layer_comment_id={layer_comment_id}")
+    
+    except Exception as e:
+        logger.error(f"❌ 말풍선 댓글 Redis 저장 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # Redis 실패는 치명적이지 않으므로 계속 진행
+
+async def delete_comment_from_redis(sid: str, room: str, layer_comment_id: int):
+    """Redis에서 말풍선 제거"""
+    try:
+        from redis_service import get_redis_service
+        redis_service = get_redis_service()
+        
+        if not redis_service or not redis_service.redis_client:
+            logger.warning("⚠️ Redis가 없어서 말풍선 삭제 건너뜀")
+            return
+        
+        # canvas_id와 layer_id를 찾기 위해 DB 조회
+        try:
+            from db.database import AsyncSessionLocal
+            from models.canvas import CanvasLayerComment
+            from sqlalchemy import select
+            
+            async with AsyncSessionLocal() as db:
+                comment_query = select(CanvasLayerComment).where(
+                    CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                )
+                comment_result = await db.execute(comment_query)
+                comment = comment_result.scalar_one_or_none()
+                
+                if not comment:
+                    logger.warning(f"⚠️ 말풍선을 찾을 수 없음: layer_comment_id={layer_comment_id}, Redis 삭제 건너뜀")
+                    return
+                
+                canvas_id = comment.layer.canvas_id
+                layer_id = comment.layer.canvas_layer_id
+                
+                # Redis에서 제거
+                deleted = await redis_service.remove_canvas_comment(
+                    canvas_id=int(canvas_id),
+                    layer_id=int(layer_id),
+                    layer_comment_id=int(layer_comment_id)
+                )
+                
+                if deleted:
+                    logger.debug(f"✅ 말풍선 Redis 삭제 완료: layer_comment_id={layer_comment_id}")
+                else:
+                    logger.debug(f"⚠️ Redis에서 말풍선을 찾을 수 없음 (이미 삭제되었거나 아직 저장 안됨): layer_comment_id={layer_comment_id}")
+        
+        except Exception as db_error:
+            logger.error(f"❌ 말풍선 조회 실패 (Redis 삭제 건너뜀): {db_error}")
+    
+    except Exception as e:
+        logger.error(f"❌ 말풍선 Redis 삭제 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # Redis 실패는 치명적이지 않으므로 계속 진행
+
+async def send_comment_to_kafka(sid: str, room: str, comment_data: Dict, event_type: str):
+    """말풍선 이벤트를 Kafka로 전송"""
+    try:
+        # 사용자 정보 가져오기
+        user_info = socketio_service.connected_users.get(sid, {})
+        user_id = user_info.get('user_id')
+        
+        if not user_id:
+            logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}, Kafka 전송 건너뜀")
+            return
+        
+        # Kafka 서비스 사용
+        from services.kafka_service import get_kafka_service
+        kafka_service = get_kafka_service()
+        
+        # comment_data에서 필수 정보 추출
+        canvas_id = comment_data.get('canvas_id')
+        layer_id = comment_data.get('layer_id')
+        
+        if not canvas_id:
+            logger.warning(f"⚠️ canvas_id 없음: comment_data={comment_data}, Kafka 전송 건너뜀")
+            return
+        
+        # 이벤트 타입별로 데이터 구성
+        if event_type == 'comment_created':
+            # 말풍선 생성: layer_comment_id는 이미 Redis에서 생성되어 확정됨
+            layer_comment_id = comment_data.get('layer_comment_id')
+            if not layer_comment_id:
+                logger.warning(f"⚠️ layer_comment_id가 없음: {comment_data}, Kafka 전송 건너뜀")
+                return
+            
+            kafka_message = {
+                "layer_id": layer_id,
+                "user_id": user_id,
+                "project_id": int(room),
+                "layer_comment_id": layer_comment_id,
+                "x": comment_data.get('x'),
+                "y": comment_data.get('y'),
+                "creator_id": comment_data.get('creator_id', user_id),
+                "content": comment_data.get('content'),  # 첫 댓글 내용
+                "timestamp": comment_data.get('timestamp')
+            }
+            
+        elif event_type == 'comment_thread_added':
+            # 댓글 추가: 기존 말풍선에 댓글 추가
+            layer_comment_id = comment_data.get('layer_comment_id')
+            if not layer_comment_id:
+                logger.warning(f"⚠️ layer_comment_id가 없음: {comment_data}, Kafka 전송 건너뜀")
+                return
+            
+            kafka_message = {
+                "layer_comment_id": layer_comment_id,
+                "user_id": user_id,
+                "project_id": int(room),
+                "content": comment_data.get('content'),
+                "timestamp": comment_data.get('timestamp')
+            }
+            
+        elif event_type == 'comment_deleted':
+            # 말풍선 삭제
+            layer_comment_id = comment_data.get('layer_comment_id')
+            if not layer_comment_id:
+                logger.warning(f"⚠️ layer_comment_id가 없음: {comment_data}, Kafka 전송 건너뜀")
+                return
+            
+            kafka_message = {
+                "layer_comment_id": layer_comment_id,
+                "user_id": user_id,
+                "project_id": int(room)
+            }
+            
+        else:
+            logger.warning(f"⚠️ 지원하지 않는 이벤트 타입: {event_type}, Kafka 전송 건너뜀")
+            return
+        
+        # Kafka로 전송
+        success = kafka_service.send_canvas_event(
+            event_type=event_type,
+            canvas_id=str(canvas_id),
+            data=kafka_message
+        )
+        
+        if success:
+            logger.info(f"✅ 말풍선 이벤트 Kafka 전송 완료: event_type={event_type}, canvas_id={canvas_id}, layer_comment_id={comment_data.get('layer_comment_id')}")
+        else:
+            logger.warning(f"⚠️ 말풍선 이벤트 Kafka 전송 실패: event_type={event_type}, canvas_id={canvas_id}")
+            
+    except Exception as e:
+        logger.error(f"❌ 말풍선 이벤트 Kafka 전송 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # Kafka 실패는 치명적이지 않으므로 계속 진행 (Redis와 브로드캐스트는 완료됨)
 
 async def handle_text_message(sid: str, room: str, message_data: Dict):
     """텍스트 메시지 처리 (Redis + MySQL 저장)"""

@@ -48,9 +48,14 @@ USE_MOCK_KAFKA = False  # False로 설정하면 실제 Kafka 사용
 
 # Kafka Consumer 설정
 # Consumer Group ID를 변경하여 새로운 그룹으로 시작 (모든 파티션 할당 보장)
-KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group_v2'  # 새로운 그룹 ID
+# 타임스탬프 기반으로 매번 새로운 그룹 생성 (과거 메시지 완전히 무시)
+from datetime import datetime
+_timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+KAFKA_CONSUMER_GROUP_ID = f'chat_consumer_group_{_timestamp}'  # 타임스탬프 기반 고유 그룹 ID
 KAFKA_CONSUMER_CLIENT_ID = 'chat_consumer'
-KAFKA_CONSUMER_AUTO_OFFSET_RESET = 'earliest'
+# 'latest': 새로운 메시지만 받음 (과거 메시지 무시)
+# 'earliest': 가장 오래된 메시지부터 모두 받음 (처리하지 않은 메시지 복구용)
+KAFKA_CONSUMER_AUTO_OFFSET_RESET = 'latest'  # 새로운 메시지만 받도록 변경
 KAFKA_CONSUMER_ENABLE_AUTO_COMMIT = True
 KAFKA_CONSUMER_SESSION_TIMEOUT_MS = 30000
 KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS = 10000

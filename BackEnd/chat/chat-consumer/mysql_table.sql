@@ -180,7 +180,7 @@ CREATE TABLE canvas_layer_objects (
 -- canvas_layer_comments (말풍선)
 -- =====================================
 CREATE TABLE canvas_layer_comments (
-    layer_comment_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    layer_comment_id BIGINT PRIMARY KEY,  -- AUTO_INCREMENT 제거 (Redis에서 생성한 ID 사용)
     canvas_layer_id BIGINT NOT NULL,
     x INT NOT NULL,
     y INT NOT NULL,
