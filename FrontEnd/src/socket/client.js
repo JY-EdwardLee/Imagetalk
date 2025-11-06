@@ -16,13 +16,18 @@ export function initSocket(params = {}) {
     socket = io(SOCKET_URL, {
       path: '/socket.io',
       withCredentials: false,
-      transports: ['websocket', 'polling'],
-      reconnectionAttempts: 10,    // 재연결 시도 횟수 증가
-      timeout: 30000,             // 타임아웃 30초로 증가
+      transports: ['websocket'],  // polling 제거, websocket만 사용
+      reconnectionAttempts: 15,    // 재연결 시도 횟수 추가 증가
+      timeout: 45000,             // 타임아웃 45초로 증가
       maxHttpBufferSize: 1e8,     // 100MB 버퍼 크기
-      reconnectionDelay: 2000,    // 재연결 대기 시간 증가
-      reconnectionDelayMax: 10000, // 최대 재연결 대기 시간
+      reconnectionDelay: 1000,    // 재연결 대기 시간 감소 (빠른 재연결)
+      reconnectionDelayMax: 8000, // 최대 재연결 대기 시간
       forceNew: false,            // 기존 연결 유지
+      forceJSONP: false,          // JSONP 비활성화
+      rememberUpgrade: true,      // 업그레이드 기억
+      upgrade: true,              // 업그레이드 허용
+      pingInterval: 25000,        // 25초마다 핑 전송
+      pingTimeout: 60000,         // 60초 핑 타임아웃
     });
   }
   if (initialized) return socket;
@@ -34,8 +39,25 @@ export function initSocket(params = {}) {
 
   socket.on('disconnect', (reason) => {
     console.warn('❌ Socket disconnected:', reason);
-    if (reason === 'io server disconnect') {
-      // 서버가 강제로 연결을 끊은 경우, 재연결 시도
+    
+    // transport close: 네트워크 연결 끊김 (가장 흔한 경우)
+    if (reason === 'transport close') {
+      console.log('🔄 Network disconnected, attempting immediate reconnect...');
+      // 즉시 재연결 시도
+      setTimeout(() => {
+        if (socket && !socket.connected) {
+          socket.connect();
+        }
+      }, 500);
+    }
+    // io server disconnect: 서버가 강제로 연결을 끊은 경우
+    else if (reason === 'io server disconnect') {
+      console.log('🔄 Server forced disconnect, reconnecting...');
+      socket.connect();
+    }
+    // ping timeout: 핑 타임아웃
+    else if (reason === 'ping timeout') {
+      console.log('🔄 Ping timeout, reconnecting...');
       socket.connect();
     }
   });

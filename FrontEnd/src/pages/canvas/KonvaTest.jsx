@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva';
-import testImgUrl from '../../assets/7.5M.jpg';
 import penCursor from '../../assets/free-icon-pen-1250615.png';
 import eraserCursor from '../../assets/free-icon-eraser-9294627.png';
 import circleCursor from '../../assets/free-icon-circle-274355.png';
@@ -27,7 +26,7 @@ export default function KonvaTest() {
    const [error, setError] = useState(null);
 
    // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
-   const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : testImgUrl;
+   const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : null;
    const image = useHTMLImage(imageUrl);
 
    const stageRef = useRef(null);
