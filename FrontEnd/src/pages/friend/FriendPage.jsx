@@ -330,7 +330,7 @@ const FriendPage = () => {
                            return (
                               <li key={r.friend_id} className="friend-page__request-item">
                                  <div className="friend-page__request-info">
-                                    <ProfileImage name={user?.nickname || user?.name} src={user?.profile_image} size={40} />
+                                    <ProfileImage name={user?.nickname || user?.name} src={user?.profile_image} size={35} />
                                     <div>
                                        <div className="friend-page__request-name">{user?.nickname || user?.name}</div>
                                        <div className="friend-page__request-email">{user?.email}</div>
