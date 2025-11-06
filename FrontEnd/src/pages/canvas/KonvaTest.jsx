@@ -23,7 +23,11 @@ export default function KonvaTest() {
    const myUserId = me?.user_id || 1;
    const { containerRef, width, height } = useContainerSize();
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
-   const imageUrl = canvasImageUrl || testImgUrl;
+   const [isLoading, setIsLoading] = useState(true);
+   const [error, setError] = useState(null);
+   
+   // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
+   const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : testImgUrl;
    const image = useHTMLImage(imageUrl);
 
    const stageRef = useRef(null);
@@ -46,28 +50,7 @@ export default function KonvaTest() {
    const activeThreadId = useDrawingStore(state => state.activeThreadId);
    const inlineInputThreadId = useDrawingStore(state => state.inlineInputThreadId);
 
-   // Zustand store - actions
-   const setTool = useDrawingStore(state => state.setTool);
-   const setStrokeColor = useDrawingStore(state => state.setStrokeColor);
-   const setIsDrawing = useDrawingStore(state => state.setIsDrawing);
-   const setShapes = useDrawingStore(state => state.setShapes);
-   const setDraftShape = useDrawingStore(state => state.setDraftShape);
-   const addToHistory = useDrawingStore(state => state.addToHistory);
-   const undo = useDrawingStore(state => state.undo);
-   const redo = useDrawingStore(state => state.redo);
-   const canUndo = useDrawingStore(state => state.canUndo);
-   const canRedo = useDrawingStore(state => state.canRedo);
-   const setCanvasScale = useDrawingStore(state => state.setCanvasScale);
-   const setCanvasPosition = useDrawingStore(state => state.setCanvasPosition);
-   const addCommentThread = useDrawingStore(state => state.addCommentThread);
-   const addComment = useDrawingStore(state => state.addComment);
-   const deleteCommentThread = useDrawingStore(state => state.deleteCommentThread);
-   const deleteComment = useDrawingStore(state => state.deleteComment);
-   const updateComment = useDrawingStore(state => state.updateComment);
-   const setActiveThreadId = useDrawingStore(state => state.setActiveThreadId);
-   const setInlineInputThreadId = useDrawingStore(state => state.setInlineInputThreadId);
-   const updateThreadPosition = useDrawingStore(state => state.updateThreadPosition);
-
+   
    const CANVAS_W = 1024;
    const CANVAS_H = 768;
    const scale = Math.min(width / CANVAS_W || 1, height / CANVAS_H || 1) || 1;
@@ -94,8 +77,46 @@ export default function KonvaTest() {
       return Math.max(1, Math.min(maxScaleW, maxScaleH));
    }, [image, baseDisplayW, baseDisplayH]);
 
+   // Zustand store - actions
+   const setTool = useDrawingStore(state => state.setTool);
+   const setStrokeColor = useDrawingStore(state => state.setStrokeColor);
+   const setIsDrawing = useDrawingStore(state => state.setIsDrawing);
+   const setShapes = useDrawingStore(state => state.setShapes);
+   const setDraftShape = useDrawingStore(state => state.setDraftShape);
+   const addToHistory = useDrawingStore(state => state.addToHistory);
+   const undo = useDrawingStore(state => state.undo);
+   const redo = useDrawingStore(state => state.redo);
+   const canUndo = useDrawingStore(state => state.canUndo);
+   const canRedo = useDrawingStore(state => state.canRedo);
+   const setCanvasScale = useDrawingStore(state => state.setCanvasScale);
+   const setCanvasPosition = useDrawingStore(state => state.setCanvasPosition);
+   const setCanvasImageUrl = useDrawingStore(state => state.setCanvasImageUrl);
+   const addCommentThread = useDrawingStore(state => state.addCommentThread);
+   const addComment = useDrawingStore(state => state.addComment);
+   const deleteCommentThread = useDrawingStore(state => state.deleteCommentThread);
+   const deleteComment = useDrawingStore(state => state.deleteComment);
+   const updateComment = useDrawingStore(state => state.updateComment);
+   const setActiveThreadId = useDrawingStore(state => state.setActiveThreadId);
+   const setInlineInputThreadId = useDrawingStore(state => state.setInlineInputThreadId);
+   const updateThreadPosition = useDrawingStore(state => state.updateThreadPosition);
+
    // 캔버스 데이터 로드
-   useCanvasData(canvasId, setShapes, addToHistory, setTool);
+   useCanvasData(canvasId, setShapes, addToHistory, setTool, setCanvasImageUrl);
+
+   // 로딩 상태 관리
+   useEffect(() => {
+      if (canvasId) {
+         // canvasId가 있으면 API 로딩을 기다림
+         if (canvasImageUrl !== null) {
+            setIsLoading(false);
+            setError(null);
+         }
+      } else {
+         // canvasId가 없으면 테스트 모드로 즉시 로딩 완료
+         setIsLoading(false);
+         setError(null);
+      }
+   }, [canvasId, canvasImageUrl]);
 
    // WebSocket 연결 및 실시간 그리기
    const handleCanvasUpdate = useCallback((data) => {
@@ -400,6 +421,48 @@ export default function KonvaTest() {
       addToHistory(finalShapes);
       setIsDrawing(false);
    };
+
+   if (isLoading) {
+      return (
+         <div style={{ 
+            width: '100%', 
+            height: '100vh', 
+            display: 'flex', 
+            justifyContent: 'center', 
+            alignItems: 'center', 
+            flexDirection: 'column',
+            background: '#f5f5f5'
+         }}>
+            <div style={{ fontSize: '18px', color: '#666', marginBottom: '10px' }}>
+               캔버스를 로딩 중입니다...
+            </div>
+            <div style={{ fontSize: '14px', color: '#999' }}>
+               Canvas ID: {canvasId || '테스트 모드'}
+            </div>
+         </div>
+      );
+   }
+
+   if (error) {
+      return (
+         <div style={{ 
+            width: '100%', 
+            height: '100vh', 
+            display: 'flex', 
+            justifyContent: 'center', 
+            alignItems: 'center', 
+            flexDirection: 'column',
+            background: '#f5f5f5'
+         }}>
+            <div style={{ fontSize: '18px', color: '#e74c3c', marginBottom: '10px' }}>
+               캔버스 로딩 중 오류가 발생했습니다
+            </div>
+            <div style={{ fontSize: '14px', color: '#999' }}>
+               {error}
+            </div>
+         </div>
+      );
+   }
 
    return (
       <div ref={containerRef} style={{ width: '100%', height: '100vh', position: 'relative', overflow: 'hidden' }}>

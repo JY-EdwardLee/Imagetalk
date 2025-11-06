@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { mapLayersToShapes } from '../utils/canvasUtils';
+import { getCanvasWithLayers, getMediaFile } from '../apis/canvasApi';
 
-export const useCanvasData = (canvasId, setShapes, addToHistory, setTool) => {
+export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCanvasImageUrl) => {
    // Load canvas data (layers + objects) from backend when canvasId is present
    useEffect(() => {
       const idNum = Number(canvasId);
@@ -11,12 +12,38 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool) => {
          try {
             console.log('🔍 캔버스 데이터 로딩 시작:', { canvasId: idNum });
 
-            // 임시로 API 호출 건너뛰고 빈 데이터로 시작
-            console.log('⚠️ API 호출 임시 중단 - 실시간 그리기만 테스트');
-            const data = { layers: [] };
+            // API 호출로 캔버스 전체 데이터 조회
+            const canvasData = await getCanvasWithLayers(idNum);
+            console.log('✅ 캔버스 데이터 로딩 완료:', canvasData);
+
+            // 미디어 파일 정보 조회 (media_id로 미디어 파일 상세 정보 가져오기)
+            if (canvasData.media_id) {
+               try {
+                  const mediaData = await getMediaFile(canvasData.media_id);
+                  console.log('✅ 미디어 파일 정보 로딩 완료:', mediaData);
+
+                  // 이미지 URL 설정
+                  if (mediaData.file_url) {
+                     // media-producer 응답 형식: "/media/1/filename.png"
+                     // 실제 서버 URL로 변환 필요
+                     const imageUrl = mediaData.file_url.startsWith('http') 
+                        ? mediaData.file_url 
+                        : `${import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr/api'}${mediaData.file_url}`;
+                     
+                     console.log('🖼️ 캔버스 이미지 URL 설정:', imageUrl);
+                     setCanvasImageUrl(imageUrl);
+                  } else {
+                     console.warn('⚠️ 미디어 파일 URL 없음:', mediaData);
+                  }
+               } catch (mediaError) {
+                  console.error('❌ 미디어 파일 정보 조회 실패:', mediaError);
+               }
+            } else {
+               console.warn('⚠️ 캔버스에 media_id 없음:', canvasData);
+            }
 
             // map layer objects -> shapes
-            const shapesFromLayers = mapLayersToShapes(data);
+            const shapesFromLayers = mapLayersToShapes(canvasData);
             console.log('✅ 변환된 shapes:', shapesFromLayers);
 
             // set into store
@@ -29,7 +56,9 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool) => {
             setShapes([]);
             addToHistory([]);
             setTool('select');
+            // 에러 시 이미지 URL도 초기화
+            setCanvasImageUrl(null);
          }
       })();
-   }, [canvasId, addToHistory, setShapes, setTool]);
+   }, [canvasId, addToHistory, setShapes, setTool, setCanvasImageUrl]);
 };
