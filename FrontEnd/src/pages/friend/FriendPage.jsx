@@ -279,7 +279,7 @@ const FriendPage = () => {
                   <div className="friend-page__me__nickname">{myProfile?.nickname || myProfile?.name || '나'}</div>
                </div>
 
-               <hr />
+               <hr color="#e5e7eb"/>
 
                <div className="friend-page__my-friends">
                   <ListSearchBar value={query} onChange={setQuery} />
@@ -312,7 +312,14 @@ const FriendPage = () => {
                <div className="friend-page__requests">
                   <div className="friend-page__requests-header">
                      <h3>받은 요청 <span className="friend-page__badge">{receivedRequests?.length || 0}</span></h3>
-                     <button className="friend-page__refresh" onClick={refreshReceived} disabled={loadingReceived}>새로고침</button>
+                     <button className="friend-page__refresh" onClick={refreshReceived} disabled={loadingReceived} aria-label="받은 요청 새로고침">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                           <polyline points="23 4 23 10 17 10"></polyline>
+                           <polyline points="1 20 1 14 7 14"></polyline>
+                           <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"></path>
+                           <path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"></path>
+                        </svg>
+                     </button>
                   </div>
                   {loadingReceived ? (
                      <div className="friend-page__loading">불러오는 중...</div>
@@ -344,8 +351,15 @@ const FriendPage = () => {
 
                <div className="friend-page__requests">
                   <div className="friend-page__requests-header">
-                     <h3>보낸 요청</h3>
-                     <button className="friend-page__refresh" onClick={refreshSent} disabled={loadingSent}>새로고침</button>
+                     <h3>보낸 요청<span className="friend-page__badge">{sentRequests?.length || 0}</span></h3>
+                     <button className="friend-page__refresh" onClick={refreshSent} disabled={loadingSent} aria-label="보낸 요청 새로고침">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                           <polyline points="23 4 23 10 17 10"></polyline>
+                           <polyline points="1 20 1 14 7 14"></polyline>
+                           <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"></path>
+                           <path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"></path>
+                        </svg>
+                     </button>
                   </div>
                   {loadingSent ? (
                      <div className="friend-page__loading">불러오는 중...</div>
