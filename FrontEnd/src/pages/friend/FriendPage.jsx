@@ -89,7 +89,7 @@ const FriendPage = () => {
    // 친구 목록 새로고침
    const refreshFriends = async () => {
       try {
-         const res = await getFriendList();
+         const res = await getFriendList(meId);
          const raw = Array.isArray(res?.friends) ? res.friends : [];
          const list = raw.map(flattenFriend).filter(Boolean);
          setFriends(list);
@@ -107,7 +107,7 @@ const FriendPage = () => {
    const refreshReceived = async () => {
       setLoadingReceived(true);
       try {
-         const res = await getReceivedFriendRequests();
+         const res = await getReceivedFriendRequests(meId);
          const list = Array.isArray(res?.received_requests) ? res.received_requests : [];
          setReceivedRequests(list);
       } catch (e) {
@@ -121,7 +121,7 @@ const FriendPage = () => {
    const refreshSent = async () => {
       setLoadingSent(true);
       try {
-         const res = await getRequestedFriendRequests();
+         const res = await getRequestedFriendRequests(meId);
          const list = Array.isArray(res?.requested_requests) ? res.requested_requests : [];
          setSentRequests(list);
       } catch (e) {
@@ -195,7 +195,7 @@ const FriendPage = () => {
       (async () => {
          await Promise.all([refreshFriends(), refreshReceived(), refreshSent()]);
       })();
-   }, [flattenFriend, setFriends, cacheProfile, addFriendStore]);
+   }, [flattenFriend, setFriends, cacheProfile, addFriendStore, meId]);
 
    useEffect(() => {
       setFriendsLocal(storeFriends);

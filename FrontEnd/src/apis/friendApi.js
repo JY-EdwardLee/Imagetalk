@@ -72,8 +72,8 @@ export const rejectFriend = async (friend_id) => {
   return res.json();
 };
 
-export const getFriendList = async () => {
-  const res = await fetch(`${API_BASE_URL}/query/users/friends`, {
+export const getFriendList = async (user_id) => {
+  const res = await fetch(`${API_BASE_URL}/query/users/${encodeURIComponent(user_id)}/friends`, {
     method: 'GET',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -92,8 +92,8 @@ export const deleteFriend = async (friend_id) => {
   return res.json();
 };
 
-export const getReceivedFriendRequests = async () => {
-  const res = await fetch(`${API_BASE_URL}/query/users/friend-requests/received`, {
+export const getReceivedFriendRequests = async (user_id) => {
+  const res = await fetch(`${API_BASE_URL}/query/users/${encodeURIComponent(user_id)}/friend-requests/received`, {
     method: 'GET',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -102,8 +102,8 @@ export const getReceivedFriendRequests = async () => {
   return res.json();
 };
 
-export const getRequestedFriendRequests = async () => {
-  const res = await fetch(`${API_BASE_URL}/query/users/friend-requests/requested`, {
+export const getRequestedFriendRequests = async (user_id) => {
+  const res = await fetch(`${API_BASE_URL}/query/users/${encodeURIComponent(user_id)}/friend-requests/requested`, {
     method: 'GET',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
