@@ -19,7 +19,7 @@ if str(project_root) not in sys.path:
 
 from db.database import get_db
 from datetime import datetime
-from models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
+from models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject, CanvasLayerComment, CanvasCommentThread
 from schemas.canvas_schemas import (
     MediaFileResponse, CreateCanvasRequest, CanvasRoomResponse,
     LayerResponse, LayerObjectRequest, LayerObjectResponse,
@@ -334,6 +334,76 @@ async def get_canvas_all_data(
                     # 객체 조회 실패 시 빈 리스트로 처리
                     objects = []
                 
+                # 레이어의 모든 말풍선 조회
+                comments_data = []
+                try:
+                    comments_query = select(CanvasLayerComment).where(
+                        CanvasLayerComment.canvas_layer_id == layer.canvas_layer_id
+                    ).order_by(CanvasLayerComment.created_at)
+                    
+                    comments_result = await db.execute(comments_query)
+                    comments = comments_result.scalars().all()
+                    logger.info(f"🔍 레이어 {layer.canvas_layer_id} 말풍선 조회: {len(comments)}개 발견")
+                    
+                    # 각 말풍선의 댓글(thread)도 조회
+                    for comment in comments:
+                        try:
+                            threads_query = select(CanvasCommentThread).where(
+                                CanvasCommentThread.layer_comment_id == comment.layer_comment_id
+                            ).order_by(CanvasCommentThread.created_at)
+                            
+                            threads_result = await db.execute(threads_query)
+                            threads = threads_result.scalars().all()
+                            
+                            threads_data = []
+                            first_content = ''  # 첫 번째 댓글의 content (말풍선 표시용)
+                            for thread in threads:
+                                threads_data.append({
+                                    "thread_id": thread.thread_id,
+                                    "user_id": thread.user_id,
+                                    "content": thread.content,
+                                    "created_at": thread.created_at.isoformat() if thread.created_at else None
+                                })
+                                # 첫 번째 댓글의 content를 저장 (말풍선 표시용)
+                                if not first_content:
+                                    first_content = thread.content
+                            
+                            comments_data.append({
+                                "layer_comment_id": comment.layer_comment_id,
+                                "canvas_layer_id": comment.canvas_layer_id,
+                                "x": comment.x,
+                                "y": comment.y,
+                                "creator_id": comment.creator_id,
+                                "profile_image": comment.profile_image,  # 프로필 이미지 포함
+                                "content": first_content,  # 첫 번째 댓글의 content (말풍선 표시용)
+                                "created_at": comment.created_at.isoformat() if comment.created_at else None,
+                                "threads": threads_data
+                            })
+                        except Exception as thread_error:
+                            logger.warning(f"⚠️ 말풍선 {comment.layer_comment_id}의 댓글 조회 실패: {thread_error}")
+                            # 댓글 조회 실패 시 빈 댓글 배열로 처리
+                            comments_data.append({
+                                "layer_comment_id": comment.layer_comment_id,
+                                "canvas_layer_id": comment.canvas_layer_id,
+                                "x": comment.x,
+                                "y": comment.y,
+                                "creator_id": comment.creator_id,
+                                "profile_image": comment.profile_image,  # 프로필 이미지 포함
+                                "content": '',  # 댓글이 없으면 빈 문자열
+                                "created_at": comment.created_at.isoformat() if comment.created_at else None,
+                                "threads": []
+                            })
+                    
+                    logger.info(f"✅ 레이어 {layer.canvas_layer_id} 말풍선 조회 완료: 말풍선 개수={len(comments_data)}")
+                    if len(comments_data) > 0:
+                        logger.info(f"📝 조회된 말풍선 ID 목록: {[c['layer_comment_id'] for c in comments_data]}")
+                except Exception as comments_error:
+                    logger.error(f"❌ 레이어 {layer.canvas_layer_id} 말풍선 조회 실패: {comments_error}")
+                    import traceback
+                    logger.error(traceback.format_exc())
+                    # 말풍선 조회 실패 시 빈 리스트로 처리
+                    comments_data = []
+                
                 # 객체 데이터 변환
                 objects_data = []
                 for obj in objects:
@@ -457,6 +527,11 @@ async def get_canvas_all_data(
                             logger.warning(f"⚠️ Redis 저장 실패 (무시): {redis_error}")
                             # Redis 실패는 무시하고 계속 진행
                     
+                    # 디버깅: 말풍선 데이터 확인
+                    logger.info(f"🔍 레이어 {layer.canvas_layer_id} 최종 데이터: 객체={len(objects_data)}개, 말풍선={len(comments_data)}개")
+                    if len(comments_data) > 0:
+                        logger.info(f"📝 레이어 {layer.canvas_layer_id} 말풍선 데이터: {[c['layer_comment_id'] for c in comments_data]}")
+                    
                     layers_data.append({
                         "canvas_layer_id": layer.canvas_layer_id,
                         "canvas_id": layer.canvas_id,
@@ -464,9 +539,11 @@ async def get_canvas_all_data(
                         "layer_name": layer.layer_name or "",
                         "is_visible": layer.is_visible if layer.is_visible is not None else True,
                         "created_at": layer_created_at,
-                        "objects": objects_data
+                        "objects": objects_data,
+                        "comments": comments_data  # 말풍선 데이터 추가
                     })
-                    logger.debug(f"✅ 레이어 {layer.canvas_layer_id} 처리 완료: 객체 {len(objects_data)}개")
+                    logger.info(f"✅ 레이어 {layer.canvas_layer_id} 처리 완료: 객체 {len(objects_data)}개, 말풍선 {len(comments_data)}개")
+                    logger.debug(f"🔍 레이어 {layer.canvas_layer_id} 추가된 데이터 구조: {list(layers_data[-1].keys())}")
                 except Exception as layer_error:
                     logger.error(f"❌ 레이어 데이터 변환 실패: layer_id={layer.canvas_layer_id if hasattr(layer, 'canvas_layer_id') else 'unknown'}, error={layer_error}")
                     import traceback
@@ -480,7 +557,20 @@ async def get_canvas_all_data(
                 # 해당 레이어만 건너뛰고 계속 진행
                 continue
         
-        return {
+        # 전체 말풍선 개수 계산
+        total_comments = sum(len(layer.get("comments", [])) for layer in layers_data)
+        
+        # 디버깅: 최종 응답 데이터 확인
+        logger.info(f"🔍 최종 응답 데이터 검증:")
+        for layer in layers_data:
+            comments_count = len(layer.get("comments", []))
+            logger.info(f"   레이어 {layer['canvas_layer_id']}: comments 필드={comments_count}개, keys={list(layer.keys())}")
+            if comments_count > 0:
+                logger.info(f"   레이어 {layer['canvas_layer_id']} 말풍선 ID: {[c.get('layer_comment_id') for c in layer.get('comments', [])]}")
+        
+        logger.info(f"✅ 캔버스 전체 데이터 조회 완료: canvas_id={canvas_id}, 레이어={len(layers_data)}개, 객체={sum(len(layer['objects']) for layer in layers_data)}개, 말풍선={total_comments}개")
+        
+        response_data = {
             "canvas_id": canvas.canvas_id,
             "media_id": canvas.media_id,
             "creator_id": canvas.creator_id,
@@ -488,8 +578,14 @@ async def get_canvas_all_data(
             "created_at": canvas.created_at.isoformat() if canvas.created_at else None,
             "layers": layers_data,
             "total_layers": len(layers_data),
-            "total_objects": sum(len(layer["objects"]) for layer in layers_data)
+            "total_objects": sum(len(layer["objects"]) for layer in layers_data),
+            "total_comments": total_comments  # 전체 말풍선 개수 추가
         }
+        
+        # 디버깅: JSON 직렬화 전 최종 확인
+        logger.info(f"🔍 JSON 직렬화 전 검증: layers[0]에 comments 필드 존재 여부={('comments' in response_data['layers'][0]) if response_data['layers'] else 'N/A'}")
+        
+        return response_data
         
     except HTTPException:
         raise

@@ -91,11 +91,12 @@ class CanvasLayerComment(Base):
     """캔버스 레이어 말풍선 모델"""
     __tablename__ = "canvas_layer_comments"
     
-    layer_comment_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    layer_comment_id = Column(BigInteger, primary_key=True, autoincrement=False)  # Redis에서 생성한 ID 사용
     canvas_layer_id = Column(BigInteger, ForeignKey("canvas_layers.canvas_layer_id"), nullable=False, index=True)
     x = Column(Integer, nullable=False)
     y = Column(Integer, nullable=False)
     creator_id = Column(BigInteger, nullable=False)
+    profile_image = Column(String(255), nullable=True)  # 생성자 프로필 이미지
     created_at = Column(DateTime, server_default=func.now())
     
     # 관계 설정

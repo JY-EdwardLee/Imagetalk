@@ -413,6 +413,7 @@
                 <button onclick="setTool('circle')" id="tool-circle">원</button>
                 <button onclick="setTool('rect')" id="tool-rect">사각형</button>
                 <button onclick="setTool('erase')" id="tool-erase">🗑️ 지우개</button>
+                <button onclick="setTool('comment')" id="tool-comment">💬 말풍선</button>
                 <button onclick="clearCanvas()">초기화</button>
                 <button onclick="closeCanvas()">닫기</button>
             </div>
@@ -490,7 +491,8 @@
             startX: 0,
             startY: 0,
             currentPath: [],
-            canvasObjects: [] // 모든 캔버스 객체 저장 (hit test용)
+            canvasObjects: [], // 모든 캔버스 객체 저장 (hit test용)
+            comments: [] // 말풍선 저장
         };
         
         let canvas = null;
@@ -669,8 +671,17 @@
                 console.log(`[사용자${userNum}] 캔버스 업데이트 수신:`, data);
                 // 캔버스 화면이 열려있을 때만 처리
                 if (document.getElementById('canvasContainer').classList.contains('active')) {
-                    // 삭제 이벤트인지 확인
-                    if (data.action === 'erase') {
+                    // 말풍선 관련 이벤트 처리
+                    if (data.action === 'comment_create') {
+                        handleCommentCreate(data);
+                        addLog('💬 말풍선 생성 수신', { layer_comment_id: data.layer_comment_id });
+                    } else if (data.action === 'comment_add_thread') {
+                        handleCommentAddThread(data);
+                        addLog('💬 댓글 추가 수신', { layer_comment_id: data.layer_comment_id });
+                    } else if (data.action === 'comment_delete') {
+                        handleCommentDelete(data);
+                        addLog('🗑️ 말풍선 삭제 수신', { layer_comment_id: data.layer_comment_id });
+                    } else if (data.action === 'erase') {
                         // 객체 삭제 처리
                         removeObjectFromCanvas(data.object_id);
                         addLog('🗑️ 객체 삭제 수신 (다른 사용자)', { object_id: data.object_id });
@@ -963,6 +974,7 @@
             }
             
             canvasData.canvasId = canvasId;
+            canvasData.comments = []; // 캔버스 전환 시 말풍선 초기화 (다른 캔버스의 말풍선 제거)
             canvasData.imageUrl = imageUrl;
             canvasData.projectId = document.getElementById('projectId1').value;
             canvasData.userId = document.getElementById('userId1').value;
@@ -1000,6 +1012,14 @@
                     if (userLayer) {
                         canvasData.layerId = userLayer.canvas_layer_id;
                         document.getElementById('currentLayerId').textContent = userLayer.canvas_layer_id;
+                        console.log(`✅ 레이어 설정 완료: layer_id=${userLayer.canvas_layer_id}, user_id=${currentUserId}`);
+                    } else {
+                        // 레이어가 없으면 경고하고 null로 설정
+                        console.warn(`⚠️ 현재 사용자(user_id=${currentUserId})의 레이어를 찾을 수 없습니다.`);
+                        console.warn(`⚠️ 사용 가능한 레이어:`, data.layers.map(l => `layer_id=${l.canvas_layer_id}, user_id=${l.user_id}`));
+                        canvasData.layerId = null;
+                        document.getElementById('currentLayerId').textContent = '없음';
+                        alert(`⚠️ 레이어를 찾을 수 없습니다.\n사용자 ID: ${currentUserId}\n캔버스 ID: ${canvasId}\n\n그리기 기능을 사용하려면 레이어가 필요합니다.`);
                     }
                     
                     // 레이어 목록 표시
@@ -1024,6 +1044,7 @@
             // 캔버스 데이터 초기화 (다음에 열 때 깨끗한 상태로 시작)
             canvasData.canvasId = null;
             canvasData.layerId = null;
+            canvasData.comments = []; // 말풍선도 초기화
             canvasData.imageUrl = null;
             backgroundImage = null;
             
@@ -1148,12 +1169,28 @@
                 }
                 const data = await response.json();
                 
-                console.log(`📊 캔버스 데이터 수신: layers=${data.layers?.length || 0}, total_objects=${data.total_objects || 0}`);
+                console.log(`📊 캔버스 데이터 수신: layers=${data.layers?.length || 0}, total_objects=${data.total_objects || 0}, total_comments=${data.total_comments || 0}`);
+                
+                // 디버깅: 각 레이어의 말풍선 개수 확인
+                if (data.layers) {
+                    data.layers.forEach((layer, idx) => {
+                        console.log(`🔍 레이어 ${layer.canvas_layer_id} (인덱스 ${idx}): keys=${Object.keys(layer).join(', ')}`);
+                        if (layer.comments) {
+                            console.log(`💬 레이어 ${layer.canvas_layer_id}: 말풍선 ${layer.comments.length}개`, layer.comments);
+                        } else {
+                            console.log(`💬 레이어 ${layer.canvas_layer_id}: 말풍선 없음 (comments 필드 없음)`);
+                            console.log(`🔍 레이어 ${layer.canvas_layer_id} 전체 데이터:`, JSON.stringify(layer, null, 2));
+                        }
+                    });
+                } else {
+                    console.warn('⚠️ data.layers가 없습니다!');
+                }
                 
                 if (data.layers && data.layers.length > 0) {
                     let totalDrawn = 0;
                     // 모든 레이어의 객체를 canvasObjects 배열에 저장하고 그리기
                     canvasData.canvasObjects = []; // 초기화
+                    canvasData.comments = []; // 말풍선도 초기화 (다른 캔버스의 말풍선 제거)
                     
                     data.layers.forEach(layer => {
                         if (layer.objects && layer.objects.length > 0) {
@@ -1165,10 +1202,40 @@
                                 totalDrawn++;
                             });
                         }
+                        
+                        // 말풍선 로드 및 그리기
+                        if (layer.comments && layer.comments.length > 0) {
+                            console.log(`💬 레이어 ${layer.canvas_layer_id}: 말풍선 ${layer.comments.length}개 로드`);
+                            layer.comments.forEach(comment => {
+                                // 말풍선을 canvasData.comments에 추가
+                                const commentData = {
+                                    layer_comment_id: comment.layer_comment_id,
+                                    canvas_layer_id: comment.canvas_layer_id,
+                                    canvas_id: canvasId,  // 현재 캔버스 ID 추가
+                                    x: comment.x,
+                                    y: comment.y,
+                                    creator_id: comment.creator_id,
+                                    content: comment.content || '',  // 백엔드에서 첫 번째 댓글의 content 제공
+                                    created_at: comment.created_at,
+                                    timestamp: comment.created_at,
+                                    threads: comment.threads || []
+                                };
+                                
+                                canvasData.comments.push(commentData);
+                            });
+                            console.log(`✅ 말풍선 로드 완료: 총 ${layer.comments.length}개, canvasData.comments 배열 크기: ${canvasData.comments.length}`);
+                        }
                     });
                     console.log(`✅ 캔버스 객체 그리기 완료: 총 ${totalDrawn}개 객체, canvasObjects 배열 크기: ${canvasData.canvasObjects.length}`);
+                    
+                    // 말풍선 그리기
+                    if (canvasData.comments.length > 0) {
+                        console.log(`💬 말풍선 ${canvasData.comments.length}개 그리기 시작`);
+                        redrawCanvas();
+                    }
                 } else {
                     canvasData.canvasObjects = []; // 초기화
+                    canvasData.comments = []; // 말풍선도 초기화
                     console.log('ℹ️ 표시할 캔버스 객체가 없습니다.');
                 }
             } catch (error) {
@@ -1209,10 +1276,12 @@
             });
             document.getElementById(`tool-${tool}`).classList.add('active');
             
-            // 지우개 모드일 때 커서 변경
+            // 커서 변경
             if (canvas) {
                 if (tool === 'erase') {
                     canvas.style.cursor = 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'24\' height=\'24\'%3E%3Cpath d=\'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z\'/%3E%3C/svg%3E") 12 12, auto';
+                } else if (tool === 'comment') {
+                    canvas.style.cursor = 'crosshair';
                 } else {
                     canvas.style.cursor = 'default';
                 }
@@ -1223,6 +1292,12 @@
             // 지우개 모드일 때는 객체 삭제 처리
             if (canvasData.tool === 'erase') {
                 handleErase(e);
+                return;
+            }
+            
+            // 말풍선 모드일 때는 말풍선 생성
+            if (canvasData.tool === 'comment') {
+                handleCommentCreateClick(e);
                 return;
             }
             
@@ -1374,7 +1449,7 @@
             redrawCanvas();
         }
         
-        // 캔버스 다시 그리기 (배경 이미지 + 모든 객체)
+        // 캔버스 다시 그리기 (배경 이미지 + 모든 객체 + 말풍선)
         function redrawCanvas() {
             if (!canvas || !ctx || !backgroundImage) return;
             
@@ -1386,6 +1461,247 @@
             canvasData.canvasObjects.forEach(obj => {
                 drawCanvasObject(obj);
             });
+            
+            // 모든 말풍선 다시 그리기
+            canvasData.comments.forEach(comment => {
+                drawComment(comment);
+            });
+        }
+        
+        // 말풍선 그리기
+        function drawComment(comment) {
+            if (!canvas || !ctx) return;
+            
+            const x = comment.x;
+            const y = comment.y;
+            const content = comment.content || '댓글을 입력하세요';
+            
+            // 말풍선 스타일
+            ctx.fillStyle = '#FFEB3B';
+            ctx.strokeStyle = '#FBC02D';
+            ctx.lineWidth = 2;
+            
+            // 말풍선 크기 계산
+            ctx.font = '14px Arial';
+            const textMetrics = ctx.measureText(content);
+            const padding = 10;
+            const width = Math.max(150, textMetrics.width + padding * 2);
+            const height = 40;
+            
+            // 말풍선 그리기 (둥근 사각형)
+            const radius = 8;
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            
+            // 텍스트 그리기
+            ctx.fillStyle = '#000000';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.font = '14px Arial';
+            ctx.fillText(content, x + padding, y + height / 2);
+            
+            // 말풍선 ID 표시 (작은 글씨)
+            if (comment.layer_comment_id) {
+                ctx.fillStyle = '#666';
+                ctx.font = '10px Arial';
+                ctx.fillText(`ID: ${comment.layer_comment_id}`, x + width - 60, y - 5);
+            }
+            
+            // 댓글 개수 표시
+            if (comment.threads && comment.threads.length > 0) {
+                ctx.fillStyle = '#2196F3';
+                ctx.font = '11px Arial';
+                ctx.fillText(`댓글 ${comment.threads.length}개`, x + width - 55, y + height + 15);
+            }
+        }
+        
+        // 말풍선 생성 클릭 처리
+        function handleCommentCreateClick(e) {
+            if (!canvasData.canvasId) {
+                alert('⚠️ 캔버스가 초기화되지 않았습니다.');
+                return;
+            }
+            
+            if (!canvasData.layerId) {
+                alert('⚠️ 레이어를 찾을 수 없습니다. 캔버스를 다시 열어주세요.');
+                console.error('❌ layerId가 없습니다. loadCanvasLayers를 다시 실행해주세요.');
+                return;
+            }
+            
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // 댓글 내용 입력 받기
+            const content = prompt('댓글을 입력하세요:');
+            if (!content || content.trim() === '') {
+                return;
+            }
+            
+            // 서버로 전송
+            sendCanvasCommentCreate({
+                canvas_id: canvasData.canvasId,
+                layer_id: canvasData.layerId,
+                x: Math.round(x),
+                y: Math.round(y),
+                content: content.trim()
+            });
+            
+            addLog('💬 말풍선 생성 요청', { x, y, content });
+        }
+        
+        // 말풍선 생성 요청 전송
+        function sendCanvasCommentCreate(commentData) {
+            const socket = sockets[1];
+            const projectId = document.getElementById('projectId1').value;
+            
+            if (!socket || !socket.connected) {
+                alert('먼저 연결하세요.');
+                return;
+            }
+            
+            socket.emit('canvas_comment_create', {
+                room: String(projectId),
+                comment_data: commentData
+            });
+            
+            addLog('📤 말풍선 생성 전송', commentData);
+            console.log('말풍선 생성 전송:', commentData);
+        }
+        
+        // 말풍선 생성 이벤트 처리 (서버에서 받음)
+        function handleCommentCreate(data) {
+            console.log('💬 말풍선 생성 수신:', data);
+            
+            // 현재 캔버스의 말풍선인지 확인
+            const currentCanvasId = canvasData.canvasId;
+            const receivedCanvasId = data.canvas_id || data.canvasId;
+            
+            if (currentCanvasId && receivedCanvasId && parseInt(currentCanvasId) !== parseInt(receivedCanvasId)) {
+                console.log(`⚠️ 다른 캔버스의 말풍선이므로 무시: 현재=${currentCanvasId}, 수신=${receivedCanvasId}`);
+                return;
+            }
+            
+            // 중복 체크
+            const existingIndex = canvasData.comments.findIndex(c => 
+                c.layer_comment_id && data.layer_comment_id && 
+                c.layer_comment_id === data.layer_comment_id
+            );
+            
+            const commentData = {
+                layer_comment_id: data.layer_comment_id,
+                canvas_layer_id: data.layer_id,
+                x: data.x,
+                y: data.y,
+                creator_id: data.creator_id,
+                content: data.content,
+                timestamp: data.timestamp,
+                threads: []
+            };
+            
+            if (existingIndex !== -1) {
+                // 기존 말풍선 업데이트
+                canvasData.comments[existingIndex] = commentData;
+                console.log(`🔄 말풍선 업데이트: ID=${commentData.layer_comment_id}`);
+            } else {
+                // 새 말풍선 추가
+                canvasData.comments.push(commentData);
+                console.log(`📝 말풍선 추가: ID=${commentData.layer_comment_id}, 총 ${canvasData.comments.length}개`);
+            }
+            
+            // 캔버스 다시 그리기
+            redrawCanvas();
+        }
+        
+        // 댓글 추가 이벤트 처리
+        function handleCommentAddThread(data) {
+            console.log('💬 댓글 추가 수신:', data);
+            
+            // 현재 캔버스의 말풍선인지 확인
+            const currentCanvasId = canvasData.canvasId;
+            const receivedCanvasId = data.canvas_id || data.canvasId;
+            
+            if (currentCanvasId && receivedCanvasId && parseInt(currentCanvasId) !== parseInt(receivedCanvasId)) {
+                console.log(`⚠️ 다른 캔버스의 댓글이므로 무시: 현재=${currentCanvasId}, 수신=${receivedCanvasId}`);
+                return;
+            }
+            
+            const comment = canvasData.comments.find(c => 
+                c.layer_comment_id === data.layer_comment_id
+            );
+            
+            if (comment) {
+                if (!comment.threads) {
+                    comment.threads = [];
+                }
+                comment.threads.push({
+                    user_id: data.user_id,
+                    content: data.content,
+                    timestamp: data.timestamp
+                });
+                console.log(`✅ 댓글 추가 완료: layer_comment_id=${data.layer_comment_id}, 총 ${comment.threads.length}개 댓글`);
+                redrawCanvas();
+            } else {
+                console.warn(`⚠️ 말풍선을 찾을 수 없음: layer_comment_id=${data.layer_comment_id}`);
+            }
+        }
+        
+        // 말풍선 삭제 이벤트 처리
+        function handleCommentDelete(data) {
+            console.log('🗑️ 말풍선 삭제 수신:', data);
+            
+            // 현재 캔버스의 말풍선인지 확인
+            const currentCanvasId = canvasData.canvasId;
+            const receivedCanvasId = data.canvas_id || data.canvasId;
+            
+            if (currentCanvasId && receivedCanvasId && parseInt(currentCanvasId) !== parseInt(receivedCanvasId)) {
+                console.log(`⚠️ 다른 캔버스의 말풍선 삭제 요청이므로 무시: 현재=${currentCanvasId}, 수신=${receivedCanvasId}`);
+                return;
+            }
+            
+            const index = canvasData.comments.findIndex(c => 
+                c.layer_comment_id === data.layer_comment_id
+            );
+            
+            if (index !== -1) {
+                canvasData.comments.splice(index, 1);
+                console.log(`✅ 말풍선 삭제 완료: layer_comment_id=${data.layer_comment_id}, 남은 말풍선: ${canvasData.comments.length}개`);
+                redrawCanvas();
+            } else {
+                console.warn(`⚠️ 삭제할 말풍선을 찾을 수 없음: layer_comment_id=${data.layer_comment_id}`);
+            }
+        }
+        
+        // 말풍선 삭제 요청 전송
+        function sendCanvasCommentDelete(layer_comment_id) {
+            const socket = sockets[1];
+            const projectId = document.getElementById('projectId1').value;
+            
+            if (!socket || !socket.connected) {
+                alert('먼저 연결하세요.');
+                return;
+            }
+            
+            socket.emit('canvas_comment_delete', {
+                room: String(projectId),
+                delete_data: {
+                    layer_comment_id: layer_comment_id
+                }
+            });
+            
+            addLog('📤 말풍선 삭제 전송', { layer_comment_id });
+            console.log('말풍선 삭제 전송:', layer_comment_id);
         }
         
         // 객체 삭제 요청 전송
@@ -1512,6 +1828,13 @@
             
             if (!socket || !socket.connected) {
                 alert('먼저 연결하세요.');
+                return;
+            }
+            
+            // layer_id 검증
+            if (!drawData.layer_id) {
+                console.error('❌ layer_id가 없습니다. 레이어를 먼저 로드해야 합니다.');
+                alert('⚠️ 레이어를 찾을 수 없습니다. 캔버스를 다시 열어주세요.');
                 return;
             }
             

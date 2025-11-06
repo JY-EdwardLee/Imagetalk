@@ -7,9 +7,9 @@ from repository.media import MediaRepository
 from repository.message import MessageRepository
 from repository.project import ProjectRepository
 from repository.user import UserRepository
-from schema.response import UserResponse, UserWithFriendsResponse, UserProjectsResponse, UserSchedulesResponse, \
+from schema.response import UserResponse, UserProjectsResponse, UserSchedulesResponse, \
     UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse, UserReceivedProjectInvitesResponse, \
-    UserReceivedDmInvitesResponse, UserWithMediaFileResponse
+    UserReceivedDmInvitesResponse, UserWithMediaFileResponse, UserFriendsResponse
 
 router = APIRouter(prefix="/users")
 
@@ -30,14 +30,20 @@ def get_user_handler(
     raise HTTPException(status_code=404, detail="User Not Found")
 
 @router.get("/{user_id}/friends", status_code=200)
-def get_user_with_friends_handler(
+def get_user_friends_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
-) -> UserWithFriendsResponse:
+) -> UserFriendsResponse:
     user: User | None = user_repo.get_user_by_id(user_id=user_id)
-    if user:
-        return UserWithFriendsResponse.model_validate(user)
-    raise HTTPException(status_code=404, detail="User Not Found")
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    return UserFriendsResponse.model_validate(
+        {
+            "user_id": user_id,
+            "friends": user.friends,
+            "friend_count": len(user.friends),
+        })
 
 # @router.get("/{user_id}/projects", status_code=200)
 # def get_user_projects_handler(
@@ -90,6 +96,9 @@ def get_user_projects_handler(
                 (pm.joined_at for pm in p.project_members if pm.user_id == user_id),
                 None,
             ),
+            "profile_images": [
+                pm.user.profile_image for pm in p.project_members
+            ]
         })
 
     return UserProjectsResponse.model_validate({

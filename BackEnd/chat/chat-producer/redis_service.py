@@ -296,6 +296,283 @@ class RedisService:
             logger.error(traceback.format_exc())
             return 0
 
+    async def add_canvas_comment_to_cache(self, canvas_id: int, layer_id: int, comment: Dict[str, Any], max_comments: int = 100):
+        """
+        말풍선을 Redis에 저장
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            comment: 말풍선 데이터 (layer_comment_id, x, y, creator_id, content, timestamp 등)
+            max_comments: 레이어당 최대 말풍선 수 (기본값: 100)
+        """
+        if not self.redis_client:
+            return
+        try:
+            # 레이어별로 말풍선 저장: canvas:{canvas_id}:layers:{layer_id}:comments
+            key = f"canvas:{canvas_id}:layers:{layer_id}:comments"
+            data = await self.redis_client.get(key)
+            comments = json.loads(data) if data else []
+            
+            # layer_comment_id로 기존 말풍선 찾기
+            layer_comment_id = comment.get('layer_comment_id')
+            if layer_comment_id:
+                # 기존 말풍선이 있으면 업데이트, 없으면 추가
+                existing_index = None
+                for i, c in enumerate(comments):
+                    if c.get('layer_comment_id') == layer_comment_id:
+                        existing_index = i
+                        break
+                
+                if existing_index is not None:
+                    # 기존 말풍선 업데이트 (threads는 유지하고 다른 필드만 업데이트)
+                    existing_comment = comments[existing_index]
+                    existing_comment.update({
+                        'x': comment.get('x'),
+                        'y': comment.get('y'),
+                        'creator_id': comment.get('creator_id'),
+                        'profile_image': comment.get('profile_image'),  # 프로필 이미지 포함
+                        'content': comment.get('content'),
+                        'timestamp': comment.get('timestamp'),
+                        'created_at': comment.get('created_at')
+                    })
+                    # threads는 별도로 업데이트되므로 여기서는 유지
+                    logger.debug(f"🔍 말풍선 업데이트: layer_comment_id={layer_comment_id}")
+                else:
+                    # 새 말풍선 추가
+                    comment_data = {
+                        'layer_comment_id': layer_comment_id,
+                        'canvas_layer_id': layer_id,
+                        'x': comment.get('x'),
+                        'y': comment.get('y'),
+                        'creator_id': comment.get('creator_id'),
+                        'profile_image': comment.get('profile_image'),  # 프로필 이미지 포함
+                        'content': comment.get('content'),
+                        'timestamp': comment.get('timestamp'),
+                        'created_at': comment.get('created_at'),
+                        'threads': []  # 초기 threads는 빈 배열
+                    }
+                    comments.append(comment_data)
+                    logger.debug(f"🔍 새 말풍선 추가: layer_comment_id={layer_comment_id}")
+            else:
+                # layer_comment_id가 없으면 임시 말풍선으로 추가 (나중에 ID 업데이트)
+                comment_data = {
+                    'canvas_layer_id': layer_id,
+                    'x': comment.get('x'),
+                    'y': comment.get('y'),
+                    'creator_id': comment.get('creator_id'),
+                    'profile_image': comment.get('profile_image'),  # 프로필 이미지 포함
+                    'content': comment.get('content'),
+                    'timestamp': comment.get('timestamp'),
+                    'created_at': comment.get('created_at'),
+                    'threads': []
+                }
+                comments.append(comment_data)
+                logger.debug(f"🔍 임시 말풍선 추가 (ID 없음)")
+            
+            # 최대 개수 초과 시 오래된 것부터 제거
+            if len(comments) > max_comments:
+                comments = comments[-max_comments:]
+            
+            # Redis에 저장 (TTL: 24시간)
+            await self.redis_client.setex(
+                key,
+                86400,  # 24시간
+                json.dumps(comments, ensure_ascii=False, default=str)
+            )
+            logger.info(f"✅ 말풍선 Redis 저장: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+        except Exception as e:
+            logger.error(f"❌ 말풍선 Redis 저장 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+
+    async def get_canvas_comments(self, canvas_id: int, layer_id: int) -> Optional[List[Dict[str, Any]]]:
+        """
+        레이어의 말풍선 목록 조회
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            
+        Returns:
+            말풍선 목록 또는 None
+        """
+        if not self.redis_client:
+            return None
+        try:
+            key = f"canvas:{canvas_id}:layers:{layer_id}:comments"
+            data = await self.redis_client.get(key)
+            return json.loads(data) if data else None
+        except Exception as e:
+            logger.error(f"❌ 말풍선 조회 실패: {e}")
+            return None
+
+    async def add_comment_thread_to_cache(self, canvas_id: int, layer_id: int, layer_comment_id: int, thread: Dict[str, Any]):
+        """
+        말풍선에 댓글(thread) 추가
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            layer_comment_id: 말풍선 ID
+            thread: 댓글 데이터 (thread_id, user_id, content, timestamp 등)
+        """
+        if not self.redis_client:
+            return
+        try:
+            key = f"canvas:{canvas_id}:layers:{layer_id}:comments"
+            data = await self.redis_client.get(key)
+            comments = json.loads(data) if data else []
+            
+            # 해당 말풍선 찾기
+            comment_found = False
+            for comment in comments:
+                if comment.get('layer_comment_id') == layer_comment_id:
+                    # threads 배열이 없으면 초기화
+                    if 'threads' not in comment:
+                        comment['threads'] = []
+                    
+                    # thread_id가 있으면 기존 thread 업데이트, 없으면 새로 추가
+                    thread_id = thread.get('thread_id')
+                    if thread_id:
+                        thread_found = False
+                        for i, t in enumerate(comment['threads']):
+                            if t.get('thread_id') == thread_id:
+                                # 기존 thread 업데이트
+                                comment['threads'][i] = thread
+                                thread_found = True
+                                break
+                        if not thread_found:
+                            # 새 thread 추가
+                            comment['threads'].append(thread)
+                    else:
+                        # thread_id가 없으면 임시 thread로 추가
+                        comment['threads'].append(thread)
+                    
+                    comment_found = True
+                    logger.debug(f"🔍 말풍선 댓글 추가/업데이트: layer_comment_id={layer_comment_id}, thread_id={thread_id}")
+                    break
+            
+            if not comment_found:
+                logger.warning(f"⚠️ 말풍선을 찾을 수 없음: layer_comment_id={layer_comment_id}")
+                return
+            
+            # Redis에 저장
+            await self.redis_client.setex(
+                key,
+                86400,  # 24시간
+                json.dumps(comments, ensure_ascii=False, default=str)
+            )
+            logger.info(f"✅ 말풍선 댓글 Redis 저장: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+        except Exception as e:
+            logger.error(f"❌ 말풍선 댓글 Redis 저장 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+
+    async def remove_canvas_comment(self, canvas_id: int, layer_id: int, layer_comment_id: int) -> bool:
+        """
+        말풍선을 Redis에서 제거
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            layer_comment_id: 말풍선 ID
+            
+        Returns:
+            bool: 삭제 성공 여부
+        """
+        if not self.redis_client:
+            logger.warning(f"⚠️ Redis 클라이언트가 없습니다. canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+            return False
+        try:
+            key = f"canvas:{canvas_id}:layers:{layer_id}:comments"
+            data = await self.redis_client.get(key)
+            comments = json.loads(data) if data else []
+            
+            if not comments:
+                logger.debug(f"🔍 Redis에 말풍선이 없음: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+                return False
+            
+            # layer_comment_id로 말풍선 찾아서 제거
+            original_count = len(comments)
+            comments = [
+                c for c in comments 
+                if c.get('layer_comment_id') != layer_comment_id
+            ]
+            
+            if len(comments) < original_count:
+                # 말풍선이 제거되었으면 Redis에 저장
+                await self.redis_client.setex(
+                    key,
+                    86400,  # 24시간
+                    json.dumps(comments, ensure_ascii=False, default=str)
+                )
+                logger.info(f"✅ 말풍선 Redis 삭제: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}, 삭제 전: {original_count}개, 삭제 후: {len(comments)}개")
+                return True
+            else:
+                logger.debug(f"🔍 Redis에서 말풍선을 찾을 수 없음 (이미 삭제되었거나 ID가 일치하지 않음): canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+                return False
+        except Exception as e:
+            logger.error(f"❌ 말풍선 Redis 삭제 실패: {e}")
+            return False
+
+    async def update_comment_id(self, canvas_id: int, layer_id: int, temp_data: Dict[str, Any], actual_id: int) -> bool:
+        """
+        Redis에 저장된 임시 말풍선의 ID를 실제 layer_comment_id로 업데이트
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            temp_data: 임시 말풍선 데이터 (x, y, creator_id 등으로 매칭)
+            actual_id: 실제 layer_comment_id
+            
+        Returns:
+            bool: 업데이트 성공 여부
+        """
+        if not self.redis_client:
+            logger.warning(f"⚠️ Redis 클라이언트가 없습니다. canvas_id={canvas_id}, layer_id={layer_id}")
+            return False
+        try:
+            key = f"canvas:{canvas_id}:layers:{layer_id}:comments"
+            data = await self.redis_client.get(key)
+            comments = json.loads(data) if data else []
+            
+            if not comments:
+                logger.debug(f"🔍 Redis에 말풍선이 없음: canvas_id={canvas_id}, layer_id={layer_id}")
+                return False
+            
+            # x, y, creator_id, timestamp로 임시 말풍선 찾기
+            updated = False
+            for comment in comments:
+                if (comment.get('layer_comment_id') is None and  # ID가 없어야 함
+                    comment.get('x') == temp_data.get('x') and
+                    comment.get('y') == temp_data.get('y') and
+                    comment.get('creator_id') == temp_data.get('creator_id') and
+                    abs((datetime.fromisoformat(comment.get('timestamp', '').replace('Z', '+00:00')) - 
+                         datetime.fromisoformat(temp_data.get('timestamp', '').replace('Z', '+00:00'))).total_seconds()) < 5):  # 5초 이내
+                    comment['layer_comment_id'] = actual_id
+                    updated = True
+                    logger.debug(f"🔍 Redis 말풍선 ID 업데이트: x={comment.get('x')}, y={comment.get('y')} → layer_comment_id={actual_id}")
+                    break
+            
+            if updated:
+                # 업데이트된 말풍선 목록을 Redis에 저장
+                await self.redis_client.setex(
+                    key,
+                    86400,  # 24시간
+                    json.dumps(comments, ensure_ascii=False, default=str)
+                )
+                logger.info(f"✅ Redis 말풍선 ID 업데이트 완료: canvas_id={canvas_id}, layer_id={layer_id}, actual_id={actual_id}")
+                return True
+            else:
+                logger.debug(f"🔍 임시 말풍선을 찾을 수 없음: canvas_id={canvas_id}, layer_id={layer_id}")
+                return False
+        except Exception as e:
+            logger.error(f"❌ Redis 말풍선 ID 업데이트 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return False
+
 
 _redis_service: Optional[RedisService] = None
 
