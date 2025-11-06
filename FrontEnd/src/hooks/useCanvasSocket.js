@@ -1,7 +1,10 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { getSocket, emitCanvasDraw, emitCanvasErase } from '../socket/client';
 
 export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, currentLayerId) => {
+   // onCanvasUpdate를 useRef로 저장하여 무한 렌더링 방지
+   const onCanvasUpdateRef = useRef(onCanvasUpdate);
+   onCanvasUpdateRef.current = onCanvasUpdate;
    // 실시간 그리기 전송 함수
    const sendCanvasUpdate = useCallback((shapesData) => {
       if (!canvasId || !Array.isArray(shapesData)) return;
@@ -87,8 +90,8 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
          }
          
          // 외부에서 전달받은 핸들러 호출
-         if (onCanvasUpdate) {
-            onCanvasUpdate(data);
+         if (onCanvasUpdateRef.current) {
+            onCanvasUpdateRef.current(data);
          }
       };
 
@@ -110,7 +113,7 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
             socket.emit('leave_room', { room });
          }
       };
-   }, [canvasId, myUserId, userName, onCanvasUpdate]);
+   }, [canvasId, myUserId, userName]);
 
    return { sendCanvasUpdate, sendCanvasErase };
 };
