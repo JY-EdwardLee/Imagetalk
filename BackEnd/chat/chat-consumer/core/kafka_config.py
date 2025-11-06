@@ -47,7 +47,8 @@ KAFKA_TOPIC_CANVAS = 'canvas-events'
 USE_MOCK_KAFKA = False  # False로 설정하면 실제 Kafka 사용
 
 # Kafka Consumer 설정
-KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group'
+# Consumer Group ID를 변경하여 새로운 그룹으로 시작 (모든 파티션 할당 보장)
+KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group_v2'  # 새로운 그룹 ID
 KAFKA_CONSUMER_CLIENT_ID = 'chat_consumer'
 KAFKA_CONSUMER_AUTO_OFFSET_RESET = 'earliest'
 KAFKA_CONSUMER_ENABLE_AUTO_COMMIT = True

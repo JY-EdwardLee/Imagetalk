@@ -160,7 +160,7 @@ CREATE TABLE canvas_layers (
 -- canvas_layer_objects (레이어 객체)
 -- =====================================
 CREATE TABLE canvas_layer_objects (
-    canvas_layer_object_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    canvas_layer_object_id BIGINT PRIMARY KEY,  -- AUTO_INCREMENT 제거 (Redis에서 생성한 ID 사용)
     canvas_layer_id BIGINT NOT NULL,
     object_type ENUM('LINE','RECTANGLE','CIRCLE','PEN') NOT NULL,
     x INT NULL,
