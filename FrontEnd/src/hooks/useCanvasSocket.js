@@ -1,5 +1,5 @@
 import { useEffect, useCallback } from 'react';
-import { getSocket, emitCanvasDraw } from '../socket/client';
+import { getSocket, emitCanvasDraw, emitCanvasErase } from '../socket/client';
 
 export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) => {
    // 실시간 그리기 전송 함수
@@ -14,7 +14,9 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       const canvasData = {
          canvas_id: parseInt(canvasId),
          layer_id: 1, // TODO: 실제 레이어 ID로 변경
-         object_type: latestShape.type?.toUpperCase() || 'LINE',
+         object_type: latestShape.type?.toUpperCase() === 'LINE' ? 'PEN' : 
+                      latestShape.type?.toUpperCase() === 'RECT' ? 'RECTANGLE' : 
+                      latestShape.type?.toUpperCase() || 'PEN',
          x: latestShape.x || 0,
          y: latestShape.y || 0,
          points: latestShape.points || [],
@@ -30,6 +32,22 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       
       console.log('🎨 캔버스 업데이트 전송:', { room: String(canvasId), canvasData });
       emitCanvasDraw(String(canvasId), canvasData);
+   }, [canvasId, myUserId]);
+
+   // 캔버스 지우개 전송 함수
+   const sendCanvasErase = useCallback((eraseData) => {
+      if (!canvasId || !eraseData) return;
+      
+      const data = {
+         canvas_id: parseInt(canvasId),
+         layer_id: eraseData.layerId || 1,
+         object_ids: eraseData.objectIds || [],
+         user_id: myUserId,
+         timestamp: new Date().toISOString()
+      };
+      
+      console.log('🗑️ 캔버스 지우기 전송:', { room: String(canvasId), eraseData: data });
+      emitCanvasErase(String(canvasId), data);
    }, [canvasId, myUserId]);
 
    // WebSocket 연결 for Canvas
@@ -81,5 +99,5 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       };
    }, [canvasId, myUserId, userName, onCanvasUpdate]);
 
-   return { sendCanvasUpdate };
+   return { sendCanvasUpdate, sendCanvasErase };
 };
