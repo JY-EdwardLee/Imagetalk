@@ -77,29 +77,22 @@ const ChatSidePanel = ({
             <button className="chatpanel__files-more" onClick={goStorage} aria-label="open storage">›</button>
           </div>
           <div className="chatpanel__thumbs">
-            {(() => {
-              const imgs = ([...(storageImages || [])]
-                .filter((img) => Number(img.project_id) === Number(projectId))
-                .sort((a, b) => {
-                  const ta = new Date(a.created_at || 0).getTime();
-                  const tb = new Date(b.created_at || 0).getTime();
-                  return tb - ta;
-                })
-                .slice(0, 4));
-              const pads = Math.max(0, 4 - imgs.length);
-              const items = [...imgs, ...Array.from({ length: pads }).map((_, i) => ({ __placeholder: true, id: `ph-${i}` }))];
-              return items.map((img) => (
-                <div key={img.id} className={`chatpanel__thumb${img.__placeholder ? ' chatpanel__thumb--placeholder' : ''}`} onClick={goStorage}>
-                  {!img.__placeholder && (
-                    <img
-                      className="chatpanel__thumb-img"
-                      src={img.file_url || img.dataUrl}
-                      alt="thumb"
-                    />
-                  )}
-                </div>
-              ));
-            })()}
+            {([...(storageImages || [])]
+              .filter((img) => Number(img.project_id) === Number(projectId))
+              .sort((a, b) => {
+                const ta = new Date(a.created_at || 0).getTime();
+                const tb = new Date(b.created_at || 0).getTime();
+                return tb - ta;
+              })
+              .slice(0, 4)).map((img) => (
+              <div key={img.id} className="chatpanel__thumb" onClick={goStorage}>
+                <img
+                  className="chatpanel__thumb-img"
+                  src={img.file_url || img.dataUrl}
+                  alt="thumb"
+                />
+              </div>
+            ))}
           </div>
         </div>
 
