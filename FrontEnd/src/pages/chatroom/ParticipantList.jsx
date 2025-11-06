@@ -28,7 +28,7 @@ const ParticipantList = ({
             onContextMenu={(e) => onContextMenu(e, u)}
           >
             <div className="participant__avatar">
-              <ProfileImage name={displayName} src={imgSrc || ""} size={36} />
+              <ProfileImage name={displayName} src={imgSrc || ""} size={30} />
             </div>
             <div className="participant__name">
               {displayName}

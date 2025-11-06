@@ -55,6 +55,16 @@ const ChatRoom = () => {
    const bodyRef = useRef(null);
    // (no pending queue needed when using project-based DM)
 
+   const scrollToBottom = useCallback(() => {
+      try {
+         const el = bodyRef.current;
+         if (!el) return;
+         el.scrollTop = el.scrollHeight;
+      } catch {
+         /* ignore */
+      }
+   }, []);
+
    // Lightweight toast
    const [toast, setToast] = useState(null);
    const toastTimerRef = useRef(null);
@@ -667,6 +677,9 @@ const ChatRoom = () => {
          console.warn('[optimistic text add error]', e);
       }
       setInput('');
+      // Ensure view moves to the latest message
+      scrollToBottom();
+      setTimeout(scrollToBottom, 0);
    };
 
    const handleSendImage = dataUrl => {
@@ -730,6 +743,9 @@ const ChatRoom = () => {
       } catch (e) {
          console.warn('[optimistic image add error]', e);
       }
+      // Scroll after image send as well
+      scrollToBottom();
+      setTimeout(scrollToBottom, 0);
    };
 
    if (isDM && !dmRoom) {
