@@ -122,6 +122,10 @@ export default function KonvaTest() {
    }, [canvasId, canvasImageUrl]);
 
    // WebSocket 연결 및 실시간 그리기
+   // shapes를 useRef로 참조하여 handleCanvasUpdate 안정화
+   const shapesRef = useRef(shapes);
+   shapesRef.current = shapes;
+
    const handleCanvasUpdate = useCallback(
       data => {
          console.log('🎨 KonvaTest handleCanvasUpdate 호출됨');
@@ -165,11 +169,12 @@ export default function KonvaTest() {
             };
 
             // addToHistory를 통해 shapes 업데이트 (setShapes 중복 호출 제거)
-            const newShapes = [...shapes, newShape];
+            const currentShapes = shapesRef.current;
+            const newShapes = [...currentShapes, newShape];
             addToHistory(newShapes);
          }
       },
-      [shapes, addToHistory],
+      [addToHistory], // shapes 의존성 제거 완료
    );
 
    const { sendCanvasUpdate } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
@@ -179,7 +184,7 @@ export default function KonvaTest() {
       if (shapes.length > 0) {
          sendCanvasUpdate(shapes);
       }
-   }, [shapes, sendCanvasUpdate, setShapes, addToHistory]);
+   }, [shapes, sendCanvasUpdate]); // setShapes, addToHistory 제거
 
    useEffect(() => {
       if (tool === 'select' && selectedId && transformerRef.current) {
