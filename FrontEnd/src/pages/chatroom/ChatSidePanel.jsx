@@ -14,6 +14,7 @@ const ChatSidePanel = ({
 }) => {
   const navigate = useNavigate();
   const removeChat = useChatStore((s) => s.removeChat);
+  const storageImages = useChatStore((s) => s.storageImages);
   const ownerId = useMemo(
     () => participants.find((p) => p.isOwner)?.id,
     [participants],
@@ -22,7 +23,6 @@ const ChatSidePanel = ({
   const panelRef = useRef(null);
 
   const goStorage = () => navigate(`/chat/${projectId}/storage`);
-  const goSchedule = () => navigate(`/chat/${projectId}/daily`);
 
   // Context menu state for participant actions
   const [ctxMenu, setCtxMenu] = useState(null); // {x,y,user}
@@ -72,16 +72,30 @@ const ChatSidePanel = ({
           <div className="chatpanel__title">{title}</div>
         </div>
 
-        <button className="chatpanel__row" onClick={goStorage}>
-          <span className="chatpanel__icon">📦</span>
-          <span className="chatpanel__label">서랍</span>
-          <span className="chatpanel__chev">›</span>
-        </button>
-        <button className="chatpanel__row" onClick={goSchedule}>
-          <span className="chatpanel__icon">📅</span>
-          <span className="chatpanel__label">일정</span>
-          <span className="chatpanel__chev">›</span>
-        </button>
+        <div className="chatpanel__files">
+          <div className="chatpanel__files-head">
+            <div className="chatpanel__section-title">파일</div>
+            <button className="chatpanel__files-more" onClick={goStorage} aria-label="open storage">›</button>
+          </div>
+          <div className="chatpanel__thumbs">
+            {([...(storageImages || [])]
+              .filter((img) => Number(img.project_id) === Number(projectId))
+              .sort((a, b) => {
+                const ta = new Date(a.created_at || 0).getTime();
+                const tb = new Date(b.created_at || 0).getTime();
+                return tb - ta;
+              })
+              .slice(0, 4)).map((img) => (
+              <div key={img.id} className="chatpanel__thumb" onClick={goStorage}>
+                <img
+                  className="chatpanel__thumb-img"
+                  src={img.file_url || img.dataUrl}
+                  alt="thumb"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
 
         <div className="chatpanel__section">
           <div className="chatpanel__section-title">참여자</div>
@@ -94,7 +108,7 @@ const ChatSidePanel = ({
         </div>
 
         <button className="chatpanel__leave" onClick={handleLeave}>
-          나가기
+          채팅 나가기
         </button>
 
         {ctxMenu && (
