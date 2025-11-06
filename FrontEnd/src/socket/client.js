@@ -5,331 +5,339 @@ import { useUserStore } from '../store/userStore';
 let socket = null;
 let initialized = false;
 
-const RAW_BASE = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
+const RAW_BASE =
+   import.meta.env.VITE_SOCKET_URL ||
+   import.meta.env.VITE_API_BASE_URL ||
+   (typeof window !== 'undefined' ? window.location.origin : '');
 const SOCKET_URL = String(RAW_BASE || '').replace(/\/?api\/?$/i, '');
 
 export function initSocket(params = {}) {
-  // eslint-disable-next-line no-unused-vars
-  const { user_id, name } = params;
-  if (initialized && socket?.connected) return socket;
-  if (!socket) {
-    socket = io(SOCKET_URL, {
-      path: '/socket.io',
-      withCredentials: false,
-      transports: ['websocket'],  // polling 제거, websocket만 사용
-      reconnectionAttempts: 15,    // 재연결 시도 횟수 추가 증가
-      timeout: 45000,             // 타임아웃 45초로 증가
-      maxHttpBufferSize: 1e8,     // 100MB 버퍼 크기
-      reconnectionDelay: 1000,    // 재연결 대기 시간 감소 (빠른 재연결)
-      reconnectionDelayMax: 8000, // 최대 재연결 대기 시간
-      forceNew: false,            // 기존 연결 유지
-      forceJSONP: false,          // JSONP 비활성화
-      rememberUpgrade: true,      // 업그레이드 기억
-      upgrade: true,              // 업그레이드 허용
-      pingInterval: 25000,        // 25초마다 핑 전송
-      pingTimeout: 60000,         // 60초 핑 타임아웃
-    });
-  }
-  if (initialized) return socket;
+   // eslint-disable-next-line no-unused-vars
+   const { user_id, name } = params;
+   if (initialized && socket?.connected) return socket;
+   if (!socket) {
+      socket = io(SOCKET_URL, {
+         path: '/socket.io',
+         withCredentials: false,
+         transports: ['websocket'], // polling 제거, websocket만 사용
+         reconnectionAttempts: 15, // 재연결 시도 횟수 추가 증가
+         timeout: 45000, // 타임아웃 45초로 증가
+         maxHttpBufferSize: 1e8, // 100MB 버퍼 크기
+         reconnectionDelay: 1000, // 재연결 대기 시간 감소 (빠른 재연결)
+         reconnectionDelayMax: 8000, // 최대 재연결 대기 시간
+         forceNew: false, // 기존 연결 유지
+         forceJSONP: false, // JSONP 비활성화
+         rememberUpgrade: true, // 업그레이드 기억
+         upgrade: true, // 업그레이드 허용
+         pingInterval: 25000, // 25초마다 핑 전송
+         pingTimeout: 60000, // 60초 핑 타임아웃
+      });
+   }
+   if (initialized) return socket;
 
-  // Core listeners
-  socket.on('connect', () => {
-    console.log('✅ Socket connected:', socket.id);
-  });
+   // Core listeners
+   socket.on('connect', () => {
+      console.log('✅ Socket connected:', socket.id);
+   });
 
-  socket.on('disconnect', (reason) => {
-    console.warn('❌ Socket disconnected:', reason);
-    
-    // transport close: 네트워크 연결 끊김 (가장 흔한 경우)
-    if (reason === 'transport close') {
-      console.log('🔄 Network disconnected, attempting immediate reconnect...');
-      // 즉시 재연결 시도
-      setTimeout(() => {
-        if (socket && !socket.connected) {
-          socket.connect();
-        }
-      }, 500);
-    }
-    // io server disconnect: 서버가 강제로 연결을 끊은 경우
-    else if (reason === 'io server disconnect') {
-      console.log('🔄 Server forced disconnect, reconnecting...');
-      socket.connect();
-    }
-    // ping timeout: 핑 타임아웃
-    else if (reason === 'ping timeout') {
-      console.log('🔄 Ping timeout, reconnecting...');
-      socket.connect();
-    }
-  });
+   socket.on('disconnect', reason => {
+      console.warn('❌ Socket disconnected:', reason);
 
-  socket.on('connect_error', (error) => {
-    console.error('❌ Socket connection error:', error);
-  });
-
-  socket.on('reconnect', (attemptNumber) => {
-    console.log('🔄 Socket reconnected after', attemptNumber, 'attempts');
-  });
-
-  socket.on('reconnect_failed', () => {
-    console.error('❌ Socket reconnection failed');
-  });
-
-  // Legacy/project payload
-  socket.on('chat_message', (data) => {
-    if (!data) return;
-    const pid = Number(data?.room_id);
-    if (!pid) return;
-    const mid = data?.message_id ?? Date.now();
-    const normalized = {
-      message_id: mid,
-      project_id: pid,
-      sender_id: data.user_id,
-      content: data.content,
-      message_type: data.message_type,
-      canvas_id: data.canvas_id ?? null,
-      file_url: data.message_type === 'IMAGE' ? (data.file_url || data.content) : undefined,
-      created_at: data.timestamp,
-      updated_at: data.timestamp,
-    };
-    const st = useChatStore.getState();
-    st.ensureMessages(pid);
-    st.addMessage(pid, normalized);
-  });
-
-  // Canvas 관련 웹소켓 이벤트 (백엔드와 동기화)
-  socket.on('canvas_update', (data) => {
-    console.log('🎨 캔버스 업데이트 수신:', data);
-    // 캔버스 컴포넌트에서 처리할 이벤트
-  });
-
-  socket.on('canvas_draw', (data) => {
-    console.log('✏️ 캔버스 그리기 수신:', data);
-    // 실시간 그리기 데이터 처리
-  });
-
-  socket.on('layer_update', (data) => {
-    console.log('📚 레이어 업데이트 수신:', data);
-    // 레이어 표시/숨김 등 처리
-  });
-
-  socket.on('object_created', (data) => {
-    console.log('🔷 객체 생성 수신:', data);
-    // 새로운 객체 추가 처리
-  });
-
-  socket.on('object_updated', (data) => {
-    console.log('🔷 객체 수정 수신:', data);
-    // 객체 수정 처리
-  });
-
-  socket.on('object_deleted', (data) => {
-    console.log('🗑️ 객체 삭제 수신:', data);
-    // 객체 삭제 처리
-  });
-
-  socket.on('canvas_erase', (data) => {
-    console.log('🗑️ 캔버스 지우기 수신:', data);
-    // 캔버스 지우기 데이터 처리
-  });
-
-  // Unified typed payloads (DM 포함)
-  socket.on('message', (payload) => {
-    try {
-      if (!payload || typeof payload !== 'object') return;
-      const type = payload.type;
-      if (type === 'connection_established' || type === 'image_processing') return;
-      if (type === 'error') {
-        console.error('[socket error]', payload.message);
-        return;
+      // transport close: 네트워크 연결 끊김 (가장 흔한 경우)
+      if (reason === 'transport close') {
+         console.log('🔄 Network disconnected, attempting immediate reconnect...');
+         // 즉시 재연결 시도
+         setTimeout(() => {
+            if (socket && !socket.connected) {
+               socket.connect();
+            }
+         }, 500);
       }
-      // DM join ack: ensure DM chat exists with server-provided room string
-      if (type === 'joined_direct_chat') {
-        const room = payload.room || payload.room_id;
-        if (!room) return;
-        const isDM = typeof room === 'string' && String(room).startsWith('direct_');
-        if (!isDM) return;
-        const st = useChatStore.getState();
-        const me = useUserStore.getState().me;
-        const myId = Number(me?.user_id);
-        const otherId = Number(payload.friend_id);
-        const profiles = useUserStore.getState().profiles;
-        const friends = useUserStore.getState().friends;
-        const resolve = (uid) => profiles?.[uid] || friends?.find?.((f) => Number(f.user_id) === uid) || {};
-        const mePart = me ? { user_id: myId, id: myId, name: me.name, nickname: me.nickname, profile_image: me.profile_image } : { user_id: myId, id: myId };
-        const otherP = resolve(otherId);
-        const otherPart = {
-          user_id: otherId,
-          id: otherId,
-          name: otherP?.name,
-          nickname: otherP?.nickname ?? otherP?.name,
-          profile_image: otherP?.profile_image ?? otherP?.avatarUrl ?? '',
-        };
-        const participants = [mePart, otherPart].filter(Boolean);
-        const name = otherPart.nickname || otherPart.name || `DM ${otherId}`;
-        const dmId = String(room);
-        const ensured = st.ensureDMChat(name, dmId, participants);
-        if (ensured?.id) {
-          useChatStore.getState().setChatParticipants?.(ensured.id, participants);
-        }
-        st.ensureMessages(dmId);
-        return;
+      // io server disconnect: 서버가 강제로 연결을 끊은 경우
+      else if (reason === 'io server disconnect') {
+         console.log('🔄 Server forced disconnect, reconnecting...');
+         socket.connect();
       }
-
-      // Presence events: user_joined/user_left → append as SYSTEM message
-      if (type === 'user_joined' || type === 'user_left') {
-        const room = payload.room || payload.room_id;
-        if (!room) return;
-        const isDM = typeof room === 'string' && String(room).startsWith('direct_');
-        const st = useChatStore.getState();
-        const sysMsg = {
-          message_id: Date.now(),
-          project_id: isDM ? String(room) : Number(room),
-          sender_id: null,
-          content: payload.message || (type === 'user_joined' ? '사용자가 입장했습니다.' : '사용자가 퇴장했습니다.'),
-          message_type: 'SYSTEM',
-          canvas_id: null,
-          created_at: payload.timestamp,
-          updated_at: payload.timestamp,
-        };
-        if (isDM) {
-          st.ensureMessages(String(room));
-          st.addMessage(String(room), sysMsg);
-        } else {
-          const pid = Number(room);
-          st.ensureMessages(pid);
-          st.addMessage(pid, sysMsg);
-        }
-        return;
+      // ping timeout: 핑 타임아웃
+      else if (reason === 'ping timeout') {
+         console.log('🔄 Ping timeout, reconnecting...');
+         socket.connect();
       }
-      if (type !== 'message') return;
+   });
 
-      const room = payload.room || payload.room_id;
-      const isDM = typeof room === 'string' && String(room).startsWith('direct_');
-      const st = useChatStore.getState();
+   socket.on('connect_error', error => {
+      console.error('❌ Socket connection error:', error);
+   });
 
+   socket.on('reconnect', attemptNumber => {
+      console.log('🔄 Socket reconnected after', attemptNumber, 'attempts');
+   });
+
+   socket.on('reconnect_failed', () => {
+      console.error('❌ Socket reconnection failed');
+   });
+
+   // Legacy/project payload
+   socket.on('chat_message', data => {
+      if (!data) return;
+      const pid = Number(data?.room_id);
+      if (!pid) return;
+      const mid = data?.message_id ?? Date.now();
       const normalized = {
-        message_id: payload?.message_id ?? Date.now(),
-        project_id: isDM ? String(room) : Number(room),
-        sender_id: payload.user_id,
-        content: payload.content,
-        message_type: payload.message_type,
-        canvas_id: payload.canvas_id ?? null,
-        file_url: payload.message_type === 'IMAGE' ? (payload.file_url || payload.content) : undefined,
-        created_at: payload.timestamp,
-        updated_at: payload.timestamp,
+         message_id: mid,
+         project_id: pid,
+         sender_id: data.user_id,
+         content: data.content,
+         message_type: data.message_type,
+         canvas_id: data.canvas_id ?? null,
+         file_url: data.message_type === 'IMAGE' ? data.file_url || data.content : undefined,
+         created_at: data.timestamp,
+         updated_at: data.timestamp,
       };
+      const st = useChatStore.getState();
+      st.ensureMessages(pid);
+      st.addMessage(pid, normalized);
+   });
 
-      if (isDM) {
-        // Ensure DM chat exists with participants
-        const me = useUserStore.getState().me;
-        const myId = Number(me?.user_id);
-        const otherId = Number(payload.user_id) === myId ? Number(payload.receiver_id) : Number(payload.user_id);
-        const profiles = useUserStore.getState().profiles;
-        const friends = useUserStore.getState().friends;
-        const resolve = (uid) => profiles?.[uid] || friends?.find?.((f) => Number(f.user_id) === uid) || {};
-        const mePart = me ? { user_id: myId, id: myId, name: me.name, nickname: me.nickname, profile_image: me.profile_image } : { user_id: myId, id: myId };
-        const otherP = resolve(otherId);
-        const otherPart = {
-          user_id: otherId,
-          id: otherId,
-          name: otherP?.name,
-          nickname: otherP?.nickname ?? otherP?.name,
-          profile_image: otherP?.profile_image ?? otherP?.avatarUrl ?? '',
-        };
-        const participants = [mePart, otherPart].filter(Boolean);
-        const name = otherPart.nickname || otherPart.name || `DM ${otherId}`;
-        const dmId = String(room);
-        const ensure = st.ensureDMChat(name, dmId, participants);
-        if (ensure?.id) {
-          useChatStore.getState().setChatParticipants?.(ensure.id, participants);
-        }
-        st.ensureMessages(dmId);
-        st.addMessage(dmId, normalized);
-      } else {
-        const pid = Number(room);
-        st.ensureMessages(pid);
-        st.addMessage(pid, normalized);
+   // Canvas 관련 웹소켓 이벤트 (백엔드와 동기화)
+   socket.on('canvas_update', data => {
+      console.log('🎨 캔버스 업데이트 수신:', data);
+      // 캔버스 컴포넌트에서 처리할 이벤트
+   });
+
+   socket.on('canvas_draw', data => {
+      console.log('✏️ 캔버스 그리기 수신:', data);
+      // 실시간 그리기 데이터 처리
+   });
+
+   socket.on('layer_update', data => {
+      console.log('📚 레이어 업데이트 수신:', data);
+      // 레이어 표시/숨김 등 처리
+   });
+
+   socket.on('object_created', data => {
+      console.log('🔷 객체 생성 수신:', data);
+      // 새로운 객체 추가 처리
+   });
+
+   socket.on('object_updated', data => {
+      console.log('🔷 객체 수정 수신:', data);
+      // 객체 수정 처리
+   });
+
+   socket.on('object_deleted', data => {
+      console.log('🗑️ 객체 삭제 수신:', data);
+      // 객체 삭제 처리
+   });
+
+   socket.on('canvas_erase', data => {
+      console.log('🗑️ 캔버스 지우기 수신:', data);
+      // 캔버스 지우기 데이터 처리
+   });
+
+   // Unified typed payloads (DM 포함)
+   socket.on('message', payload => {
+      try {
+         if (!payload || typeof payload !== 'object') return;
+         const type = payload.type;
+         if (type === 'connection_established' || type === 'image_processing') return;
+         if (type === 'error') {
+            console.error('[socket error]', payload.message);
+            return;
+         }
+         // DM join ack: ensure DM chat exists with server-provided room string
+         if (type === 'joined_direct_chat') {
+            const room = payload.room || payload.room_id;
+            if (!room) return;
+            const isDM = typeof room === 'string' && String(room).startsWith('direct_');
+            if (!isDM) return;
+            const st = useChatStore.getState();
+            const me = useUserStore.getState().me;
+            const myId = Number(me?.user_id);
+            const otherId = Number(payload.friend_id);
+            const profiles = useUserStore.getState().profiles;
+            const friends = useUserStore.getState().friends;
+            const resolve = uid => profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || {};
+            const mePart = me
+               ? { user_id: myId, id: myId, name: me.name, nickname: me.nickname, profile_image: me.profile_image }
+               : { user_id: myId, id: myId };
+            const otherP = resolve(otherId);
+            const otherPart = {
+               user_id: otherId,
+               id: otherId,
+               name: otherP?.name,
+               nickname: otherP?.nickname ?? otherP?.name,
+               profile_image: otherP?.profile_image ?? otherP?.avatarUrl ?? '',
+            };
+            const participants = [mePart, otherPart].filter(Boolean);
+            const name = otherPart.nickname || otherPart.name || `DM ${otherId}`;
+            const dmId = String(room);
+            const ensured = st.ensureDMChat(name, dmId, participants);
+            if (ensured?.id) {
+               useChatStore.getState().setChatParticipants?.(ensured.id, participants);
+            }
+            st.ensureMessages(dmId);
+            return;
+         }
+
+         // Presence events: user_joined/user_left → append as SYSTEM message
+         if (type === 'user_joined' || type === 'user_left') {
+            const room = payload.room || payload.room_id;
+            if (!room) return;
+            const isDM = typeof room === 'string' && String(room).startsWith('direct_');
+            const st = useChatStore.getState();
+            const sysMsg = {
+               message_id: Date.now(),
+               project_id: isDM ? String(room) : Number(room),
+               sender_id: null,
+               content:
+                  payload.message || (type === 'user_joined' ? '사용자가 입장했습니다.' : '사용자가 퇴장했습니다.'),
+               message_type: 'SYSTEM',
+               canvas_id: null,
+               created_at: payload.timestamp,
+               updated_at: payload.timestamp,
+            };
+            if (isDM) {
+               st.ensureMessages(String(room));
+               st.addMessage(String(room), sysMsg);
+            } else {
+               const pid = Number(room);
+               st.ensureMessages(pid);
+               st.addMessage(pid, sysMsg);
+            }
+            return;
+         }
+         if (type !== 'message') return;
+
+         const room = payload.room || payload.room_id;
+         const isDM = typeof room === 'string' && String(room).startsWith('direct_');
+         const st = useChatStore.getState();
+
+         const normalized = {
+            message_id: payload?.message_id ?? Date.now(),
+            project_id: isDM ? String(room) : Number(room),
+            sender_id: payload.user_id,
+            content: payload.content,
+            message_type: payload.message_type,
+            canvas_id: payload.canvas_id ?? null,
+            file_url: payload.message_type === 'IMAGE' ? payload.file_url || payload.content : undefined,
+            created_at: payload.timestamp,
+            updated_at: payload.timestamp,
+         };
+
+         if (isDM) {
+            // Ensure DM chat exists with participants
+            const me = useUserStore.getState().me;
+            const myId = Number(me?.user_id);
+            const otherId = Number(payload.user_id) === myId ? Number(payload.receiver_id) : Number(payload.user_id);
+            const profiles = useUserStore.getState().profiles;
+            const friends = useUserStore.getState().friends;
+            const resolve = uid => profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || {};
+            const mePart = me
+               ? { user_id: myId, id: myId, name: me.name, nickname: me.nickname, profile_image: me.profile_image }
+               : { user_id: myId, id: myId };
+            const otherP = resolve(otherId);
+            const otherPart = {
+               user_id: otherId,
+               id: otherId,
+               name: otherP?.name,
+               nickname: otherP?.nickname ?? otherP?.name,
+               profile_image: otherP?.profile_image ?? otherP?.avatarUrl ?? '',
+            };
+            const participants = [mePart, otherPart].filter(Boolean);
+            const name = otherPart.nickname || otherPart.name || `DM ${otherId}`;
+            const dmId = String(room);
+            const ensure = st.ensureDMChat(name, dmId, participants);
+            if (ensure?.id) {
+               useChatStore.getState().setChatParticipants?.(ensure.id, participants);
+            }
+            st.ensureMessages(dmId);
+            st.addMessage(dmId, normalized);
+         } else {
+            const pid = Number(room);
+            st.ensureMessages(pid);
+            st.addMessage(pid, normalized);
+         }
+      } catch (e) {
+         console.error('[message handler error]', e);
       }
-    } catch (e) {
-      console.error('[message handler error]', e);
-    }
-  });
+   });
 
-  socket.on('image_error', (err) => console.error('Image error:', err?.message || err));
-  socket.on('error', (err) => console.error('[socket error]', err));
+   socket.on('image_error', err => console.error('Image error:', err?.message || err));
+   socket.on('error', err => console.error('[socket error]', err));
 
-  initialized = true;
-  return socket;
+   initialized = true;
+   return socket;
 }
 
 // Canvas 관련 웹소켓 발신 함수 (백엔드와 동기화)
 export function emitCanvasDraw(room, canvasData) {
-  if (!socket?.connected) {
-    console.warn('Socket not connected for canvas draw');
-    return;
-  }
-  socket.emit('canvas_draw', {
-    room,
-    canvas_data: canvasData
-  });
+   if (!socket?.connected) {
+      console.warn('Socket not connected for canvas draw');
+      return;
+   }
+   socket.emit('canvas_draw', {
+      room,
+      canvas_data: canvasData,
+   });
 }
 
 export function emitLayerUpdate(room, layerData) {
-  if (!socket?.connected) {
-    console.warn('Socket not connected for layer update');
-    return;
-  }
-  socket.emit('layer_update', {
-    room,
-    layer_data: layerData
-  });
+   if (!socket?.connected) {
+      console.warn('Socket not connected for layer update');
+      return;
+   }
+   socket.emit('layer_update', {
+      room,
+      layer_data: layerData,
+   });
 }
 
 export function emitObjectCreate(room, objectData) {
-  if (!socket?.connected) {
-    console.warn('Socket not connected for object create');
-    return;
-  }
-  socket.emit('object_create', {
-    room,
-    object_data: objectData
-  });
+   if (!socket?.connected) {
+      console.warn('Socket not connected for object create');
+      return;
+   }
+   socket.emit('object_create', {
+      room,
+      object_data: objectData,
+   });
 }
 
 export function emitObjectUpdate(room, objectId, objectData) {
-  if (!socket?.connected) {
-    console.warn('Socket not connected for object update');
-    return;
-  }
-  socket.emit('object_update', {
-    room,
-    object_id: objectId,
-    object_data: objectData
-  });
+   if (!socket?.connected) {
+      console.warn('Socket not connected for object update');
+      return;
+   }
+   socket.emit('object_update', {
+      room,
+      object_id: objectId,
+      object_data: objectData,
+   });
 }
 
 export function emitObjectDelete(room, objectId) {
-  if (!socket?.connected) {
-    console.warn('Socket not connected for object delete');
-    return;
-  }
-  socket.emit('object_delete', {
-    room,
-    object_id: objectId
-  });
+   if (!socket?.connected) {
+      console.warn('Socket not connected for object delete');
+      return;
+   }
+   socket.emit('object_delete', {
+      room,
+      object_id: objectId,
+   });
 }
 
 export function emitCanvasErase(room, eraseData) {
-  if (!socket?.connected) {
-    console.warn('Socket not connected for canvas erase');
-    return;
-  }
-  socket.emit('canvas_erase', {
-    room,
-    erase_data: eraseData
-  });
+   if (!socket?.connected) {
+      console.warn('Socket not connected for canvas erase');
+      return;
+   }
+   socket.emit('canvas_erase', {
+      room,
+      erase_data: eraseData,
+   });
 }
 
 export function getSocket() {
-  return socket;
+   return socket;
 }
