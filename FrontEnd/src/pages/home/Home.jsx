@@ -15,6 +15,7 @@ import FileIcon from "../../assets/file.png";
 import FriendPage from "../friend/FriendPage";
 import PlanPage from "../daily/PlanPage";
 import StoragePage from "../storage/StoragePage";
+import { listMyChats } from "../../apis/chatApi";
 
 export default function Home() {
   const { projectId } = useParams();
@@ -23,7 +24,6 @@ export default function Home() {
   const [open, setOpen] = useState(true);
   const SIDE_NAVBAR_HEIGHT = 60; // sidebar bottom navbar height (px)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const setLoginModalOpen = useAuthStore((s) => s.setLoginModalOpen);
 
   const chats = useChatStore((s) => s.chats) || [];
   const [q, setQ] = useState("");
@@ -46,12 +46,30 @@ export default function Home() {
   const sortByLast = (arr) => [...arr].sort((a, b) => (b?.lastTs || 0) - (a?.lastTs || 0));
   const projects = sortByLast(chats.filter((c) => c.type === "project" && match(c)));
   const dms = sortByLast(chats.filter((c) => c.type === "dm" && match(c)));
-  const invites = [];
 
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
   const addProjectChat = useChatStore((s) => s.addProjectChat);
   const setChatParticipants = useChatStore((s) => s.setChatParticipants);
+  const hydrateProjects = useChatStore((s) => s.hydrateProjects);
+  const meId = useUserStore((s) => s.me?.user_id);
+
+  // 백엔드에서 채팅방 목록 가져오기
+  useEffect(() => {
+    if (isAuthenticated && meId) {
+      const fetchChats = async () => {
+        try {
+          const res = await listMyChats(meId);
+          if (res) {
+            hydrateProjects(res);
+          }
+        } catch (error) {
+          console.error('채팅방 목록을 불러오는데 실패했습니다:', error);
+        }
+      };
+      fetchChats();
+    }
+  }, [isAuthenticated, meId, hydrateProjects]);
 
   const handleCreateProject = useCallback(async (payload) => {
     try {
@@ -116,7 +134,6 @@ export default function Home() {
             fontSize: 22,
             cursor: "pointer",
             marginBottom: 12,
-            marginLeft: 12,
           }}
         >
           ≡
@@ -151,45 +168,7 @@ export default function Home() {
                   </div>
                 </>
               ) : (
-                <>
-                  <div style={{ fontWeight: 800, fontSize: 14, margin: "10px 8px 6px" }}>
-                    채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>{projects.length}</span>
-                  </div>
-                  {projects.length === 0 ? (
-                    <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>채팅이 없습니다</div>
-                  ) : (
-                    <ChatList items={projects} />
-                  )}
-
-                  <div style={{ fontWeight: 800, fontSize: 14, margin: "14px 8px 6px" }}>
-                    초대 받은 채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>{invites.length}</span>
-                  </div>
-                  {invites.length === 0 ? (
-                    <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>초대가 없습니다</div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column" }}>
-                      {invites.map((iv) => (
-                        <div key={iv.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px" }}>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontWeight: 700 }}>{iv.name}</div>
-                            <div style={{ color: "#6b7280", fontSize: 12 }}>{iv.message || "채팅에 초대되었습니다."}</div>
-                          </div>
-                          <button aria-label="accept" title="수락" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#2563eb", fontSize: 18 }}>✓</button>
-                          <button aria-label="decline" title="거절" style={{ border: 0, background: "transparent", cursor: "pointer", color: "#6b7280", fontSize: 18 }}>✕</button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div style={{ fontWeight: 800, fontSize: 14, margin: "14px 8px 6px" }}>
-                    DM <span style={{ color: "#6b7280", fontWeight: 600 }}>{dms.length}</span>
-                  </div>
-                  {dms.length === 0 ? (
-                    <div style={{ padding: "8px 12px", color: "#777" }}>채팅이 없습니다</div>
-                  ) : (
-                    <ChatList items={dms} />
-                  )}
-                </>
+                <ChatList items={[...projects, ...dms]} />
               )}
             </div>
             {isAuthenticated && (
@@ -272,7 +251,6 @@ export default function Home() {
 
       <main style={{ flex: 1, position: "relative", overflow: "auto" }}>
         {(() => {
-          const { projectId } = useParams();
           const path = location.pathname || "/";
           if (projectId) return <ChatRoom />;
           if (path.startsWith("/friend")) return <FriendPage />;

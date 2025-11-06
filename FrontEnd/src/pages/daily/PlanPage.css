@@ -2,18 +2,29 @@
   max-width: 1280px;
   margin: 0 auto;
   padding: 16px;
+  /* make parent a grid to align tab with calendar column */
+  display: grid;
+  grid-template-columns: 7fr 3fr; /* widen calendar, narrow list */
+  column-gap: 24px;
 }
 .plan-page__grid {
-  display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: 24px;
+  /* let children participate in parent grid without extra wrapper */
+  display: contents;
 }
 .plan-page__left {
   border-right: 1px solid #eee;
   padding-right: 10px;
+  grid-column: 1;
 }
 .plan-page__right {
   padding-left: 10px;
+  grid-column: 2;
+}
+
+/* center tabs relative to calendar column (left column) */
+.plan-tab {
+  grid-column: 1;
+  justify-content: center;
 }
 
 /* react-calendar 바지/범위 표시 */
@@ -70,6 +81,14 @@
   min-height: 96px;
   background: #fff;
 }
+.react-calendar__month-view__days__day abbr {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-weight: 500;
+  color: inherit;
+  font-size: 13px;
+}
 .react-calendar__tile:enabled:hover {
   background: #fafbff;
 }
@@ -77,28 +96,13 @@
   background: #fafcff;
 }
 .react-calendar__tile--active {
-  outline: 2px solid rgba(78,122,254,0.25);
+  /* outline: 2px solid rgba(78,122,254,0.25); */
   background: #f4f7ff;
 }
-
-/* 날짜 우측 상단 갯수 배지 - 둥근 알약 형태 */
-.cal-badge {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  background: #eaf1ff;
-  color: #3b59ff;
-  border: 1px solid #d5e2ff;
-  border-radius: 999px;
-  padding: 0 6px;
-  font-size: 10px;
-  line-height: 18px;
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
+.react-calendar__month-view__days__day--neighboringMonth {
+  color: #a5acb8;
 }
+
 
 /* 기간 하이라이트 - 날짜 숫자 아래 얇은 형광펜 바 */
 .cal-range::after {
@@ -107,7 +111,7 @@
   left: 6px;
   right: 6px;
   bottom: 8px;
-  height: 6px;
+  height: 12px;
   background: rgba(65, 132, 247, 0.3);
   border-radius: 3px;
 }
@@ -143,13 +147,19 @@
   left: 6px;
   right: 6px;
   bottom: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  height: 50px;
+  z-index: 1;
 }
 .cal-band {
-  height: 6px;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 12px;
   border-radius: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  overflow: hidden;
 }
 .cal-band--start {
   border-top-left-radius: 12px;
@@ -158,6 +168,31 @@
 .cal-band--end {
   border-top-right-radius: 12px;
   border-bottom-right-radius: 12px;
+}
+.cal-band--no-left {
+  margin-left: -8px;
+}
+.cal-band--no-right {
+  margin-right: -8px;
+}
+
+.cal-band__label {
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-more {
+  position: absolute;
+  bottom: -7px;
+  left: 0px;
+  font-size: 10px;
+  color: #9aa0a6;
+  z-index: 2;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .cal-pills {
@@ -182,8 +217,4 @@
   font-size: 12px;
   background: #eef2ff;
   color: #374151;
-}
-.cal-more {
-  color: #9aa0a6;
-  font-size: 12px;
 }

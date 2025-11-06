@@ -10,20 +10,19 @@ const formatRange = (start, end, time) => {
 const DailyPlan = ({ plan, onClick = () => {} }) => {
   if (!plan) return null;
   const { name, start, end, time } = plan;
+  const color = plan?.color || "#111";
   return (
     <div
       className="daily-plan"
       onClick={() => onClick(plan)}
       role="button"
-      style={{ cursor: "pointer" }}
+      style={{ cursor: "pointer", "--plan-color": color }}
     >
+      <div className="daily-plan__colorbar" aria-hidden="true" />
       <div className="daily-plan__main">
         <div className="daily-plan__title">{name}</div>
         <div className="daily-plan__date">{formatRange(start, end, time)}</div>
       </div>
-      <button className="daily-plan__menu" title="메뉴">
-        ⋮
-      </button>
     </div>
   );
 };

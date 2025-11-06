@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva';
 import testImgUrl from '../../assets/7.5M.jpg';
@@ -10,48 +10,17 @@ import DrawingToolbar from './DrawingToolbar.jsx';
 import CommentPanel from './CommentPanel.jsx';
 import InlineCommentInput from './InlineCommentInput.jsx';
 import useDrawingStore from '../../store/drawingStore.js';
-
-function useContainerSize() {
-   const containerRef = useRef(null);
-   const [size, setSize] = useState({ width: 800, height: 600 });
-
-   useEffect(() => {
-      function handleResize() {
-         if (!containerRef.current) return;
-         const { clientWidth, clientHeight } = containerRef.current;
-         setSize({ width: clientWidth || 800, height: clientHeight || 600 });
-      }
-      handleResize();
-      window.addEventListener('resize', handleResize);
-      return () => window.removeEventListener('resize', handleResize);
-   }, []);
-
-   return { containerRef, ...size };
-}
-
-function useHTMLImage(src) {
-   const [img, setImg] = useState(null);
-   useEffect(() => {
-      const image = new window.Image();
-      image.crossOrigin = 'anonymous';
-      image.src = src;
-      image.onload = () => setImg(image);
-      return () => setImg(null);
-   }, [src]);
-   return img;
-}
-
-function normalizeRect(r) {
-   const x = r.width < 0 ? r.x + r.width : r.x;
-   const y = r.height < 0 ? r.y + r.height : r.y;
-   const width = r.width;
-   const height = r.height;
-   return { x, y, width, height };
-}
+import { useUserStore } from '../../store/userStore';
+import { useCanvasSocket } from '../../hooks/useCanvasSocket';
+import { useContainerSize } from '../../hooks/useContainerSize';
+import { useHTMLImage } from '../../hooks/useHTMLImage';
+import { useCanvasData } from '../../hooks/useCanvasData';
+import { normalizeRect } from '../../utils/canvasUtils';
 
 export default function KonvaTest() {
    const { canvasId } = useParams();
-   const API_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || 'https://dev.ssafy-playcon.co.kr/';
+   const { me } = useUserStore();
+   const myUserId = me?.user_id || 1;
    const { containerRef, width, height } = useContainerSize();
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
    const imageUrl = canvasImageUrl || testImgUrl;
@@ -125,108 +94,58 @@ export default function KonvaTest() {
       return Math.max(1, Math.min(maxScaleW, maxScaleH));
    }, [image, baseDisplayW, baseDisplayH]);
 
-   // Load canvas data (layers + objects) from backend when canvasId is present
-   useEffect(() => {
-      const idNum = Number(canvasId);
-      if (!Number.isFinite(idNum)) return;
+   // 캔버스 데이터 로드
+   useCanvasData(canvasId, setShapes, addToHistory, setTool);
 
-      const base = API_URL.endsWith('/') ? API_URL : API_URL + '/';
-      const allUrl = `${base}canvas/${idNum}/all`;
-
-      (async () => {
-         try {
-            const res = await fetch(allUrl, { method: 'GET', credentials: 'include' });
-            if (!res.ok) {
-               console.warn('[canvas all http error]', res.status);
-               return;
+   // WebSocket 연결 및 실시간 그리기
+   const handleCanvasUpdate = useCallback((data) => {
+      console.log('🎨 캔버스 업데이트 수신:', data);
+      
+      // 수신된 개별 객체를 shapes 배열에 추가
+      if (data && data.object_type) {
+         // points 배열 형식 변환 확인
+         let processedPoints = [];
+         if (Array.isArray(data.points)) {
+            // 만약 [{x, y}, {x, y}] 형식이면 [x, y, x, y]로 변환
+            if (data.points.length > 0 && typeof data.points[0] === 'object') {
+               processedPoints = data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)]);
+            } else {
+               // 이미 [x, y, x, y] 형식이면 그대로 사용
+               processedPoints = data.points.map(Number);
             }
-            const data = await res.json();
-            // 1) background image by media_id if not set
-            if (!useDrawingStore.getState().canvasImageUrl && Number.isFinite(Number(data?.media_id))) {
-               try {
-                  const mediaUrl = `${base}canvas/media/${Number(data.media_id)}`;
-                  const mRes = await fetch(mediaUrl, { method: 'GET', credentials: 'include' });
-                  if (mRes.ok) {
-                     const m = await mRes.json();
-                     const fileUrl = m?.file_url || m?.media_file?.file_url || m?.media?.file_url;
-                     if (fileUrl) useDrawingStore.getState().setCanvasImageUrl(fileUrl);
-                  }
-               } catch (e) {
-                  console.warn('[canvas media fetch error]', e);
-               }
-            }
-
-            // 2) map layer objects -> shapes
-            const toPoints = pts => {
-               if (!Array.isArray(pts)) return [];
-               const arr = [];
-               for (const p of pts) {
-                  const x = Number(p?.x);
-                  const y = Number(p?.y);
-                  if (Number.isFinite(x) && Number.isFinite(y)) {
-                     arr.push(x, y);
-                  }
-               }
-               return arr;
-            };
-
-            const shapesFromLayers = [];
-            const layers = Array.isArray(data?.layers) ? data.layers : [];
-            for (const layer of layers) {
-               const objs = Array.isArray(layer?.objects) ? layer.objects : [];
-               // sort by z_index asc
-               objs.sort((a, b) => Number(a?.z_index || 0) - Number(b?.z_index || 0));
-               for (const obj of objs) {
-                  const type = String(obj?.object_type || '').toUpperCase();
-                  const stroke = obj?.stroke || '#ff0000';
-                  const strokeWidth = 4;
-                  if (type === 'LINE' || type === 'PEN') {
-                     shapesFromLayers.push({
-                        id: `line_${obj.canvas_layer_object_id}`,
-                        type: 'line',
-                        tool: 'pen',
-                        points: Array.isArray(obj?.points) ? toPoints(obj.points) : [],
-                        stroke,
-                        strokeWidth,
-                        tension: 0,
-                        lineCap: 'round',
-                        lineJoin: 'round',
-                        globalCompositeOperation: 'source-over',
-                     });
-                  } else if (type === 'RECTANGLE') {
-                     shapesFromLayers.push({
-                        id: `rect_${obj.canvas_layer_object_id}`,
-                        type: 'rect',
-                        x: Number(obj?.x) || 0,
-                        y: Number(obj?.y) || 0,
-                        width: Number(obj?.width) || 0,
-                        height: Number(obj?.height) || 0,
-                        stroke,
-                        strokeWidth,
-                     });
-                  } else if (type === 'CIRCLE') {
-                     shapesFromLayers.push({
-                        id: `circle_${obj.canvas_layer_object_id}`,
-                        type: 'circle',
-                        x: Number(obj?.x) || 0,
-                        y: Number(obj?.y) || 0,
-                        radius: Number(obj?.radius) || 0,
-                        stroke,
-                        strokeWidth,
-                     });
-                  }
-               }
-            }
-
-            // set into store
-            setShapes(shapesFromLayers);
-            addToHistory(shapesFromLayers);
-            setTool('select');
-         } catch (e) {
-            console.warn('[canvas all fetch error]', e);
          }
-      })();
-   }, [canvasId, API_URL, addToHistory, setShapes, setTool]);
+         
+         const newShape = {
+            id: `${data.object_type.toLowerCase()}_${data.user_id}_${Date.now()}`,
+            type: data.object_type.toLowerCase(),
+            x: data.x || 0,
+            y: data.y || 0,
+            points: processedPoints, // 변환된 points 배열 사용
+            stroke: data.stroke || '#ff0000',
+            strokeWidth: 4,
+            radius: data.radius || 0,
+            width: data.width || 0,
+            height: data.height || 0,
+            tension: 0,
+            lineCap: 'round',
+            lineJoin: 'round',
+            globalCompositeOperation: 'source-over',
+         };
+         
+         console.log('🎨 생성된 shape:', newShape);
+         setShapes(prev => [...prev, newShape]);
+         addToHistory(prev => [...prev, newShape]);
+      }
+   }, [setShapes, addToHistory]);
+
+   const { sendCanvasUpdate } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate);
+
+   // shapes가 변경될 때마다 실시간 전송
+   useEffect(() => {
+      if (shapes.length > 0) {
+         sendCanvasUpdate(shapes);
+      }
+   }, [shapes, sendCanvasUpdate, setShapes, addToHistory]);
 
    useEffect(() => {
       if (tool === 'select' && selectedId && transformerRef.current) {
@@ -552,7 +471,7 @@ export default function KonvaTest() {
                      />
                   )}
 
-                  {shapes.map(s => {
+                  {(Array.isArray(shapes) ? shapes : []).map(s => {
                      const isSelected = s.id === selectedId;
                      if (s.type === 'line') {
                         return (

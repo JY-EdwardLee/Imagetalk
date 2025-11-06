@@ -8,7 +8,9 @@ let initialized = false;
 const RAW_BASE = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
 const SOCKET_URL = String(RAW_BASE || '').replace(/\/?api\/?$/i, '');
 
-export function initSocket({ user_id, name }) {
+export function initSocket(params = {}) {
+  // eslint-disable-next-line no-unused-vars
+  const { user_id, name } = params;
   if (initialized && socket?.connected) return socket;
   if (!socket) {
     socket = io(SOCKET_URL, {
@@ -46,6 +48,37 @@ export function initSocket({ user_id, name }) {
     const st = useChatStore.getState();
     st.ensureMessages(pid);
     st.addMessage(pid, normalized);
+  });
+
+  // Canvas 관련 웹소켓 이벤트 (백엔드와 동기화)
+  socket.on('canvas_update', (data) => {
+    console.log('🎨 캔버스 업데이트 수신:', data);
+    // 캔버스 컴포넌트에서 처리할 이벤트
+  });
+
+  socket.on('canvas_draw', (data) => {
+    console.log('✏️ 캔버스 그리기 수신:', data);
+    // 실시간 그리기 데이터 처리
+  });
+
+  socket.on('layer_update', (data) => {
+    console.log('📚 레이어 업데이트 수신:', data);
+    // 레이어 표시/숨김 등 처리
+  });
+
+  socket.on('object_created', (data) => {
+    console.log('🔷 객체 생성 수신:', data);
+    // 새로운 객체 추가 처리
+  });
+
+  socket.on('object_updated', (data) => {
+    console.log('🔷 객체 수정 수신:', data);
+    // 객체 수정 처리
+  });
+
+  socket.on('object_deleted', (data) => {
+    console.log('🗑️ 객체 삭제 수신:', data);
+    // 객체 삭제 처리
   });
 
   // Unified typed payloads (DM 포함)
@@ -176,6 +209,63 @@ export function initSocket({ user_id, name }) {
 
   initialized = true;
   return socket;
+}
+
+// Canvas 관련 웹소켓 발신 함수 (백엔드와 동기화)
+export function emitCanvasDraw(room, canvasData) {
+  if (!socket?.connected) {
+    console.warn('Socket not connected for canvas draw');
+    return;
+  }
+  socket.emit('canvas_draw', {
+    room,
+    canvas_data: canvasData
+  });
+}
+
+export function emitLayerUpdate(room, layerData) {
+  if (!socket?.connected) {
+    console.warn('Socket not connected for layer update');
+    return;
+  }
+  socket.emit('layer_update', {
+    room,
+    layer_data: layerData
+  });
+}
+
+export function emitObjectCreate(room, objectData) {
+  if (!socket?.connected) {
+    console.warn('Socket not connected for object create');
+    return;
+  }
+  socket.emit('object_create', {
+    room,
+    object_data: objectData
+  });
+}
+
+export function emitObjectUpdate(room, objectId, objectData) {
+  if (!socket?.connected) {
+    console.warn('Socket not connected for object update');
+    return;
+  }
+  socket.emit('object_update', {
+    room,
+    object_id: objectId,
+    object_data: objectData
+  });
+}
+
+export function emitObjectDelete(room, objectId) {
+  if (!socket?.connected) {
+    console.warn('Socket not connected for object delete');
+    return;
+  }
+  socket.emit('object_delete', {
+    room,
+    object_id: objectId
+  });
 }
 
 export function getSocket() {

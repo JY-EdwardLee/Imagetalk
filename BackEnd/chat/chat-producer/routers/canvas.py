@@ -25,8 +25,9 @@ from schemas.canvas_schemas import (
     LayerToggleRequest, CanvasLayersDetailResponse, CanvasFullResponse,
     CanvasAllDataResponse
 )
-from typing import List
+from typing import List, Optional
 import logging
+import json
 
 logger = logging.getLogger(__name__)
 
@@ -278,62 +279,167 @@ async def get_canvas_all_data(
         CanvasAllDataResponse: 캔버스의 모든 레이어와 객체 정보
     """
     try:
-        # 1. 캔버스 방 정보 조회
-        canvas_query = select(CanvasRoom).where(CanvasRoom.canvas_id == canvas_id)
-        canvas_result = await db.execute(canvas_query)
-        canvas = canvas_result.scalar_one_or_none()
+        logger.info(f"🔍 캔버스 전체 데이터 조회 시작: canvas_id={canvas_id}")
         
-        if not canvas:
-            raise HTTPException(status_code=404, detail="캔버스 방을 찾을 수 없습니다.")
+        # 1. 캔버스 방 정보 조회
+        try:
+            canvas_query = select(CanvasRoom).where(CanvasRoom.canvas_id == canvas_id)
+            canvas_result = await db.execute(canvas_query)
+            canvas = canvas_result.scalar_one_or_none()
+            
+            if not canvas:
+                logger.warning(f"⚠️ 캔버스 방을 찾을 수 없음: canvas_id={canvas_id}")
+                raise HTTPException(status_code=404, detail="캔버스 방을 찾을 수 없습니다.")
+            
+            logger.info(f"✅ 캔버스 방 조회 완료: canvas_id={canvas_id}, media_id={canvas.media_id}")
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"❌ 캔버스 방 조회 실패: {e}")
+            raise HTTPException(status_code=500, detail=f"캔버스 방 조회 실패: {str(e)}")
         
         # 2. 모든 레이어 조회
-        layers_query = select(CanvasLayer).where(
-            CanvasLayer.canvas_id == canvas_id
-        ).order_by(CanvasLayer.created_at)
-        
-        layers_result = await db.execute(layers_query)
-        layers = layers_result.scalars().all()
+        try:
+            layers_query = select(CanvasLayer).where(
+                CanvasLayer.canvas_id == canvas_id
+            ).order_by(CanvasLayer.created_at)
+            
+            layers_result = await db.execute(layers_query)
+            layers = layers_result.scalars().all()
+            logger.info(f"✅ 레이어 조회 완료: canvas_id={canvas_id}, 레이어 개수={len(layers)}")
+        except Exception as e:
+            logger.error(f"❌ 레이어 조회 실패: {e}")
+            import traceback
+            logger.error(f"❌ 레이어 조회 상세 에러:\n{traceback.format_exc()}")
+            raise HTTPException(status_code=500, detail=f"레이어 조회 실패: {str(e)}")
         
         # 3. 각 레이어별 객체 조회
         layers_data = []
-        for layer in layers:
-            # 레이어의 모든 객체 조회
-            objects_query = select(CanvasLayerObject).where(
-                CanvasLayerObject.canvas_layer_id == layer.canvas_layer_id
-            ).order_by(CanvasLayerObject.z_index)
-            
-            objects_result = await db.execute(objects_query)
-            objects = objects_result.scalars().all()
-            
-            # 객체 데이터 변환
-            objects_data = []
-            for obj in objects:
-                objects_data.append({
-                    "canvas_layer_object_id": obj.canvas_layer_object_id,
-                    "object_type": obj.object_type,
-                    "x": obj.x,
-                    "y": obj.y,
-                    "points": obj.points,
-                    "fill": obj.fill,
-                    "stroke": obj.stroke,
-                    "radius": obj.radius,
-                    "width": obj.width,
-                    "height": obj.height,
-                    "z_index": obj.z_index,
-                    "created_at": obj.created_at.isoformat() if obj.created_at else None,
-                    "updated_at": obj.updated_at.isoformat() if obj.updated_at else None
-                })
-            
-            # 레이어 데이터 변환
-            layers_data.append({
-                "canvas_layer_id": layer.canvas_layer_id,
-                "canvas_id": layer.canvas_id,
-                "user_id": layer.user_id,
-                "layer_name": layer.layer_name,
-                "is_visible": layer.is_visible,
-                "created_at": layer.created_at.isoformat() if layer.created_at else None,
-                "objects": objects_data
-            })
+        for layer_idx, layer in enumerate(layers):
+            try:
+                logger.debug(f"🔍 레이어 {layer_idx+1}/{len(layers)} 처리 시작: layer_id={layer.canvas_layer_id}")
+                
+                # 레이어의 모든 객체 조회
+                try:
+                    objects_query = select(CanvasLayerObject).where(
+                        CanvasLayerObject.canvas_layer_id == layer.canvas_layer_id
+                    ).order_by(CanvasLayerObject.z_index)
+                    
+                    objects_result = await db.execute(objects_query)
+                    objects = objects_result.scalars().all()
+                    logger.debug(f"✅ 레이어 {layer.canvas_layer_id} 객체 조회 완료: 객체 개수={len(objects)}")
+                except Exception as query_error:
+                    logger.error(f"❌ 레이어 {layer.canvas_layer_id} 객체 조회 실패: {query_error}")
+                    # 객체 조회 실패 시 빈 리스트로 처리
+                    objects = []
+                
+                # 객체 데이터 변환
+                objects_data = []
+                for obj in objects:
+                    try:
+                        # points가 JSON 타입인 경우, 이미 dict/list 형태일 수 있음
+                        # None이거나 빈 값이면 그대로 사용
+                        points_data = obj.points
+                        if points_data is not None:
+                            if isinstance(points_data, str):
+                                # 문자열인 경우 JSON 파싱 시도
+                                try:
+                                    points_data = json.loads(points_data)
+                                except (json.JSONDecodeError, TypeError) as parse_error:
+                                    logger.warning(f"⚠️ points JSON 파싱 실패: object_id={obj.canvas_layer_object_id}, error={parse_error}, points={points_data[:100] if len(str(points_data)) > 100 else points_data}")
+                                    points_data = None
+                            # 이미 dict/list 형태면 그대로 사용
+                            # 그 외의 타입은 None으로 처리
+                            elif not isinstance(points_data, (dict, list)):
+                                logger.warning(f"⚠️ points 타입 이상: object_id={obj.canvas_layer_object_id}, type={type(points_data)}")
+                                points_data = None
+                            
+                            # points 배열의 x, y 값을 int로 변환 (float인 경우 반올림)
+                            if isinstance(points_data, list):
+                                normalized_points = []
+                                for point in points_data:
+                                    if isinstance(point, dict):
+                                        normalized_point = {}
+                                        if 'x' in point:
+                                            # float인 경우 반올림하여 int로 변환
+                                            x_val = point['x']
+                                            normalized_point['x'] = int(round(x_val)) if isinstance(x_val, (int, float)) else x_val
+                                        if 'y' in point:
+                                            # float인 경우 반올림하여 int로 변환
+                                            y_val = point['y']
+                                            normalized_point['y'] = int(round(y_val)) if isinstance(y_val, (int, float)) else y_val
+                                        normalized_points.append(normalized_point)
+                                    else:
+                                        normalized_points.append(point)
+                                points_data = normalized_points
+                        
+                        # 날짜 필드 안전하게 처리
+                        try:
+                            created_at_str = obj.created_at.isoformat() if obj.created_at else None
+                        except Exception as date_error:
+                            logger.warning(f"⚠️ created_at 변환 실패: object_id={obj.canvas_layer_object_id}, error={date_error}")
+                            created_at_str = None
+                        
+                        try:
+                            updated_at_str = obj.updated_at.isoformat() if obj.updated_at else None
+                        except Exception as date_error:
+                            logger.warning(f"⚠️ updated_at 변환 실패: object_id={obj.canvas_layer_object_id}, error={date_error}")
+                            updated_at_str = None
+                        
+                        objects_data.append({
+                            "canvas_layer_object_id": obj.canvas_layer_object_id,
+                            "canvas_layer_id": layer.canvas_layer_id,  # 필수 필드 추가
+                            "object_type": obj.object_type,
+                            "x": int(round(obj.x)) if obj.x is not None and isinstance(obj.x, (int, float)) else obj.x,
+                            "y": int(round(obj.y)) if obj.y is not None and isinstance(obj.y, (int, float)) else obj.y,
+                            "points": points_data,
+                            "fill": obj.fill,
+                            "stroke": obj.stroke,
+                            "radius": int(round(obj.radius)) if obj.radius is not None and isinstance(obj.radius, (int, float)) else obj.radius,
+                            "width": int(round(obj.width)) if obj.width is not None and isinstance(obj.width, (int, float)) else obj.width,
+                            "height": int(round(obj.height)) if obj.height is not None and isinstance(obj.height, (int, float)) else obj.height,
+                            "z_index": obj.z_index if obj.z_index is not None else 0,
+                            "created_at": created_at_str,
+                            "updated_at": updated_at_str
+                        })
+                    except Exception as obj_error:
+                        logger.error(f"❌ 객체 데이터 변환 실패: object_id={obj.canvas_layer_object_id if hasattr(obj, 'canvas_layer_object_id') else 'unknown'}, error={obj_error}")
+                        import traceback
+                        logger.error(f"❌ 객체 변환 상세 에러:\n{traceback.format_exc()}")
+                        # 해당 객체만 건너뛰고 계속 진행
+                        continue
+                
+                # 레이어 데이터 변환
+                try:
+                    layer_created_at = None
+                    if layer.created_at:
+                        try:
+                            layer_created_at = layer.created_at.isoformat()
+                        except Exception as date_error:
+                            logger.warning(f"⚠️ 레이어 created_at 변환 실패: layer_id={layer.canvas_layer_id}, error={date_error}")
+                    
+                    layers_data.append({
+                        "canvas_layer_id": layer.canvas_layer_id,
+                        "canvas_id": layer.canvas_id,
+                        "user_id": layer.user_id,
+                        "layer_name": layer.layer_name or "",
+                        "is_visible": layer.is_visible if layer.is_visible is not None else True,
+                        "created_at": layer_created_at,
+                        "objects": objects_data
+                    })
+                    logger.debug(f"✅ 레이어 {layer.canvas_layer_id} 처리 완료: 객체 {len(objects_data)}개")
+                except Exception as layer_error:
+                    logger.error(f"❌ 레이어 데이터 변환 실패: layer_id={layer.canvas_layer_id if hasattr(layer, 'canvas_layer_id') else 'unknown'}, error={layer_error}")
+                    import traceback
+                    logger.error(f"❌ 레이어 변환 상세 에러:\n{traceback.format_exc()}")
+                    # 해당 레이어만 건너뛰고 계속 진행
+                    continue
+            except Exception as layer_loop_error:
+                logger.error(f"❌ 레이어 처리 중 예외 발생: layer_id={layer.canvas_layer_id if hasattr(layer, 'canvas_layer_id') else 'unknown'}, error={layer_loop_error}")
+                import traceback
+                logger.error(f"❌ 레이어 처리 상세 에러:\n{traceback.format_exc()}")
+                # 해당 레이어만 건너뛰고 계속 진행
+                continue
         
         return {
             "canvas_id": canvas.canvas_id,
@@ -350,6 +456,8 @@ async def get_canvas_all_data(
         raise
     except Exception as e:
         logger.error(f"❌ 캔버스 전체 데이터 조회 실패: {e}")
+        import traceback
+        logger.error(f"❌ 상세 에러 정보:\n{traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=f"캔버스 전체 데이터 조회 실패: {str(e)}")
 
 
@@ -377,22 +485,37 @@ async def get_layer_objects(
         
         object_list = []
         for obj in objects:
-            object_list.append({
-                "canvas_layer_object_id": obj.canvas_layer_object_id,
-                "canvas_layer_id": obj.canvas_layer_id,
-                "object_type": obj.object_type,
-                "x": obj.x,
-                "y": obj.y,
-                "points": obj.points,
-                "fill": obj.fill,
-                "stroke": obj.stroke,
-                "radius": obj.radius,
-                "width": obj.width,
-                "height": obj.height,
-                "z_index": obj.z_index,
-                "created_at": obj.created_at.isoformat() if obj.created_at else None,
-                "updated_at": obj.updated_at.isoformat() if obj.updated_at else None
-            })
+            try:
+                # points가 JSON 타입인 경우, 이미 dict/list 형태일 수 있음
+                # None이거나 빈 값이면 그대로 사용
+                points_data = obj.points
+                if points_data is not None and isinstance(points_data, str):
+                    # 문자열인 경우 JSON 파싱 시도
+                    try:
+                        points_data = json.loads(points_data)
+                    except (json.JSONDecodeError, TypeError):
+                        points_data = None
+                
+                object_list.append({
+                    "canvas_layer_object_id": obj.canvas_layer_object_id,
+                    "canvas_layer_id": obj.canvas_layer_id,
+                    "object_type": obj.object_type,
+                    "x": obj.x,
+                    "y": obj.y,
+                    "points": points_data,
+                    "fill": obj.fill,
+                    "stroke": obj.stroke,
+                    "radius": obj.radius,
+                    "width": obj.width,
+                    "height": obj.height,
+                    "z_index": obj.z_index,
+                    "created_at": obj.created_at.isoformat() if obj.created_at else None,
+                    "updated_at": obj.updated_at.isoformat() if obj.updated_at else None
+                })
+            except Exception as obj_error:
+                logger.error(f"❌ 객체 데이터 변환 실패: object_id={obj.canvas_layer_object_id}, error={obj_error}")
+                # 해당 객체만 건너뛰고 계속 진행
+                continue
         
         return object_list
         
@@ -408,7 +531,23 @@ async def toggle_layer_visibility(
     db: AsyncSession = Depends(get_db)
 ):
     """
-    레이어 표시/숨김 토글
+    레이어 표시/숨김 토글 (공유 설정용)
+    
+    ⚠️ 주의사항:
+    - 이 API는 레이어 소유자가 숨기면 **모든 사용자에게 공유**되는 설정입니다.
+    - 프론트엔드에서 각 사용자가 개인적으로 레이어를 숨기는 경우에는 이 API를 사용하지 않아도 됩니다.
+    
+    사용 시나리오:
+    1. 공유 설정 (이 API 사용): 레이어 소유자가 숨기면 모든 사용자에게 숨겨짐
+       - 예: "사용자 A의 레이어를 완전히 숨기고 싶을 때"
+       - 백엔드에 저장되므로 새로고침해도 숨김 상태 유지
+       - Socket.IO로 실시간 동기화 가능
+    
+    2. 개인 설정 (프론트엔드만): 각 사용자가 자신의 화면에서만 숨김
+       - 프론트엔드에서 useState 또는 localStorage로 관리
+       - 백엔드 API 호출 불필요
+    
+    현재는 공유 설정이 필요하지 않을 수 있지만, 향후 요구사항 변경을 대비해 유지합니다.
     
     Args:
         layer_id: 레이어 ID
@@ -442,4 +581,162 @@ async def toggle_layer_visibility(
         await db.rollback()
         logger.error(f"❌ 레이어 토글 실패: {e}")
         raise HTTPException(status_code=500, detail=f"레이어 토글 실패: {str(e)}")
+
+
+@router.get("/{canvas_id}/redis")
+async def get_canvas_redis_objects(
+    canvas_id: int,
+    layer_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Redis에서 캔버스 객체 조회 (테스트용)
+    
+    Args:
+        canvas_id: 캔버스 ID
+        layer_id: 레이어 ID (선택사항, 없으면 모든 레이어)
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: Redis에서 조회한 캔버스 객체 목록
+    """
+    try:
+        from redis_service import get_redis_service
+        
+        redis_service = get_redis_service()
+        
+        if layer_id:
+            # 특정 레이어만 조회
+            objects = await redis_service.get_canvas_objects(canvas_id, layer_id)
+            return {
+                "canvas_id": canvas_id,
+                "layer_id": layer_id,
+                "objects": objects or [],
+                "source": "redis"
+            }
+        else:
+            # 모든 레이어 조회
+            query = select(CanvasLayer).where(CanvasLayer.canvas_id == canvas_id)
+            result = await db.execute(query)
+            layers = result.scalars().all()
+            
+            all_objects = {}
+            for layer in layers:
+                objects = await redis_service.get_canvas_objects(canvas_id, layer.canvas_layer_id)
+                if objects:
+                    all_objects[f"layer_{layer.canvas_layer_id}"] = {
+                        "layer_id": layer.canvas_layer_id,
+                        "user_id": layer.user_id,
+                        "objects": objects
+                    }
+            
+            return {
+                "canvas_id": canvas_id,
+                "layers": all_objects,
+                "source": "redis"
+            }
+            
+    except Exception as e:
+        logger.error(f"❌ Redis 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"Redis 조회 실패: {str(e)}")
+
+
+@router.get("/{canvas_id}/mysql")
+async def get_canvas_mysql_objects(
+    canvas_id: int,
+    layer_id: Optional[int] = None,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    MySQL에서 캔버스 객체 조회 (테스트용)
+    
+    Args:
+        canvas_id: 캔버스 ID
+        layer_id: 레이어 ID (선택사항, 없으면 모든 레이어)
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: MySQL에서 조회한 캔버스 객체 목록
+    """
+    try:
+        if layer_id:
+            # 특정 레이어만 조회
+            query = select(CanvasLayerObject).where(
+                CanvasLayerObject.canvas_layer_id == layer_id
+            ).order_by(CanvasLayerObject.created_at.desc())
+            result = await db.execute(query)
+            objects = result.scalars().all()
+            
+            object_list = []
+            for obj in objects:
+                object_list.append({
+                    "canvas_layer_object_id": obj.canvas_layer_object_id,
+                    "canvas_layer_id": obj.canvas_layer_id,
+                    "object_type": obj.object_type,
+                    "x": obj.x,
+                    "y": obj.y,
+                    "points": obj.points,
+                    "fill": obj.fill,
+                    "stroke": obj.stroke,
+                    "radius": obj.radius,
+                    "width": obj.width,
+                    "height": obj.height,
+                    "z_index": obj.z_index,
+                    "created_at": obj.created_at.isoformat() if obj.created_at else None
+                })
+            
+            return {
+                "canvas_id": canvas_id,
+                "layer_id": layer_id,
+                "objects": object_list,
+                "count": len(object_list),
+                "source": "mysql"
+            }
+        else:
+            # 모든 레이어 조회
+            query = select(CanvasLayer).where(CanvasLayer.canvas_id == canvas_id)
+            result = await db.execute(query)
+            layers = result.scalars().all()
+            
+            all_objects = {}
+            for layer in layers:
+                obj_query = select(CanvasLayerObject).where(
+                    CanvasLayerObject.canvas_layer_id == layer.canvas_layer_id
+                ).order_by(CanvasLayerObject.created_at.desc())
+                obj_result = await db.execute(obj_query)
+                objects = obj_result.scalars().all()
+                
+                object_list = []
+                for obj in objects:
+                    object_list.append({
+                        "canvas_layer_object_id": obj.canvas_layer_object_id,
+                        "object_type": obj.object_type,
+                        "x": obj.x,
+                        "y": obj.y,
+                        "points": obj.points,
+                        "fill": obj.fill,
+                        "stroke": obj.stroke,
+                        "radius": obj.radius,
+                        "width": obj.width,
+                        "height": obj.height,
+                        "z_index": obj.z_index,
+                        "created_at": obj.created_at.isoformat() if obj.created_at else None
+                    })
+                
+                all_objects[f"layer_{layer.canvas_layer_id}"] = {
+                    "layer_id": layer.canvas_layer_id,
+                    "user_id": layer.user_id,
+                    "objects": object_list,
+                    "count": len(object_list)
+                }
+            
+            return {
+                "canvas_id": canvas_id,
+                "layers": all_objects,
+                "source": "mysql"
+            }
+            
+    except Exception as e:
+        logger.error(f"❌ MySQL 조회 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"MySQL 조회 실패: {str(e)}")
 

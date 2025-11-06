@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useChatStore } from '../../store/chatStore';
 import useDrawingStore from '../../store/drawingStore';
@@ -13,7 +13,13 @@ import ProjectImage from '../chatlist/ProjectImage';
 import { getSocket } from '../../socket/client';
 // auth headers not required in test stage
 import { isDataUrl, buildImageUrl, formatDateKey, formatDateLabel } from '../../utils/chatUtils';
-import { getMessages as apiGetMessages, getMembers as apiGetMembers, ensureDirectChat as apiEnsureDirectChat, listMyProjects as apiListMyProjects, createCanvas as apiCreateCanvas } from '../../apis/chatApi';
+import {
+   getMessages as apiGetMessages,
+   getMembers as apiGetMembers,
+   ensureDirectChat as apiEnsureDirectChat,
+   listMyProjects as apiListMyProjects,
+   createCanvas as apiCreateCanvas,
+} from '../../apis/chatApi';
 
 const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
 const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || SOCKET_URL;
@@ -61,30 +67,35 @@ const ChatRoom = () => {
       setToast(String(msg || ''));
       toastTimerRef.current = setTimeout(() => setToast(null), ms);
    };
-   const me = useUserStore(s => s.me);
+   const meId = useUserStore(s => s.me?.user_id);
    const profiles = useUserStore(s => s.profiles);
    const friends = useUserStore(s => s.friends);
-   const myUserId = useMemo(() => me?.user_id ?? 1, [me?.user_id]);
+   const myUserId = useMemo(() => meId ?? 1, [meId]);
 
-   
+   const resolveById = useCallback(
+      uidRaw => {
+         const uid = uidRaw == null ? null : Number(uidRaw);
+         if (uid == null || isNaN(uid)) return null;
+         return profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || null;
+      },
+      [profiles, friends],
+   );
 
-   const resolveById = uidRaw => {
-      const uid = uidRaw == null ? null : Number(uidRaw);
-      if (uid == null || isNaN(uid)) return null;
-      return profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || null;
-   };
-   const resolveByName = n => {
-      if (!n) return null;
-      const byFriend = friends?.find?.(f => f.nickname === n || f.name === n);
-      if (byFriend) return byFriend;
-      if (profiles) {
-         for (const uid of Object.keys(profiles)) {
-            const p = profiles[uid];
-            if (p?.nickname === n || p?.name === n) return p;
+   const resolveByName = useCallback(
+      n => {
+         if (!n) return null;
+         const byFriend = friends?.find?.(f => f.nickname === n || f.name === n);
+         if (byFriend) return byFriend;
+         if (profiles) {
+            for (const uid of Object.keys(profiles)) {
+               const p = profiles[uid];
+               if (p?.nickname === n || p?.name === n) return p;
+            }
          }
-      }
-      return null;
-   };
+         return null;
+      },
+      [profiles, friends],
+   );
 
    // Messages snapshot for participants calculation only (uses route-derived key)
    const routeKey = isDirectId ? String(projectId) : String(pid || '');
@@ -94,7 +105,7 @@ const ChatRoom = () => {
    });
 
    const participants = useMemo(() => {
-      if (chat?.type === 'dm') {
+      if (chat?.is_private) { // is_private가 true이면 DM
          // DM: me + counterpart (prefer navigation state, then name, then recent messages)
          const otherFromState = location.state?.counterpart;
          const other =
@@ -111,10 +122,10 @@ const ChatRoom = () => {
             })();
          const meEntry = {
             id: Number(myUserId),
-            name: me?.nickname || me?.name || '나',
+            name: '나',
             isOwner: true,
-            avatarUrl: me?.profile_image || '',
-            profile_image: me?.profile_image || '',
+            avatarUrl: '',
+            profile_image: '',
          };
          const otherEntry = other
             ? {
@@ -145,14 +156,23 @@ const ChatRoom = () => {
       if (!hasMe) {
          out.unshift({
             id: Number(myUserId),
-            name: me?.nickname || me?.name || '나',
+            name: '나',
             isOwner: true,
-            avatarUrl: me?.profile_image || '',
-            profile_image: me?.profile_image || '',
+            avatarUrl: '',
+            profile_image: '',
          });
       }
       return out;
-   }, [chat?.type, headerTitle, messagesForParticipants, myUserId, me, profiles, friends]);
+   }, [
+      chat?.is_private,
+      headerTitle,
+      messagesForParticipants,
+      myUserId,
+      chat?.participants,
+      location.state?.counterpart,
+      resolveById,
+      resolveByName,
+   ]);
 
    // DM helpers
    // Note: isDM already computed from route; chat?.type may be unset on first render
@@ -196,8 +216,15 @@ const ChatRoom = () => {
          const myId = Number(myUserId);
          const otherId = Number(parsedCounterpartId);
          const resolve = uid => profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || {};
-         const mePart = me
-            ? { user_id: myId, id: myId, name: me.name, nickname: me.nickname, profile_image: me.profile_image }
+         const meProfile = resolve(myId);
+         const mePart = meProfile
+            ? {
+                 user_id: myId,
+                 id: myId,
+                 name: meProfile.name,
+                 nickname: meProfile.nickname,
+                 profile_image: meProfile.profile_image,
+              }
             : { user_id: myId, id: myId };
          const otherP = otherId ? resolve(otherId) : {};
          const otherPart = otherId
@@ -219,9 +246,7 @@ const ChatRoom = () => {
       } catch (e) {
          console.warn('[ensure dm on mount error]', e);
       }
-   }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, me, profiles, friends, headerTitle]);
-
-   
+   }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, profiles, friends, headerTitle]);
 
    const renderItems = useMemo(() => {
       const items = [];
@@ -269,7 +294,7 @@ const ChatRoom = () => {
          items.push({ type: 'msg', key: m.message_id, msg });
       }
       return items;
-   }, [messages, storageImages]);
+   }, [messages, storageImages, pid]);
 
    // Scroll to bottom on mount and whenever rendered items change
    useEffect(() => {
@@ -277,7 +302,9 @@ const ChatRoom = () => {
          const el = bodyRef.current;
          if (!el) return;
          el.scrollTop = el.scrollHeight;
-      } catch {}
+      } catch {
+         // ignore scroll errors
+      }
    }, [renderItems.length]);
 
    // (removed periodic REST polling; rely on socket events and initial load)
@@ -290,27 +317,27 @@ const ChatRoom = () => {
          try {
             const data = await apiEnsureDirectChat(Number(myUserId), Number(parsedCounterpartId));
             const proj = Number(data?.project_id);
-               if (Number.isFinite(proj)) {
-                  setDmProjectId(proj);
-                  return;
+            if (Number.isFinite(proj)) {
+               setDmProjectId(proj);
+               return;
+            }
+         } catch (e) {
+            console.warn('[dm project ensure failed]', e);
+            // Fallback: discover existing DM project by listing and checking members
+            const listData = await apiListMyProjects(Number(myUserId));
+            const projects = Array.isArray(listData?.projects) ? listData.projects : [];
+            for (const p of projects) {
+               if (String(p?.chat_type) !== 'direct') continue;
+               const mData = await apiGetMembers(Number(p.project_id));
+               const members = Array.isArray(mData?.project_members) ? mData.project_members : [];
+               const hasFriend = members.some(m => Number(m?.user?.user_id) === Number(parsedCounterpartId));
+               const hasMe = members.some(m => Number(m?.user?.user_id) === Number(myUserId));
+               if (hasFriend && hasMe) {
+                  setDmProjectId(Number(p.project_id));
+                  break;
                }
-            } catch (e) {
-               console.warn('[dm project ensure failed]', e);
-               // Fallback: discover existing DM project by listing and checking members
-               const listData = await apiListMyProjects(Number(myUserId));
-               const projects = Array.isArray(listData?.projects) ? listData.projects : [];
-               for (const p of projects) {
-                  if (String(p?.chat_type) !== 'direct') continue;
-                  const mData = await apiGetMembers(Number(p.project_id));
-                  const members = Array.isArray(mData?.members) ? mData.members : [];
-                  const hasFriend = members.some(m => Number(m?.user_id) === Number(parsedCounterpartId));
-                  const hasMe = members.some(m => Number(m?.user_id) === Number(myUserId));
-                  if (hasFriend && hasMe) {
-                     setDmProjectId(Number(p.project_id));
-                     return;
-                  }
-               }
-               showToast('DM 방을 찾지 못했습니다.');
+            }
+            showToast('DM 방을 찾지 못했습니다.');
          }
       })();
    }, [isDM, parsedCounterpartId, myUserId]);
@@ -331,22 +358,55 @@ const ChatRoom = () => {
                const data = await apiGetMessages(pid);
                const list = Array.isArray(data?.messages) ? data.messages : [];
                const normalized = list.map(m => {
+                  // 백엔드 응답의 user 객체에서 정보 가져오기
+                  const userFromMsg = m.user;
+                  if (userFromMsg) {
+                     // userStore에 사용자 정보 캐싱
+                     try {
+                        useUserStore.getState().cacheProfile(userFromMsg);
+                     } catch {
+                        // ignore caching errors
+                     }
+                  }
+
+                  const normalizedMsg = {
+                     message_id: m.message_id,
+                     project_id: m.project_id,
+                     sender_id: m.sender_id,
+                     content: m.content,
+                     message_type: m.message_type,
+                     reply_to: m.reply_to,
+                     is_deleted: m.is_deleted,
+                     is_updated: m.is_updated,
+                     created_at: m.created_at,
+                     updated_at: m.updated_at,
+                     canvas_id: m.canvas_id,
+                     user: m.user,
+                     media: m.media,
+                  };
+
                   if (m?.message_type === 'IMAGE') {
-                     // Prefer media-provided filename; do NOT fall back to data URL as filename
                      const rawName = m?.media?.file_name || m?.media?.file_url || '';
                      const fileName = isDataUrl(rawName) ? '' : rawName;
                      const built = buildImageUrl(m?.sender_id, fileName, MEDIA_BASE);
-                     const url = built || (isDataUrl(m?.file_url) ? m?.file_url : null) || (isDataUrl(m?.content) ? m?.content : null);
-                     return { ...m, file_url: url || '' };
+                     const url =
+                        built ||
+                        (isDataUrl(m?.file_url) ? m.file_url : null) ||
+                        (isDataUrl(m?.content) ? m.content : null);
+                     return { ...normalizedMsg, file_url: url || '' };
                   }
-                  return m;
+                  return normalizedMsg;
                });
                const state = useChatStore.getState();
-               state.ensureMessages(pid);
-               const existing = state.messages[String(pid)] || [];
-               const ids = new Set(existing.map(m => m.message_id));
-               for (const m of [...normalized].reverse()) {
-                  if (!ids.has(m.message_id)) state.addMessage(pid, m);
+               const existingMessages = state.ensureMessages(pid); // ensureMessages가 기존 메시지 반환
+               const ids = new Set(existingMessages.map(m => m.message_id));
+               
+               // 서버에서 받은 메시지 중 기존에 없는 것만 추가
+               for (const m of normalized) {
+                  if (!ids.has(m.message_id)) {
+                     state.addMessage(pid, m);
+                     ids.add(m.message_id); // 추가된 ID를 Set에 추가하여 중복 방지
+                  }
                }
             } catch (e) {
                console.warn('[init messages http error]', e);
@@ -354,16 +414,26 @@ const ChatRoom = () => {
             }
             try {
                const data2 = await apiGetMembers(pid);
-               const members = Array.isArray(data2?.members) ? data2.members : [];
+               const members = Array.isArray(data2?.project_members) ? data2.project_members : [];
                const mapped = members.map(m => {
-                  const ui = m?.user_info || {};
-                  const uid = Number(m?.user_id);
+                  const user = m?.user || {};
+                  const uid = Number(user?.user_id);
+
+                  // userStore에 사용자 정보 캐싱
+                  if (user && uid) {
+                     try {
+                        useUserStore.getState().cacheProfile(user);
+                     } catch {
+                        // ignore caching errors
+                     }
+                  }
+
                   return {
                      user_id: uid,
                      role: m?.role,
-                     nickname: ui?.nickname || ui?.name || '',
-                     name: ui?.name || ui?.nickname || '',
-                     profile_image: ui?.profile_image || ui?.avatarUrl || '',
+                     nickname: user?.nickname || user?.name || '',
+                     name: user?.name || user?.nickname || '',
+                     profile_image: user?.profile_image || '',
                   };
                });
                useChatStore.getState().setChatParticipants?.(pid, mapped);
@@ -433,7 +503,9 @@ const ChatRoom = () => {
             if (!key) return;
             const url =
                data.message_type === 'IMAGE'
-                  ? (isDataUrl(data.content) ? data.content : (buildImageUrl(data.user_id, data.content, MEDIA_BASE) || data.file_url || data.content))
+                  ? isDataUrl(data.content)
+                     ? data.content
+                     : buildImageUrl(data.user_id, data.content, MEDIA_BASE) || data.file_url || data.content
                   : data.content;
             const normalized = {
                message_id: data?.message_id ?? Date.now(),
@@ -457,7 +529,7 @@ const ChatRoom = () => {
 
       const userInfo = {
          user_id: Number(myUserId),
-         name: useUserStore.getState().me?.nickname || useUserStore.getState().me?.name || '나',
+         name: '나',
       };
       try {
          if (isDM) {
@@ -495,7 +567,7 @@ const ChatRoom = () => {
          }
          socketRef.current = null;
       };
-   }, [roomKey, isDM, pid, dmProjectId, myUserId]);
+   }, [roomKey, isDM, pid, dmProjectId, myUserId, navigate]);
 
    const openImage = async msg => {
       const imageSrc = msg?.file_url || msg?.content || null;
@@ -522,7 +594,11 @@ const ChatRoom = () => {
       // 2) 백엔드에 캔버스 방 생성 요청 (media_id, project_id 필요)
       if (Number.isFinite(mediaId) && Number.isFinite(project)) {
          try {
-            const data = await apiCreateCanvas({ userId: Number(myUserId), mediaId: Number(mediaId), projectId: Number(project) });
+            const data = await apiCreateCanvas({
+               userId: Number(myUserId),
+               mediaId: Number(mediaId),
+               projectId: Number(project),
+            });
             const newCanvasId = Number(data?.canvas_id ?? data?.canvas?.canvas_id ?? data?.canvas_room?.canvas_id);
             if (Number.isFinite(newCanvasId)) {
                console.log('[nav] to new canvas', newCanvasId);
@@ -674,11 +750,13 @@ const ChatRoom = () => {
    return (
       <div className="chatroom">
          <div className="chatroom__header">
-            <Link to="/" state={{ openSidebar: true }} aria-label="back" className="chatroom__back">←</Link>
+            <Link to="/" state={{ openSidebar: true }} aria-label="back" className="chatroom__back">
+               ←
+            </Link>
             <div className="chatroom__header-info">
                <div className="chatroom__avatar">
                   <ProjectImage
-                     type={chat?.type || (isDM ? 'dm' : 'project')}
+                     type={chat?.is_private ? 'dm' : 'project'}
                      participants={participants?.map(p => ({ id: p.id, profile_image: p.profile_image }))}
                      name={headerTitle}
                      size={36}
@@ -687,13 +765,13 @@ const ChatRoom = () => {
                <div className="chatroom__title-wrap">
                   <div className="chatroom__title-text">{headerTitle}</div>
                   <div className="chatroom__subtitle">
-                     {participants && participants.length > 0
-                        ? participants.map(p => p.name).join(', ')
-                        : ''}
+                     {participants && participants.length > 0 ? participants.map(p => p.name).join(', ') : ''}
                   </div>
                </div>
             </div>
-            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">≡</button>
+            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">
+               ≡
+            </button>
             <ChatSidePanel
                open={menuOpen}
                title={headerTitle}
@@ -713,7 +791,10 @@ const ChatRoom = () => {
                ) : (
                   (() => {
                      const sid = Number(it.msg.sender_id);
-                     const prof = profiles?.[sid] || friends?.find?.(f => Number(f.user_id) === sid) || {};
+                     // 백엔드 응답의 user 객체에서 정보 가져오기
+                     const userFromMsg = it.msg?.user;
+                     const prof =
+                        userFromMsg || profiles?.[sid] || friends?.find?.(f => Number(f.user_id) === sid) || {};
                      const displayName = prof?.nickname || prof?.name || it.msg.sender_name;
                      const avatar = prof?.profile_image || it.msg.sender_avatar;
                      return (

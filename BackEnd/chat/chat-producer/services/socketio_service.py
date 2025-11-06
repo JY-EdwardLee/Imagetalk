@@ -18,8 +18,79 @@ from models.user import User
 from models.canvas import MediaFile, CanvasRoom, CanvasLayer
 from models.project import ProjectMember
 from sqlalchemy import insert, select, update
+import sys
+from pathlib import Path
 
+# JWT 토큰 검증 함수 (MSA: 독립적인 구현)
+# MSA 구조: 각 서비스는 독립적으로 JWT 토큰을 검증합니다.
+# - auth_service와 동일한 SECRET_KEY와 ALGORITHM을 환경변수로 공유
+# - 서비스 간 직접 import 없이 독립적으로 동작
+import jwt
+import os
+from dotenv import load_dotenv
+
+# logger는 먼저 정의 (verify_token에서 사용)
 logger = logging.getLogger(__name__)
+
+# 환경변수 로드
+env_path = Path(__file__).parent.parent / ".env"
+if env_path.exists():
+    load_dotenv(env_path)
+
+# JWT 설정 (auth_service와 동일한 환경변수 사용)
+# MSA: 각 서비스는 독립적으로 환경변수에서 SECRET_KEY를 읽음
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM", "HS256")
+
+def verify_token(token: str):
+    """
+    JWT 토큰 검증 (MSA: 독립적인 구현)
+    
+    auth_service와 동일한 검증 로직이지만, 각 서비스에서 독립적으로 구현합니다.
+    공통점: SECRET_KEY와 ALGORITHM을 환경변수로 공유
+    
+    Args:
+        token: JWT 토큰 문자열
+        
+    Returns:
+        dict: 토큰에 포함된 데이터 (user_id, exp 등)
+        None: 토큰이 유효하지 않거나 만료된 경우
+    """
+    logger.info(f"🔐 Socket.IO JWT 토큰 검증 시작 (토큰 길이: {len(token) if token else 0})")
+    
+    if not SECRET_KEY:
+        logger.error("❌ SECRET_KEY가 설정되지 않았습니다. JWT 검증이 실패할 수 있습니다.")
+        return None
+    
+    logger.debug(f"🔑 SECRET_KEY 존재: {bool(SECRET_KEY)}, ALGORITHM: {ALGORITHM}")
+    
+    try:
+        # 토큰 디코딩
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+        
+        logger.info(f"✅ Socket.IO JWT 토큰 디코딩 성공: user_id={payload.get('user_id')}, type={payload.get('type')}, exp={payload.get('exp')}")
+        
+        # 토큰 타입 확인
+        if payload.get("type") != "access":
+            logger.warning(f"⚠️ 토큰 타입 불일치: {payload.get('type')} (기대값: access)")
+            return None
+        
+        logger.info(f"✅ Socket.IO JWT 토큰 검증 완료: user_id={payload.get('user_id')}")
+        return payload
+        
+    except jwt.ExpiredSignatureError:
+        logger.warning("⚠️ Socket.IO JWT 토큰 만료됨")
+        return None
+    except jwt.InvalidTokenError as e:
+        logger.warning(f"⚠️ Socket.IO 유효하지 않은 JWT 토큰: {e}")
+        return None
+    except Exception as e:
+        logger.error(f"❌ Socket.IO JWT 토큰 검증 오류: {e}")
+        return None
 
 # Socket.IO 서버 생성 (Redis 사용 안 함)
 # Socket.IO는 기본적으로 Redis를 사용하려고 하는데,
@@ -39,13 +110,102 @@ class SocketIOService:
         self.connected_users: Dict[str, Dict] = {}  # sid -> user_info
         self.room_users: Dict[str, List[str]] = {}  # room -> [sid1, sid2, ...]
         
-    async def on_connect(self, sid: str, environ: Dict):
-        """클라이언트 연결 시"""
-        logger.info(f"🔗 클라이언트 연결: {sid}")
+    async def on_connect(self, sid: str, environ: Dict) -> bool:
+        """
+        클라이언트 연결 시 (JWT 검증 포함)
+        
+        Returns:
+            bool: True면 연결 허용, False면 연결 거부
+        """
+        logger.info(f"🔗 클라이언트 연결 시도: {sid}")
+        
+        # JWT 토큰 검증
+        token = None
+        user_id = None
+        project_id = None
+        
+        # 1. 쿠키에서 토큰 추출 (우선순위 1: 프론트엔드에서 쿠키로 저장)
+        cookie_header = environ.get('HTTP_COOKIE', '')
+        if cookie_header:
+            import http.cookies
+            try:
+                cookies = http.cookies.SimpleCookie(cookie_header)
+                # access_token 쿠키에서 토큰 읽기
+                if 'access_token' in cookies:
+                    token = cookies['access_token'].value
+                    logger.info(f"🍪 쿠키에서 토큰 추출 성공: sid={sid}, 토큰 길이: {len(token)}")
+            except Exception as e:
+                logger.warning(f"⚠️ 쿠키 파싱 실패: {e}")
+        
+        # 2. Authorization 헤더에서 토큰 추출 (Socket.IO는 헤더를 HTTP_* 형식으로 전달)
+        # 예: Authorization 헤더 → HTTP_AUTHORIZATION
+        if not token:
+            auth_header = environ.get('HTTP_AUTHORIZATION') or environ.get('HTTP_AUTHORIZATION_BEARER')
+            if auth_header and auth_header.startswith('Bearer '):
+                token = auth_header.split(' ')[1]
+                logger.info(f"🔐 Authorization 헤더에서 토큰 추출: sid={sid}, 토큰 길이: {len(token)}")
+        
+        # 3. query string에서 토큰 추출 (token 또는 access_token) - 최후의 수단
+        if not token:
+            query_string = environ.get('QUERY_STRING', '')
+            if query_string:
+                import urllib.parse
+                params = urllib.parse.parse_qs(query_string)
+                token = params.get('token', [None])[0] or params.get('access_token', [None])[0]
+                project_id = params.get('project_id', [None])[0]
+                
+                if token:
+                    logger.info(f"🔗 Query string에서 토큰 추출: sid={sid}, 토큰 길이: {len(token)}")
+                
+                if project_id:
+                    try:
+                        project_id = int(project_id)
+                    except (ValueError, TypeError):
+                        project_id = None
+        
+        # 4. JWT 토큰 검증
+        if token:
+            logger.info(f"🔐 Socket.IO 연결 시도: sid={sid}, 토큰 존재: {bool(token)}, 토큰 길이: {len(token)}")
+            payload = verify_token(token)
+            if payload:
+                user_id = payload.get('user_id')
+                if user_id:
+                    try:
+                        user_id = int(user_id)
+                        logger.info(f"✅ Socket.IO JWT 토큰 검증 성공: sid={sid}, user_id={user_id}")
+                    except (ValueError, TypeError):
+                        user_id = None
+                        logger.warning(f"⚠️ user_id 변환 실패: {payload.get('user_id')}")
+                else:
+                    logger.warning(f"⚠️ 토큰에 user_id가 없음: sid={sid}")
+            else:
+                logger.warning(f"⚠️ Socket.IO JWT 토큰 검증 실패: sid={sid}")
+                # 보안: 토큰 검증 실패 시 연결 거부
+                logger.error(f"❌ JWT 토큰 검증 실패로 연결 거부: sid={sid}")
+                return False  # 연결 거부
+        else:
+            logger.warning(f"⚠️ Socket.IO JWT 토큰이 없습니다: sid={sid}")
+            # 보안: JWT 토큰 필수 (환경변수로 제어 가능)
+            import os
+            JWT_REQUIRED = os.getenv("JWT_REQUIRED", "true").lower() == "true"
+            
+            if JWT_REQUIRED:
+                logger.error(f"❌ JWT 토큰 필수: 연결 거부: sid={sid}")
+                return False  # 연결 거부
+            else:
+                logger.info(f"⚠️ JWT 토큰 선택사항 모드: 연결 허용 (테스트용): sid={sid}")
+        
+        # 연결 정보 저장
         self.connected_users[sid] = {
             'connected_at': datetime.now(),
-            'rooms': []
+            'rooms': [],
+            'user_id': user_id,
+            'project_id': project_id,
+            'authenticated': user_id is not None
         }
+        
+        logger.info(f"🔗 클라이언트 연결 완료: sid={sid}, user_id={user_id}, project_id={project_id}, authenticated={user_id is not None}")
+        return True  # 연결 허용
         
     async def on_disconnect(self, sid: str):
         """클라이언트 연결 해제 시"""
@@ -61,8 +221,29 @@ class SocketIOService:
             del self.connected_users[sid]
     
     async def join_room(self, sid: str, room: str, user_info: Optional[Dict] = None):
-        """방 입장"""
+        """방 입장 (보안: JWT 토큰의 user_id와 클라이언트가 보낸 user_id 일치 확인)"""
         try:
+            # 보안 검증: JWT 토큰에서 추출한 user_id와 클라이언트가 보낸 user_id 일치 확인
+            if sid in self.connected_users:
+                token_user_id = self.connected_users[sid].get('user_id')
+                client_user_id = user_info.get('user_id') if user_info else None
+                
+                # 토큰이 있고 인증된 경우, user_id 일치 확인
+                if token_user_id and self.connected_users[sid].get('authenticated', False):
+                    if client_user_id and int(client_user_id) != int(token_user_id):
+                        logger.warning(f"⚠️ 보안 경고: 토큰 user_id({token_user_id})와 클라이언트 user_id({client_user_id}) 불일치: sid={sid}")
+                        await sio.emit('error', {
+                            'message': f'보안 오류: 토큰의 사용자 ID와 일치하지 않습니다. 토큰 user_id={token_user_id}, 요청 user_id={client_user_id}',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    # 클라이언트가 보낸 user_id가 없으면 토큰의 user_id 사용
+                    if not client_user_id:
+                        if user_info is None:
+                            user_info = {}
+                        user_info['user_id'] = token_user_id
+                        logger.info(f"✅ 토큰에서 user_id 자동 설정: {token_user_id}")
+            
             await sio.enter_room(sid, room)
             
             # 사용자 정보 저장
@@ -81,6 +262,18 @@ class SocketIOService:
                 self.room_users[room].append(sid)
             
             logger.info(f"✅ 사용자 {sid}가 방 {room}에 입장")
+            
+            # 읽지 않은 메시지 개수 초기화 (채팅방 입장 시)
+            # user_id는 user_info에서 가져오거나 토큰에서 가져온 user_id 사용
+            current_user_id = user_info.get('user_id') if user_info else None
+            if not current_user_id and sid in self.connected_users:
+                current_user_id = self.connected_users[sid].get('user_id')
+            
+            if current_user_id:
+                from redis_service import get_redis_service
+                redis_service = get_redis_service()
+                await redis_service.reset_unread_count(current_user_id, int(room))
+                logger.info(f"✅ 읽지 않은 메시지 개수 초기화: user_id={current_user_id}, project_id={room}")
             
             # 방의 다른 사용자들에게 입장 알림
             await sio.emit('user_joined', {
@@ -173,8 +366,18 @@ class SocketIOService:
 # Socket.IO 이벤트 핸들러 등록
 @sio.event
 async def connect(sid, environ):
-    """클라이언트 연결 이벤트"""
-    await socketio_service.on_connect(sid, environ)
+    """
+    클라이언트 연결 이벤트
+    
+    Returns:
+        bool: False 반환 시 연결 거부
+    """
+    result = await socketio_service.on_connect(sid, environ)
+    if result is False:
+        # 연결 거부
+        await sio.disconnect(sid)
+        return False
+    return True
 
 @sio.event
 async def disconnect(sid):
@@ -218,7 +421,14 @@ async def canvas_draw(sid, data):
     room = data.get('room')
     canvas_data = data.get('canvas_data', {})
     if room and canvas_data:
+        # 1. 즉시 브로드캐스트 (실시간성)
         await socketio_service.send_canvas_update(room, canvas_data, skip_sid=sid)
+        
+        # 2. Redis에 저장 (빠른 조회용 캐싱)
+        await save_canvas_to_redis(sid, room, canvas_data)
+        
+        # 3. Kafka로 전송 (MySQL 저장용 - chat-consumer가 처리)
+        await send_canvas_to_kafka(sid, room, canvas_data)
 
 async def handle_text_message(sid: str, room: str, message_data: Dict):
     """텍스트 메시지 처리 (Redis + MySQL 저장)"""
@@ -227,9 +437,27 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         user_info = socketio_service.connected_users.get(sid, {})
         user_id = user_info.get('user_id')
         
+        # JWT 인증 검증
         if not user_id:
-            logger.error(f"❌ 사용자 ID 없음: {sid}")
+            logger.error(f"❌ 사용자 ID 없음 (JWT 인증 실패): {sid}")
+            await sio.emit('error', {
+                'message': '인증이 필요합니다. JWT 토큰을 확인해주세요.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
             return
+        
+        # 인증 상태 확인
+        if not user_info.get('authenticated', False):
+            logger.warning(f"⚠️ 인증되지 않은 사용자: sid={sid}, user_id={user_id}")
+            await sio.emit('error', {
+                'message': '인증이 필요합니다.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+            return
+        
+        # 보안: 토큰의 user_id가 실제 메시지를 보낼 사용자와 일치하는지 확인
+        # (이미 join_room에서 검증했지만, 추가 보안)
+        logger.info(f"🔒 메시지 전송 보안 검증: user_id={user_id}, sid={sid}")
         
         project_id = int(room)
         content = message_data.get('content')
@@ -237,10 +465,16 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 사용자 상세 정보 조회
         user_detail = await get_user_detail(user_id)
         
-        # 메시지 데이터에 사용자 정보 추가
+        # 프론트엔드 API 명세서에 맞춘 메시지 데이터 구성
+        # 프론트엔드 수신 형식: socket.on("chat_message", (data) => { ... })
+        # data에 message_type, content, user_info 포함
         enhanced_message_data = {
-            **message_data,
-            'user_info': user_detail
+            'message_type': 'TEXT',
+            'content': content,
+            'user_id': user_id,
+            'user_info': user_detail,
+            'project_id': project_id,  # 채팅방 목록 업데이트용
+            'timestamp': datetime.now().isoformat()
         }
         
         # 1. 즉시 브로드캐스트 (실시간성)
@@ -249,7 +483,10 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 2. Redis에 먼저 저장 (빠른 응답을 위해)
         await save_message_to_redis(project_id, user_id, content, MessageType.TEXT)
         
-        # 3. Kafka로 전송 (chat-consumer가 MySQL에 저장)
+        # 3. 읽지 않은 메시지 개수 증가 (메시지 전송자 제외한 모든 멤버)
+        await increment_unread_count_for_members(project_id, user_id)
+        
+        # 4. Kafka로 전송 (chat-consumer가 MySQL에 저장)
         await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT)
         
         logger.info(f"✅ 텍스트 메시지 처리 완료: user_id={user_id}, project_id={project_id}")
@@ -275,9 +512,26 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
         user_info = socketio_service.connected_users.get(sid, {})
         user_id = user_info.get('user_id')
         
+        # JWT 인증 검증
         if not user_id:
-            logger.error(f"❌ 사용자 ID 없음: {sid}")
+            logger.error(f"❌ 사용자 ID 없음 (JWT 인증 실패): {sid}")
+            await sio.emit('image_error', {
+                'message': '인증이 필요합니다. JWT 토큰을 확인해주세요.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
             return
+        
+        # 인증 상태 확인
+        if not user_info.get('authenticated', False):
+            logger.warning(f"⚠️ 인증되지 않은 사용자: sid={sid}, user_id={user_id}")
+            await sio.emit('image_error', {
+                'message': '인증이 필요합니다.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+            return
+        
+        # 보안: 토큰의 user_id가 실제 이미지를 보낼 사용자와 일치하는지 확인
+        logger.info(f"🔒 이미지 전송 보안 검증: user_id={user_id}, sid={sid}")
         
         project_id = int(room)
         
@@ -289,10 +543,24 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
         
         # 1. media-producer 직접 호출 (동기)
         try:
+            # 프론트엔드 API 명세서에 따르면 content에 base64 데이터를 전송
+            # message_data 구조: { content: base64Data, file_name: "image.png", file_extension: "png", message_type: "IMAGE" }
+            logger.info(f"📥 받은 message_data keys: {list(message_data.keys())}")
+            
+            image_data = message_data.get('content')  # 프론트엔드 명세서: content에 base64 데이터
+            
+            if not image_data:
+                logger.error(f"❌ 이미지 데이터가 없습니다.")
+                logger.error(f"   message_data keys: {list(message_data.keys())}")
+                logger.error(f"   message_data: {message_data}")
+                raise ValueError("이미지 데이터(content)가 필요합니다.")
+            
+            logger.info(f"📤 이미지 업로드 시작: user_id={user_id}, project_id={project_id}, file_name={message_data.get('file_name')}, image_data 길이: {len(image_data) if image_data else 0}")
+            
             media_response = await upload_to_media_producer(
                 project_id=project_id,
                 user_id=user_id,
-                image_data=message_data.get('content'),
+                image_data=image_data,
                 file_name=message_data.get('file_name'),
                 file_extension=message_data.get('file_extension')
             )
@@ -597,24 +865,30 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                 'content': saved_file_url,
                 'message_type': 'IMAGE',
                 'canvas_id': saved_canvas_id,
+                'project_id': project_id,  # 채팅방 목록 업데이트용
                 'timestamp': datetime.now().isoformat()
             }
             
-            # 이미지 처리 완료 알림 (선택적 - 프론트에서 로딩 UI 제거용)
-            # 전송자도 완료를 알 수 있도록 모든 사용자에게 전송
+            # 이미지 처리 완료 알림 (프론트엔드 API 명세서에 맞춤)
+            # 프론트엔드에서 http://localhost:8003/media/${data.user_id}/${data.content} 형식으로 사용
+            # content는 파일명만 전송 (프론트엔드에서 user_id와 조합하여 URL 생성)
             await sio.emit('image_complete', {
                 'message': '이미지 처리 완료',
                 'message_id': saved_message_id,
                 'canvas_id': saved_canvas_id,
                 'user_id': user_id,
-                'content': saved_file_url,  # 파일명
+                'content': saved_file_url,  # 파일명 (예: "xxx.png") - 프론트엔드에서 /media/{user_id}/{content}로 조합
                 'message_type': 'IMAGE',
                 'user_info': user_detail,
+                'project_id': project_id,  # 채팅방 목록 업데이트용
                 'timestamp': datetime.now().isoformat()
             }, room=room)
             
             # 방의 모든 사용자에게 브로드캐스트 (전송자 제외 - skip_sid)
             await socketio_service.send_message(room, final_message, skip_sid=sid)
+            
+            # 읽지 않은 메시지 개수 증가 (메시지 전송자 제외한 모든 멤버)
+            await increment_unread_count_for_members(project_id, user_id)
             
             logger.info(f"✅ 이미지 메시지 브로드캐스트 완료: message_id={saved_message_id}, canvas_id={saved_canvas_id}")
             
@@ -681,6 +955,186 @@ async def save_message_to_redis(project_id: int, user_id: int, content: str, mes
         logger.error(f"❌ Redis 저장 실패: {e}")
         # Redis 실패는 치명적이지 않으므로 계속 진행
 
+async def save_canvas_to_redis(sid: str, room: str, canvas_data: Dict):
+    """
+    캔버스 그리기 데이터를 Redis에 저장
+    
+    Args:
+        sid: Socket.IO 세션 ID
+        room: 방 ID (project_id)
+        canvas_data: 캔버스 데이터 {
+            'canvas_id': int,
+            'layer_id': int,
+            'object_type': str,  # LINE, RECTANGLE, CIRCLE, PEN
+            'x': int,
+            'y': int,
+            'points': List[Dict],  # PEN 전용
+            'fill': str,
+            'stroke': str,
+            'radius': int,  # CIRCLE 전용
+            'width': int,  # RECTANGLE 전용
+            'height': int,  # RECTANGLE 전용
+            'z_index': int,
+            ...
+        }
+    """
+    try:
+        # 사용자 정보 가져오기
+        user_info = socketio_service.connected_users.get(sid, {})
+        user_id = user_info.get('user_id')
+        
+        if not user_id:
+            logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}, Redis 저장 건너뜀")
+            return
+        
+        # Redis 서비스 사용
+        from redis_service import get_redis_service
+        
+        redis_service = get_redis_service()
+        
+        # canvas_data에서 필수 정보 추출
+        canvas_id = canvas_data.get('canvas_id')
+        layer_id = canvas_data.get('layer_id')
+        
+        if not canvas_id or not layer_id:
+            logger.warning(f"⚠️ canvas_id 또는 layer_id 없음: canvas_data={canvas_data}, Redis 저장 건너뜀")
+            return
+        
+        # 캔버스 객체 데이터 구성
+        canvas_object = {
+            "user_id": user_id,
+            "object_type": canvas_data.get('object_type'),
+            "x": canvas_data.get('x'),
+            "y": canvas_data.get('y'),
+            "points": canvas_data.get('points'),
+            "fill": canvas_data.get('fill'),
+            "stroke": canvas_data.get('stroke'),
+            "radius": canvas_data.get('radius'),
+            "width": canvas_data.get('width'),
+            "height": canvas_data.get('height'),
+            "z_index": canvas_data.get('z_index', 0),
+            "timestamp": datetime.now().isoformat()
+        }
+        
+        # Redis에 저장
+        await redis_service.add_canvas_object_to_cache(
+            canvas_id=canvas_id,
+            layer_id=layer_id,
+            canvas_object=canvas_object
+        )
+        
+        logger.info(f"✅ 캔버스 Redis 저장 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ 캔버스 Redis 저장 실패: {e}")
+        # Redis 실패는 치명적이지 않으므로 계속 진행
+
+async def send_canvas_to_kafka(sid: str, room: str, canvas_data: Dict):
+    """캔버스 그리기 데이터를 Kafka로 전송 (MySQL 저장용)"""
+    try:
+        # 사용자 정보 가져오기
+        user_info = socketio_service.connected_users.get(sid, {})
+        user_id = user_info.get('user_id')
+        
+        if not user_id:
+            logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}, Kafka 전송 건너뜀")
+            return
+        
+        # Kafka 서비스 사용
+        from services.kafka_service import get_kafka_service
+        
+        kafka_service = get_kafka_service()
+        
+        # canvas_data에서 필수 정보 추출
+        canvas_id = canvas_data.get('canvas_id')
+        layer_id = canvas_data.get('layer_id')
+        
+        if not canvas_id or not layer_id:
+            logger.warning(f"⚠️ canvas_id 또는 layer_id 없음: canvas_data={canvas_data}, Kafka 전송 건너뜀")
+            return
+        
+        # Kafka 메시지 데이터 구성
+        # 주의: send_canvas_event가 이미 event_type, canvas_id, timestamp를 추가하므로
+        # data에는 실제 객체 데이터와 메타데이터만 포함
+        kafka_message = {
+            "layer_id": layer_id,
+            "user_id": user_id,
+            "project_id": int(room),
+            "object_type": canvas_data.get('object_type'),
+            "x": canvas_data.get('x'),
+            "y": canvas_data.get('y'),
+            "points": canvas_data.get('points'),
+            "fill": canvas_data.get('fill'),
+            "stroke": canvas_data.get('stroke'),
+            "radius": canvas_data.get('radius'),
+            "width": canvas_data.get('width'),
+            "height": canvas_data.get('height'),
+            "z_index": canvas_data.get('z_index', 0)
+        }
+        
+        # Kafka로 전송
+        # send_canvas_event가 {"event_type": ..., "canvas_id": ..., "data": kafka_message, "timestamp": ...} 형태로 전송
+        success = kafka_service.send_canvas_event(
+            event_type="canvas_object_created",
+            canvas_id=str(canvas_id),
+            data=kafka_message
+        )
+        
+        if success:
+            logger.info(f"✅ 캔버스 Kafka 전송 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        else:
+            logger.warning(f"⚠️ 캔버스 Kafka 전송 실패: canvas_id={canvas_id}")
+        
+    except Exception as e:
+        logger.error(f"❌ 캔버스 Kafka 전송 실패: {e}")
+        # Kafka 실패는 치명적이지 않으므로 계속 진행
+
+async def increment_unread_count_for_members(project_id: int, sender_user_id: int):
+    """
+    채팅방의 모든 멤버에게 읽지 않은 메시지 개수 증가 (전송자 제외)
+    
+    Args:
+        project_id: 프로젝트 ID (채팅방 ID)
+        sender_user_id: 메시지 전송자 ID (이 사람은 제외)
+    """
+    try:
+        from redis_service import get_redis_service
+        from db.database import AsyncSessionLocal
+        from models.project import ProjectMember
+        
+        redis_service = get_redis_service()
+        
+        # 프로젝트 멤버 조회 (DB에서)
+        async with AsyncSessionLocal() as db:
+            members_query = select(ProjectMember).where(
+                ProjectMember.project_id == project_id
+            )
+            members_result = await db.execute(members_query)
+            members = members_result.scalars().all()
+            
+            # 전송자 제외한 모든 멤버에게 읽지 않은 메시지 개수 증가
+            increment_count = 0
+            for member in members:
+                if member.user_id != sender_user_id:
+                    # Redis 연결 확인
+                    if not redis_service.redis_client:
+                        logger.warning(f"⚠️ Redis 연결이 없습니다. user_id={member.user_id}, project_id={project_id}")
+                        try:
+                            await redis_service.connect()
+                        except Exception as conn_error:
+                            logger.error(f"❌ Redis 연결 실패: {conn_error}")
+                            continue
+                    
+                    await redis_service.increment_unread_count(member.user_id, project_id)
+                    increment_count += 1
+                    logger.debug(f"📈 읽지 않은 메시지 개수 증가: user_id={member.user_id}, project_id={project_id}")
+            
+            logger.info(f"✅ 읽지 않은 메시지 개수 증가 완료: project_id={project_id}, sender_user_id={sender_user_id}, 증가 대상: {increment_count}명 (총 멤버: {len(members)}명)")
+            
+    except Exception as e:
+        logger.error(f"❌ 읽지 않은 메시지 개수 증가 실패: {e}")
+        # 실패해도 메시지 전송은 계속 진행
+
 async def send_message_to_kafka(user_id: int, project_id: int, content: str, message_type: MessageType, extra: Optional[Dict] = None):
     """Kafka로 메시지 전송 (다른 서비스와 동기화)"""
     try:
@@ -736,8 +1190,10 @@ async def join_direct_chat(sid, data):
         socketio_service.room_users[room_id].append(sid)
         
         await sio.emit('joined_direct_chat', {
+            'type': 'joined_direct_chat',  # 명세서에 맞춤
             'room': room_id,
-            'friend_id': friend_id
+            'friend_id': friend_id,
+            'timestamp': datetime.now().isoformat()  # 명세서에 맞춤
         }, room=sid)
         
         # 방 사용자 목록 전송

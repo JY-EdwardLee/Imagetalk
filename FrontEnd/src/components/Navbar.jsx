@@ -1,7 +1,7 @@
 // 네비게이션바
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuthStore } from "../store/auth";
-import * as authApi from "../apis/authApi";
+import * as authApi from "../apis/authApi.js";
 import Logo from "../assets/logo 4.png";
 
 const Navbar = () => {

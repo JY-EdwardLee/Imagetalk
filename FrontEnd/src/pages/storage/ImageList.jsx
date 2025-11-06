@@ -33,7 +33,7 @@ const ImageList = ({
   }, [items]);
   if (!items?.length) {
     return (
-      <div style={{ padding: 16, color: "#666", fontSize: 14 }}>
+      <div style={{ padding: 12, color: "#666", fontSize: 12 }}>
         {emptyText}
       </div>
     );

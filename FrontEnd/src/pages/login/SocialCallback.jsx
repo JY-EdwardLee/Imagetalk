@@ -47,12 +47,10 @@ export default function SocialCallback() {
          // 백엔드로 code 전송하여 JWT 및 사용자 정보 받기
          try {
             const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr';
-            
+
             // 네이버는 state도 함께 전송
-            const requestBody = provider === 'naver' 
-               ? { code, state: returnedState }
-               : { code };
-            
+            const requestBody = provider === 'naver' ? { code, state: returnedState } : { code };
+
             const response = await fetch(`${apiBaseUrl}/auth/${provider}/token`, {
                method: 'POST',
                credentials: 'include',
@@ -78,36 +76,36 @@ export default function SocialCallback() {
             // 항상 최신 사용자 정보 수화 (브라우저 캐시 회피)
             let meJson = null;
             try {
-              const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
-                method: 'GET',
-                credentials: 'include',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Cache-Control': 'no-cache',
-                  Pragma: 'no-cache',
-                  ...getAuthHeaders(),
-                },
-                cache: 'no-store',
-              });
-              if (meRes.ok) {
-                meJson = await meRes.json();
-              }
+               const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
+                  method: 'GET',
+                  credentials: 'include',
+                  headers: {
+                     'Content-Type': 'application/json',
+                     'Cache-Control': 'no-cache',
+                     Pragma: 'no-cache',
+                     ...getAuthHeaders(),
+                  },
+                  cache: 'no-store',
+               });
+               if (meRes.ok) {
+                  meJson = await meRes.json();
+               }
             } catch {
-              // 사용자 정보 조회 실패 시 무시
+               // 사용자 정보 조회 실패 시 무시
             }
 
             const finalUser = meJson || data.user || null;
             if (finalUser) {
-              setUser(finalUser);
-              setMeFull(finalUser);
-              // Open global socket once after login
-              try {
-                const uid = Number(finalUser.user_id ?? finalUser.id);
-                const name = finalUser.nickname || finalUser.name || '나';
-                initSocket({ user_id: uid, name });
-              } catch {
-                // 소켓 초기화 실패 시 무시
-              }
+               setUser(finalUser);
+               setMeFull(finalUser);
+               // Open global socket once after login
+               try {
+                  const uid = Number(finalUser.user_id ?? finalUser.id);
+                  const name = finalUser.nickname || finalUser.name || '나';
+                  initSocket({ user_id: uid, name });
+               } catch {
+                  // 소켓 초기화 실패 시 무시
+               }
             }
 
             setAuthenticated(true);

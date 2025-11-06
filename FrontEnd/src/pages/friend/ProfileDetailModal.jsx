@@ -1,7 +1,7 @@
 // 프로필 상세보기 (나, 친구)
 import ProfileImage from "../../components/ProfileImage";
 import "./ProfileDetailModal.css";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 const Row = ({ label, children }) => (
   <div className="profiledetail__row">
@@ -26,7 +26,9 @@ const ProfileDetailModal = ({
 
   // 편집 상태(본인일 때만 사용)
   const [editNickname, setEditNickname] = useState(nickname);
+  const [editEmail, setEditEmail] = useState(email);
   const [image, setImage] = useState(currentImage);
+  const [isEditingEmail, setIsEditingEmail] = useState(false);
 
   const onPickFile = (e) => {
     const file = e.target.files?.[0];
@@ -93,13 +95,58 @@ const ProfileDetailModal = ({
             )}
           </div>
 
-          <Row label="이메일">{email}</Row>
+          <Row label="이메일">
+            {isSelf ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
+                {isEditingEmail ? (
+                  <input
+                    className="profiledetail__input"
+                    placeholder="이메일"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                ) : (
+                  <span>{editEmail}</span>
+                )}
+                <button
+                  className="profiledetail__btn"
+                  onClick={() => {
+                    if (isEditingEmail) {
+                      setIsEditingEmail(false);
+                    } else {
+                      setIsEditingEmail(true);
+                    }
+                  }}
+                  style={{
+                    padding: "4px 8px",
+                    fontSize: "12px",
+                    minWidth: "auto",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center"
+                  }}
+                  aria-label="이메일 수정"
+                >
+                  {isEditingEmail ? (
+                    "✓"
+                  ) : (
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                    </svg>
+                  )}
+                </button>
+              </div>
+            ) : (
+              email
+            )}
+          </Row>
 
           {isSelf ? (
             <div className="profiledetail__actions">
               <button
                 className="profiledetail__btn profiledetail__btn--primary"
-                onClick={() => onSaveSelf({ nickname: editNickname, profile_image: image })}
+                onClick={() => onSaveSelf({ nickname: editNickname, email: editEmail, profile_image: image })}
               >
                 저장
               </button>

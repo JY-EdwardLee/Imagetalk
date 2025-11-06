@@ -1,47 +1,93 @@
 // Chat REST API module (axios-based)
 // Uses shared axios instance configured in Baseapi.js
 import api from './Baseapi';
+import totalGetApi from './totalGetApi';
 
 export async function getMessages(projectId) {
-  const pid = Number(projectId);
-  if (!Number.isFinite(pid)) throw new Error('getMessages requires valid projectId');
-  const res = await api.get(`/chat/projects/${pid}/messages`);
-  return res.data;
+   const pid = Number(projectId);
+   if (!Number.isFinite(pid)) throw new Error('getMessages requires valid projectId');
+   const { data } = await totalGetApi.project.getProjectMessages(pid);
+   return data;
 }
 
 export async function getMembers(projectId) {
-  const pid = Number(projectId);
-  if (!Number.isFinite(pid)) throw new Error('getMembers requires valid projectId');
-  const res = await api.get(`/chat/projects/${pid}/members`);
-  return res.data;
+   const pid = Number(projectId);
+   if (!Number.isFinite(pid)) throw new Error('getMembers requires valid projectId');
+   const { data } = await totalGetApi.project.getProjectMembers(pid);
+   return data;
 }
 
 export async function ensureDirectChat(myUserId, friendId) {
-  const uid = Number(myUserId);
-  const fid = Number(friendId);
-  if (!Number.isFinite(uid) || !Number.isFinite(fid)) throw new Error('ensureDirectChat requires user ids');
-  const res = await api.post(`/chat/direct-chat`, null, { params: { user_id: uid, friend_id: fid } });
-  return res.data;
+   const uid = Number(myUserId);
+   const fid = Number(friendId);
+   if (!Number.isFinite(uid) || !Number.isFinite(fid)) throw new Error('ensureDirectChat requires user ids');
+   const res = await api.post(`/chat/direct-chat`, null, { params: { user_id: uid, friend_id: fid } });
+   return res.data;
 }
 
-export async function listMyProjects(myUserId) {
-  const uid = Number(myUserId);
-  if (!Number.isFinite(uid)) throw new Error('listMyProjects requires valid user id');
-  const res = await api.get(`/chat/projects/${uid}`);
-  return res.data;
+// Fetch chat list (projects + DMs) for current user
+// Response shape: { user_id, projects: [...], total_count }
+export async function listMyChats(myUserId) {
+   const uid = Number(myUserId);
+   if (!Number.isFinite(uid)) throw new Error('listMyChats requires valid user id');
+   const response = await totalGetApi.user.getUserProjects(uid);
+   return response?.data || response;
 }
 
-// Backward-compatible alias for legacy code
+// Backward-compatible aliases
+export async function listMyProjects(user_id) {
+   return listMyChats(user_id);
+}
+
 export async function fetchProjects(user_id) {
-  return listMyProjects(user_id);
+   return listMyChats(user_id);
 }
 
 export async function createCanvas({ userId, mediaId, projectId }) {
-  const uid = Number(userId);
-  const mid = Number(mediaId);
-  const pid = Number(projectId);
-  if (!Number.isFinite(uid) || !Number.isFinite(mid) || !Number.isFinite(pid)) throw new Error('createCanvas requires userId, mediaId, projectId');
-  const res = await api.post(`/canvas/create`, { media_id: mid, project_id: pid }, { params: { user_id: uid } });
-  return res.data;
+   const uid = Number(userId);
+   const mid = Number(mediaId);
+   const pid = Number(projectId);
+   if (!Number.isFinite(uid) || !Number.isFinite(mid) || !Number.isFinite(pid))
+      throw new Error('createCanvas requires userId, mediaId, projectId');
+   
+   try {
+      const res = await api.post(`/canvas/create`, { media_id: mid, project_id: pid }, { params: { user_id: uid } });
+      
+      // 응답이 JSON인지 확인
+      if (typeof res.data === 'string' && res.data.trim().startsWith('<!doctype')) {
+         throw new Error('Server returned HTML instead of JSON - check API endpoint');
+      }
+      
+      return res.data;
+   } catch (error) {
+      console.error('Canvas creation API error:', error);
+      console.error('Request URL:', `/canvas/create?user_id=${uid}`);
+      console.error('Request data:', { media_id: mid, project_id: pid });
+      throw error;
+   }
 }
 
+// Note: For user info, prefer totalGetApi.user.getUser(userId)
+// Kept for backward compatibility; consider migrating callers to totalGetApi
+export async function getUserInfo(userId) {
+   const uid = Number(userId);
+   if (!Number.isFinite(uid)) throw new Error('getUserInfo requires valid user id');
+   const { data } = await totalGetApi.user.getUser(uid);
+   return data;
+}
+
+export async function updateUserInfo(userId, updateData) {
+   const uid = Number(userId);
+   if (!Number.isFinite(uid)) throw new Error('updateUserInfo requires valid user id');
+   const res = await api.put(`/query/users/${uid}`, updateData);
+   return res.data;
+}
+
+// Note: For friends, prefer totalGetApi.user.getUserWithFriends(userId)
+// Kept for backward compatibility; consider migrating callers to totalGetApi
+export async function getFriends(userId) {
+   const uid = Number(userId);
+   if (!Number.isFinite(uid)) throw new Error('getFriends requires valid user id');
+   const { data } = await totalGetApi.user.getUserWithFriends(uid);
+   return data;
+}

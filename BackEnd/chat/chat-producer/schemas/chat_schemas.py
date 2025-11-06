@@ -95,3 +95,16 @@ class ConnectionInfo(BaseModel):
     room_id: str = Field(..., description="채팅방 ID")
     connected_at: str = Field(default_factory=lambda: datetime.now().isoformat(), description="연결 시간")
     last_activity: str = Field(default_factory=lambda: datetime.now().isoformat(), description="마지막 활동 시간")
+
+class CreateGroupChatRequest(BaseModel):
+    """
+    그룹 채팅방 생성 요청 스키마
+    
+    Attributes:
+        name: 채팅방 이름
+        description: 채팅방 설명
+        participant_emails: 참여할 사용자들의 이메일 리스트
+    """
+    name: str = Field(..., min_length=1, max_length=100, description="채팅방 이름")
+    description: Optional[str] = Field(None, max_length=500, description="채팅방 설명")
+    participant_emails: list[str] = Field(..., min_items=1, description="참여할 사용자들의 이메일 리스트")

@@ -1,25 +1,11 @@
 /**
  * 인증/인가 관련 API 모듈
+ * 
+ * 주의: GET 관련 API는 totalGetApi.js로 이전되었습니다.
+ * 사용자 조회 관련 함수는 totalGetApi.js의 userApi를 사용하세요.
  */
 
 import api from './Baseapi';
-
-// 서버 응답을 프론트 표준 형태로 정규화
-const normalizeUser = (u) => {
-  if (!u) return null;
-  const info = u.user_info || {};
-  return {
-    user_id: u.user_id ?? u.id ?? info.user_id ?? info.id,
-    email: u.email ?? info.email ?? '',
-    name: u.name ?? info.name ?? '',
-    nickname: u.nickname ?? info.nickname ?? (u.name ?? info.name ?? ''),
-    language: u.language ?? info.language ?? 'ko',
-    profile_image: u.profile_image ?? u.avatarUrl ?? info.profile_image ?? info.avatarUrl ?? '',
-    social_provider: u.social_provider ?? u.provider ?? info.social_provider ?? info.provider ?? '',
-    created_at: u.created_at ?? info.created_at,
-    updated_at: u.updated_at ?? info.updated_at,
-  };
-};
 
 /**
  * 로그아웃 API 호출
@@ -63,32 +49,6 @@ export const emailLogin = async (email) => {
 };
 
 /**
- * 현재 사용자 정보 조회
- */
-export const getCurrentUser = async () => {
-  try {
-    const { data } = await api.get('/auth/users/me');
-    return normalizeUser(data) || data;
-  } catch (error) {
-    console.error('사용자 정보 조회 API 오류:', error);
-    throw error;
-  }
-};
-
-/**
- * 사용자 정보 조회 (친구 등)
- */
-export const getUserById = async (userId) => {
-  try {
-    const { data } = await api.get(`/auth/users/${encodeURIComponent(userId)}`);
-    return normalizeUser(data) || data;
-  } catch (error) {
-    console.error('사용자 프로필 조회 API 오류:', error);
-    throw error;
-  }
-};
-
-/**
  * 내 프로필 수정: PATCH /auth/users/me
  * - JSON(application/json): { email?, nickname?, language?, profile_image?(URL) }
  * - Multipart(form-data): fields(email?, nickname?, language?) + file (이미지 Blob)
@@ -121,7 +81,7 @@ export const updateCurrentUser = async ({ email, nickname, language, profile_ima
         res = await send('PUT', fd, {});
       }
       const data = res.data;
-      return normalizeUser(data) || data;
+      return data;
     }
 
     // JSON 전송 (URL 문자열이거나 이미지 미변경)
@@ -136,12 +96,13 @@ export const updateCurrentUser = async ({ email, nickname, language, profile_ima
       res = await send('PUT', payload, { 'Content-Type': 'application/json' });
     }
     const data = res.data;
-    return normalizeUser(data) || data;
+    return data;
   } catch (error) {
     console.error('내 프로필 수정 API 오류:', error);
     throw error;
   }
 };
+
 export const deleteCurrentUser = async () => {
   try {
     const { data } = await api.delete('/auth/users/me');
@@ -151,3 +112,7 @@ export const deleteCurrentUser = async () => {
     throw error;
   }
 };
+
+// 마이그레이션 가이드:
+// - getCurrentUser() -> totalGetApi.user.getCurrentUser()
+// - getUserById(id) -> totalGetApi.user.getUserById(id)
