@@ -51,6 +51,7 @@ const ChatRoom = () => {
    const [input, setInput] = useState('');
    const [menuOpen, setMenuOpen] = useState(false);
    const [selectedImage, setSelectedImage] = useState(null);
+   const [messagesLoaded, setMessagesLoaded] = useState(false);
    const socketRef = useRef(null);
    const bodyRef = useRef(null);
    // (no pending queue needed when using project-based DM)
@@ -105,7 +106,8 @@ const ChatRoom = () => {
    });
 
    const participants = useMemo(() => {
-      if (chat?.is_private) { // is_private가 true이면 DM
+      if (chat?.is_private) {
+         // is_private가 true이면 DM
          // DM: me + counterpart (prefer navigation state, then name, then recent messages)
          const otherFromState = location.state?.counterpart;
          const other =
@@ -296,8 +298,9 @@ const ChatRoom = () => {
       return items;
    }, [messages, storageImages, pid]);
 
-   // Scroll to bottom on mount and whenever rendered items change
+   // Scroll to bottom on mount and whenever messages are loaded
    useEffect(() => {
+      if (!messagesLoaded) return;
       try {
          const el = bodyRef.current;
          if (!el) return;
@@ -305,7 +308,7 @@ const ChatRoom = () => {
       } catch {
          // ignore scroll errors
       }
-   }, [renderItems.length]);
+   }, [messagesLoaded, renderItems.length]);
 
    // (removed periodic REST polling; rely on socket events and initial load)
 
@@ -344,6 +347,9 @@ const ChatRoom = () => {
 
    // socket.io lifecycle effect (depend only on room identity)
    useEffect(() => {
+      // Set messages loaded to true for initial scroll
+      setMessagesLoaded(true);
+      
       // Initial REST only for project rooms
       if (!isDM) {
          (async () => {
@@ -400,7 +406,7 @@ const ChatRoom = () => {
                const state = useChatStore.getState();
                const existingMessages = state.ensureMessages(pid); // ensureMessages가 기존 메시지 반환
                const ids = new Set(existingMessages.map(m => m.message_id));
-               
+
                // 서버에서 받은 메시지 중 기존에 없는 것만 추가
                for (const m of normalized) {
                   if (!ids.has(m.message_id)) {
@@ -440,6 +446,8 @@ const ChatRoom = () => {
             } catch (e) {
                console.warn('[init members error]', e);
             }
+            // Set messages loaded after all data is loaded
+            setMessagesLoaded(true);
          })();
       }
       // attach to global socket for room join only
