@@ -14,11 +14,12 @@
 }
 
 .daily-plan__title {
-  font-weight: 700;
+  font-weight: 600;
+  font-size: 12px;
 }
 
 .daily-plan__date {
-  font-size: 12px;
+  font-size: 11px;
   color: #666;
 }
 
