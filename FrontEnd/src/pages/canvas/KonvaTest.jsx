@@ -160,18 +160,15 @@ export default function KonvaTest() {
          };
          
          console.log('🎨 생성된 shape:', newShape);
-         console.log('🔍 setShapes 호출 전 shapes 길이:', shapes.length);
-         setShapes(prev => {
-            console.log('📝 setShapes 이전 길이:', prev.length);
-            const newShapes = [...prev, newShape];
-            console.log('📝 setShapes 이후 길이:', newShapes.length);
-            return newShapes;
-         });
-         addToHistory(prev => [...prev, newShape]);
+         console.log('🔍 기존 shapes 길이:', shapes.length);
+         
+         // addToHistory를 통해 shapes 업데이트 (setShapes 중복 호출 제거)
+         const newShapes = [...shapes, newShape];
+         addToHistory(newShapes);
       } else {
          console.log('❌ data 또는 object_type 없음');
       }
-   }, [setShapes, addToHistory, shapes.length]);
+   }, [shapes, addToHistory]);
 
    const { sendCanvasUpdate } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate);
 
