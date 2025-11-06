@@ -2,8 +2,8 @@ import { useEffect, useCallback, useRef } from 'react';
 import { getSocket, emitCanvasDraw, emitCanvasErase } from '../socket/client';
 
 export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, currentLayerId) => {
-   // 마지막으로 전송한 데이터를 저장하여 필터링
-   const lastSentDataRef = useRef(null);
+   // 마지막으로 전송한 타임스탬프를 저장하여 필터링
+   const lastSentTimeRef = useRef(0);
    // onCanvasUpdate를 useRef로 저장하여 무한 렌더링 방지
    const onCanvasUpdateRef = useRef(onCanvasUpdate);
    onCanvasUpdateRef.current = onCanvasUpdate;
@@ -50,8 +50,8 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       
       console.log('🎨 캔버스 업데이트 전송:', { room: String(canvasId), canvasData });
       
-      // 마지막으로 전송한 데이터 저장
-      lastSentDataRef.current = canvasData;
+      // 전송 시간 기록
+      lastSentTimeRef.current = Date.now();
       
       emitCanvasDraw(String(canvasId), canvasData);
    }, [canvasId, currentLayerId]);
@@ -89,21 +89,14 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       const handleCanvasUpdate = (data) => {
          console.log('🎨 캔버스 업데이트 수신:', data);
          
-         // 자신이 보낸 메시지는 무시 (무한 루프 방지)
-         // 마지막으로 전송한 데이터와 비교하여 필터링
-         if (lastSentDataRef.current && data) {
-            const isSameData = 
-               data.canvas_id === lastSentDataRef.current.canvas_id &&
-               data.layer_id === lastSentDataRef.current.layer_id &&
-               data.object_type === lastSentDataRef.current.object_type &&
-               data.x === lastSentDataRef.current.x &&
-               data.y === lastSentDataRef.current.y &&
-               data.z_index === lastSentDataRef.current.z_index;
-            
-            if (isSameData) {
-               console.log('⏭️ 자신이 보낸 데이터는 무시 (데이터 비교)');
-               return;
-            }
+         // 자신이 보낸 메시지는 무시 (타임스탬프 기반 필터링)
+         const currentTime = Date.now();
+         const timeDiff = currentTime - lastSentTimeRef.current;
+         
+         // 100ms 이내에 수신된 데이터는 자신이 보낸 데이터로 간주
+         if (timeDiff < 100) {
+            console.log('⏭️ 자신이 보낸 데이터는 무시 (타임스탬프:', timeDiff, 'ms)');
+            return;
          }
          
          // 외부에서 전달받은 핸들러 호출
