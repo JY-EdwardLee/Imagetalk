@@ -1,8 +1,18 @@
 import { useEffect } from 'react';
 import { mapLayersToShapes } from '../utils/canvasUtils';
-import { getCanvasWithLayers, getMediaFile } from '../apis/canvasApi';
+import { buildImageUrl } from '../utils/chatUtils';
+import { getCanvasWithLayers, getCanvasRoom } from '../apis/canvasApi';
 
-export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCanvasImageUrl) => {
+export const useCanvasData = (
+   canvasId,
+   setShapes,
+   addToHistory,
+   setTool,
+   setCanvasImageUrl,
+   setLayers,
+   setCurrentLayerId,
+   myUserId,
+) => {
    // Load canvas data (layers + objects) from backend when canvasId is present
    useEffect(() => {
       const idNum = Number(canvasId);
@@ -12,36 +22,27 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCan
          try {
             console.log('🔍 캔버스 데이터 로딩 시작:', { canvasId: idNum });
 
-            // API 호출로 캔버스 전체 데이터 조회
-            const response = await getCanvasWithLayers(idNum);
-            const canvasData = response.data;
-            console.log('✅ 캔버스 데이터 로딩 완료:', canvasData);
+            // 1. 캔버스 기본 정보 조회 (file_url 포함)
+            const canvasResponse = await getCanvasRoom(idNum);
+            const canvasInfo = canvasResponse.data;
+            console.log('✅ 캔버스 기본 정보 로딩 완료:', canvasInfo);
 
-            // 미디어 파일 정보 조회 (media_id로 미디어 파일 상세 정보 가져오기)
-            if (canvasData.media_id) {
-               try {
-                  const mediaResponse = await getMediaFile(canvasData.media_id);
-                  const mediaData = mediaResponse.data;
-                  console.log('✅ 미디어 파일 정보 로딩 완료:', mediaData);
+            // 2. 캔버스 레이어와 객체 데이터 조회
+            const layersResponse = await getCanvasWithLayers(idNum);
+            const canvasData = layersResponse.data;
+            console.log('✅ 캔버스 레이어 데이터 로딩 완료:', canvasData);
 
-                  // 이미지 URL 설정
-                  if (mediaData.file_url) {
-                     // media-producer 응답 형식: "/media/1/filename.png"
-                     // 실제 서버 URL로 변환 필요
-                     const imageUrl = mediaData.file_url.startsWith('http') 
-                        ? mediaData.file_url 
-                        : `${import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr/api'}${mediaData.file_url}`;
-                     
-                     console.log('🖼️ 캔버스 이미지 URL 설정:', imageUrl);
-                     setCanvasImageUrl(imageUrl);
-                  } else {
-                     console.warn('⚠️ 미디어 파일 URL 없음:', mediaData);
-                  }
-               } catch (mediaError) {
-                  console.error('❌ 미디어 파일 정보 조회 실패:', mediaError);
-               }
+            // 3. 이미지 URL 설정 (채팅과 동일한 방식 사용)
+            if (canvasInfo.file_url) {
+               // 채팅에서 사용하는 buildImageUrl 함수와 동일한 방식
+               const mediaBase = 'https://dev.ssafy-playcon.co.kr';
+               const imageUrl = buildImageUrl(canvasInfo.creator_id, canvasInfo.file_url, mediaBase);
+
+               console.log('🖼️ 캔버스 이미지 URL 설정:', imageUrl);
+               setCanvasImageUrl(imageUrl);
             } else {
-               console.warn('⚠️ 캔버스에 media_id 없음:', canvasData);
+               console.warn('⚠️ 캔버스에 file_url 없음:', canvasInfo);
+               setCanvasImageUrl(null);
             }
 
             // map layer objects -> shapes
@@ -52,6 +53,15 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCan
             setShapes(shapesFromLayers);
             addToHistory(shapesFromLayers);
             setTool('select');
+
+            // 레이어 정보 저장
+            if (canvasData.layers) {
+               setLayers(canvasData.layers);
+               // 내 레이어 ID 설정
+               const myLayerId = canvasData.layers.find(layer => layer.user_id === myUserId)?.canvas_layer_id || 1;
+               setCurrentLayerId(myLayerId);
+               console.log('✅ 내 레이어 ID 설정:', myLayerId);
+            }
          } catch (e) {
             console.error('❌ [canvas all fetch error]', e);
             // 에러 발생 시 빈 배열로 설정하여 오류 방지
@@ -60,7 +70,10 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCan
             setTool('select');
             // 에러 시 이미지 URL도 초기화
             setCanvasImageUrl(null);
+            // 에러 시 레이어 정보도 초기화
+            setLayers([]);
+            setCurrentLayerId(1);
          }
       })();
-   }, [canvasId, addToHistory, setShapes, setTool, setCanvasImageUrl]);
+   }, [canvasId, addToHistory, setShapes, setTool, setCanvasImageUrl, setLayers, setCurrentLayerId, myUserId]);
 };

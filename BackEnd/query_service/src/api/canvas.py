@@ -24,5 +24,9 @@ def get_canvas_layers_handler(
 ) -> CanvasRoomWithLayersResponse:
     canvas = canvas_repo.get_canvas_by_canvas_id(canvas_id)
     if canvas:
-        return CanvasRoomWithLayersResponse.model_validate(canvas)
+        return CanvasRoomWithLayersResponse.model_validate({
+            "canvas_id": canvas_id,
+            "file_url": canvas.file_url,
+            "layers": canvas.layers,
+        })
     raise HTTPException(status_code=404, detail="Canvas Not Found")

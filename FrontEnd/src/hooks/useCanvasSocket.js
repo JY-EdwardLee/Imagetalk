@@ -1,7 +1,7 @@
 import { useEffect, useCallback } from 'react';
 import { getSocket, emitCanvasDraw, emitCanvasErase } from '../socket/client';
 
-export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) => {
+export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, currentLayerId) => {
    // 실시간 그리기 전송 함수
    const sendCanvasUpdate = useCallback((shapesData) => {
       if (!canvasId || !Array.isArray(shapesData)) return;
@@ -13,7 +13,7 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       
       const canvasData = {
          canvas_id: parseInt(canvasId),
-         layer_id: 1, // TODO: 실제 레이어 ID로 변경
+         layer_id: currentLayerId || 1, // 동적 레이어 ID 사용
          object_type: latestShape.type?.toUpperCase() === 'LINE' ? 'PEN' : 
                       latestShape.type?.toUpperCase() === 'RECT' ? 'RECTANGLE' : 
                       latestShape.type?.toUpperCase() || 'PEN',
@@ -32,7 +32,7 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       
       console.log('🎨 캔버스 업데이트 전송:', { room: String(canvasId), canvasData });
       emitCanvasDraw(String(canvasId), canvasData);
-   }, [canvasId, myUserId]);
+   }, [canvasId, myUserId, currentLayerId]);
 
    // 캔버스 지우개 전송 함수
    const sendCanvasErase = useCallback((eraseData) => {
@@ -40,7 +40,7 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       
       const data = {
          canvas_id: parseInt(canvasId),
-         layer_id: eraseData.layerId || 1,
+         layer_id: currentLayerId || 1, // 동적 레이어 ID 사용
          object_ids: eraseData.objectIds || [],
          user_id: myUserId,
          timestamp: new Date().toISOString()
@@ -48,7 +48,7 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       
       console.log('🗑️ 캔버스 지우기 전송:', { room: String(canvasId), eraseData: data });
       emitCanvasErase(String(canvasId), data);
-   }, [canvasId, myUserId]);
+   }, [canvasId, myUserId, currentLayerId]);
 
    // WebSocket 연결 for Canvas
    useEffect(() => {
@@ -66,7 +66,6 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       // 캔버스 업데이트 이벤트 수신
       const handleCanvasUpdate = (data) => {
          console.log('🎨 캔버스 업데이트 수신:', data);
-         console.log('🔍 myUserId:', myUserId, 'data.user_id:', data?.user_id);
          
          // 자신이 보낸 메시지는 무시 (무한 루프 방지)
          if (data && data.user_id === myUserId) {
@@ -74,13 +73,9 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
             return;
          }
          
-         console.log('📞 onCanvasUpdate 호출 시도:', typeof onCanvasUpdate);
          // 외부에서 전달받은 핸들러 호출
          if (onCanvasUpdate) {
-            console.log('✅ onCanvasUpdate 실행');
             onCanvasUpdate(data);
-         } else {
-            console.log('❌ onCanvasUpdate가 없음');
          }
       };
 
