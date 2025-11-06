@@ -68,7 +68,7 @@ class CanvasLayerObject(Base):
     """캔버스 레이어 객체 모델"""
     __tablename__ = "canvas_layer_objects"
     
-    canvas_layer_object_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    canvas_layer_object_id = Column(BigInteger, primary_key=True, autoincrement=False)  # Redis에서 생성한 ID 사용
     canvas_layer_id = Column(BigInteger, ForeignKey("canvas_layers.canvas_layer_id"), nullable=False, index=True)
     object_type = Column(String(20), nullable=False)  # LINE, RECTANGLE, CIRCLE, PEN
     x = Column(Integer, nullable=True)

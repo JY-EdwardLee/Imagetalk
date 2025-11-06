@@ -18,6 +18,7 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from db.database import get_db
+from datetime import datetime
 from models.canvas import MediaFile, CanvasRoom, CanvasLayer, CanvasLayerObject
 from schemas.canvas_schemas import (
     MediaFileResponse, CreateCanvasRequest, CanvasRoomResponse,
@@ -417,6 +418,44 @@ async def get_canvas_all_data(
                             layer_created_at = layer.created_at.isoformat()
                         except Exception as date_error:
                             logger.warning(f"⚠️ 레이어 created_at 변환 실패: layer_id={layer.canvas_layer_id}, error={date_error}")
+                    
+                    # DB에서 로드한 객체들을 Redis에 저장 (삭제를 위해 canvas_layer_object_id 포함)
+                    # Redis는 캐시이므로 DB 조회 후 캐시 업데이트
+                    if objects_data:
+                        try:
+                            from redis_service import get_redis_service
+                            redis_service = get_redis_service()
+                            
+                            for obj_data in objects_data:
+                                # Redis에 canvas_layer_object_id를 포함하여 저장
+                                if obj_data.get('canvas_layer_object_id'):
+                                    canvas_obj_for_redis = {
+                                        "canvas_layer_object_id": obj_data.get('canvas_layer_object_id'),
+                                        "canvas_layer_id": obj_data.get('canvas_layer_id'),
+                                        "user_id": layer.user_id,
+                                        "object_type": obj_data.get('object_type'),
+                                        "x": obj_data.get('x'),
+                                        "y": obj_data.get('y'),
+                                        "points": obj_data.get('points'),
+                                        "fill": obj_data.get('fill'),
+                                        "stroke": obj_data.get('stroke'),
+                                        "radius": obj_data.get('radius'),
+                                        "width": obj_data.get('width'),
+                                        "height": obj_data.get('height'),
+                                        "z_index": obj_data.get('z_index', 0),
+                                        "timestamp": obj_data.get('created_at', datetime.now().isoformat())
+                                    }
+                                    
+                                    await redis_service.add_canvas_object_to_cache(
+                                        canvas_id=canvas_id,
+                                        layer_id=layer.canvas_layer_id,
+                                        canvas_object=canvas_obj_for_redis
+                                    )
+                            
+                            logger.debug(f"✅ DB에서 로드한 객체를 Redis에 저장: layer_id={layer.canvas_layer_id}, 객체 개수={len(objects_data)}")
+                        except Exception as redis_error:
+                            logger.warning(f"⚠️ Redis 저장 실패 (무시): {redis_error}")
+                            # Redis 실패는 무시하고 계속 진행
                     
                     layers_data.append({
                         "canvas_layer_id": layer.canvas_layer_id,

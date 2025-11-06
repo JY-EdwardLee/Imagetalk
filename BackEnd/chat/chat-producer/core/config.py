@@ -143,6 +143,15 @@ async def lifespan(app: FastAPI):
                 replication_factor=1
             ))
         
+        # 캔버스 이벤트 처리 완료 응답 토픽
+        KAFKA_TOPIC_CANVAS_REPLY = os.getenv('KAFKA_TOPIC_CANVAS_REPLY', 'canvas-events-reply')
+        if KAFKA_TOPIC_CANVAS_REPLY not in admin_client.list_topics():
+            topics_to_create.append(NewTopic(
+                name=KAFKA_TOPIC_CANVAS_REPLY,
+                num_partitions=3,
+                replication_factor=1
+            ))
+        
         # 토픽 생성
         if topics_to_create:
             admin_client.create_topics(
@@ -156,8 +165,15 @@ async def lifespan(app: FastAPI):
         
         admin_client.close()
 
-        # 이미지 메시지는 socketio_service.handle_image_message에서 직접 처리하므로
-        # media_kafka_consumer와 chat_reply_consumer는 더 이상 필요하지 않음
+        # Canvas Reply Consumer 시작 (MySQL 저장 후 실제 ID를 받아서 Redis 업데이트)
+        try:
+            from services.canvas_reply_consumer import get_canvas_reply_consumer
+            canvas_reply_consumer = get_canvas_reply_consumer()
+            canvas_reply_consumer.start()
+            logger.info("✅ Canvas Reply Consumer 시작 완료")
+        except Exception as consumer_error:
+            logger.warning(f"⚠️ Canvas Reply Consumer 시작 실패: {consumer_error}")
+            # Consumer 실패해도 서비스는 계속 실행
         
     except Exception as e:
         # logger.error(f"❌ Kafka 토픽 생성 실패: {e}")
