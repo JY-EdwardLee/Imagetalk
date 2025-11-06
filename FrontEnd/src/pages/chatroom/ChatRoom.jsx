@@ -700,6 +700,12 @@ const ChatRoom = () => {
       const fileName = `image.${ext}`;
 
       try {
+         // 이미지 전송 전 소켓 연결 상태 확인
+         if (!socketRef.current?.connected) {
+            showToast('연결이 끊겼습니다. 잠시 후 다시 시도해주세요.');
+            return;
+         }
+
          if (isDM) {
             if (!dmProjectId) {
                showToast('연결 중…');
