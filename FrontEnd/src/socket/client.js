@@ -17,15 +17,39 @@ export function initSocket(params = {}) {
       path: '/socket.io',
       withCredentials: false,
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 5,
-      timeout: 10000,
+      reconnectionAttempts: 10,    // 재연결 시도 횟수 증가
+      timeout: 30000,             // 타임아웃 30초로 증가
+      maxHttpBufferSize: 1e8,     // 100MB 버퍼 크기
+      reconnectionDelay: 2000,    // 재연결 대기 시간 증가
+      reconnectionDelayMax: 10000, // 최대 재연결 대기 시간
+      forceNew: false,            // 기존 연결 유지
     });
   }
   if (initialized) return socket;
 
   // Core listeners
   socket.on('connect', () => {
-    // no-op: joining specific rooms is done by pages (e.g., ChatRoom) if needed
+    console.log('✅ Socket connected:', socket.id);
+  });
+
+  socket.on('disconnect', (reason) => {
+    console.warn('❌ Socket disconnected:', reason);
+    if (reason === 'io server disconnect') {
+      // 서버가 강제로 연결을 끊은 경우, 재연결 시도
+      socket.connect();
+    }
+  });
+
+  socket.on('connect_error', (error) => {
+    console.error('❌ Socket connection error:', error);
+  });
+
+  socket.on('reconnect', (attemptNumber) => {
+    console.log('🔄 Socket reconnected after', attemptNumber, 'attempts');
+  });
+
+  socket.on('reconnect_failed', () => {
+    console.error('❌ Socket reconnection failed');
   });
 
   // Legacy/project payload
