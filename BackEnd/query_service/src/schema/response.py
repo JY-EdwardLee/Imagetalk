@@ -291,13 +291,14 @@ class CanvasRoomResponse(BaseModel):
     canvas_id: int | None = None
     media_id: int | None = None
     project_id: int | None = None
+    file_url: str | None = None
     creator_id: int | None = None
     created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class LayerResponse(CanvasRoomResponse):
+class LayerResponse(BaseModel):
     """레이어 응답 스키마"""
     canvas_layer_id: int
     canvas_id: int
@@ -340,17 +341,16 @@ class LayerCommentsResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class LayerWithObjectsANDCommentsResponse(BaseModel):
-    canvas_layer_id: int
-    created_at: datetime
-    updated_at: datetime | None = None
+class LayerWithObjectsANDCommentsResponse(LayerResponse):
     objects : List[LayerObjectResponse] | None = None
     comments: List[LayerCommentsResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
-class CanvasRoomWithLayersResponse(CanvasRoomResponse):
+class CanvasRoomWithLayersResponse(BaseModel):
+    canvas_id: int
+    file_url: str | None = None
     layers: List[LayerWithObjectsANDCommentsResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
