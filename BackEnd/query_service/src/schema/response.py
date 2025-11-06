@@ -65,7 +65,7 @@ class ProjectSummaryResponse(BaseModel):
     member_count: int
     last_message : str | None = None
     has_image : bool
-    unread_count : int
+    unread_count : int | None = None
     joined_at: datetime
     profile_images: List[str] | None = None
 

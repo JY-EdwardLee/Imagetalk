@@ -1,5 +1,8 @@
+import time
+
 from fastapi import HTTPException, APIRouter, Depends
 
+from db.redis import client
 from model.friend import FriendStatus
 from model.message import MessageType
 from model.user import User
@@ -62,6 +65,9 @@ def get_user_projects_handler(
         message_repo: MessageRepository = Depends(MessageRepository),
         is_private: bool | None = None,
 ) -> UserProjectsResponse:
+    # start = time.time()
+
+    user: User | None = user_repo.get_user_by_id(user_id=user_id)
     user: User | None = user_repo.get_user_by_id(user_id=user_id)
 
     if not user:
@@ -81,6 +87,9 @@ def get_user_projects_handler(
 
         # unread_count - user:{user_id}:project:{project_id}:unread_count , redis 키 형식
 
+        unread_count = client.get(f"user:{user_id}:project:{p.project_id}:unread_count")
+        unread_count = int(unread_count) if unread_count else None
+
         project_responses.append({
             "project_id": p.project_id,
             "project_name": project_name,
@@ -91,7 +100,7 @@ def get_user_projects_handler(
             "member_count": len(p.project_members),
             "last_message": last_message.content if last_message else None,
             "has_image": bool(last_message and last_message.message_type == MessageType.IMAGE),
-            "unread_count": 0,  # 미완
+            "unread_count": unread_count,  # 미완
             "joined_at": next(
                 (pm.joined_at for pm in p.project_members if pm.user_id == user_id),
                 None,
@@ -100,6 +109,9 @@ def get_user_projects_handler(
                 pm.user.profile_image for pm in p.project_members
             ]
         })
+
+    # end = time.time()
+    # print(f"실행 시간: {end - start:.4f}초")
 
     return UserProjectsResponse.model_validate({
         "user_id": user.user_id,
