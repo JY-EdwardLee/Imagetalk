@@ -6,14 +6,21 @@ import { useUserStore } from '../../store/userStore';
 import ProfileImage from '../../components/ProfileImage';
 import ListSearchBar from './ListSearchBar';
 import FriendList from './FriendList';
-import AddFriendModal from './AddFriendModal';
-import FriendAlarm from './FriendAlarm';
 import ProfileDetailModal from './ProfileDetailModal';
 import './FriendPage.css';
 import { userApi } from '../../apis/totalGetApi.js';
 import { deleteCurrentUser, logout as apiLogout } from '../../apis/authApi.js';
 import { useAuthStore } from '../../store/auth';
-import { getFriendList, requestFriend, deleteFriend as apiDeleteFriend } from '../../apis/friendApi';
+import {
+  getFriendList,
+  requestFriend,
+  deleteFriend as apiDeleteFriend,
+  getReceivedFriendRequests,
+  getRequestedFriendRequests,
+  acceptFriend,
+  rejectFriend,
+  cancelFriendRequest,
+} from '../../apis/friendApi';
 import { getUserInfo, updateUserInfo } from '../../apis/chatApi.js';
 
 const FriendPage = () => {
@@ -33,6 +40,10 @@ const FriendPage = () => {
 
    const [friends, setFriendsLocal] = useState(storeFriends);
    const [myProfile, setMyProfile] = useState(null);
+   const [receivedRequests, setReceivedRequests] = useState([]);
+   const [sentRequests, setSentRequests] = useState([]);
+   const [addEmail, setAddEmail] = useState('');
+   const [addEmailError, setAddEmailError] = useState('');
 
    // friends API 응답을 평탄화하여 사용자 객체에 friend_id를 주입
    const flattenFriend = useCallback((item) => {
@@ -69,7 +80,13 @@ const FriendPage = () => {
       return userObj ? { ...userObj, friend_id: fid } : null;
    }, [meId]);
 
-   // 친구 목록 새로고침 함수 (알림 수락/거절 후 재사용)
+   // 이메일 유효성 검사
+   const validateEmail = (email) => {
+      const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      return re.test(email);
+   };
+
+   // 친구 목록 새로고침
    const refreshFriends = async () => {
       try {
          const res = await getFriendList();
@@ -86,24 +103,98 @@ const FriendPage = () => {
       }
    };
 
+   // 받은 요청 새로고침
+   const refreshReceived = async () => {
+      setLoadingReceived(true);
+      try {
+         const res = await getReceivedFriendRequests();
+         const list = Array.isArray(res?.received_requests) ? res.received_requests : [];
+         setReceivedRequests(list);
+      } catch (e) {
+         console.error(e);
+      } finally {
+         setLoadingReceived(false);
+      }
+   };
+
+   // 보낸 요청 새로고침
+   const refreshSent = async () => {
+      setLoadingSent(true);
+      try {
+         const res = await getRequestedFriendRequests();
+         const list = Array.isArray(res?.requested_requests) ? res.requested_requests : [];
+         setSentRequests(list);
+      } catch (e) {
+         console.error(e);
+      } finally {
+         setLoadingSent(false);
+      }
+   };
+
+   // 친구 요청 수락
+   const handleAccept = async (friend_id) => {
+      if (!friend_id) return;
+      try {
+         await acceptFriend(friend_id);
+         await Promise.all([refreshFriends(), refreshReceived()]);
+      } catch (e) {
+         console.error(e);
+         window.alert(e?.message || '친구 요청 수락 실패');
+      }
+   };
+
+   // 친구 요청 거절
+   const handleReject = async (friend_id) => {
+      if (!friend_id) return;
+      try {
+         await rejectFriend(friend_id);
+         await refreshReceived();
+      } catch (e) {
+         console.error(e);
+         window.alert(e?.message || '친구 요청 거절 실패');
+      }
+   };
+
+   // 보낸 요청 취소
+   const handleCancel = async (friend_id) => {
+      if (!friend_id) return;
+      try {
+         await cancelFriendRequest(friend_id);
+         await refreshSent();
+      } catch (e) {
+         console.error(e);
+         window.alert(e?.message || '친구 요청 취소 실패');
+      }
+   };
+
+   // 친구 추가
+   const handleAddFriend = async () => {
+      if (!addEmail) {
+         setAddEmailError('이메일을 입력해주세요.');
+         return;
+      }
+      if (!validateEmail(addEmail)) {
+         setAddEmailError('올바른 이메일 형식이 아닙니다.');
+         return;
+      }
+      setAddEmailError('');
+      setLoadingAdd(true);
+      try {
+         await requestFriend(addEmail);
+         setAddEmail('');
+         await refreshSent();
+      } catch (e) {
+         setAddEmailError(e?.message || '친구 요청 실패');
+      } finally {
+         setLoadingAdd(false);
+      }
+   };
+
    useEffect(() => {
-      // 초기 로드: 백엔드에서 친구 목록 불러오기
-      const load = async () => {
-         try {
-            const res = await getFriendList();
-            const raw = Array.isArray(res?.friends) ? res.friends : [];
-            const list = raw.map(flattenFriend).filter(Boolean);
-            setFriends(list);
-            setFriendsLocal(list);
-            list.forEach(f => {
-               cacheProfile?.(f);
-               addFriendStore?.(f);
-            });
-         } catch (e) {
-            console.error(e);
-         }
-      };
-      load();
+      // 초기 로드
+      (async () => {
+         await Promise.all([refreshFriends(), refreshReceived(), refreshSent()]);
+      })();
    }, [flattenFriend, setFriends, cacheProfile, addFriendStore]);
 
    useEffect(() => {
@@ -126,11 +217,11 @@ const FriendPage = () => {
    }, [meId]);
 
    const [, setLoadingProfile] = useState(false);
-   const [, setAdding] = useState(false);
-
    const [query, setQuery] = useState('');
-   const [addOpen, setAddOpen] = useState(false);
    const [detailUser, setDetailUser] = useState(null); // {user, isSelf}
+   const [loadingAdd, setLoadingAdd] = useState(false);
+   const [loadingReceived, setLoadingReceived] = useState(false);
+   const [loadingSent, setLoadingSent] = useState(false);
 
    const filtered = useMemo(() => {
       const base = Array.isArray(friends) ? friends.filter(f => !f?.is_deleted) : [];
@@ -168,13 +259,113 @@ const FriendPage = () => {
       <div className="friend-page">
          <div className="friend-page__header">
             <h2 className="friend-page__title">친구</h2>
-            <button className="friend-page__add-btn" onClick={() => setAddOpen(true)} title="친구 추가">
-               ＋
-            </button>
          </div>
 
-         {/* 친구 요청 알림함 */}
-         <FriendAlarm onChanged={refreshFriends} />
+         {/* 친구 추가 */}
+         <div className="friend-page__add">
+            <div className="friend-page__add-title">친구 추가</div>
+            <div className="friend-page__add-form">
+               <input
+                  className="friend-page__add-input"
+                  type="email"
+                  placeholder="oooo@email.com"
+                  value={addEmail}
+                  onChange={(e) => {
+                     setAddEmail(e.target.value);
+                     setAddEmailError('');
+                  }}
+                  onKeyPress={(e) => e.key === 'Enter' && handleAddFriend()}
+               />
+               <button
+                  className="friend-page__add-btn"
+                  onClick={handleAddFriend}
+                  disabled={loadingAdd}
+               >
+                  {loadingAdd ? '요청 중...' : '요청'}
+               </button>
+            </div>
+            {addEmailError && <div className="friend-page__add-error">{addEmailError}</div>}
+         </div>
+
+         {/* 받은 친구 요청 */}
+         <div className="friend-page__requests">
+            <div className="friend-page__requests-header">
+               <h3>받은 친구 요청</h3>
+               <button className="friend-page__refresh" onClick={refreshReceived} disabled={loadingReceived}>
+                  새로고침
+               </button>
+            </div>
+            {loadingReceived ? (
+               <div className="friend-page__loading">불러오는 중...</div>
+            ) : receivedRequests.length > 0 ? (
+               <ul className="friend-page__request-list">
+                  {receivedRequests.map((r) => {
+                     const user = r?.requester;
+                     return (
+                        <li key={r.friend_id} className="friend-page__request-item">
+                           <div className="friend-page__request-info">
+                              <ProfileImage name={user?.nickname || user?.name} src={user?.profile_image} size={40} />
+                              <div>
+                                 <div className="friend-page__request-name">{user?.nickname || user?.name}</div>
+                                 <div className="friend-page__request-email">{user?.email}</div>
+                              </div>
+                           </div>
+                           <div className="friend-page__request-actions">
+                              <button className="friend-page__accept" onClick={() => handleAccept(r.friend_id)}>수락</button>
+                              <button className="friend-page__reject" onClick={() => handleReject(r.friend_id)}>거절</button>
+                           </div>
+                        </li>
+                     );
+                  })}
+               </ul>
+            ) : (
+               <div className="friend-page__empty">받은 친구 요청이 없어요.</div>
+            )}
+         </div>
+
+         {/* 보낸 친구 요청 */}
+         <div className="friend-page__requests">
+            <div className="friend-page__requests-header">
+               <h3>보낸 친구 요청</h3>
+               <button className="friend-page__refresh" onClick={refreshSent} disabled={loadingSent}>
+                  새로고침
+               </button>
+            </div>
+            {loadingSent ? (
+               <div className="friend-page__loading">불러오는 중...</div>
+            ) : sentRequests.length > 0 ? (
+               <ul className="friend-page__request-list">
+                  {sentRequests.map((r) => {
+                     const user = r?.receiver;
+                     return (
+                        <li key={r.friend_id} className="friend-page__request-item">
+                           <div className="friend-page__request-info">
+                              <ProfileImage name={user?.nickname || user?.name} src={user?.profile_image} size={40} />
+                              <div>
+                                 <div className="friend-page__request-name">{user?.nickname || user?.name}</div>
+                                 <div className="friend-page__request-email">{user?.email}</div>
+                              </div>
+                           </div>
+                           <div className="friend-page__request-actions">
+                              <button className="friend-page__cancel" onClick={() => handleCancel(r.friend_id)}>요청 취소</button>
+                           </div>
+                        </li>
+                     );
+                  })}
+               </ul>
+            ) : (
+               <div className="friend-page__empty">보낸 친구 요청이 없어요.</div>
+            )}
+         </div>
+
+         <hr />
+
+         {/* 내 친구 리스트 (검색 포함) */}
+         <div className="friend-page__my-friends">
+            <h3>내 친구 리스트</h3>
+            <ListSearchBar value={query} onChange={setQuery} />
+            <FriendList items={filtered} onClickItem={openFriendDetail} />
+         </div>
 
          {/* 내 프로필 (센터 정렬 + 큰 이미지 + 펜 아이콘) */}
         <div className="friend-page__me" role="region" aria-label="내 프로필">
@@ -193,35 +384,6 @@ const FriendPage = () => {
            <div className="friend-page__me__nickname">{myProfile?.nickname || myProfile?.name || '나'}</div>
         </div>
 
-         <hr />
-
-         {/* 검색바 */}
-         <ListSearchBar value={query} onChange={setQuery} />
-
-         {/* 친구 리스트 */}
-         <FriendList items={filtered} onClickItem={openFriendDetail} />
-
-         {addOpen && (
-            <AddFriendModal
-               onClose={() => setAddOpen(false)}
-               onAdd={({ email }) => {
-                  if (!email) return;
-                  setAdding(true);
-                  (async () => {
-                     try {
-                        await requestFriend(email);
-                        window.alert('친구 요청을 보냈습니다');
-                     } catch (e) {
-                        console.error(e);
-                        window.alert(e?.message || '친구 요청 실패');
-                     } finally {
-                        setAdding(false);
-                        setAddOpen(false);
-                     }
-                  })();
-               }}
-            />
-         )}
          {detailUser && (
             <ProfileDetailModal
                user={detailUser.user}
