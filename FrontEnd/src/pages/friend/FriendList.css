@@ -1,8 +1,7 @@
 .friend-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
+  margin-top: 13px;
 }
 .friend-list__item {
   display: flex;
