@@ -120,10 +120,14 @@ export default function KonvaTest() {
 
    // WebSocket 연결 및 실시간 그리기
    const handleCanvasUpdate = useCallback((data) => {
-      console.log('🎨 캔버스 업데이트 수신:', data);
+      console.log('🎨 KonvaTest handleCanvasUpdate 호출됨:', data);
+      console.log('🔍 data 존재 여부:', !!data);
+      console.log('🔍 data.object_type:', data?.object_type);
       
       // 수신된 개별 객체를 shapes 배열에 추가
       if (data && data.object_type) {
+         console.log('✅ shape 생성 시작');
+         
          // points 배열 형식 변환 확인
          let processedPoints = [];
          if (Array.isArray(data.points)) {
@@ -156,10 +160,18 @@ export default function KonvaTest() {
          };
          
          console.log('🎨 생성된 shape:', newShape);
-         setShapes(prev => [...prev, newShape]);
+         console.log('🔍 setShapes 호출 전 shapes 길이:', shapes.length);
+         setShapes(prev => {
+            console.log('📝 setShapes 이전 길이:', prev.length);
+            const newShapes = [...prev, newShape];
+            console.log('📝 setShapes 이후 길이:', newShapes.length);
+            return newShapes;
+         });
          addToHistory(prev => [...prev, newShape]);
+      } else {
+         console.log('❌ data 또는 object_type 없음');
       }
-   }, [setShapes, addToHistory]);
+   }, [setShapes, addToHistory, shapes.length]);
 
    const { sendCanvasUpdate } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate);
 

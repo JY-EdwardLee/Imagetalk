@@ -66,6 +66,7 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
       // 캔버스 업데이트 이벤트 수신
       const handleCanvasUpdate = (data) => {
          console.log('🎨 캔버스 업데이트 수신:', data);
+         console.log('🔍 myUserId:', myUserId, 'data.user_id:', data?.user_id);
          
          // 자신이 보낸 메시지는 무시 (무한 루프 방지)
          if (data && data.user_id === myUserId) {
@@ -73,9 +74,13 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate) =>
             return;
          }
          
+         console.log('📞 onCanvasUpdate 호출 시도:', typeof onCanvasUpdate);
          // 외부에서 전달받은 핸들러 호출
          if (onCanvasUpdate) {
+            console.log('✅ onCanvasUpdate 실행');
             onCanvasUpdate(data);
+         } else {
+            console.log('❌ onCanvasUpdate가 없음');
          }
       };
 
