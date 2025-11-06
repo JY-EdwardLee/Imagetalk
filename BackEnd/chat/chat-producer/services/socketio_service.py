@@ -415,20 +415,223 @@ async def send_message(sid, data):
             # 텍스트 메시지 처리 (Redis + MySQL 저장)
             await handle_text_message(sid, room, message_data)
 
+async def generate_canvas_object_id(canvas_id: int, layer_id: int) -> int:
+    """
+    Redis atomic increment로 즉시 ID 생성 (MySQL 저장 전)
+    
+    Args:
+        canvas_id: 캔버스 ID
+        layer_id: 레이어 ID
+        
+    Returns:
+        int: 생성된 객체 ID
+    """
+    try:
+        from redis_service import get_redis_service
+        redis_service = get_redis_service()
+        
+        if not redis_service or not redis_service.redis_client:
+            logger.warning("⚠️ Redis가 없어서 UUID 사용")
+            import uuid
+            # UUID를 숫자로 변환 (간단히 앞 8자리만 사용)
+            return int(uuid.uuid4().hex[:8], 16)
+        
+        # Redis 키 생성: 전역적으로 유니크한 ID 생성 (레이어별이 아님)
+        # canvas_layer_object_id는 PRIMARY KEY이므로 전역적으로 유니크해야 함
+        key = f"canvas:global:next_object_id"
+        
+        # Atomic increment (원자적으로 증가)
+        next_id = await redis_service.redis_client.incr(key)
+        
+        # 처음 실행 시 MySQL 전역 최대값과 동기화
+        if next_id == 1:
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayerObject
+                from sqlalchemy import select, func
+                
+                async with AsyncSessionLocal() as db:
+                    # 전역 최대 ID 조회 (모든 레이어 포함)
+                    query = select(func.max(CanvasLayerObject.canvas_layer_object_id))
+                    result = await db.execute(query)
+                    max_id = result.scalar()
+                    
+                    if max_id:
+                        # MySQL 최대값으로 Redis 초기화
+                        await redis_service.redis_client.set(key, max_id)
+                        # 다시 증가
+                        next_id = await redis_service.redis_client.incr(key)
+                        logger.info(f"✅ Redis ID 생성기 초기화: 전역 max_id={max_id}, next_id={next_id}")
+            except Exception as e:
+                logger.warning(f"⚠️ MySQL 최대값 조회 실패 (무시하고 계속): {e}")
+        
+        logger.debug(f"🔍 ID 생성: canvas_id={canvas_id}, layer_id={layer_id}, object_id={next_id}")
+        return next_id
+        
+    except Exception as e:
+        logger.error(f"❌ ID 생성 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # 실패 시 UUID 사용
+        import uuid
+        return int(uuid.uuid4().hex[:8], 16)
+
 @sio.event
 async def canvas_draw(sid, data):
     """캔버스 그리기 이벤트"""
     room = data.get('room')
     canvas_data = data.get('canvas_data', {})
     if room and canvas_data:
-        # 1. 즉시 브로드캐스트 (실시간성)
-        await socketio_service.send_canvas_update(room, canvas_data, skip_sid=sid)
+        # 1. 즉시 ID 생성 (MySQL 저장 전, Redis atomic increment 사용)
+        canvas_id = canvas_data.get('canvas_id')
+        layer_id = canvas_data.get('layer_id')
         
-        # 2. Redis에 저장 (빠른 조회용 캐싱)
+        if not canvas_id or not layer_id:
+            logger.warning(f"⚠️ canvas_id 또는 layer_id 없음: {canvas_data}")
+            await sio.emit('error', {
+                'message': 'canvas_id와 layer_id가 필요합니다.',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+            return
+        
+        object_id = await generate_canvas_object_id(canvas_id, layer_id)
+        
+        # 2. ID를 canvas_data에 포함
+        canvas_data['canvas_layer_object_id'] = object_id
+        
+        # 3. 즉시 브로드캐스트 (ID 포함, 모든 사람에게 - 요청자 포함)
+        await socketio_service.send_canvas_update(room, canvas_data, skip_sid=None)
+        
+        # 4. Redis에 저장 (ID 확정됨)
         await save_canvas_to_redis(sid, room, canvas_data)
         
-        # 3. Kafka로 전송 (MySQL 저장용 - chat-consumer가 처리)
+        # 5. Kafka로 전송 (비동기 MySQL 저장, ID는 이미 확정)
         await send_canvas_to_kafka(sid, room, canvas_data)
+
+@sio.event
+async def canvas_erase(sid, data):
+    """캔버스 객체 삭제 이벤트 (지우개 기능)"""
+    room = data.get('room')
+    erase_data = data.get('erase_data', {})
+    
+    if room and erase_data:
+        try:
+            # 사용자 정보 가져오기
+            user_info = socketio_service.connected_users.get(sid, {})
+            user_id = user_info.get('user_id')
+            
+            if not user_id:
+                logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}, 삭제 요청 무시")
+                await sio.emit('error', {
+                    'message': '인증이 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 삭제할 객체 정보 추출
+            canvas_id = erase_data.get('canvas_id')
+            layer_id = erase_data.get('layer_id')
+            object_id = erase_data.get('object_id')  # canvas_layer_object_id
+            
+            if not all([canvas_id, layer_id, object_id]):
+                logger.warning(f"⚠️ 삭제 정보 불완전: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                await sio.emit('error', {
+                    'message': '삭제할 객체 정보가 불완전합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            logger.info(f"🗑️ 캔버스 객체 삭제 요청: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, user_id={user_id}")
+            
+            # 보안 검증: 레이어 소유자 확인 (본인 레이어의 객체만 삭제 가능)
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayer
+                from sqlalchemy import select
+                
+                async with AsyncSessionLocal() as db:
+                    # 레이어 조회
+                    layer_query = select(CanvasLayer).where(
+                        CanvasLayer.canvas_layer_id == layer_id
+                    )
+                    layer_result = await db.execute(layer_query)
+                    layer = layer_result.scalar_one_or_none()
+                    
+                    if not layer:
+                        logger.warning(f"⚠️ 레이어를 찾을 수 없음: layer_id={layer_id}")
+                        await sio.emit('error', {
+                            'message': '레이어를 찾을 수 없습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    # 본인 레이어인지 확인
+                    if layer.user_id != user_id:
+                        logger.warning(f"⚠️ 권한 없음: 레이어 소유자={layer.user_id}, 요청자={user_id}")
+                        await sio.emit('error', {
+                            'message': '본인이 그린 객체만 삭제할 수 있습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    logger.info(f"✅ 레이어 소유자 확인 완료: layer_id={layer_id}, owner={layer.user_id}, requester={user_id}")
+                    
+            except Exception as e:
+                logger.error(f"❌ 레이어 소유자 확인 실패: {e}")
+                import traceback
+                logger.error(traceback.format_exc())
+                await sio.emit('error', {
+                    'message': f'삭제 권한 확인 실패: {str(e)}',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 1. 즉시 브로드캐스트 (실시간성)
+            await socketio_service.send_canvas_update(room, {
+                'action': 'erase',
+                'canvas_id': canvas_id,
+                'layer_id': layer_id,
+                'object_id': object_id
+            }, skip_sid=None)  # 모든 사용자에게 전송 (전송자 포함)
+            
+            # 2. Redis에서 제거 (실패해도 계속 진행 - DB 삭제가 중요)
+            from redis_service import get_redis_service
+            redis_service = get_redis_service()
+            redis_deleted = await redis_service.remove_canvas_object(canvas_id, layer_id, object_id)
+            if not redis_deleted:
+                logger.warning(f"⚠️ Redis에서 객체를 찾을 수 없음 (이미 삭제되었거나 아직 저장 안됨): canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                # Redis 삭제 실패는 무시하고 계속 진행 (MySQL 삭제가 중요)
+            
+            # 3. Kafka로 전송 (MySQL 삭제용 - chat-consumer가 처리)
+            from services.kafka_service import get_kafka_service
+            kafka_service = get_kafka_service()
+            
+            kafka_message = {
+                "layer_id": layer_id,
+                "user_id": user_id,
+                "project_id": int(room),
+                "object_id": object_id
+            }
+            
+            success = kafka_service.send_canvas_event(
+                event_type="canvas_object_deleted",
+                canvas_id=str(canvas_id),
+                data=kafka_message
+            )
+            
+            if success:
+                logger.info(f"✅ 캔버스 객체 삭제 완료: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, user_id={user_id}")
+            else:
+                logger.warning(f"⚠️ 캔버스 객체 삭제 Kafka 전송 실패: canvas_id={canvas_id}, object_id={object_id}")
+            
+        except Exception as e:
+            logger.error(f"❌ 캔버스 객체 삭제 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('error', {
+                'message': f'객체 삭제 실패: {str(e)}',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
 
 async def handle_text_message(sid: str, room: str, message_data: Dict):
     """텍스트 메시지 처리 (Redis + MySQL 저장)"""
@@ -1016,6 +1219,16 @@ async def save_canvas_to_redis(sid: str, room: str, canvas_data: Dict):
             "timestamp": datetime.now().isoformat()
         }
         
+        # canvas_layer_object_id가 필수 (서버에서 이미 생성됨)
+        object_id = canvas_data.get('canvas_layer_object_id')
+        if object_id:
+            canvas_object['canvas_layer_object_id'] = object_id
+            logger.debug(f"🔍 Redis 저장 시 canvas_layer_object_id 포함: {object_id}")
+        else:
+            logger.warning(f"⚠️ canvas_layer_object_id가 없음: {canvas_data}")
+            # ID가 없으면 저장하지 않음
+            return None
+        
         # Redis에 저장
         await redis_service.add_canvas_object_to_cache(
             canvas_id=canvas_id,
@@ -1023,7 +1236,10 @@ async def save_canvas_to_redis(sid: str, room: str, canvas_data: Dict):
             canvas_object=canvas_object
         )
         
-        logger.info(f"✅ 캔버스 Redis 저장 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        logger.info(f"✅ 캔버스 Redis 저장 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}, canvas_layer_object_id={canvas_object.get('canvas_layer_object_id')}")
+        
+        # canvas_object 반환
+        return canvas_object
         
     except Exception as e:
         logger.error(f"❌ 캔버스 Redis 저장 실패: {e}")
@@ -1056,10 +1272,17 @@ async def send_canvas_to_kafka(sid: str, room: str, canvas_data: Dict):
         # Kafka 메시지 데이터 구성
         # 주의: send_canvas_event가 이미 event_type, canvas_id, timestamp를 추가하므로
         # data에는 실제 객체 데이터와 메타데이터만 포함
+        # canvas_layer_object_id는 이미 서버에서 생성되어 확정됨
+        object_id = canvas_data.get('canvas_layer_object_id')
+        if not object_id:
+            logger.warning(f"⚠️ canvas_layer_object_id가 없음: {canvas_data}, Kafka 전송 건너뜀")
+            return
+        
         kafka_message = {
             "layer_id": layer_id,
             "user_id": user_id,
             "project_id": int(room),
+            "canvas_layer_object_id": object_id,  # 서버에서 생성한 확정 ID
             "object_type": canvas_data.get('object_type'),
             "x": canvas_data.get('x'),
             "y": canvas_data.get('y'),

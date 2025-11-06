@@ -127,6 +127,109 @@ class RedisService:
         except Exception as e:
             logger.error(f"❌ 캔버스 객체 조회 실패: {e}")
             return None
+    
+    async def remove_canvas_object(self, canvas_id: int, layer_id: int, object_id: int) -> bool:
+        """
+        캔버스 객체를 Redis에서 제거
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            object_id: 객체 ID (canvas_layer_object_id 또는 temp_id)
+            
+        Returns:
+            bool: 삭제 성공 여부
+        """
+        if not self.redis_client:
+            logger.warning(f"⚠️ Redis 클라이언트가 없습니다. canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+            return False
+        try:
+            key = f"canvas:{canvas_id}:layers:{layer_id}:objects"
+            data = await self.redis_client.get(key)
+            objects = json.loads(data) if data else []
+            
+            if not objects:
+                logger.debug(f"🔍 Redis에 객체가 없음: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                return False
+            
+            # object_id로 객체 찾아서 제거
+            original_count = len(objects)
+            
+            # 방법 1: canvas_layer_object_id로 찾기 (DB에 저장된 객체)
+            # 방법 2: temp_id로 찾기 (새로 그린 객체, MySQL 저장 전)
+            objects = [
+                obj for obj in objects 
+                if obj.get('canvas_layer_object_id') != object_id and obj.get('temp_id') != object_id
+            ]
+            
+            if len(objects) < original_count:
+                # 객체가 제거되었으면 Redis에 저장
+                await self.redis_client.setex(
+                    key,
+                    86400,  # 24시간
+                    json.dumps(objects, ensure_ascii=False, default=str)
+                )
+                logger.info(f"✅ 캔버스 객체 Redis 삭제: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, 삭제 전: {original_count}개, 삭제 후: {len(objects)}개")
+                return True
+            else:
+                logger.debug(f"🔍 Redis에서 객체를 찾을 수 없음 (이미 삭제되었거나 ID가 일치하지 않음): canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                return False
+        except Exception as e:
+            logger.error(f"❌ 캔버스 객체 Redis 삭제 실패: {e}")
+            return False
+    
+    async def update_canvas_object_id(self, canvas_id: int, layer_id: int, temp_id: str, actual_id: int) -> bool:
+        """
+        Redis에 저장된 객체의 임시 ID를 실제 canvas_layer_object_id로 업데이트
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            temp_id: 임시 ID (temp_...)
+            actual_id: 실제 canvas_layer_object_id
+            
+        Returns:
+            bool: 업데이트 성공 여부
+        """
+        if not self.redis_client:
+            logger.warning(f"⚠️ Redis 클라이언트가 없습니다. canvas_id={canvas_id}, layer_id={layer_id}, temp_id={temp_id}")
+            return False
+        try:
+            key = f"canvas:{canvas_id}:layers:{layer_id}:objects"
+            data = await self.redis_client.get(key)
+            objects = json.loads(data) if data else []
+            
+            if not objects:
+                logger.debug(f"🔍 Redis에 객체가 없음: canvas_id={canvas_id}, layer_id={layer_id}, temp_id={temp_id}")
+                return False
+            
+            # temp_id로 객체 찾아서 canvas_layer_object_id 업데이트
+            updated = False
+            for obj in objects:
+                if obj.get('temp_id') == temp_id:
+                    obj['canvas_layer_object_id'] = actual_id
+                    # temp_id는 제거 (실제 ID로 교체됨)
+                    if 'temp_id' in obj:
+                        del obj['temp_id']
+                    updated = True
+                    logger.debug(f"🔍 Redis 객체 ID 업데이트: temp_id={temp_id} → canvas_layer_object_id={actual_id}")
+                    break
+            
+            if updated:
+                # 업데이트된 객체 목록을 Redis에 저장
+                await self.redis_client.setex(
+                    key,
+                    86400,  # 24시간
+                    json.dumps(objects, ensure_ascii=False, default=str)
+                )
+                logger.info(f"✅ Redis 객체 ID 업데이트 완료: canvas_id={canvas_id}, layer_id={layer_id}, temp_id={temp_id} → actual_id={actual_id}")
+                return True
+            else:
+                logger.debug(f"🔍 temp_id로 객체를 찾을 수 없음: canvas_id={canvas_id}, layer_id={layer_id}, temp_id={temp_id}")
+                return False
+        except Exception as e:
+            logger.error(f"❌ Redis 객체 ID 업데이트 실패: {e}")
+            return False
 
     async def increment_unread_count(self, user_id: int, project_id: int):
         """

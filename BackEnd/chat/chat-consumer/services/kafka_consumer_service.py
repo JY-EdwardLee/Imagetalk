@@ -124,28 +124,77 @@ class KafkaConsumerService:
             self.running = True
             logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
             logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}")
+            logger.info(f"📡 Consumer Group ID: {KAFKA_CONSUMER_GROUP_ID}, Client ID: {KAFKA_CONSUMER_CLIENT_ID}")
             
-            # Consumer가 파티션 할당을 받을 때까지 대기 (더 길게)
+            # Consumer 그룹 조인 트리거 (poll을 호출해야 그룹 조인이 시작됨)
             import time
-            logger.info("⏳ 파티션 할당 대기 중...")
-            time.sleep(5)  # 5초 대기 (Kafka 그룹 조인 완료 대기)
+            logger.info("⏳ Kafka 그룹 조인 시작...")
+            try:
+                # poll을 여러 번 호출하여 그룹 조인 완료 보장
+                for i in range(3):
+                    self.consumer.poll(timeout_ms=1000)
+                    time.sleep(0.5)
+            except Exception as e:
+                logger.warning(f"⚠️ 초기 poll 실패 (무시): {e}")
             
-            # 할당된 파티션 확인
-            assigned_partitions = self.consumer.assignment()
-            if assigned_partitions:
-                logger.info(f"✅ 할당된 파티션: {assigned_partitions}")
-                
-                # 각 파티션의 현재 offset 확인
-                for tp in assigned_partitions:
-                    try:
-                        # 파티션의 최신 offset 조회
-                        end_offsets = self.consumer.end_offsets([tp])
-                        current_position = self.consumer.position(tp)
-                        logger.info(f"📊 {tp}: current_offset={current_position}, end_offset={end_offsets.get(tp, 'N/A')}")
-                    except Exception as e:
-                        logger.warning(f"⚠️ {tp} offset 조회 실패: {e}")
-            else:
-                logger.warning(f"⚠️ 할당된 파티션이 없습니다. Kafka 그룹 조인 상태를 확인하세요.")
+            # Consumer가 파티션 할당을 받을 때까지 대기 (재시도 방식)
+            logger.info("⏳ 파티션 할당 대기 중...")
+            
+            # 최대 30초 동안 파티션 할당 대기 (1초마다 체크)
+            max_wait = 30
+            wait_count = 0
+            assigned_partitions = None
+            last_assigned_count = 0
+            
+            while wait_count < max_wait:
+                assigned_partitions = self.consumer.assignment()
+                if assigned_partitions:
+                    current_count = len(assigned_partitions)
+                    # 파티션 할당이 변경되었거나 안정화되었는지 확인
+                    if current_count != last_assigned_count:
+                        logger.info(f"✅ 할당된 파티션 ({current_count}개): {assigned_partitions}")
+                        last_assigned_count = current_count
+                        
+                        # 각 파티션의 토픽 확인
+                        for tp in assigned_partitions:
+                            logger.info(f"   - {tp.topic}[{tp.partition}]")
+                            
+                            # 각 파티션의 현재 offset 확인
+                            try:
+                                # 파티션의 최신 offset 조회
+                                end_offsets = self.consumer.end_offsets([tp])
+                                current_position = self.consumer.position(tp)
+                                logger.info(f"📊 {tp}: current_offset={current_position}, end_offset={end_offsets.get(tp, 'N/A')}")
+                            except Exception as e:
+                                logger.warning(f"⚠️ {tp} offset 조회 실패: {e}")
+                        
+                        # canvas-events 파티션 확인
+                        canvas_partitions = [tp for tp in assigned_partitions if tp.topic == KAFKA_TOPIC_CANVAS]
+                        if canvas_partitions:
+                            canvas_partition_nums = [tp.partition for tp in canvas_partitions]
+                            logger.info(f"🎨 canvas-events 파티션: {canvas_partition_nums}")
+                        else:
+                            logger.warning(f"⚠️ canvas-events 파티션이 할당되지 않았습니다!")
+                        
+                        # 파티션 안정화를 위해 추가 poll
+                        time.sleep(1)
+                        self.consumer.poll(timeout_ms=500)
+                        time.sleep(1)
+                    
+                    # 파티션 할당이 안정화되었는지 확인 (2초 연속 동일하면 안정화된 것으로 간주)
+                    if wait_count > 2:
+                        break
+                else:
+                    wait_count += 1
+                    if wait_count % 5 == 0:  # 5초마다 로그
+                        logger.info(f"⏳ 파티션 할당 대기 중... ({wait_count}/{max_wait}초)")
+                time.sleep(1)
+                wait_count += 1
+            
+            if not assigned_partitions:
+                logger.error(f"❌ {max_wait}초 동안 파티션 할당 실패! Consumer가 메시지를 받을 수 없습니다!")
+                logger.error(f"⚠️ Kafka 그룹 조인 상태를 확인하세요.")
+                logger.warning(f"⚠️ 계속 진행하지만, 메시지를 받지 못할 수 있습니다.")
             
             # 메시지 처리 루프 시작
             await self._process_messages()
@@ -191,9 +240,11 @@ class KafkaConsumerService:
                     if message_batch:
                         logger.info(f"✅ 메시지 배치 수신: {len(message_batch)}개 파티션")
                         for topic_partition, messages in message_batch.items():
-                            logger.info(f"📦 파티션 {topic_partition}에서 {len(messages)}개 메시지 수신")
+                            logger.info(f"📦 파티션 {topic_partition.topic}[{topic_partition.partition}]에서 {len(messages)}개 메시지 수신")
                             for message in messages:
+                                logger.info(f"📨 메시지 처리 시작: topic={topic_partition.topic}, partition={topic_partition.partition}, offset={message.offset}")
                                 await self._handle_message(topic_partition.topic, message)
+                                logger.info(f"✅ 메시지 처리 완료: topic={topic_partition.topic}, offset={message.offset}")
                     
                     # 짧은 대기 (CPU 사용률 조절)
                     await asyncio.sleep(0.1)
@@ -252,6 +303,7 @@ class KafkaConsumerService:
                 self.stats["user_events"] += 1
             elif topic == KAFKA_TOPIC_CANVAS:
                 logger.info(f"✅ canvas-events 토픽으로 라우팅")
+                logger.info(f"🎨 캔버스 이벤트 수신: event_type={data.get('event_type')}, canvas_id={data.get('canvas_id')}")
                 await self._handle_canvas_event(data)
                 self.stats["canvas_events"] = self.stats.get("canvas_events", 0) + 1
             else:
@@ -417,6 +469,55 @@ class KafkaConsumerService:
             logger.error(f"❌ Reply 이벤트 발행 실패: {e}")
             # Reply 실패해도 메시지 저장은 완료되었으므로 계속 진행
     
+    async def _publish_canvas_object_reply(
+        self,
+        canvas_id: int,
+        layer_id: int,
+        temp_id: str,
+        actual_id: int,
+        user_id: int
+    ):
+        """
+        chat-producer로 캔버스 객체 실제 ID 전송 (Reply topic)
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            temp_id: 임시 ID (Redis에 저장된 temp_id)
+            actual_id: 실제 canvas_layer_object_id (MySQL 저장 후 생성된 ID)
+            user_id: 사용자 ID
+        """
+        try:
+            # Reply topic 설정
+            reply_topic = os.getenv('KAFKA_TOPIC_CANVAS_REPLY', 'canvas-events-reply')
+            
+            # Producer 생성 (임시)
+            producer = KafkaProducer(
+                bootstrap_servers=KAFKA_BROKER_URL,
+                value_serializer=lambda v: json.dumps(v, ensure_ascii=False).encode('utf-8'),
+                client_id='chat_consumer_canvas_reply_producer'
+            )
+            
+            reply_data = {
+                "event_type": "canvas_object_id_created",
+                "canvas_id": canvas_id,
+                "layer_id": layer_id,
+                "temp_id": temp_id,
+                "actual_id": actual_id,  # 실제 canvas_layer_object_id
+                "user_id": user_id,
+                "timestamp": datetime.now().isoformat()
+            }
+            
+            future = producer.send(reply_topic, value=reply_data)
+            future.get(timeout=10)
+            producer.close()
+            
+            logger.info(f"✅ Canvas Reply 이벤트 발행 완료: temp_id={temp_id} → actual_id={actual_id}")
+            
+        except Exception as e:
+            logger.error(f"❌ Canvas Reply 이벤트 발행 실패: {e}")
+            # Reply 실패해도 MySQL 저장은 완료되었으므로 계속 진행
+    
     async def _handle_canvas_event(self, data: Dict[str, Any]):
         """
         캔버스 이벤트 처리 (MySQL 저장)
@@ -448,70 +549,274 @@ class KafkaConsumerService:
             }
         """
         try:
-            logger.info(f"🎨 캔버스 이벤트 처리 시작: {data}")
+            logger.info(f"🎨 캔버스 이벤트 처리 시작: event_type={data.get('event_type')}, canvas_id={data.get('canvas_id')}")
+            logger.debug(f"🎨 전체 데이터: {data}")
             
             event_type = data.get("event_type")
             
-            if event_type != "canvas_object_created":
+            if event_type == "canvas_object_created":
+                logger.info(f"📝 canvas_object_created 이벤트 처리 시작")
+                await self._handle_canvas_object_created(data)
+                logger.info(f"✅ canvas_object_created 이벤트 처리 완료")
+            elif event_type == "canvas_object_deleted":
+                logger.info(f"🗑️ canvas_object_deleted 이벤트 처리 시작")
+                await self._handle_canvas_object_deleted(data)
+                logger.info(f"✅ canvas_object_deleted 이벤트 처리 완료")
+            else:
                 logger.warning(f"⚠️ 지원하지 않는 캔버스 이벤트 타입: {event_type}")
                 return
+                    
+        except Exception as e:
+            logger.error(f"❌ 캔버스 이벤트 처리 실패: {e}")
+            logger.error(f"❌ 실패한 데이터: {data}")
+            import traceback
+            logger.error(traceback.format_exc())
+            self.stats["errors"] += 1
+    
+    async def _handle_canvas_object_created(self, data: Dict[str, Any]):
+        """
+        캔버스 객체 생성 이벤트 처리 (기존 로직)
+        """
+        logger.info(f"📥 _handle_canvas_object_created 호출: canvas_id={data.get('canvas_id')}")
+        
+        # 기존 _handle_canvas_event의 로직을 여기로 이동
+        canvas_id = data.get("canvas_id")
+        object_data = data.get("data", {})
+        layer_id = object_data.get("layer_id")
+        user_id = object_data.get("user_id")
+        
+        logger.info(f"🔍 데이터 파싱: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        logger.debug(f"🔍 object_data: {object_data}")
+        
+        try:
+            canvas_id = int(canvas_id) if canvas_id else None
+        except (ValueError, TypeError):
+            canvas_id = None
+        
+        if not all([canvas_id, layer_id, user_id]):
+            logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+            logger.warning(f"⚠️ 전체 data: {data}")
+            return
+        
+        logger.info(f"✅ 필수 데이터 검증 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        
+        async with AsyncSessionLocal() as session:
+            try:
+                from models.canvas import CanvasLayerObject
+                from sqlalchemy import delete
+                
+                # Redis에서 생성한 ID를 명시적으로 사용 (auto_increment 우회)
+                object_id = object_data.get("canvas_layer_object_id")
+                if not object_id:
+                    logger.warning(f"⚠️ canvas_layer_object_id가 없음: {object_data}, MySQL 저장 건너뜀")
+                    logger.warning(f"⚠️ 전체 object_data: {object_data}")
+                    return
+                
+                logger.info(f"🔍 MySQL 저장 시도: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, object_type={object_data.get('object_type')}")
+                
+                # 기존 데이터와 ID 충돌 확인
+                try:
+                    from sqlalchemy import select
+                    existing_check = select(CanvasLayerObject).where(
+                        CanvasLayerObject.canvas_layer_object_id == int(object_id)
+                    )
+                    existing_result = await session.execute(existing_check)
+                    existing_obj = existing_result.scalar_one_or_none()
+                    if existing_obj:
+                        logger.warning(f"⚠️ ID 충돌: object_id={object_id}가 이미 존재함! (layer_id={existing_obj.canvas_layer_id})")
+                        # 기존 객체가 있으면 업데이트하거나 스킵
+                        # 여기서는 스킵 (이미 존재하는 객체)
+                        logger.info(f"⏭️ 기존 객체가 있으므로 저장 건너뜀: object_id={object_id}")
+                        return
+                except Exception as check_error:
+                    logger.warning(f"⚠️ 기존 객체 확인 실패 (무시하고 계속): {check_error}")
+                
+                canvas_object = CanvasLayerObject(
+                    canvas_layer_object_id=int(object_id),  # Redis에서 생성한 ID 명시적 지정
+                    canvas_layer_id=int(layer_id),
+                    object_type=object_data.get("object_type", "PEN"),
+                    x=object_data.get("x"),
+                    y=object_data.get("y"),
+                    points=object_data.get("points"),
+                    fill=object_data.get("fill"),
+                    stroke=object_data.get("stroke"),
+                    radius=object_data.get("radius"),
+                    width=object_data.get("width"),
+                    height=object_data.get("height"),
+                    z_index=object_data.get("z_index", 0)
+                )
+                
+                logger.debug(f"🔍 생성된 객체: canvas_layer_object_id={canvas_object.canvas_layer_object_id}, canvas_layer_id={canvas_object.canvas_layer_id}")
+                logger.debug(f"🔍 모델 속성: autoincrement={CanvasLayerObject.__table__.columns['canvas_layer_object_id'].autoincrement}")
+                
+                session.add(canvas_object)
+                logger.debug(f"🔍 session.add 완료, flush 시도...")
+                await session.flush()  # DB에 반영 (아직 commit 아님)
+                logger.debug(f"🔍 flush 완료!")
+                
+                # flush 후 실제로 DB에 반영되었는지 확인 (같은 트랜잭션 내에서)
+                try:
+                    verify_query = select(CanvasLayerObject).where(
+                        CanvasLayerObject.canvas_layer_object_id == int(object_id)
+                    )
+                    verify_result = await session.execute(verify_query)
+                    saved_obj = verify_result.scalar_one_or_none()
+                    
+                    if not saved_obj:
+                        logger.error(f"❌ 캔버스 객체 flush 실패: flush 후에도 조회되지 않음! object_id={object_id}")
+                        raise Exception(f"Flush 후 데이터 조회 실패: object_id={object_id}")
+                    
+                    logger.debug(f"🔍 flush 검증 완료: object_id={object_id}")
+                except Exception as verify_error:
+                    logger.error(f"❌ flush 검증 실패: {verify_error}")
+                    await session.rollback()
+                    raise
+                
+                # 이제 commit 시도
+                logger.debug(f"🔍 commit 시도...")
+                await session.commit()
+                logger.debug(f"🔍 commit 완료!")
+                
+                # commit 후 새 세션에서 실제 저장 확인
+                try:
+                    async with AsyncSessionLocal() as verify_session:
+                        verify_query = select(CanvasLayerObject).where(
+                            CanvasLayerObject.canvas_layer_object_id == int(object_id)
+                        )
+                        verify_result = await verify_session.execute(verify_query)
+                        saved_obj = verify_result.scalar_one_or_none()
+                        
+                        if saved_obj:
+                            logger.info(f"✅ 캔버스 객체 MySQL 저장 완료 (검증됨): canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, user_id={user_id}")
+                        else:
+                            logger.error(f"❌ 캔버스 객체 MySQL 저장 실패: commit 후에도 새 세션에서 조회되지 않음! object_id={object_id}")
+                            logger.error(f"❌ 저장 시도한 데이터: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                            raise Exception(f"Commit 후 새 세션에서 데이터 조회 실패: object_id={object_id}")
+                except Exception as verify_error:
+                    logger.error(f"❌ 저장 검증 실패: {verify_error}")
+                    raise
+                
+                # reply topic 전송 불필요 (ID는 이미 확정되어 있고 브로드캐스트됨)
+                
+            except Exception as e:
+                await session.rollback()
+                error_msg = str(e)
+                logger.error(f"❌ 캔버스 객체 MySQL 저장 실패: {error_msg}")
+                logger.error(f"❌ 저장 시도한 데이터: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                
+                # AUTO_INCREMENT 관련 에러인지 확인
+                if "auto_increment" in error_msg.lower() or "duplicate" in error_msg.lower():
+                    logger.error(f"❌ AUTO_INCREMENT 또는 ID 충돌 문제 가능성!")
+                    logger.error(f"❌ 해결 방법: ALTER TABLE canvas_layer_objects MODIFY COLUMN canvas_layer_object_id BIGINT NOT NULL;")
+                
+                import traceback
+                logger.error(traceback.format_exc())
+                
+                # 에러를 다시 raise하여 상위에서 처리하도록 함
+                # 하지만 Kafka consumer가 멈추지 않도록 상위에서 처리 필요
+                raise
+    
+    async def _handle_canvas_object_deleted(self, data: Dict[str, Any]):
+        """
+        캔버스 객체 삭제 이벤트 처리
+        
+        Args:
+            data: 캔버스 삭제 이벤트 데이터 {
+                "event_type": "canvas_object_deleted",
+                "canvas_id": int,
+                "data": {
+                    "layer_id": int,
+                    "user_id": int,
+                    "object_id": int  # canvas_layer_object_id
+                },
+                "timestamp": str
+            }
+        """
+        try:
+            logger.info(f"🗑️ 캔버스 객체 삭제 이벤트 처리 시작: {data}")
             
-            # Kafka 메시지 구조: {"event_type": "...", "canvas_id": "...", "data": {...}, "timestamp": "..."}
             canvas_id = data.get("canvas_id")
-            object_data = data.get("data", {})  # 실제 객체 데이터
+            object_data = data.get("data", {})
             
-            # object_data에서 메타데이터와 객체 속성 추출
             layer_id = object_data.get("layer_id")
             user_id = object_data.get("user_id")
+            object_id = object_data.get("object_id")  # canvas_layer_object_id
             
-            # canvas_id는 문자열로 올 수 있으므로 정수 변환
+            logger.info(f"🔍 삭제 데이터 파싱: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}, object_id={object_id}")
+            logger.info(f"🔍 전체 object_data: {object_data}")
+            
             try:
                 canvas_id = int(canvas_id) if canvas_id else None
             except (ValueError, TypeError):
                 canvas_id = None
             
-            if not all([canvas_id, layer_id, user_id]):
-                logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
-                logger.warning(f"⚠️ 받은 데이터 구조: {data}")
+            if not all([canvas_id, layer_id, object_id]):
+                logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                logger.warning(f"⚠️ 받은 전체 데이터: {data}")
                 return
             
-            # MySQL에 CanvasLayerObject 저장
+            # MySQL에서 CanvasLayerObject 삭제
             async with AsyncSessionLocal() as session:
                 try:
-                    from models.canvas import CanvasLayerObject
+                    from models.canvas import CanvasLayerObject, CanvasLayer
+                    from sqlalchemy import delete, select
                     
-                    canvas_object = CanvasLayerObject(
-                        canvas_layer_id=int(layer_id),
-                        object_type=object_data.get("object_type", "PEN"),
-                        x=object_data.get("x"),
-                        y=object_data.get("y"),
-                        points=object_data.get("points"),  # JSON으로 자동 변환
-                        fill=object_data.get("fill"),
-                        stroke=object_data.get("stroke"),
-                        radius=object_data.get("radius"),
-                        width=object_data.get("width"),
-                        height=object_data.get("height"),
-                        z_index=object_data.get("z_index", 0)
+                    # 먼저 레이어 소유자 확인 (보안)
+                    layer_query = select(CanvasLayer).where(
+                        CanvasLayer.canvas_layer_id == int(layer_id)
+                    )
+                    layer_result = await session.execute(layer_query)
+                    layer = layer_result.scalar_one_or_none()
+                    
+                    if not layer:
+                        logger.warning(f"⚠️ 레이어를 찾을 수 없음: layer_id={layer_id}")
+                        return
+                    
+                    # 레이어 소유자와 요청자가 일치하는지 확인
+                    if layer.user_id != int(user_id):
+                        logger.warning(f"⚠️ 삭제 권한 없음: 레이어 소유자={layer.user_id}, 요청자={user_id}, layer_id={layer_id}, object_id={object_id}")
+                        return
+                    
+                    # 삭제 전 객체 존재 확인 (디버깅용)
+                    check_query = select(CanvasLayerObject).where(
+                        CanvasLayerObject.canvas_layer_object_id == int(object_id),
+                        CanvasLayerObject.canvas_layer_id == int(layer_id)
+                    )
+                    check_result = await session.execute(check_query)
+                    existing_object = check_result.scalar_one_or_none()
+                    
+                    if not existing_object:
+                        logger.warning(f"⚠️ 삭제할 객체를 찾을 수 없음: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                        logger.warning(f"⚠️ 이미 삭제되었거나 존재하지 않는 객체일 수 있습니다.")
+                        return
+                    
+                    logger.info(f"🔍 삭제할 객체 확인: object_id={object_id}, object_type={existing_object.object_type}, layer_id={layer_id}")
+                    
+                    # 객체 삭제
+                    delete_stmt = delete(CanvasLayerObject).where(
+                        CanvasLayerObject.canvas_layer_object_id == int(object_id),
+                        CanvasLayerObject.canvas_layer_id == int(layer_id)
                     )
                     
-                    logger.info(f"📝 CanvasLayerObject 생성: layer_id={layer_id}, object_type={object_data.get('object_type')}, x={object_data.get('x')}, y={object_data.get('y')}")
-                    
-                    session.add(canvas_object)
+                    result = await session.execute(delete_stmt)
                     await session.commit()
-                    await session.refresh(canvas_object)
                     
-                    logger.info(f"✅ 캔버스 객체 MySQL 저장 완료: canvas_id={canvas_id}, layer_id={layer_id}, object_id={canvas_object.canvas_layer_object_id}, user_id={user_id}")
-                    logger.info(f"✅ 저장된 객체: object_type={object_data.get('object_type')}, x={object_data.get('x')}, y={object_data.get('y')}")
+                    deleted_count = result.rowcount
+                    
+                    if deleted_count > 0:
+                        logger.info(f"✅ 캔버스 객체 MySQL 삭제 완료: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, user_id={user_id}, deleted_count={deleted_count}")
+                    else:
+                        logger.error(f"❌ 삭제 쿼리 실행했지만 삭제된 행이 없음: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
                     
                 except Exception as e:
                     await session.rollback()
-                    logger.error(f"❌ 캔버스 객체 MySQL 저장 실패: {e}")
+                    logger.error(f"❌ 캔버스 객체 MySQL 삭제 실패: {e}")
                     import traceback
                     logger.error(traceback.format_exc())
                     raise
                     
         except Exception as e:
-            logger.error(f"❌ 캔버스 이벤트 처리 실패: {e}")
+            logger.error(f"❌ 캔버스 객체 삭제 이벤트 처리 실패: {e}")
             import traceback
             logger.error(traceback.format_exc())
             self.stats["errors"] += 1

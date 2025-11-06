@@ -207,9 +207,11 @@ class KafkaService:
                 "timestamp": self._get_current_timestamp()
             }
             
+            # key=None으로 설정하여 라운드 로빈 방식으로 모든 파티션에 분산
+            # Consumer가 모든 파티션을 구독하므로 어떤 파티션이든 받을 수 있음
             future = self.producer.send(
                 KAFKA_TOPIC_CANVAS,
-                key=canvas_id,
+                key=None,  # 파티션 분산을 위해 key 제거
                 value=message_data
             )
             
