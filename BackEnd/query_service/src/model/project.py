@@ -49,6 +49,8 @@ class ProjectMember(Base):
     role = Column(SQLEnum(MemberRole), default=MemberRole.MEMBER)
     joined_at = Column(DateTime, server_default=func.now())
 
+
+
     __table_args__ = (
         UniqueConstraint('project_id', 'user_id', name='unique_project_user'),
     )

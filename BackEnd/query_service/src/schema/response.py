@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict
 from model.friend import FriendStatus
 from model.message import MessageType
 from model.project import MemberRole, InviteStatus
-from model.user import User
 from repository.media import MediaRepository
 
 
@@ -23,8 +22,19 @@ class UserResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-class UserWithFriendsResponse(UserResponse):
-    friends: List[UserResponse]
+class UserFriend(BaseModel):
+    friend_id: int
+    status: FriendStatus
+    created_at: datetime
+    friend: UserResponse | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserFriendsResponse(BaseModel):
+    user_id: int
+    friend_count: int
+    friends: List[UserFriend]
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -57,6 +67,7 @@ class ProjectSummaryResponse(BaseModel):
     has_image : bool
     unread_count : int
     joined_at: datetime
+    profile_images: List[str] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

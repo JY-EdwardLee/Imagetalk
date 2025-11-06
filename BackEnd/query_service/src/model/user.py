@@ -4,6 +4,7 @@ from typing import List
 from sqlalchemy import Column, Integer, String, ForeignKey, BigInteger, DateTime, Enum, func, Boolean
 from sqlalchemy.orm import relationship, backref
 
+from schema.response import UserFriend
 from .base import Base
 from .friend import FriendStatus
 from .project import Project
@@ -51,13 +52,26 @@ class User(Base):
         cascade="all, delete-orphan"
     )
 
+
     # 실제 친구 관계 (ACCEPTED 상태인 친구들만)
     @property
-    def friends(self) -> List["User"]:
+    def friends(self) -> List[UserFriend]:
         return [
-            f.receiver for f in self.friend_requests_sent if f.status == FriendStatus.ACCEPTED
+            UserFriend.model_validate({
+                "friend_id":f.friend_id,
+                "created_at": f.created_at,
+                "friend": f.receiver,
+                "status": f.status,
+            })
+            for f in self.friend_requests_sent if f.status == FriendStatus.ACCEPTED
         ] + [
-            f.requester for f in self.friend_requests_received if f.status == FriendStatus.ACCEPTED
+            UserFriend.model_validate({
+                "friend_id": f.friend_id,
+                "created_at": f.created_at,
+                "friend": f.requester,
+                "status": f.status,
+            })
+            for f in self.friend_requests_received if f.status == FriendStatus.ACCEPTED
         ]
 
     @property
@@ -71,7 +85,7 @@ class User(Base):
 
     project_memberships = relationship(
         "ProjectMember",
-        backref="user",
+        backref=backref("user", lazy="selectin"),
         lazy="selectin",  # 또는 "joined"
         cascade="all, delete-orphan"
     )
