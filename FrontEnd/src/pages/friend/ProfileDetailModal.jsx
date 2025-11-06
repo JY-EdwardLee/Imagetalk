@@ -23,12 +23,14 @@ const ProfileDetailModal = ({
   const name = user?.name || "";
   const nickname = user?.nickname || name;
   const currentImage = user?.profile_image || "";
+  const language = user?.language || "ko";
 
   // 편집 상태(본인일 때만 사용)
   const [editNickname, setEditNickname] = useState(nickname);
   const [editEmail, setEditEmail] = useState(email);
   const [image, setImage] = useState(currentImage);
   const [isEditingEmail, setIsEditingEmail] = useState(false);
+  const [editLanguage, setEditLanguage] = useState(language);
 
   const onPickFile = (e) => {
     const file = e.target.files?.[0];
@@ -142,11 +144,30 @@ const ProfileDetailModal = ({
             )}
           </Row>
 
+          {/* 언어 */}
+          <Row label="언어">
+            {isSelf ? (
+              <select
+                className="profiledetail__input"
+                value={editLanguage}
+                onChange={(e) => setEditLanguage(e.target.value)}
+                style={{ width: 160 }}
+              >
+                <option value="ko">한국어</option>
+                <option value="en">English</option>
+                <option value="ja">日本語</option>
+                <option value="zh">中文</option>
+              </select>
+            ) : (
+              <span>{language}</span>
+            )}
+          </Row>
+
           {isSelf ? (
             <div className="profiledetail__actions">
               <button
                 className="profiledetail__btn profiledetail__btn--primary"
-                onClick={() => onSaveSelf({ nickname: editNickname, email: editEmail, profile_image: image })}
+                onClick={() => onSaveSelf({ nickname: editNickname, email: editEmail, language: editLanguage, profile_image: image })}
               >
                 저장
               </button>

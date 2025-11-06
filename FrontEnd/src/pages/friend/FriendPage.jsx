@@ -9,7 +9,7 @@ import FriendList from './FriendList';
 import ProfileDetailModal from './ProfileDetailModal';
 import './FriendPage.css';
 import { userApi } from '../../apis/totalGetApi.js';
-import { deleteCurrentUser, logout as apiLogout } from '../../apis/authApi.js';
+import { deleteCurrentUser, logout as apiLogout, updateCurrentUser } from '../../apis/authApi.js';
 import { useAuthStore } from '../../store/auth';
 import {
   getFriendList,
@@ -21,7 +21,7 @@ import {
   rejectFriend,
   cancelFriendRequest,
 } from '../../apis/friendApi';
-import { getUserInfo, updateUserInfo } from '../../apis/chatApi.js';
+// chatApi의 getUserInfo는 사용하지 않음. 프로필은 /query/users/{user_id} 사용
 
 const FriendPage = () => {
    const navigate = useNavigate();
@@ -137,6 +137,7 @@ const FriendPage = () => {
       try {
          await acceptFriend(friend_id);
          await Promise.all([refreshFriends(), refreshReceived()]);
+         window.alert('친구 요청을 수락했어요.');
       } catch (e) {
          console.error(e);
          window.alert(e?.message || '친구 요청 수락 실패');
@@ -149,6 +150,7 @@ const FriendPage = () => {
       try {
          await rejectFriend(friend_id);
          await refreshReceived();
+         window.alert('친구 요청을 거절했어요.');
       } catch (e) {
          console.error(e);
          window.alert(e?.message || '친구 요청 거절 실패');
@@ -158,11 +160,18 @@ const FriendPage = () => {
    // 보낸 요청 취소
    const handleCancel = async (friend_id) => {
       if (!friend_id) return;
+      // 낙관적 제거
+      const prev = sentRequests;
+      setSentRequests(prev.filter((r) => r.friend_id !== friend_id));
       try {
          await cancelFriendRequest(friend_id);
+         // 서버 상태 동기화 (백그라운드 성격)
          await refreshSent();
+         window.alert('보낸 친구 요청을 취소했어요.');
       } catch (e) {
          console.error(e);
+         // 실패 시 롤백
+         setSentRequests(prev);
          window.alert(e?.message || '친구 요청 취소 실패');
       }
    };
@@ -201,12 +210,12 @@ const FriendPage = () => {
       setFriendsLocal(storeFriends);
    }, [storeFriends]);
 
-   // 내 프로필 정보 API로 가져오기
+   // 내 프로필 정보 API로 가져오기 (/query/users/{user_id})
    useEffect(() => {
       if (meId) {
          const loadMyProfile = async () => {
             try {
-               const profile = await getUserInfo(meId);
+               const profile = await userApi.getUser(meId);
                setMyProfile(profile);
             } catch (e) {
                console.error('내 프로필 로드 실패:', e);
@@ -243,10 +252,11 @@ const FriendPage = () => {
       }
       setLoadingProfile(true);
       try {
-         const fresh = await userApi.getUserById(id);
+         const fresh = await userApi.getUser(id);
          // preserve friend relation id if present
          const merged = relationId ? { ...fresh, friend_id: relationId } : fresh;
-         setDetailUser({ user: merged, isSelf: false });
+         const isSelf = Number(id) === Number(meId);
+         setDetailUser({ user: merged, isSelf });
       } catch (e) {
          console.error(e);
          window.alert(e?.message || '사용자 정보 조회 실패');
@@ -388,6 +398,20 @@ const FriendPage = () => {
                user={detailUser.user}
                isSelf={detailUser.isSelf}
                onClose={() => setDetailUser(null)}
+               onSaveSelf={async ({ nickname, email, language, profile_image }) => {
+                  try {
+                     const updated = await updateCurrentUser({ nickname, email, language, profile_image });
+                     // 스토어 및 로컬 상태 동기화
+                     setMeFull(updated);
+                     setAuthUser(updated);
+                     setMyProfile(updated);
+                     window.alert('프로필이 저장되었어요.');
+                     setDetailUser(null);
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '프로필 저장 실패');
+                  }
+               }}
             />
          )}
       </div>
