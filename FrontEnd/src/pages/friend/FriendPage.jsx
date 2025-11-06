@@ -412,6 +412,21 @@ const FriendPage = () => {
                      window.alert(e?.message || '프로필 저장 실패');
                   }
                }}
+               onDeleteFriend={async (friend_id) => {
+                  if (!friend_id) {
+                     window.alert('삭제할 친구 정보를 찾을 수 없어요.');
+                     return;
+                  }
+                  try {
+                     await apiDeleteFriend(friend_id);
+                     await refreshFriends();
+                     window.alert('친구를 삭제했어요.');
+                     setDetailUser(null);
+                  } catch (e) {
+                     console.error(e);
+                     window.alert(e?.message || '친구 삭제 실패');
+                  }
+               }}
             />
          )}
       </div>
