@@ -147,19 +147,19 @@ export const messageApi = {
 // Media API
 export const mediaApi = {
    // 미디어 파일 정보 조회
-   getMedia: mediaId => api.get(`/media/${mediaId}`),
+   getMedia: mediaId => queryApi.get(`/medias/${mediaId}`),
 
    // 미디어 파일 + 캔버스 룸 정보 조회
-   getMediaWithCanvasRoom: mediaId => api.get(`/media/${mediaId}/canvas_room`),
+   getMediaWithCanvasRoom: mediaId => queryApi.get(`/medias/${mediaId}/canvas_room`),
 };
 
 // Canvas API
 export const canvasApi = {
    // 캔버스 룸 정보 조회
-   getCanvas: canvasId => api.get(`/canvas/${canvasId}`),
+   getCanvas: canvasId => queryApi.get(`/canvas/${canvasId}`),
 
    // 캔버스 룸 + 레이어 + 객체 정보 조회 (전체 데이터)
-   getCanvasWithLayers: canvasId => api.get(`/canvas/${canvasId}/all`),
+   getCanvasWithLayers: canvasId => queryApi.get(`/canvas/${canvasId}/layers`),
 };
 
 // 통합 API 객체
