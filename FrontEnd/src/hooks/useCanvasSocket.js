@@ -48,6 +48,8 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
          z_index: shapesData.length - 1 // 레이어 순서
       };
       
+      console.log('🔍 전송되는 레이어 ID:', currentLayerId, '→', canvasData.layer_id);
+      
       // 전송 시간 기록
       lastSentTimeRef.current = Date.now();
       
