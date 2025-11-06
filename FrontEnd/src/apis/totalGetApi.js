@@ -158,8 +158,8 @@ export const canvasApi = {
    // 캔버스 룸 정보 조회
    getCanvas: canvasId => queryApi.get(`/canvas/${canvasId}`),
 
-   // 캔버스 룸 + 레이어 정보 조회
-   getCanvasWithLayers: canvasId => queryApi.get(`/canvas/${canvasId}/layers`),
+   // 캔버스 룸 + 레이어 + 객체 정보 조회 (전체 데이터)
+   getCanvasWithLayers: canvasId => queryApi.get(`/canvas/${canvasId}/all`),
 };
 
 // 통합 API 객체
