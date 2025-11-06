@@ -244,3 +244,91 @@
   border: 1px solid #edeff3;
   border-radius: 8px;
 }
+
+/* ===== New Layout: Two Column Grid ===== */
+.friend-page__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.friend-page__col {
+  min-width: 0;
+}
+.friend-page__col--left,
+.friend-page__col--right {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .friend-page__grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+
+/* Small badge next to section titles */
+.friend-page__badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 6px;
+  margin-left: 6px;
+  border-radius: 9999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* Icon circle buttons (accept / reject) */
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+.icon-btn--accept {
+  border-color: #10b981;
+  color: #10b981;
+}
+.icon-btn--reject {
+  border-color: #ef4444;
+  color: #ef4444;
+}
+
+/* Sent request chips */
+.sent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 9999px;
+  background: #ffffff;
+}
+.chip__label {
+  font-size: 13px;
+}
+.chip__close {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+  cursor: pointer;
+  line-height: 18px;
+}

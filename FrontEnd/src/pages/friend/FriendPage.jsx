@@ -261,253 +261,119 @@ const FriendPage = () => {
             <h2 className="friend-page__title">친구</h2>
          </div>
 
-         {/* 친구 추가 */}
-         <div className="friend-page__add">
-            <div className="friend-page__add-title">친구 추가</div>
-            <div className="friend-page__add-form">
-               <input
-                  className="friend-page__add-input"
-                  type="email"
-                  placeholder="oooo@email.com"
-                  value={addEmail}
-                  onChange={(e) => {
-                     setAddEmail(e.target.value);
-                     setAddEmailError('');
-                  }}
-                  onKeyPress={(e) => e.key === 'Enter' && handleAddFriend()}
-               />
-               <button
-                  className="friend-page__add-btn"
-                  onClick={handleAddFriend}
-                  disabled={loadingAdd}
-               >
-                  {loadingAdd ? '요청 중...' : '요청'}
-               </button>
+         <div className="friend-page__grid">
+            <div className="friend-page__col friend-page__col--left">
+               <div className="friend-page__me" role="region" aria-label="내 프로필">
+                  <div className="friend-page__me__avatar">
+                     <ProfileImage name={myProfile?.nickname || myProfile?.name} src={myProfile?.profile_image} size={96} />
+                     <button
+                        className="friend-page__me__edit"
+                        aria-label="프로필 수정"
+                        onClick={() => setDetailUser({ user: myProfile, isSelf: true })}
+                     >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                           <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                        </svg>
+                     </button>
+                  </div>
+                  <div className="friend-page__me__nickname">{myProfile?.nickname || myProfile?.name || '나'}</div>
+               </div>
+
+               <hr />
+
+               <div className="friend-page__my-friends">
+                  <ListSearchBar value={query} onChange={setQuery} />
+                  <FriendList items={filtered} onClickItem={openFriendDetail} />
+               </div>
             </div>
-            {addEmailError && <div className="friend-page__add-error">{addEmailError}</div>}
-         </div>
 
-         {/* 받은 친구 요청 */}
-         <div className="friend-page__requests">
-            <div className="friend-page__requests-header">
-               <h3>받은 친구 요청</h3>
-               <button className="friend-page__refresh" onClick={refreshReceived} disabled={loadingReceived}>
-                  새로고침
-               </button>
+            <div className="friend-page__col friend-page__col--right">
+               <div className="friend-page__add">
+                  <div className="friend-page__add-title">친구 추가</div>
+                  <div className="friend-page__add-form">
+                     <input
+                        className="friend-page__add-input"
+                        type="email"
+                        placeholder="이메일로 친구를 검색해보세요"
+                        value={addEmail}
+                        onChange={(e) => {
+                           setAddEmail(e.target.value);
+                           setAddEmailError('');
+                        }}
+                        onKeyPress={(e) => e.key === 'Enter' && handleAddFriend()}
+                     />
+                     <button className="friend-page__add-btn" onClick={handleAddFriend} disabled={loadingAdd}>
+                        {loadingAdd ? '요청 중...' : '요청'}
+                     </button>
+                  </div>
+                  {addEmailError && <div className="friend-page__add-error">{addEmailError}</div>}
+               </div>
+
+               <div className="friend-page__requests">
+                  <div className="friend-page__requests-header">
+                     <h3>받은 요청 <span className="friend-page__badge">{receivedRequests?.length || 0}</span></h3>
+                     <button className="friend-page__refresh" onClick={refreshReceived} disabled={loadingReceived}>새로고침</button>
+                  </div>
+                  {loadingReceived ? (
+                     <div className="friend-page__loading">불러오는 중...</div>
+                  ) : receivedRequests.length > 0 ? (
+                     <ul className="friend-page__request-list">
+                        {receivedRequests.map((r) => {
+                           const user = r?.requester;
+                           return (
+                              <li key={r.friend_id} className="friend-page__request-item">
+                                 <div className="friend-page__request-info">
+                                    <ProfileImage name={user?.nickname || user?.name} src={user?.profile_image} size={40} />
+                                    <div>
+                                       <div className="friend-page__request-name">{user?.nickname || user?.name}</div>
+                                       <div className="friend-page__request-email">{user?.email}</div>
+                                    </div>
+                                 </div>
+                                 <div className="friend-page__request-actions">
+                                    <button className="icon-btn icon-btn--accept" aria-label="수락" onClick={() => handleAccept(r.friend_id)}>✓</button>
+                                    <button className="icon-btn icon-btn--reject" aria-label="거절" onClick={() => handleReject(r.friend_id)}>✕</button>
+                                 </div>
+                              </li>
+                           );
+                        })}
+                     </ul>
+                  ) : (
+                     <div className="friend-page__empty">받은 친구 요청이 없어요.</div>
+                  )}
+               </div>
+
+               <div className="friend-page__requests">
+                  <div className="friend-page__requests-header">
+                     <h3>보낸 요청</h3>
+                     <button className="friend-page__refresh" onClick={refreshSent} disabled={loadingSent}>새로고침</button>
+                  </div>
+                  {loadingSent ? (
+                     <div className="friend-page__loading">불러오는 중...</div>
+                  ) : sentRequests.length > 0 ? (
+                     <div className="sent-chips">
+                        {sentRequests.map((r) => {
+                           const user = r?.receiver;
+                           const label = user?.email || user?.nickname || user?.name;
+                           return (
+                              <span key={r.friend_id} className="chip">
+                                 <span className="chip__label">{label}</span>
+                                 <button className="chip__close" aria-label="요청 취소" onClick={() => handleCancel(r.friend_id)}>✕</button>
+                              </span>
+                           );
+                        })}
+                     </div>
+                  ) : (
+                     <div className="friend-page__empty">보낸 친구 요청이 없어요.</div>
+                  )}
+               </div>
             </div>
-            {loadingReceived ? (
-               <div className="friend-page__loading">불러오는 중...</div>
-            ) : receivedRequests.length > 0 ? (
-               <ul className="friend-page__request-list">
-                  {receivedRequests.map((r) => {
-                     const user = r?.requester;
-                     return (
-                        <li key={r.friend_id} className="friend-page__request-item">
-                           <div className="friend-page__request-info">
-                              <ProfileImage name={user?.nickname || user?.name} src={user?.profile_image} size={40} />
-                              <div>
-                                 <div className="friend-page__request-name">{user?.nickname || user?.name}</div>
-                                 <div className="friend-page__request-email">{user?.email}</div>
-                              </div>
-                           </div>
-                           <div className="friend-page__request-actions">
-                              <button className="friend-page__accept" onClick={() => handleAccept(r.friend_id)}>수락</button>
-                              <button className="friend-page__reject" onClick={() => handleReject(r.friend_id)}>거절</button>
-                           </div>
-                        </li>
-                     );
-                  })}
-               </ul>
-            ) : (
-               <div className="friend-page__empty">받은 친구 요청이 없어요.</div>
-            )}
          </div>
-
-         {/* 보낸 친구 요청 */}
-         <div className="friend-page__requests">
-            <div className="friend-page__requests-header">
-               <h3>보낸 친구 요청</h3>
-               <button className="friend-page__refresh" onClick={refreshSent} disabled={loadingSent}>
-                  새로고침
-               </button>
-            </div>
-            {loadingSent ? (
-               <div className="friend-page__loading">불러오는 중...</div>
-            ) : sentRequests.length > 0 ? (
-               <ul className="friend-page__request-list">
-                  {sentRequests.map((r) => {
-                     const user = r?.receiver;
-                     return (
-                        <li key={r.friend_id} className="friend-page__request-item">
-                           <div className="friend-page__request-info">
-                              <ProfileImage name={user?.nickname || user?.name} src={user?.profile_image} size={40} />
-                              <div>
-                                 <div className="friend-page__request-name">{user?.nickname || user?.name}</div>
-                                 <div className="friend-page__request-email">{user?.email}</div>
-                              </div>
-                           </div>
-                           <div className="friend-page__request-actions">
-                              <button className="friend-page__cancel" onClick={() => handleCancel(r.friend_id)}>요청 취소</button>
-                           </div>
-                        </li>
-                     );
-                  })}
-               </ul>
-            ) : (
-               <div className="friend-page__empty">보낸 친구 요청이 없어요.</div>
-            )}
-         </div>
-
-         <hr />
-
-         {/* 내 친구 리스트 (검색 포함) */}
-         <div className="friend-page__my-friends">
-            <h3>내 친구 리스트</h3>
-            <ListSearchBar value={query} onChange={setQuery} />
-            <FriendList items={filtered} onClickItem={openFriendDetail} />
-         </div>
-
-         {/* 내 프로필 (센터 정렬 + 큰 이미지 + 펜 아이콘) */}
-        <div className="friend-page__me" role="region" aria-label="내 프로필">
-           <div className="friend-page__me__avatar">
-             <ProfileImage name={myProfile?.nickname || myProfile?.name} src={myProfile?.profile_image} size={96} />
-             <button
-               className="friend-page__me__edit"
-               aria-label="프로필 수정"
-               onClick={() => setDetailUser({ user: myProfile, isSelf: true })}
-             >
-               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                 <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-               </svg>
-             </button>
-           </div>
-           <div className="friend-page__me__nickname">{myProfile?.nickname || myProfile?.name || '나'}</div>
-        </div>
 
          {detailUser && (
             <ProfileDetailModal
                user={detailUser.user}
                isSelf={detailUser.isSelf}
                onClose={() => setDetailUser(null)}
-               onSaveSelf={async ({ nickname, email, profile_image }) => {
-                  // 서버에 프로필 저장 후, 응답으로 전역 스토어 갱신
-                  try {
-                     const updated = await updateUserInfo(meId, { nickname, email, profile_image });
-                     // 전역 스토어 동기화
-                     setMeFull(updated);
-                     setAuthUser(updated);
-                     // 로컬 프로필 상태도 갱신
-                     setMyProfile(updated);
-                     // 프로필 캐시 최신화 (채팅/리스트에서 최신 닉네임 사용)
-                     try { cacheProfile?.(updated); } catch (e) {
-                       console.warn('프로필 캐시 업데이트 실패:', e);
-                     }
-                     // 친구 목록도 최신화 (친구목록 카드에서 표시되는 이름/이미지 갱신)
-                     try { await refreshFriends(); } catch (e) {
-                       console.warn('친구 목록 새로고침 실패:', e);
-                     }
-                     setDetailUser(null);
-                  } catch (e) {
-                     console.error(e);
-                     window.alert(e?.message || '프로필 저장 실패');
-                  }
-               }}
-               onDeleteSelf={async () => {
-                  const ok = window.confirm('정말 탈퇴하시겠습니까? 이 작업은 되돌릴 수 없습니다.');
-                  if (!ok) return;
-                  try {
-                     await deleteCurrentUser();
-                     try { await apiLogout(); } catch (e) {
-                    console.warn('로그아웃 API 실패:', e);
-                  }
-                  } catch (e) {
-                     console.error(e);
-                     window.alert(e?.message || '회원 탈퇴 실패');
-                     return;
-                  } finally {
-                     try { clientLogout(); } catch (e) {
-                    console.warn('클라이언트 로그아웃 실패:', e);
-                  }
-                     setDetailUser(null);
-                  }
-                  navigate('/login', { replace: true });
-               }}
-               onDeleteFriend={async user_id => {
-                  // 전달값은 user_id 기준. 서버도 user_id로 삭제를 받는다고 가정하고 직접 호출
-                  const targetUserId = Number(user_id ?? detailUser?.user?.user_id ?? detailUser?.user?.id);
-                  if (!Number.isFinite(targetUserId)) {
-                     window.alert('삭제할 사용자를 찾을 수 없습니다.');
-                     return;
-                  }
-                  const ok = window.confirm('친구를 삭제하시겠어요?');
-                  if (!ok) return;
-                  // 낙관적 업데이트: 내 목록에서 우선 제거
-                  try {
-                     removeFriendStore?.(targetUserId);
-                     setFriendsLocal(prev => prev.filter(f => (f.user_id ?? f.id) !== targetUserId));
-                  } catch (e) {
-                    console.warn('낙관적 업데이트 실패:', e);
-                  }
-                  // 서버 요청
-                  try {
-                     // 1차: user_id로 삭제 시도 (백엔드가 user_id를 허용하는 경우)
-                     await apiDeleteFriend(targetUserId);
-                     // 서버 기준 최신 목록으로 동기화 (양측 제거 보장)
-                     await refreshFriends();
-                  } catch (e1) {
-                     // 2차: 최신 목록을 받아 relation(friend_id) 해석 후 재시도
-                     try {
-                        const res = await getFriendList();
-                        const list = Array.isArray(res?.friends) ? res.friends : [];
-                        const entry = list.find(f => Number(f.user_id ?? f.id) === targetUserId);
-                        const fid = entry?.friend_id ?? (entry && entry.id && entry.id !== entry.user_id ? entry.id : undefined);
-                        if (fid) {
-                           await apiDeleteFriend(fid);
-                           await refreshFriends();
-                        } else {
-                           throw e1;
-                        }
-                     } catch (e2) {
-                        console.error(e2);
-                        window.alert(e2?.message || '친구 삭제 실패');
-                     }
-                  } finally {
-                     setDetailUser(null);
-                  }
-               }}
-               onStartDM={friend => {
-                  if (!friend) return;
-                  // 전역 스토어에 1:1(DM) 채팅 생성/보장 후 즉시 이동
-                  const myId = Number(meId);
-                  const friendId = Number(friend?.user_id ?? friend?.id);
-                  if (!Number.isFinite(myId) || !Number.isFinite(friendId)) return;
-                  const dmId = `direct_${myId}_${friendId}`;
-
-                  const mePart = myProfile
-                     ? {
-                          user_id: myId,
-                          id: myId,
-                          name: myProfile.name,
-                          nickname: myProfile.nickname,
-                          profile_image: myProfile.profile_image,
-                       }
-                     : null;
-                  const otherPart = {
-                     user_id: friendId,
-                     id: friendId,
-                     name: friend.name,
-                     nickname: friend.nickname ?? friend.name,
-                     profile_image: friend.profile_image ?? friend.avatarUrl ?? '',
-                  };
-                  const participants = [mePart, otherPart].filter(Boolean);
-                  // 미리 DM 방을 스토어에 보장 생성 (id 고정)
-                  ensureDMChat(friend.nickname || friend.name || 'DM', dmId, participants);
-                  setChatParticipants?.(dmId, participants);
-                  setDetailUser(null);
-                  navigate(`/chat/${dmId}`, {
-                     state: { title: friend.nickname || friend.name, counterpart: friend, type: 'dm' },
-                  });
-               }}
             />
          )}
       </div>
