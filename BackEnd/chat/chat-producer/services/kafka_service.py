@@ -207,16 +207,21 @@ class KafkaService:
                 "timestamp": self._get_current_timestamp()
             }
             
-            # key=None으로 설정하여 라운드 로빈 방식으로 모든 파티션에 분산
-            # Consumer가 모든 파티션을 구독하므로 어떤 파티션이든 받을 수 있음
+            logger.info(f"📤 Kafka 전송 시도: topic={KAFKA_TOPIC_CANVAS}, event_type={event_type}, canvas_id={canvas_id}")
+            logger.debug(f"📤 전송할 메시지: {message_data}")
+            
+            # 1대1 구조이므로 파티션을 지정하지 않음 (라운드 로빈으로 분산)
+            # Consumer가 할당받은 파티션에서 메시지를 받을 수 있도록 함
+            # Consumer가 여러 파티션을 할당받으면 모든 파티션에서 메시지를 받을 수 있음
             future = self.producer.send(
                 KAFKA_TOPIC_CANVAS,
-                key=None,  # 파티션 분산을 위해 key 제거
+                key=None,  # key=None으로 라운드 로빈 분산
                 value=message_data
             )
             
             record_metadata = future.get(timeout=10)
-            logger.info(f"📨 캔버스 이벤트 전송 성공: {event_type} (canvas_id={canvas_id}, 파티션={record_metadata.partition})")
+            logger.info(f"✅ Kafka 전송 성공: event_type={event_type}, canvas_id={canvas_id}, topic={record_metadata.topic}, 파티션={record_metadata.partition}, offset={record_metadata.offset}")
+            logger.debug(f"📨 전송된 메시지 내용: {message_data}")
             return True
             
         except Exception as e:

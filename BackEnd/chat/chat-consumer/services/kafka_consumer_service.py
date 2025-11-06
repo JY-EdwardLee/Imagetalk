@@ -124,7 +124,9 @@ class KafkaConsumerService:
             self.running = True
             logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
             logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}")
-            logger.info(f"📡 Consumer Group ID: {KAFKA_CONSUMER_GROUP_ID}, Client ID: {KAFKA_CONSUMER_CLIENT_ID}")
+            logger.info(f"📡 Consumer Group ID: {KAFKA_CONSUMER_GROUP_ID} (새 그룹 - 과거 메시지 무시)")
+            logger.info(f"📡 Client ID: {KAFKA_CONSUMER_CLIENT_ID}")
+            logger.info(f"📡 Auto Offset Reset: {KAFKA_CONSUMER_AUTO_OFFSET_RESET} (최신 메시지만 수신)")
             
             # Consumer 그룹 조인 트리거 (poll을 호출해야 그룹 조인이 시작됨)
             import time
@@ -155,6 +157,20 @@ class KafkaConsumerService:
                         logger.info(f"✅ 할당된 파티션 ({current_count}개): {assigned_partitions}")
                         last_assigned_count = current_count
                         
+                        # canvas-events 토픽의 파티션 확인
+                        canvas_partitions = [tp for tp in assigned_partitions if tp.topic == KAFKA_TOPIC_CANVAS]
+                        if canvas_partitions:
+                            logger.info(f"🎨 canvas-events 파티션: {[p.partition for p in canvas_partitions]}")
+                            # 모든 canvas-events 파티션이 할당되었는지 확인
+                            # 토픽의 전체 파티션 수 확인 (메타데이터에서)
+                            try:
+                                metadata = self.consumer.list_consumer_group_offsets()
+                                # 토픽 메타데이터 조회
+                                topic_metadata = self.consumer.list_consumer_group_offsets()
+                                logger.debug(f"🔍 Consumer Group 오프셋 정보: {topic_metadata}")
+                            except Exception as e:
+                                logger.debug(f"🔍 메타데이터 조회 실패 (무시): {e}")
+                        
                         # 각 파티션의 토픽 확인
                         for tp in assigned_partitions:
                             logger.info(f"   - {tp.topic}[{tp.partition}]")
@@ -173,16 +189,17 @@ class KafkaConsumerService:
                         if canvas_partitions:
                             canvas_partition_nums = [tp.partition for tp in canvas_partitions]
                             logger.info(f"🎨 canvas-events 파티션: {canvas_partition_nums}")
+                            if len(canvas_partition_nums) == 1:
+                                logger.warning(f"⚠️ canvas-events 파티션 1개만 할당됨: {canvas_partition_nums}")
+                                logger.warning(f"⚠️ 다른 파티션에 메시지가 전송되면 받을 수 없습니다!")
                         else:
                             logger.warning(f"⚠️ canvas-events 파티션이 할당되지 않았습니다!")
                         
                         # 파티션 안정화를 위해 추가 poll
-                        time.sleep(1)
                         self.consumer.poll(timeout_ms=500)
-                        time.sleep(1)
                     
-                    # 파티션 할당이 안정화되었는지 확인 (2초 연속 동일하면 안정화된 것으로 간주)
-                    if wait_count > 2:
+                    # 파티션 할당이 완료되었으면 바로 진행 (추가 대기 불필요)
+                    if assigned_partitions:
                         break
                 else:
                     wait_count += 1
@@ -195,6 +212,18 @@ class KafkaConsumerService:
                 logger.error(f"❌ {max_wait}초 동안 파티션 할당 실패! Consumer가 메시지를 받을 수 없습니다!")
                 logger.error(f"⚠️ Kafka 그룹 조인 상태를 확인하세요.")
                 logger.warning(f"⚠️ 계속 진행하지만, 메시지를 받지 못할 수 있습니다.")
+            else:
+                # canvas-events 토픽의 모든 파티션이 할당되었는지 확인
+                canvas_partitions = [tp for tp in assigned_partitions if tp.topic == KAFKA_TOPIC_CANVAS]
+                if canvas_partitions:
+                    partition_numbers = [p.partition for p in canvas_partitions]
+                    logger.info(f"🎨 canvas-events 할당된 파티션: {partition_numbers}")
+                    if len(partition_numbers) == 1:
+                        logger.warning(f"⚠️ canvas-events 파티션 1개만 할당됨: {partition_numbers[0]}")
+                        logger.warning(f"⚠️ 다른 파티션(예: 파티션 0, 2)에 메시지가 전송되면 받을 수 없습니다!")
+                        logger.warning(f"⚠️ 해결: Consumer Group ID를 변경하거나 Kafka 토픽 파티션 수를 확인하세요.")
+                else:
+                    logger.warning(f"⚠️ canvas-events 파티션이 할당되지 않았습니다!")
             
             # 메시지 처리 루프 시작
             await self._process_messages()
@@ -279,6 +308,7 @@ class KafkaConsumerService:
             
             logger.info(f"📨 메시지 수신: topic={topic}, partition={message.partition}, offset={message.offset}")
             logger.info(f"📨 메시지 내용: {data}")
+            logger.debug(f"📨 메시지 키: {message.key}, 메시지 타임스탬프: {message.timestamp}")
             
             # ⚠️ 이미지 메시지 조기 필터링 (KAFKA_TOPIC_CHAT인 경우)
             if topic == KAFKA_TOPIC_CHAT:
@@ -303,9 +333,13 @@ class KafkaConsumerService:
                 self.stats["user_events"] += 1
             elif topic == KAFKA_TOPIC_CANVAS:
                 logger.info(f"✅ canvas-events 토픽으로 라우팅")
-                logger.info(f"🎨 캔버스 이벤트 수신: event_type={data.get('event_type')}, canvas_id={data.get('canvas_id')}")
+                event_type = data.get('event_type')
+                canvas_id = data.get('canvas_id')
+                logger.info(f"🎨 캔버스 이벤트 수신: event_type={event_type}, canvas_id={canvas_id}")
+                logger.debug(f"🎨 전체 이벤트 데이터: {data}")
                 await self._handle_canvas_event(data)
                 self.stats["canvas_events"] = self.stats.get("canvas_events", 0) + 1
+                logger.info(f"✅ canvas-events 이벤트 처리 완료: event_type={event_type}")
             else:
                 logger.warning(f"⚠️ 알 수 없는 토픽: {topic}")
             
@@ -562,6 +596,18 @@ class KafkaConsumerService:
                 logger.info(f"🗑️ canvas_object_deleted 이벤트 처리 시작")
                 await self._handle_canvas_object_deleted(data)
                 logger.info(f"✅ canvas_object_deleted 이벤트 처리 완료")
+            elif event_type == "comment_created":
+                logger.info(f"💬 comment_created 이벤트 처리 시작")
+                await self._handle_comment_created(data)
+                logger.info(f"✅ comment_created 이벤트 처리 완료")
+            elif event_type == "comment_thread_added":
+                logger.info(f"💬 comment_thread_added 이벤트 처리 시작")
+                await self._handle_comment_thread_added(data)
+                logger.info(f"✅ comment_thread_added 이벤트 처리 완료")
+            elif event_type == "comment_deleted":
+                logger.info(f"🗑️ comment_deleted 이벤트 처리 시작")
+                await self._handle_comment_deleted(data)
+                logger.info(f"✅ comment_deleted 이벤트 처리 완료")
             else:
                 logger.warning(f"⚠️ 지원하지 않는 캔버스 이벤트 타입: {event_type}")
                 return
@@ -600,36 +646,54 @@ class KafkaConsumerService:
         
         logger.info(f"✅ 필수 데이터 검증 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
         
+        # Redis에서 생성한 ID를 명시적으로 사용 (auto_increment 우회)
+        object_id = object_data.get("canvas_layer_object_id")
+        if not object_id:
+            logger.warning(f"⚠️ canvas_layer_object_id가 없음: {object_data}, MySQL 저장 건너뜀")
+            return
+        
         async with AsyncSessionLocal() as session:
             try:
                 from models.canvas import CanvasLayerObject
-                from sqlalchemy import delete
+                from sqlalchemy import select
                 
-                # Redis에서 생성한 ID를 명시적으로 사용 (auto_increment 우회)
-                object_id = object_data.get("canvas_layer_object_id")
-                if not object_id:
-                    logger.warning(f"⚠️ canvas_layer_object_id가 없음: {object_data}, MySQL 저장 건너뜀")
-                    logger.warning(f"⚠️ 전체 object_data: {object_data}")
-                    return
-                
-                logger.info(f"🔍 MySQL 저장 시도: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, object_type={object_data.get('object_type')}")
-                
-                # 기존 데이터와 ID 충돌 확인
+                # ⚡ 최적화: ID 충돌 확인을 먼저 수행 (레이어 확인보다 빠름)
+                # 이미 처리된 메시지면 바로 스킵 (DB 조회 1회만)
                 try:
-                    from sqlalchemy import select
                     existing_check = select(CanvasLayerObject).where(
                         CanvasLayerObject.canvas_layer_object_id == int(object_id)
                     )
                     existing_result = await session.execute(existing_check)
                     existing_obj = existing_result.scalar_one_or_none()
                     if existing_obj:
-                        logger.warning(f"⚠️ ID 충돌: object_id={object_id}가 이미 존재함! (layer_id={existing_obj.canvas_layer_id})")
-                        # 기존 객체가 있으면 업데이트하거나 스킵
-                        # 여기서는 스킵 (이미 존재하는 객체)
-                        logger.info(f"⏭️ 기존 객체가 있으므로 저장 건너뜀: object_id={object_id}")
+                        # 이미 처리된 메시지 (과거 메시지 또는 중복 요청)
+                        # DEBUG 레벨로 낮춰서 불필요한 로그 방지
+                        logger.debug(f"⏭️ 이미 처리된 메시지 스킵: object_id={object_id}")
                         return
                 except Exception as check_error:
-                    logger.warning(f"⚠️ 기존 객체 확인 실패 (무시하고 계속): {check_error}")
+                    logger.debug(f"⚠️ 기존 객체 확인 실패 (계속 진행): {check_error}")
+                
+                # ID 충돌이 없으면 레이어 존재 여부 확인 (Foreign key 제약 조건 확인)
+                logger.info(f"🔍 MySQL 저장 시도: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, object_type={object_data.get('object_type')}")
+                
+                try:
+                    from models.canvas import CanvasLayer
+                    
+                    layer_check = select(CanvasLayer).where(
+                        CanvasLayer.canvas_layer_id == int(layer_id)
+                    )
+                    layer_result = await session.execute(layer_check)
+                    layer = layer_result.scalar_one_or_none()
+                    
+                    if not layer:
+                        # 레이어가 없는 경우는 Producer에서 이미 차단되어야 하지만, 과거 메시지가 있을 수 있음
+                        logger.debug(f"⚠️ 레이어가 존재하지 않음 (과거 메시지 가능성): layer_id={layer_id}, canvas_id={canvas_id}")
+                        return
+                    
+                    logger.debug(f"✅ 레이어 존재 확인: layer_id={layer_id}, user_id={layer.user_id}, canvas_id={layer.canvas_id}")
+                except Exception as layer_check_error:
+                    logger.error(f"❌ 레이어 확인 실패: {layer_check_error}")
+                    return
                 
                 canvas_object = CanvasLayerObject(
                     canvas_layer_object_id=int(object_id),  # Redis에서 생성한 ID 명시적 지정
@@ -704,6 +768,13 @@ class KafkaConsumerService:
                 logger.error(f"❌ 캔버스 객체 MySQL 저장 실패: {error_msg}")
                 logger.error(f"❌ 저장 시도한 데이터: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
                 
+                # Foreign key 제약 조건 위반 에러 확인
+                if "foreign key constraint fails" in error_msg.lower() or "1452" in error_msg:
+                    logger.error(f"❌ Foreign key 제약 조건 위반: layer_id={layer_id}가 canvas_layers 테이블에 존재하지 않습니다.")
+                    logger.error(f"❌ 해결 방법: 프론트엔드에서 유효한 layer_id를 전송해야 합니다.")
+                    logger.error(f"❌ 저장을 건너뜁니다. (무한 반복 방지)")
+                    return  # 에러를 raise하지 않고 건너뜀
+                
                 # AUTO_INCREMENT 관련 에러인지 확인
                 if "auto_increment" in error_msg.lower() or "duplicate" in error_msg.lower():
                     logger.error(f"❌ AUTO_INCREMENT 또는 ID 충돌 문제 가능성!")
@@ -712,9 +783,290 @@ class KafkaConsumerService:
                 import traceback
                 logger.error(traceback.format_exc())
                 
-                # 에러를 다시 raise하여 상위에서 처리하도록 함
-                # 하지만 Kafka consumer가 멈추지 않도록 상위에서 처리 필요
-                raise
+                # 기타 에러는 로그만 남기고 건너뜀 (consumer가 멈추지 않도록)
+                logger.error(f"❌ 예상치 못한 에러 발생. 저장을 건너뜁니다.")
+                return
+    
+    async def _handle_comment_created(self, data: Dict[str, Any]):
+        """
+        말풍선 생성 이벤트 처리 (MySQL 저장)
+        """
+        logger.info(f"📥 _handle_comment_created 호출: canvas_id={data.get('canvas_id')}")
+        
+        canvas_id = data.get("canvas_id")
+        comment_data = data.get("data", {})
+        layer_id = comment_data.get("layer_id")
+        user_id = comment_data.get("user_id")
+        
+        logger.info(f"🔍 데이터 파싱: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        logger.debug(f"🔍 comment_data: {comment_data}")
+        
+        try:
+            canvas_id = int(canvas_id) if canvas_id else None
+        except (ValueError, TypeError):
+            canvas_id = None
+        
+        if not all([canvas_id, layer_id, user_id]):
+            logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+            logger.warning(f"⚠️ 전체 data: {data}")
+            return
+        
+        logger.info(f"✅ 필수 데이터 검증 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
+        
+        async with AsyncSessionLocal() as session:
+            try:
+                from models.canvas import CanvasLayerComment
+                from sqlalchemy import select
+                
+                # Redis에서 생성한 ID를 명시적으로 사용
+                layer_comment_id = comment_data.get("layer_comment_id")
+                if not layer_comment_id:
+                    logger.warning(f"⚠️ layer_comment_id가 없음: {comment_data}, MySQL 저장 건너뜀")
+                    return
+                
+                logger.info(f"🔍 MySQL 저장 시도: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+                
+                # 레이어 존재 여부 확인
+                try:
+                    from models.canvas import CanvasLayer
+                    layer_check = select(CanvasLayer).where(
+                        CanvasLayer.canvas_layer_id == int(layer_id)
+                    )
+                    layer_result = await session.execute(layer_check)
+                    layer = layer_result.scalar_one_or_none()
+                    
+                    if not layer:
+                        logger.error(f"❌ 레이어가 존재하지 않음: layer_id={layer_id}, canvas_id={canvas_id}")
+                        logger.error(f"❌ Foreign key 제약 조건 위반: canvas_layers 테이블에 layer_id={layer_id}가 없습니다.")
+                        logger.error(f"❌ 저장을 건너뜁니다. 프론트엔드에서 유효한 layer_id를 전송해야 합니다.")
+                        logger.warning(f"⚠️ 이 메시지는 건너뛰지만 offset은 커밋됩니다. (무한 반복 방지)")
+                        return
+                    
+                    logger.debug(f"✅ 레이어 존재 확인: layer_id={layer_id}, user_id={layer.user_id}, canvas_id={layer.canvas_id}")
+                except Exception as layer_check_error:
+                    logger.error(f"❌ 레이어 확인 실패: {layer_check_error}")
+                    logger.error(f"❌ 저장을 건너뜁니다.")
+                    return
+                
+                # 기존 데이터와 ID 충돌 확인
+                try:
+                    existing_check = select(CanvasLayerComment).where(
+                        CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                    )
+                    existing_result = await session.execute(existing_check)
+                    existing_comment = existing_result.scalar_one_or_none()
+                    if existing_comment:
+                        logger.warning(f"⚠️ ID 충돌: layer_comment_id={layer_comment_id}가 이미 존재함!")
+                        logger.info(f"⏭️ 기존 말풍선이 있으므로 저장 건너뜀: layer_comment_id={layer_comment_id}")
+                        return
+                except Exception as check_error:
+                    logger.warning(f"⚠️ 기존 말풍선 확인 실패 (무시하고 계속): {check_error}")
+                
+                # 말풍선 생성 (첫 댓글은 content에 저장되지 않음 - thread로 저장됨)
+                canvas_comment = CanvasLayerComment(
+                    layer_comment_id=int(layer_comment_id),  # Redis에서 생성한 ID 명시적 지정
+                    canvas_layer_id=int(layer_id),
+                    x=comment_data.get("x"),
+                    y=comment_data.get("y"),
+                    creator_id=comment_data.get("creator_id", user_id),
+                    profile_image=comment_data.get("profile_image")  # 프로필 이미지 저장
+                )
+                
+                logger.debug(f"🔍 생성된 말풍선: layer_comment_id={canvas_comment.layer_comment_id}, canvas_layer_id={canvas_comment.canvas_layer_id}")
+                
+                session.add(canvas_comment)
+                logger.debug(f"🔍 session.add 완료, flush 시도...")
+                await session.flush()
+                logger.debug(f"🔍 flush 완료!")
+                
+                # 첫 댓글을 thread로 저장
+                if comment_data.get("content"):
+                    from models.canvas import CanvasCommentThread
+                    first_thread = CanvasCommentThread(
+                        layer_comment_id=int(layer_comment_id),
+                        user_id=comment_data.get("creator_id", user_id),
+                        content=comment_data.get("content")
+                    )
+                    session.add(first_thread)
+                    logger.debug(f"🔍 첫 댓글 thread 추가 완료")
+                
+                # flush 검증
+                try:
+                    verify_query = select(CanvasLayerComment).where(
+                        CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                    )
+                    verify_result = await session.execute(verify_query)
+                    saved_comment = verify_result.scalar_one_or_none()
+                    
+                    if not saved_comment:
+                        logger.error(f"❌ 말풍선 flush 실패: flush 후에도 조회되지 않음! layer_comment_id={layer_comment_id}")
+                        raise Exception(f"Flush 후 데이터 조회 실패: layer_comment_id={layer_comment_id}")
+                    
+                    logger.debug(f"🔍 flush 검증 완료: layer_comment_id={layer_comment_id}")
+                except Exception as verify_error:
+                    logger.error(f"❌ flush 검증 실패: {verify_error}")
+                    await session.rollback()
+                    raise
+                
+                # commit
+                logger.debug(f"🔍 commit 시도...")
+                await session.commit()
+                logger.debug(f"🔍 commit 완료!")
+                
+                # commit 후 새 세션에서 검증
+                try:
+                    async with AsyncSessionLocal() as verify_session:
+                        verify_query = select(CanvasLayerComment).where(
+                            CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                        )
+                        verify_result = await verify_session.execute(verify_query)
+                        saved_comment = verify_result.scalar_one_or_none()
+                        
+                        if saved_comment:
+                            logger.info(f"✅ 말풍선 MySQL 저장 완료 (검증됨): canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}, user_id={user_id}")
+                        else:
+                            logger.error(f"❌ 말풍선 MySQL 저장 실패: commit 후에도 새 세션에서 조회되지 않음! layer_comment_id={layer_comment_id}")
+                            raise Exception(f"Commit 후 새 세션에서 데이터 조회 실패: layer_comment_id={layer_comment_id}")
+                except Exception as verify_error:
+                    logger.error(f"❌ 저장 검증 실패: {verify_error}")
+                    raise
+                
+            except Exception as e:
+                await session.rollback()
+                error_msg = str(e)
+                logger.error(f"❌ 말풍선 MySQL 저장 실패: {error_msg}")
+                logger.error(f"❌ 저장 시도한 데이터: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={comment_data.get('layer_comment_id')}")
+                
+                # Foreign key 제약 조건 위반 에러 확인
+                if "foreign key constraint fails" in error_msg.lower() or "1452" in error_msg:
+                    logger.error(f"❌ Foreign key 제약 조건 위반: layer_id={layer_id}가 canvas_layers 테이블에 존재하지 않습니다.")
+                    logger.error(f"❌ 해결 방법: 프론트엔드에서 유효한 layer_id를 전송해야 합니다.")
+                    logger.error(f"❌ 저장을 건너뜁니다. (무한 반복 방지)")
+                    return
+                
+                import traceback
+                logger.error(traceback.format_exc())
+                logger.error(f"❌ 예상치 못한 에러 발생. 저장을 건너뜁니다.")
+                return
+    
+    async def _handle_comment_thread_added(self, data: Dict[str, Any]):
+        """
+        말풍선 댓글 추가 이벤트 처리 (MySQL 저장)
+        """
+        logger.info(f"📥 _handle_comment_thread_added 호출")
+        
+        comment_data = data.get("data", {})
+        layer_comment_id = comment_data.get("layer_comment_id")
+        user_id = comment_data.get("user_id")
+        content = comment_data.get("content")
+        
+        logger.info(f"🔍 데이터 파싱: layer_comment_id={layer_comment_id}, user_id={user_id}")
+        
+        if not all([layer_comment_id, user_id, content]):
+            logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: layer_comment_id={layer_comment_id}, user_id={user_id}, content={content}")
+            return
+        
+        logger.info(f"✅ 필수 데이터 검증 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
+        
+        async with AsyncSessionLocal() as session:
+            try:
+                from models.canvas import CanvasCommentThread, CanvasLayerComment
+                from sqlalchemy import select
+                
+                # 말풍선 존재 확인
+                comment_check = select(CanvasLayerComment).where(
+                    CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                )
+                comment_result = await session.execute(comment_check)
+                comment = comment_result.scalar_one_or_none()
+                
+                if not comment:
+                    logger.error(f"❌ 말풍선이 존재하지 않음: layer_comment_id={layer_comment_id}")
+                    logger.error(f"❌ Foreign key 제약 조건 위반: canvas_layer_comments 테이블에 layer_comment_id={layer_comment_id}가 없습니다.")
+                    logger.error(f"❌ 저장을 건너뜁니다.")
+                    return
+                
+                logger.debug(f"✅ 말풍선 존재 확인: layer_comment_id={layer_comment_id}")
+                
+                # 댓글(thread) 생성
+                thread = CanvasCommentThread(
+                    layer_comment_id=int(layer_comment_id),
+                    user_id=int(user_id),
+                    content=content
+                )
+                
+                session.add(thread)
+                await session.flush()
+                
+                # commit
+                await session.commit()
+                
+                logger.info(f"✅ 말풍선 댓글 MySQL 저장 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
+                
+            except Exception as e:
+                await session.rollback()
+                error_msg = str(e)
+                logger.error(f"❌ 말풍선 댓글 MySQL 저장 실패: {error_msg}")
+                
+                import traceback
+                logger.error(traceback.format_exc())
+                logger.error(f"❌ 예상치 못한 에러 발생. 저장을 건너뜁니다.")
+                return
+    
+    async def _handle_comment_deleted(self, data: Dict[str, Any]):
+        """
+        말풍선 삭제 이벤트 처리 (MySQL 삭제)
+        """
+        logger.info(f"📥 _handle_comment_deleted 호출")
+        
+        comment_data = data.get("data", {})
+        layer_comment_id = comment_data.get("layer_comment_id")
+        
+        logger.info(f"🔍 데이터 파싱: layer_comment_id={layer_comment_id}")
+        
+        if not layer_comment_id:
+            logger.warning(f"⚠️ layer_comment_id가 누락되었습니다: {comment_data}")
+            return
+        
+        logger.info(f"✅ 필수 데이터 검증 완료: layer_comment_id={layer_comment_id}")
+        
+        async with AsyncSessionLocal() as session:
+            try:
+                from models.canvas import CanvasLayerComment
+                from sqlalchemy import delete, select
+                
+                # 말풍선 존재 확인
+                comment_check = select(CanvasLayerComment).where(
+                    CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                )
+                comment_result = await session.execute(comment_check)
+                comment = comment_result.scalar_one_or_none()
+                
+                if not comment:
+                    logger.warning(f"⚠️ 삭제할 말풍선이 존재하지 않음: layer_comment_id={layer_comment_id} (이미 삭제되었거나 없음)")
+                    # 이미 삭제되었으면 성공으로 처리
+                    await session.commit()
+                    return
+                
+                # 말풍선 삭제 (CASCADE로 thread도 자동 삭제됨)
+                delete_query = delete(CanvasLayerComment).where(
+                    CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                )
+                await session.execute(delete_query)
+                
+                await session.commit()
+                
+                logger.info(f"✅ 말풍선 MySQL 삭제 완료: layer_comment_id={layer_comment_id}")
+                
+            except Exception as e:
+                await session.rollback()
+                error_msg = str(e)
+                logger.error(f"❌ 말풍선 MySQL 삭제 실패: {error_msg}")
+                
+                import traceback
+                logger.error(traceback.format_exc())
+                logger.error(f"❌ 예상치 못한 에러 발생. 삭제를 건너뜁니다.")
+                return
     
     async def _handle_canvas_object_deleted(self, data: Dict[str, Any]):
         """
