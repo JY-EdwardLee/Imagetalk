@@ -15,7 +15,7 @@
   font-weight: 700;
 }
 .friend-page__add-btn {
-  width: 32px;
+  width: 50px;
   height: 32px;
   border: 1px solid #e5e7eb;
   border-radius: 9999px;
@@ -135,8 +135,8 @@
   cursor: not-allowed;
 }
 .friend-page__refresh svg {
-  width: 16px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
 }
 .friend-page__loading {
   padding: 16px;
@@ -165,8 +165,8 @@
   gap: 8px;
   padding: 8px 10px;
   background: #fff;
-  border: 1px solid #edeff4;
-  border-radius: 8px;
+  /* border: 1px solid #edeff4;
+  border-radius: 8px; */
 }
 .friend-page__request-info {
   display: flex;
@@ -176,11 +176,11 @@
 }
 .friend-page__request-name {
   font-weight: 600;
-  font-size: 14px;
+  font-size: 12px;
 }
 .friend-page__request-email {
   color: #6b7280;
-  font-size: 13px;
+  font-size: 12px;
 }
 .friend-page__request-actions {
   display: flex;
@@ -313,12 +313,16 @@
   cursor: pointer;
 }
 .icon-btn--accept {
-  border-color: #10b981;
-  color: #10b981;
+  border-color: #04CE2C;
+  background: #2DB400;
+  color: #ffffff;
+  font-size: 12px;
 }
 .icon-btn--reject {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: #FF0000;
+  background: #E60000;
+  color: #ffffff;
+  font-size: 12px;
 }
 
 /* Sent request chips */
@@ -331,17 +335,18 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 5px 12px;
   border: 1px solid #e5e7eb;
-  border-radius: 9999px;
+  border-radius: 15px;
   background: #ffffff;
 }
 .chip__label {
-  font-size: 13px;
+  font-size: 12px;
 }
 .chip__close {
   width: 20px;
   height: 20px;
+  font-size: 10px;
   border-radius: 9999px;
   border: 1px solid #e5e7eb;
   background: #fff;
