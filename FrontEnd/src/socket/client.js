@@ -81,6 +81,11 @@ export function initSocket(params = {}) {
     // 객체 삭제 처리
   });
 
+  socket.on('canvas_erase', (data) => {
+    console.log('🗑️ 캔버스 지우기 수신:', data);
+    // 캔버스 지우기 데이터 처리
+  });
+
   // Unified typed payloads (DM 포함)
   socket.on('message', (payload) => {
     try {
@@ -265,6 +270,17 @@ export function emitObjectDelete(room, objectId) {
   socket.emit('object_delete', {
     room,
     object_id: objectId
+  });
+}
+
+export function emitCanvasErase(room, eraseData) {
+  if (!socket?.connected) {
+    console.warn('Socket not connected for canvas erase');
+    return;
+  }
+  socket.emit('canvas_erase', {
+    room,
+    erase_data: eraseData
   });
 }
 

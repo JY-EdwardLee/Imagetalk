@@ -138,7 +138,9 @@ export default function KonvaTest() {
          
          const newShape = {
             id: `${data.object_type.toLowerCase()}_${data.user_id}_${Date.now()}`,
-            type: data.object_type.toLowerCase(),
+            type: data.object_type.toLowerCase() === 'pen' ? 'line' : 
+                  data.object_type.toLowerCase() === 'rectangle' ? 'rect' : 
+                  data.object_type.toLowerCase(),
             x: data.x || 0,
             y: data.y || 0,
             points: processedPoints, // 변환된 points 배열 사용
