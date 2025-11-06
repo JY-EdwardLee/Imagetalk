@@ -176,11 +176,22 @@ const FriendPage = () => {
          {/* 친구 요청 알림함 */}
          <FriendAlarm onChanged={refreshFriends} />
 
-         {/* 내 프로필 */}
-         <button className="friend-page__me" onClick={() => setDetailUser({ user: myProfile, isSelf: true })}>
-            <ProfileImage name={myProfile?.nickname || myProfile?.name} src={myProfile?.profile_image} size={36} />
-            <span className="friend-page__me__name">{myProfile?.nickname || myProfile?.name || '나'}</span>
-         </button>
+         {/* 내 프로필 (센터 정렬 + 큰 이미지 + 펜 아이콘) */}
+        <div className="friend-page__me" role="region" aria-label="내 프로필">
+           <div className="friend-page__me__avatar">
+             <ProfileImage name={myProfile?.nickname || myProfile?.name} src={myProfile?.profile_image} size={96} />
+             <button
+               className="friend-page__me__edit"
+               aria-label="프로필 수정"
+               onClick={() => setDetailUser({ user: myProfile, isSelf: true })}
+             >
+               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                 <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+               </svg>
+             </button>
+           </div>
+           <div className="friend-page__me__nickname">{myProfile?.nickname || myProfile?.name || '나'}</div>
+        </div>
 
          <hr />
 

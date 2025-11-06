@@ -6,13 +6,13 @@ const ListSearchBar = ({ value = "", onChange = () => {} }) => {
     <div className="list-search">
       <input
         className="list-search__input"
-        placeholder="친구 검색"
+        placeholder="친구를 검색해보세요."
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span role="img" aria-label="search">
+      {/* <span role="img" aria-label="search">
         🔍
-      </span>
+      </span> */}
     </div>
   );
 };
