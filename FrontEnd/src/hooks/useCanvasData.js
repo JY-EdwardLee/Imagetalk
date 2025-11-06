@@ -13,13 +13,15 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCan
             console.log('🔍 캔버스 데이터 로딩 시작:', { canvasId: idNum });
 
             // API 호출로 캔버스 전체 데이터 조회
-            const canvasData = await getCanvasWithLayers(idNum);
+            const response = await getCanvasWithLayers(idNum);
+            const canvasData = response.data;
             console.log('✅ 캔버스 데이터 로딩 완료:', canvasData);
 
             // 미디어 파일 정보 조회 (media_id로 미디어 파일 상세 정보 가져오기)
             if (canvasData.media_id) {
                try {
-                  const mediaData = await getMediaFile(canvasData.media_id);
+                  const mediaResponse = await getMediaFile(canvasData.media_id);
+                  const mediaData = mediaResponse.data;
                   console.log('✅ 미디어 파일 정보 로딩 완료:', mediaData);
 
                   // 이미지 URL 설정
