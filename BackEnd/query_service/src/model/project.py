@@ -34,7 +34,7 @@ class Project(Base):
     project_members = relationship("ProjectMember", backref="project", lazy="selectin")
     messages = relationship("Message", backref="project",
                             order_by="Message.created_at.asc()",
-                            lazy="selectin")
+                            lazy="select")
 
     project_invites = relationship("ProjectInvite", backref="project", lazy="selectin")
 
