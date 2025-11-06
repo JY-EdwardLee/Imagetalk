@@ -240,6 +240,21 @@ class MediaFileResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+
+class ProjectWithMediaFileResponse(BaseModel):
+    project_id: int
+    medias: List[MediaFileResponse]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserWithMediaFileResponse(BaseModel):
+    user_id: int
+    medias: List[MediaFileResponse]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class MediaFileWithCanvasRoomResponse(MediaFileResponse):
     canvas_id: int | None = None
 
