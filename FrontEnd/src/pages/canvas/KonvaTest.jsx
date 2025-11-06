@@ -25,7 +25,7 @@ export default function KonvaTest() {
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
    const [isLoading, setIsLoading] = useState(true);
    const [error, setError] = useState(null);
-   
+
    // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
    const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : testImgUrl;
    const image = useHTMLImage(imageUrl);
@@ -50,7 +50,6 @@ export default function KonvaTest() {
    const activeThreadId = useDrawingStore(state => state.activeThreadId);
    const inlineInputThreadId = useDrawingStore(state => state.inlineInputThreadId);
 
-   
    const CANVAS_W = 1024;
    const CANVAS_H = 768;
    const scale = Math.min(width / CANVAS_W || 1, height / CANVAS_H || 1) || 1;
@@ -100,8 +99,13 @@ export default function KonvaTest() {
    const setInlineInputThreadId = useDrawingStore(state => state.setInlineInputThreadId);
    const updateThreadPosition = useDrawingStore(state => state.updateThreadPosition);
 
+   // layer states
+   const setLayers = useDrawingStore(state => state.setLayers);
+   const setCurrentLayerId = useDrawingStore(state => state.setCurrentLayerId);
+   const currentLayerId = useDrawingStore(state => state.currentLayerId);
+
    // 캔버스 데이터 로드
-   useCanvasData(canvasId, setShapes, addToHistory, setTool, setCanvasImageUrl);
+   useCanvasData(canvasId, setShapes, addToHistory, setTool, setCanvasImageUrl, setLayers, setCurrentLayerId, myUserId);
 
    // 로딩 상태 관리
    useEffect(() => {
@@ -119,58 +123,55 @@ export default function KonvaTest() {
    }, [canvasId, canvasImageUrl]);
 
    // WebSocket 연결 및 실시간 그리기
-   const handleCanvasUpdate = useCallback((data) => {
-      console.log('🎨 KonvaTest handleCanvasUpdate 호출됨:', data);
-      console.log('🔍 data 존재 여부:', !!data);
-      console.log('🔍 data.object_type:', data?.object_type);
-      
-      // 수신된 개별 객체를 shapes 배열에 추가
-      if (data && data.object_type) {
-         console.log('✅ shape 생성 시작');
-         
-         // points 배열 형식 변환 확인
-         let processedPoints = [];
-         if (Array.isArray(data.points)) {
-            // 만약 [{x, y}, {x, y}] 형식이면 [x, y, x, y]로 변환
-            if (data.points.length > 0 && typeof data.points[0] === 'object') {
-               processedPoints = data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)]);
-            } else {
-               // 이미 [x, y, x, y] 형식이면 그대로 사용
-               processedPoints = data.points.map(Number);
-            }
-         }
-         
-         const newShape = {
-            id: `${data.object_type.toLowerCase()}_${data.user_id}_${Date.now()}`,
-            type: data.object_type.toLowerCase() === 'pen' ? 'line' : 
-                  data.object_type.toLowerCase() === 'rectangle' ? 'rect' : 
-                  data.object_type.toLowerCase(),
-            x: data.x || 0,
-            y: data.y || 0,
-            points: processedPoints, // 변환된 points 배열 사용
-            stroke: data.stroke || '#ff0000',
-            strokeWidth: 4,
-            radius: data.radius || 0,
-            width: data.width || 0,
-            height: data.height || 0,
-            tension: 0,
-            lineCap: 'round',
-            lineJoin: 'round',
-            globalCompositeOperation: 'source-over',
-         };
-         
-         console.log('🎨 생성된 shape:', newShape);
-         console.log('🔍 기존 shapes 길이:', shapes.length);
-         
-         // addToHistory를 통해 shapes 업데이트 (setShapes 중복 호출 제거)
-         const newShapes = [...shapes, newShape];
-         addToHistory(newShapes);
-      } else {
-         console.log('❌ data 또는 object_type 없음');
-      }
-   }, [shapes, addToHistory]);
+   const handleCanvasUpdate = useCallback(
+      data => {
+         console.log('🎨 KonvaTest handleCanvasUpdate 호출됨');
 
-   const { sendCanvasUpdate } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate);
+         // 수신된 개별 객체를 shapes 배열에 추가
+         if (data && data.object_type) {
+            // points 배열 형식 변환 확인
+            let processedPoints = [];
+            if (Array.isArray(data.points)) {
+               // 만약 [{x, y}, {x, y}] 형식이면 [x, y, x, y]로 변환
+               if (data.points.length > 0 && typeof data.points[0] === 'object') {
+                  processedPoints = data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)]);
+               } else {
+                  // 이미 [x, y, x, y] 형식이면 그대로 사용
+                  processedPoints = data.points.map(Number);
+               }
+            }
+
+            const newShape = {
+               id: `${data.object_type.toLowerCase()}_${data.user_id}_${Date.now()}`,
+               type:
+                  data.object_type.toLowerCase() === 'pen'
+                     ? 'line'
+                     : data.object_type.toLowerCase() === 'rectangle'
+                       ? 'rect'
+                       : data.object_type.toLowerCase(),
+               x: data.x || 0,
+               y: data.y || 0,
+               points: processedPoints, // 변환된 points 배열 사용
+               stroke: data.stroke || '#ff0000',
+               strokeWidth: 4,
+               radius: data.radius || 0,
+               width: data.width || 0,
+               height: data.height || 0,
+               tension: 0,
+               lineCap: 'round',
+               lineJoin: 'round',
+               globalCompositeOperation: 'source-over',
+            };
+
+            // addToHistory를 통해 shapes 업데이트 (setShapes 중복 호출 제거)
+            const newShapes = [...shapes, newShape];
+            addToHistory(newShapes);
+         }
+      },
+      [shapes, addToHistory],
+   );
+
+   const { sendCanvasUpdate } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
 
    // shapes가 변경될 때마다 실시간 전송
    useEffect(() => {
@@ -435,42 +436,38 @@ export default function KonvaTest() {
 
    if (isLoading) {
       return (
-         <div style={{ 
-            width: '100%', 
-            height: '100vh', 
-            display: 'flex', 
-            justifyContent: 'center', 
-            alignItems: 'center', 
-            flexDirection: 'column',
-            background: '#f5f5f5'
-         }}>
-            <div style={{ fontSize: '18px', color: '#666', marginBottom: '10px' }}>
-               캔버스를 로딩 중입니다...
-            </div>
-            <div style={{ fontSize: '14px', color: '#999' }}>
-               Canvas ID: {canvasId || '테스트 모드'}
-            </div>
+         <div
+            style={{
+               width: '100%',
+               height: '100vh',
+               display: 'flex',
+               justifyContent: 'center',
+               alignItems: 'center',
+               flexDirection: 'column',
+               background: '#f5f5f5',
+            }}>
+            <div style={{ fontSize: '18px', color: '#666', marginBottom: '10px' }}>캔버스를 로딩 중입니다...</div>
+            <div style={{ fontSize: '14px', color: '#999' }}>Canvas ID: {canvasId || '테스트 모드'}</div>
          </div>
       );
    }
 
    if (error) {
       return (
-         <div style={{ 
-            width: '100%', 
-            height: '100vh', 
-            display: 'flex', 
-            justifyContent: 'center', 
-            alignItems: 'center', 
-            flexDirection: 'column',
-            background: '#f5f5f5'
-         }}>
+         <div
+            style={{
+               width: '100%',
+               height: '100vh',
+               display: 'flex',
+               justifyContent: 'center',
+               alignItems: 'center',
+               flexDirection: 'column',
+               background: '#f5f5f5',
+            }}>
             <div style={{ fontSize: '18px', color: '#e74c3c', marginBottom: '10px' }}>
                캔버스 로딩 중 오류가 발생했습니다
             </div>
-            <div style={{ fontSize: '14px', color: '#999' }}>
-               {error}
-            </div>
+            <div style={{ fontSize: '14px', color: '#999' }}>{error}</div>
          </div>
       );
    }

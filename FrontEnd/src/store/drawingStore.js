@@ -14,7 +14,6 @@ const useDrawingStore = create((set, get) => ({
    canvasScale: 1,
    canvasX: 0,
    canvasY: 0,
-   
 
    // canvas image
    canvasImageUrl: null,
@@ -27,6 +26,10 @@ const useDrawingStore = create((set, get) => ({
    commentThreads: [],
    activeThreadId: null,
    inlineInputThreadId: null,
+
+   // layer states
+   layers: [],
+   currentLayerId: 1,
 
    // actions
    setTool: tool => set({ tool }),
@@ -187,6 +190,15 @@ const useDrawingStore = create((set, get) => ({
          return thread;
       });
       set({ commentThreads: updatedThreads });
+   },
+
+   // layer actions
+   setLayers: layers => set({ layers }),
+   setCurrentLayerId: layerId => set({ currentLayerId: layerId }),
+   findMyLayerId: userId => {
+      const { layers } = get();
+      const myLayer = layers.find(layer => layer.user_id === userId);
+      return myLayer ? myLayer.canvas_layer_id : 1;
    },
 }));
 
