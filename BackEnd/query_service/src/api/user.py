@@ -3,12 +3,13 @@ from fastapi import HTTPException, APIRouter, Depends
 from model.friend import FriendStatus
 from model.message import MessageType
 from model.user import User
+from repository.media import MediaRepository
 from repository.message import MessageRepository
 from repository.project import ProjectRepository
 from repository.user import UserRepository
 from schema.response import UserResponse, UserWithFriendsResponse, UserProjectsResponse, UserSchedulesResponse, \
     UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse, UserReceivedProjectInvitesResponse, \
-    UserReceivedDmInvitesResponse
+    UserReceivedDmInvitesResponse, UserWithMediaFileResponse
 
 router = APIRouter(prefix="/users")
 
@@ -171,3 +172,19 @@ def get_user_dm_invites_received_handler(
     return UserReceivedDmInvitesResponse.model_validate(
             {"invites": invites, "invite_count": len(invites)}
     )
+
+@router.get("/{user_id}/medias", status_code=200)
+def get_user_medias_handler(
+        user_id: int,
+        media_repo: MediaRepository = Depends(MediaRepository),
+        user_repo: UserRepository = Depends(UserRepository),
+) -> UserWithMediaFileResponse:
+    user = user_repo.get_user_by_id(user_id=user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    medias = media_repo.get_medias_by_user_id(user_id=user_id)
+    return UserWithMediaFileResponse.model_validate({
+        "user_id": user_id,
+        "medias": medias,
+    })
