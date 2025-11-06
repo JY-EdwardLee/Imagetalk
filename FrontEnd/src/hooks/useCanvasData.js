@@ -3,7 +3,16 @@ import { mapLayersToShapes } from '../utils/canvasUtils';
 import { buildImageUrl } from '../utils/chatUtils';
 import { getCanvasWithLayers, getCanvasRoom } from '../apis/canvasApi';
 
-export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCanvasImageUrl, setLayers, setCurrentLayerId, myUserId) => {
+export const useCanvasData = (
+   canvasId,
+   setShapes,
+   addToHistory,
+   setTool,
+   setCanvasImageUrl,
+   setLayers,
+   setCurrentLayerId,
+   myUserId,
+) => {
    // Load canvas data (layers + objects) from backend when canvasId is present
    useEffect(() => {
       const idNum = Number(canvasId);
@@ -26,9 +35,9 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCan
             // 3. 이미지 URL 설정 (채팅과 동일한 방식 사용)
             if (canvasInfo.file_url) {
                // 채팅에서 사용하는 buildImageUrl 함수와 동일한 방식
-               const mediaBase = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr/api';
+               const mediaBase = 'https://dev.ssafy-playcon.co.kr';
                const imageUrl = buildImageUrl(canvasInfo.creator_id, canvasInfo.file_url, mediaBase);
-               
+
                console.log('🖼️ 캔버스 이미지 URL 설정:', imageUrl);
                setCanvasImageUrl(imageUrl);
             } else {
@@ -44,7 +53,7 @@ export const useCanvasData = (canvasId, setShapes, addToHistory, setTool, setCan
             setShapes(shapesFromLayers);
             addToHistory(shapesFromLayers);
             setTool('select');
-            
+
             // 레이어 정보 저장
             if (canvasData.layers) {
                setLayers(canvasData.layers);
