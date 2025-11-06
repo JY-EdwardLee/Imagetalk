@@ -122,7 +122,7 @@ export default function KonvaTest() {
    }, [canvasId, canvasImageUrl]);
 
    // WebSocket 연결 및 실시간 그리기
-   const handleCanvasUpdate = useCallback(
+   const handleCanvasUpdate = useCallback(a
       data => {
          console.log('🎨 KonvaTest handleCanvasUpdate 호출됨');
 
@@ -135,26 +135,7 @@ export default function KonvaTest() {
                if (data.points.length > 0 && typeof data.points[0] === 'object') {
                   processedPoints = data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)]);
                } else {
-                  // 이미 [x, y, x, y] 형식이면 그대로 사용
-                  processedPoints = data.points.map(Number);
-               }
             }
-
-            const newShape = {
-               id: `${data.object_type.toLowerCase()}_${data.user_id}_${Date.now()}`,
-               type:
-                  data.object_type.toLowerCase() === 'pen'
-                     ? 'line'
-                     : data.object_type.toLowerCase() === 'rectangle'
-                       ? 'rect'
-                       : data.object_type.toLowerCase(),
-               x: data.x || 0,
-               y: data.y || 0,
-               points: processedPoints, // 변환된 points 배열 사용
-               stroke: data.stroke || '#ff0000',
-               strokeWidth: 4,
-               radius: data.radius || 0,
-               width: data.width || 0,
                height: data.height || 0,
                tension: 0,
                lineCap: 'round',

@@ -11,28 +11,41 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       const latestShape = shapesData[shapesData.length - 1];
       if (!latestShape) return;
       
+      // 객체 타입 확인
+      const objectType = latestShape.type?.toUpperCase() === 'LINE' ? 'PEN' : 
+                        latestShape.type?.toUpperCase() === 'RECT' ? 'RECTANGLE' : 
+                        latestShape.type?.toUpperCase() || 'PEN';
+      
+      // points 배열을 [{x, y}, {x, y}] 형식으로 변환 (PEN인 경우에만)
+      let formattedPoints = null;
+      if (objectType === 'PEN' && latestShape.points && Array.isArray(latestShape.points)) {
+         formattedPoints = [];
+         for (let i = 0; i < latestShape.points.length; i += 2) {
+            formattedPoints.push({
+               x: latestShape.points[i] || 0,
+               y: latestShape.points[i + 1] || 0
+            });
+         }
+      }
+      
       const canvasData = {
-         canvas_id: parseInt(canvasId),
-         layer_id: currentLayerId || 1, // 동적 레이어 ID 사용
-         object_type: latestShape.type?.toUpperCase() === 'LINE' ? 'PEN' : 
-                      latestShape.type?.toUpperCase() === 'RECT' ? 'RECTANGLE' : 
-                      latestShape.type?.toUpperCase() || 'PEN',
-         x: latestShape.x || 0,
-         y: latestShape.y || 0,
-         points: latestShape.points || [],
-         fill: latestShape.fill || null,
-         stroke: latestShape.stroke || '#ff0000',
-         radius: latestShape.radius || null,
-         width: latestShape.width || null,
-         height: latestShape.height || null,
-         z_index: shapesData.length - 1,
-         user_id: myUserId,
-         timestamp: new Date().toISOString()
+         canvas_id: parseInt(canvasId), // 캔버스 ID (필수)
+         layer_id: currentLayerId || 1, // 레이어 ID (필수)
+         object_type: objectType, // "PEN", "RECTANGLE", "CIRCLE"
+         x: objectType === 'PEN' ? null : (latestShape.x || 0), // PEN 타입은 null
+         y: objectType === 'PEN' ? null : (latestShape.y || 0), // PEN 타입은 null
+         points: formattedPoints, // PEN 타입 필수, 다른 타입은 null
+         stroke: latestShape.stroke || '#000000', // 선 색상
+         fill: latestShape.fill || null, // CIRCLE/RECTANGLE 선택
+         radius: objectType === 'CIRCLE' ? (latestShape.radius || null) : null, // CIRCLE
+         width: objectType === 'RECTANGLE' ? (latestShape.width || null) : null, // RECTANGLE
+         height: objectType === 'RECTANGLE' ? (latestShape.height || null) : null, // RECTANGLE
+         z_index: shapesData.length - 1 // 레이어 순서
       };
       
       console.log('🎨 캔버스 업데이트 전송:', { room: String(canvasId), canvasData });
       emitCanvasDraw(String(canvasId), canvasData);
-   }, [canvasId, myUserId, currentLayerId]);
+   }, [canvasId, currentLayerId]);
 
    // 캔버스 지우개 전송 함수
    const sendCanvasErase = useCallback((eraseData) => {
