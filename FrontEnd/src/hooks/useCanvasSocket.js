@@ -48,8 +48,6 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
          z_index: shapesData.length - 1 // 레이어 순서
       };
       
-      console.log('🎨 캔버스 업데이트 전송:', { room: String(canvasId), canvasData });
-      
       // 전송 시간 기록
       lastSentTimeRef.current = Date.now();
       
@@ -68,7 +66,6 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
          timestamp: new Date().toISOString()
       };
       
-      console.log('🗑️ 캔버스 지우기 전송:', { room: String(canvasId), eraseData: data });
       emitCanvasErase(String(canvasId), data);
    }, [canvasId, myUserId, currentLayerId]);
 
@@ -82,20 +79,15 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
          user_id: myUserId,
          name: userName,
       };
-
-      console.log('[canvas] join room', { room, userInfo, connected: socket.connected });
       
       // 캔버스 업데이트 이벤트 수신
       const handleCanvasUpdate = (data) => {
-         console.log('🎨 캔버스 업데이트 수신:', data);
-         
          // 자신이 보낸 메시지는 무시 (타임스탬프 기반 필터링)
          const currentTime = Date.now();
          const timeDiff = currentTime - lastSentTimeRef.current;
          
          // 100ms 이내에 수신된 데이터는 자신이 보낸 데이터로 간주
          if (timeDiff < 100) {
-            console.log('⏭️ 자신이 보낸 데이터는 무시 (타임스탬프:', timeDiff, 'ms)');
             return;
          }
          
@@ -117,7 +109,6 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       }
 
       return () => {
-         console.log('[canvas] leave room', room);
          socket.off('canvas_update', handleCanvasUpdate);
          if (socket.connected) {
             socket.emit('leave_room', { room });
