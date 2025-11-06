@@ -73,7 +73,7 @@ export const rejectFriend = async (friend_id) => {
 };
 
 export const getFriendList = async () => {
-  const res = await fetch(`${API_BASE_URL}/auth/friends/list`, {
+  const res = await fetch(`${API_BASE_URL}/query/users/friends`, {
     method: 'GET',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
@@ -89,5 +89,35 @@ export const deleteFriend = async (friend_id) => {
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
   });
   if (!res.ok) await parseError(res, '친구 삭제 실패');
+  return res.json();
+};
+
+export const getReceivedFriendRequests = async () => {
+  const res = await fetch(`${API_BASE_URL}/query/users/friend-requests/received`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+  });
+  if (!res.ok) await parseError(res, '받은 친구 요청 목록 조회 실패');
+  return res.json();
+};
+
+export const getRequestedFriendRequests = async () => {
+  const res = await fetch(`${API_BASE_URL}/query/users/friend-requests/requested`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+  });
+  if (!res.ok) await parseError(res, '보낸 친구 요청 목록 조회 실패');
+  return res.json();
+};
+
+export const cancelFriendRequest = async (friend_id) => {
+  const res = await fetch(`${API_BASE_URL}/auth/friends/request/${encodeURIComponent(friend_id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+  });
+  if (!res.ok) await parseError(res, '친구 요청 취소 실패');
   return res.json();
 };
