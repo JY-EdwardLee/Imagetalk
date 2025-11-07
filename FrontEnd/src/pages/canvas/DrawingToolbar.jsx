@@ -78,6 +78,7 @@ const TrashIcon = () => (
    </svg>
 );
 
+// Undo/Redo 아이콘 - 현재 비활성화
 const UndoIcon = () => (
    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <path d="M3 7v6h6" />
@@ -110,10 +111,11 @@ export default function DrawingToolbar({
    onToolChange,
    strokeColor,
    onStrokeColorChange,
-   onUndo,
-   onRedo,
-   canUndo,
-   canRedo,
+   // Undo/Redo props - 현재 비활성화
+   // onUndo,
+   // onRedo,
+   // canUndo,
+   // canRedo,
    onLayerToggle,
    showLayerPanel,
 }) {
@@ -374,6 +376,7 @@ export default function DrawingToolbar({
             />
          )}
 
+         {/* Undo/Redo 버튼 - 현재 비활성화
          <ToolButton
             active={false}
             onClick={onUndo}
@@ -397,6 +400,7 @@ export default function DrawingToolbar({
             }}>
             <RedoIcon />
          </ToolButton>
+         */}
       </div>
    );
 }
