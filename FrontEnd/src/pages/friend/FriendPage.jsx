@@ -21,6 +21,7 @@ import {
   rejectFriend,
   cancelFriendRequest,
 } from '../../apis/friendApi';
+import { ensureDirectChat } from '../../apis/chatApi';
 // chatApi의 getUserInfo는 사용하지 않음. 프로필은 /query/users/{user_id} 사용
 
 const FriendPage = () => {
@@ -293,6 +294,26 @@ const FriendPage = () => {
       }
    };
 
+   const handleStartDM = async (user) => {
+      try {
+         const friendId = user?.user_id || user?.id;
+         if (!friendId || !meId) {
+            window.alert('사용자 정보를 찾을 수 없어요.');
+            return;
+         }
+         const result = await ensureDirectChat(meId, friendId);
+         if (result?.project_id) {
+            navigate(`/chat/${result.project_id}`);
+            setDetailUser(null); // 모달 닫기
+         } else {
+            window.alert('1:1 채팅방 생성에 실패했어요.');
+         }
+      } catch (e) {
+         console.error(e);
+         window.alert(e?.message || '1:1 채팅방 생성 실패');
+      }
+   };
+
    return (
       <div className="friend-page">
          <div className="friend-page__header">
@@ -426,6 +447,7 @@ const FriendPage = () => {
                user={detailUser.user}
                isSelf={detailUser.isSelf}
                onClose={() => setDetailUser(null)}
+               onStartDM={handleStartDM}
                onSaveSelf={async ({ nickname, email, language, profile_image }) => {
                   try {
                      const updated = await updateCurrentUser({ nickname, email, language, profile_image });
