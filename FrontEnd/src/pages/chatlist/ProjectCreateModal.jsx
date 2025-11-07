@@ -75,6 +75,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
         <div className="project-modal__head">
           <strong>{step === 1 ? "채널 생성" : "멤버를 초대하세요."}</strong>
           <button className="project-modal__btn" onClick={onClose} aria-label="닫기">닫기</button>
+          <h3 style={{ fontSize: 12, color: "#666", marginTop: 10 }}>채널을 생성하여, 멤버들과 어디서든 피드백을 시작해보세요.</h3>
         </div>
 
         {step === 1 && (
@@ -92,7 +93,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
 
             <div className="project-modal__field">
               <label className="project-modal__label">공개설정</label>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 12, marginLeft: 13}}>
                 <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <input
                     type="checkbox"
@@ -130,7 +131,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
             <div className="project-modal__field">
               <label className="project-modal__label">이메일</label>
               <input
-                className="project-modal__input"
+                className="project-modal__input project-modal__input--step2"
                 placeholder="멤버의 이메일을 입력해주세요."
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
@@ -158,7 +159,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                 <div style={{ fontSize: 12, color: "#666" }}>선택 {selected.length}명</div>
               </div>
               <input
-                className="project-modal__input"
+                className="project-modal__input project-modal__input--step2"
                 placeholder="이름/이메일 검색"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -178,8 +179,8 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                         gap: 8,
                         padding: 8,
                         borderRadius: 10,
-                        border: sel ? "2px solid #4f46e5" : "1px solid #ddd",
-                        background: sel ? "#eef2ff" : "#fff",
+                        border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
+                        background: sel ? "#EEF2FF" : "#fff",
                         cursor: "pointer",
                       }}
                     >
