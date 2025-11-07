@@ -35,7 +35,23 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const addEmail = () => {
     const v = emailInput.trim();
     if (!v) return;
-    if (!participantEmails.includes(v)) setParticipantEmails((prev) => [...prev, v]);
+    // 이메일 형식 검사
+    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!re.test(v)) {
+      alert('올바른 이메일 형식이 아닙니다.');
+      return;
+    }
+    // 친구 리스트에 이미 있는 이메일인지 검사
+    if (friends.some((f) => f.email?.toLowerCase() === v.toLowerCase())) {
+      alert('친구 목록에 이미 있는 이메일입니다.');
+      return;
+    }
+    // 이미 추가된 이메일인지 검사
+    if (participantEmails.includes(v)) {
+      alert('이미 추가된 이메일입니다.');
+      return;
+    }
+    setParticipantEmails((prev) => [...prev, v]);
     setEmailInput("");
   };
 
@@ -44,7 +60,9 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   };
 
   const canCreate = name.trim().length > 0;
-  const canInvite = selected.length > 0 || participantEmails.length > 0;
+  const totalInviteCount = selected.length + participantEmails.length;
+  const canInvite = totalInviteCount > 0 && totalInviteCount <= 9;
+  const inviteLimitWarning = totalInviteCount > 9 ? '채팅방에 10명까지만 입장할 수 있습니다' : null;
 
   const submitCreate = (withInvites) => {
     // 선택된 친구들의 이메일을 수집
@@ -74,9 +92,9 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
       <div className="project-modal" onClick={(e) => e.stopPropagation()}>
         <div className="project-modal__head">
           <div style={{ flex: 1 }}>
-            <strong>{step === 1 ? "채널 생성" : "멤버를 초대하세요."}</strong>
+            <strong style={{ marginTop: 5, fontSize: 14 }}>{step === 1 ? "채널 생성" : "멤버를 초대하세요."}</strong>
             {step === 1 && (
-              <h3 style={{ fontSize: 12, color: "#666", marginTop: 4, fontWeight: "normal" }}>
+              <h3 style={{ fontSize: 12, color: "#666", marginTop: 10, fontWeight: "normal" }}>
                 채널을 생성하여, 멤버들과 어디서든 피드백을 시작해보세요.
               </h3>
             )}
@@ -125,7 +143,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
               </div>
             </div>
 
-            <div className="project-modal__actions">
+            <div className="project-modal__actions project-modal__actions--step1">
               <button className="project-modal__btn" onClick={onClose}>취소</button>
               <button
                 className="project-modal__btn project-modal__btn--primary"
@@ -176,59 +194,66 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 10, maxHeight: 220, overflowY: "auto" }}>
-                {filteredFriends.map((f) => {
-                  const sel = selected.includes(f.user_id);
-                  return (
-                    <button
-                      type="button"
-                      key={f.user_id}
-                      onClick={() => toggleSelect(f.user_id)}
-                      className="project-modal__friendchip"
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: 8,
-                        borderRadius: 10,
-                        border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
-                        background: sel ? "#EEF2FF" : "#fff",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <ProfileImage name={f.nickname || f.name} src={f.profile_image || ""} size={28} />
-                      <div style={{ textAlign: "left", overflow: "hidden" }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
-                          {f.nickname || f.name}
+              <div className="project-modal__friends-scroll">
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 10 }}>
+                  {filteredFriends.map((f) => {
+                    const sel = selected.includes(f.user_id);
+                    return (
+                      <button
+                        type="button"
+                        key={f.user_id}
+                        onClick={() => toggleSelect(f.user_id)}
+                        className="project-modal__friendchip"
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          padding: 8,
+                          borderRadius: 10,
+                          border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
+                          background: sel ? "#EEF2FF" : "#fff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <ProfileImage name={f.nickname || f.name} src={f.profile_image || ""} size={28} />
+                        <div style={{ textAlign: "left", overflow: "hidden" }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                            {f.nickname || f.name}
+                          </div>
+                          <div style={{ fontSize: 11, color: "#777", whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                            {f.email || ""}
+                          </div>
                         </div>
-                        <div style={{ fontSize: 11, color: "#777", whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
-                          {f.email || ""}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-                {filteredFriends.length === 0 && (
-                  <div style={{ gridColumn: "1 / -1", textAlign: "center", color: "#888", padding: 16 }}>
-                    친구가 없습니다
-                  </div>
-                )}
+                      </button>
+                    );
+                  })}
+                  {filteredFriends.length === 0 && (
+                    <div style={{ fontSize: 12, gridColumn: "1 / -1", textAlign: "center", color: "#888", padding: 16 }}>
+                      친구가 없습니다
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
-            <div className="project-modal__actions" style={{ justifyContent: "space-between" }}>
+            <div className="project-modal__actions project-modal__actions--step2" style={{ justifyContent: "space-between" }}>
               <div>
                 <button className="project-modal__btn" onClick={() => setStep(1)}>← 뒤로가기</button>
               </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="project-modal__btn project-modal__btn--ghost" onClick={() => submitCreate(false)}>건너뛰기</button>
-                <button
-                  className="project-modal__btn project-modal__btn--primary"
-                  onClick={() => submitCreate(true)}
-                  disabled={!canInvite}
-                >
-                  초대
-                </button>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
+                {inviteLimitWarning && (
+                  <div style={{ fontSize: 12, color: "#ef4444" }}>{inviteLimitWarning}</div>
+                )}
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="project-modal__btn project-modal__btn--ghost" onClick={() => submitCreate(false)}>건너뛰기</button>
+                  <button
+                    className="project-modal__btn project-modal__btn--primary"
+                    onClick={() => submitCreate(true)}
+                    disabled={!canInvite}
+                  >
+                    초대
+                  </button>
+                </div>
               </div>
             </div>
           </div>
