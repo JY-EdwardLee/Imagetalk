@@ -177,14 +177,18 @@ export default function KonvaTest() {
       [addToHistory], // shapes 의존성 제거 완료
    );
 
-   const { sendCanvasUpdate } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
+   const { sendCanvasUpdate, sendCanvasErase } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
 
-   // shapes가 변경될 때마다 실시간 전송
+   // 그리기 완료 상태를 추적
+   const [isDrawingComplete, setIsDrawingComplete] = useState(false);
+
+   // 그리기가 완료되었을 때만 소켓 전송
    useEffect(() => {
-      if (shapes.length > 0) {
+      if (isDrawingComplete && shapes.length > 0) {
          sendCanvasUpdate(shapes);
+         setIsDrawingComplete(false); // 초기화
       }
-   }, [shapes, sendCanvasUpdate]); // setShapes, addToHistory 제거
+   }, [isDrawingComplete, shapes, sendCanvasUpdate]);
 
    useEffect(() => {
       if (tool === 'select' && selectedId && transformerRef.current) {
@@ -438,6 +442,9 @@ export default function KonvaTest() {
       }
       addToHistory(finalShapes);
       setIsDrawing(false);
+      
+      // 그리기 완료 상태 설정 (소켓 전송 트리거)
+      setIsDrawingComplete(true);
    };
 
    if (isLoading) {
@@ -566,17 +573,45 @@ export default function KonvaTest() {
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
-                                    const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                    addToHistory(newShapes);
-                                    console.log('[ERASER:delete]', { id: s.id });
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+                                       
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+                                       
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', { 
+                                          id: s.id, 
+                                          shapeLayerId: s.layerId, 
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch' 
+                                       });
+                                    }
                                  }
                               }}
                               onTap={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
-                                    const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                    addToHistory(newShapes);
-                                    console.log('[ERASER:delete]', { id: s.id });
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+                                       
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+                                       
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', { 
+                                          id: s.id, 
+                                          shapeLayerId: s.layerId, 
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch' 
+                                       });
+                                    }
                                  }
                               }}
                               draggable={tool === 'select' && isSelected}
@@ -601,17 +636,45 @@ export default function KonvaTest() {
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
-                                    const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                    addToHistory(newShapes);
-                                    console.log('[ERASER:delete]', { id: s.id });
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+                                       
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+                                       
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', { 
+                                          id: s.id, 
+                                          shapeLayerId: s.layerId, 
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch' 
+                                       });
+                                    }
                                  }
                               }}
                               onTap={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
-                                    const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                    addToHistory(newShapes);
-                                    console.log('[ERASER:delete]', { id: s.id });
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+                                       
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+                                       
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', { 
+                                          id: s.id, 
+                                          shapeLayerId: s.layerId, 
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch' 
+                                       });
+                                    }
                                  }
                               }}
                               draggable={tool === 'select' && isSelected}
@@ -632,17 +695,45 @@ export default function KonvaTest() {
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
-                                    const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                    addToHistory(newShapes);
-                                    console.log('[ERASER:delete]', { id: s.id });
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+                                       
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+                                       
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', { 
+                                          id: s.id, 
+                                          shapeLayerId: s.layerId, 
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch' 
+                                       });
+                                    }
                                  }
                               }}
                               onTap={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
-                                    const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                    addToHistory(newShapes);
-                                    console.log('[ERASER:delete]', { id: s.id });
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+                                       
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+                                       
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', { 
+                                          id: s.id, 
+                                          shapeLayerId: s.layerId, 
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch' 
+                                       });
+                                    }
                                  }
                               }}
                               draggable={tool === 'select' && isSelected}
