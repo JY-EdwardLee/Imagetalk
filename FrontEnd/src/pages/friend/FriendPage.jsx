@@ -186,6 +186,28 @@ const FriendPage = () => {
          setAddEmailError('올바른 이메일 형식이 아닙니다.');
          return;
       }
+
+      // 이미 친구인지 확인
+      const alreadyFriend = friends.some(f => f.email?.toLowerCase() === addEmail.toLowerCase());
+      if (alreadyFriend) {
+         setAddEmailError('이미 친구입니다');
+         return;
+      }
+
+      // 이미 보낸 요청인지 확인
+      const alreadySent = sentRequests.some(r => r.receiver?.email?.toLowerCase() === addEmail.toLowerCase());
+      if (alreadySent) {
+         setAddEmailError('이미 요청을 보냈습니다');
+         return;
+      }
+
+      // 이미 받은 요청이 있는지 확인
+      const alreadyReceived = receivedRequests.some(r => r.requester?.email?.toLowerCase() === addEmail.toLowerCase());
+      if (alreadyReceived) {
+         setAddEmailError('받은 요청을 확인해주세요');
+         return;
+      }
+
       setAddEmailError('');
       setLoadingAdd(true);
       try {
@@ -193,7 +215,13 @@ const FriendPage = () => {
          setAddEmail('');
          await refreshSent();
       } catch (e) {
-         setAddEmailError(e?.message || '친구 요청 실패');
+         console.error(e);
+         // 서버 에러 메시지를 사용자 친화적으로 매핑
+         if (e?.message?.includes('존재하지') || e?.message?.includes('없는') || e?.status === 404) {
+            setAddEmailError('없는 이메일입니다');
+         } else {
+            setAddEmailError(e?.message || '친구 요청 실패');
+         }
       } finally {
          setLoadingAdd(false);
       }
@@ -308,7 +336,7 @@ const FriendPage = () => {
                         value={addEmail}
                         onChange={(e) => {
                            setAddEmail(e.target.value);
-                           setAddEmailError('');
+                           if (addEmailError) setAddEmailError('');
                         }}
                         onKeyPress={(e) => e.key === 'Enter' && handleAddFriend()}
                      />

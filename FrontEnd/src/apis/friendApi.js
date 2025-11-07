@@ -113,7 +113,7 @@ export const getRequestedFriendRequests = async (user_id) => {
 };
 
 export const cancelFriendRequest = async (friend_id) => {
-  const res = await fetch(`${API_BASE_URL}/auth/friends/requests/${encodeURIComponent(friend_id)}`, {
+  const res = await fetch(`${API_BASE_URL}/auth/friends/request/${encodeURIComponent(friend_id)}`, {
     method: 'DELETE',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
