@@ -19,7 +19,7 @@ mcp = FastMCP(name="schedule_agent", stateless_http=True)
 async def get_project_member(
     project_id: int,
     GET_PROJECT_MEMBER_URL: str = GET_PROJECT_MEMBER_URL
-) -> List[int]:
+) -> List[Dict]:
     """
     프로젝트의 멤버를 조회합니다.
     해당 프로젝트의 멤버의 이름과 user_id를 통해서, agent가 참석자 목록을 생성할 수 있도록 합니다.
@@ -38,11 +38,11 @@ async def get_project_member(
         response = requests.get(url)
         if response.status_code in [200, 201]:
             project_members = response.json().get("project_members")
-            return [member.get("user") for member in project_members]
+            return [member.get("user") if member.get("user") else None for member in project_members]
         else:
-            return []
+            return response.json()
     except Exception as e:
-        return []
+        return e
 
 @mcp.tool
 async def create_schedule(
