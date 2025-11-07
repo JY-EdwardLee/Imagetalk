@@ -171,6 +171,7 @@ export default function KonvaTest() {
                lineCap: 'round',
                lineJoin: 'round',
                globalCompositeOperation: 'source-over',
+               layerId: data.canvas_layer_id || 1, // 레이어 ID 추가
             };
 
             // addToHistory를 통해 shapes 업데이트 (setShapes 중복 호출 제거)
@@ -334,6 +335,7 @@ export default function KonvaTest() {
             lineCap: 'round',
             lineJoin: 'round',
             globalCompositeOperation: 'source-over',
+            layerId: currentLayerId, // 현재 레이어 ID 할당
          };
          console.log('[DRAW:start]', { tool, start: pos, line });
          setShapes([...shapes, line]);
@@ -347,6 +349,7 @@ export default function KonvaTest() {
             height: 0,
             stroke: strokeColor,
             strokeWidth,
+            layerId: currentLayerId, // 현재 레이어 ID 할당
          });
          console.log('[DRAW:start]', { tool, start: pos });
       } else if (tool === 'circle') {
@@ -360,6 +363,7 @@ export default function KonvaTest() {
             radius: 0,
             stroke: strokeColor,
             strokeWidth,
+            layerId: currentLayerId, // 현재 레이어 ID 할당
          });
          console.log('[DRAW:start]', { tool, start: pos });
       }
