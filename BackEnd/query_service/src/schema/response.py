@@ -326,14 +326,14 @@ class LayerObjectResponse(BaseModel):
     canvas_layer_object_id: int | None = None
     canvas_layer_id: int | None = None
     object_type: str | None = None
-    x: Optional[int] = None
-    y: Optional[int] = None
-    points: Optional[List[Dict[str, int]]] = None
+    x: Optional[float] = None
+    y: Optional[float] = None
+    points: Optional[List[Dict[str, float]]] = None
     fill: Optional[str] = None
     stroke: Optional[str] = None
-    radius: Optional[int] = None
-    width: Optional[int] = None
-    height: Optional[int] = None
+    radius: Optional[float] = None
+    width: Optional[float] = None
+    height: Optional[float] = None
     z_index: int | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
@@ -344,8 +344,8 @@ class LayerObjectResponse(BaseModel):
 class LayerCommentsResponse(BaseModel):
     layer_comment_id: int
     canvas_layer_id: int
-    x: int
-    y: int
+    x: float
+    y: float
     creator_id: int
     created_at: datetime
 
