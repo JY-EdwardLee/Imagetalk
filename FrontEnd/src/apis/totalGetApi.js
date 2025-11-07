@@ -129,7 +129,7 @@ export const projectApi = {
    getProject: projectId => queryApi.get(`/projects/${projectId}`),
 
    // 프로젝트 + 멤버 목록 조회
-   getProjectMembers: projectId => queryApi.get(`/projects/${projectId}/members`),
+   getProjectMembers: projectId => queryApi.get(`/query/projects/${projectId}/members`),
 
    // 프로젝트 + 메시지 목록 조회
    getProjectMessages: projectId => queryApi.get(`/projects/${projectId}/messages`),
