@@ -297,6 +297,7 @@ export default function Home() {
                 <span>과 함께 </span>
                 <span style={{ color: "#4E7AFE" }}>어디서든 피드백</span>
                 <span>을 시작해보세요.</span>
+                <h3></h3>
               </div>
             </>
           );
