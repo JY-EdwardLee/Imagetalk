@@ -11,7 +11,9 @@ export async function getMessages(projectId) {
 }
 
 export async function getMembers(projectId) {
+   console.log('[getMembers] projectId:', projectId, typeof projectId);
    const pid = Number(projectId);
+   console.log('[getMembers] pid after Number():', pid, typeof pid);
    if (!Number.isFinite(pid)) throw new Error('getMembers requires valid projectId');
    const { data } = await totalGetApi.project.getProjectMembers(pid);
    return data;
