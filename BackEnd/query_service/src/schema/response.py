@@ -375,3 +375,23 @@ class MediaWithCanvasResponse(BaseModel):
     canvas: CanvasRoomWithLayersResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+class MediaSummary(BaseModel):
+    media_id: int
+    project_id: int
+    uploader_id: int
+    file_name: str | None = None
+    file_url: str | None = None
+    tag: str | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+class BookmarkWithMedia(BaseModel):
+    bookmark_id: int
+    media: MediaSummary
+    model_config = ConfigDict(from_attributes=True)
+
+class UserBookmarksResponse(BaseModel):
+    user_id: int
+    bookmarks: List[BookmarkWithMedia] | None = None
+    model_config = ConfigDict(from_attributes=True)

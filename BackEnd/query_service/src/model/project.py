@@ -31,7 +31,7 @@ class Project(Base):
     created_at = Column(DateTime, server_default=func.now())
     member_count = Column(Integer, nullable=False, default=0)
 
-    project_members = relationship("ProjectMember", backref="project", lazy="selectin")
+    project_members = relationship("ProjectMember", backref=backref("project", lazy="selectin"), lazy="selectin")
     messages = relationship("Message", backref="project",
                             order_by="Message.created_at.asc()",
                             lazy="select")

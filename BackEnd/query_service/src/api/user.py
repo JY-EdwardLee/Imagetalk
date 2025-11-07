@@ -6,13 +6,14 @@ from db.redis import client
 from model.friend import FriendStatus
 from model.message import MessageType
 from model.user import User
+from repository.bookmark import BookmarkRepository
 from repository.media import MediaRepository
 from repository.message import MessageRepository
 from repository.project import ProjectRepository
 from repository.user import UserRepository
 from schema.response import UserResponse, UserProjectsResponse, UserSchedulesResponse, \
     UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse, UserReceivedProjectInvitesResponse, \
-    UserReceivedDmInvitesResponse, UserWithMediaFileResponse, UserFriendsResponse
+    UserReceivedDmInvitesResponse, UserWithMediaFileResponse, UserFriendsResponse, UserBookmarksResponse
 
 router = APIRouter(prefix="/users")
 
@@ -208,4 +209,21 @@ def get_user_medias_handler(
     return UserWithMediaFileResponse.model_validate({
         "user_id": user_id,
         "medias": medias,
+    })
+
+
+@router.get("/{user_id}/bookmarks", status_code=200)
+def get_user_bookmarks_handler(
+        user_id: int,
+        bookmark_repo: BookmarkRepository = Depends(BookmarkRepository),
+        user_repo: UserRepository = Depends(UserRepository),
+) -> UserBookmarksResponse:
+    user = user_repo.get_user_by_id(user_id=user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    bookmarks = bookmark_repo.get_bookmarks_by_user_id(user_id=user_id)
+    return UserBookmarksResponse.model_validate({
+        "user_id": user_id,
+        "bookmarks": bookmarks,
     })
