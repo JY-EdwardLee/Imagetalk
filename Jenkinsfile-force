@@ -23,6 +23,7 @@ pipeline {
                     env.AI_SERVER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/AI/server", returnStdout: true).trim()
                     env.QUERY_SERVICE_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/query_service/src", returnStdout: true).trim()
                     env.AI_CLIENT_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/AI/client", returnStdout: true).trim()
+                    env.BOOKMARK_SERVICE_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/bookmark_service/src", returnStdout: true).trim()
                 }
             }
         }
@@ -62,6 +63,8 @@ pipeline {
                         [name: 'ai-server', path: 'BackEnd/AI/server', hash: env.AI_SERVER_HASH, envCred: 'ai-server-dev', envFile: 'ai-server.env', hostPort: 8088, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'query-service', path: 'BackEnd/query_service/src', hash: env.QUERY_SERVICE_HASH, envCred: 'query-service-dev', envFile: 'query-service.env', hostPort: 8089, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'ai-client', path: 'BackEnd/AI/client', hash: env.AI_CLIENT_HASH, envCred: 'ai-client-dev', envFile: 'ai-client.env', hostPort: 8090, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'bookmark-service', path: 'BackEnd/bookmark_service/src', hash: env.BOOKMARK_SERVICE_HASH, envCred: 'bookmark-service-dev', envFile: 'bookmark-service.env', hostPort: 8091, containerPort: 8080, replicas: 2, network: 'image-net'],
+
                     ]
 
 
