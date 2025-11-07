@@ -34,6 +34,7 @@ export const createLineShape = (obj, stroke) => {
       lineCap: 'round',
       lineJoin: 'round',
       globalCompositeOperation: 'source-over',
+      layerId: obj.canvas_layer_id, // 레이어 ID 추가
    };
 };
 
@@ -47,6 +48,7 @@ export const createRectShape = (obj, stroke) => {
       height: Number(obj?.height) || 0,
       stroke,
       strokeWidth: 4,
+      layerId: obj.canvas_layer_id, // 레이어 ID 추가
    };
 };
 
@@ -59,6 +61,7 @@ export const createCircleShape = (obj, stroke) => {
       radius: Number(obj?.radius) || 0,
       stroke,
       strokeWidth: 4,
+      layerId: obj.canvas_layer_id, // 레이어 ID 추가
    };
 };
 
