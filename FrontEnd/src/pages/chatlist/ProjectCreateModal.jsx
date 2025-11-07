@@ -73,9 +73,21 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
     <div className="project-modal__backdrop" onClick={onClose}>
       <div className="project-modal" onClick={(e) => e.stopPropagation()}>
         <div className="project-modal__head">
-          <strong>{step === 1 ? "채널 생성" : "멤버를 초대하세요."}</strong>
-          <button className="project-modal__btn" onClick={onClose} aria-label="닫기">닫기</button>
-          <h3 style={{ fontSize: 12, color: "#666", marginTop: 10 }}>채널을 생성하여, 멤버들과 어디서든 피드백을 시작해보세요.</h3>
+          <div style={{ flex: 1 }}>
+            <strong>{step === 1 ? "채널 생성" : "멤버를 초대하세요."}</strong>
+            {step === 1 && (
+              <h3 style={{ fontSize: 12, color: "#666", marginTop: 4, fontWeight: "normal" }}>
+                채널을 생성하여, 멤버들과 어디서든 피드백을 시작해보세요.
+              </h3>
+            )}
+          </div>
+          <button
+            className="project-modal__close"
+            onClick={onClose}
+            aria-label="닫기"
+          >
+            ✕
+          </button>
         </div>
 
         {step === 1 && (
