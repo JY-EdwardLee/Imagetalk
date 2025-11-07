@@ -1,30 +1,28 @@
-import { useMemo } from "react";
+import { useMemo, useCallback } from "react";
 import { useUserStore } from "../../store/userStore";
-import { useChatStore } from "../../store/chatStore";
 import "./ProjectImage.css";
 import ProfileImage from "../../components/ProfileImage";
 
 // 채팅 대표 이미지 (DM: 상대 프로필, 프로젝트: 2x2 그리드 최대 4명, 나 제외)
 const ProjectImage = ({
   type = "project",
-  chatId,
   name,
   myUserId,
   participants = [],
+  profile_images = [], // profile_images prop 추가
   size = 44,
   unread = 0,
 }) => {
   const me = useUserStore((s) => s.me);
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
-  const messages = useChatStore((s) => s.messages);
 
-  const resolveUserById = (uid) => {
+  const resolveUserById = useCallback((uid) => {
     if (uid == null) return null;
     return profiles?.[uid] || friends?.find?.((f) => f.user_id === uid) || null;
-  };
+  }, [profiles, friends]);
 
-  const resolveUserByName = (n) => {
+  const resolveUserByName = useCallback((n) => {
     if (!n) return null;
     const byFriend = friends?.find?.(
       (f) => f.nickname === n || f.name === n,
@@ -38,12 +36,26 @@ const ProjectImage = ({
       }
     }
     return null;
-  };
+  }, [friends, profiles]);
 
   const dmUser = useMemo(() => {
     if (type !== "dm") return null;
     const myId = myUserId ?? me?.user_id;
-    // Prefer explicit participants when provided
+    
+    // profile_images가 있으면 첫 번째 이미지 사용 (DM은 2명이므로 상대방 이미지)
+    if (Array.isArray(profile_images) && profile_images.length > 0) {
+      // 내 프로필 이미지와 다른 이미지를 상대방으로 사용
+      const myProfileImage = me?.profile_image;
+      const otherImage = profile_images.find(img => img !== myProfileImage) || profile_images[0];
+      return {
+        user_id: 1, // 임시 ID
+        nickname: name || '상대방',
+        name: name || '상대방',
+        profile_image: otherImage,
+      };
+    }
+    
+    // profile_images가 없으면 기존 participants 로직 사용
     if (Array.isArray(participants) && participants.length > 0) {
       const other = participants.find(
         (p) => (p.user_id ?? p.id) !== myId,
@@ -61,18 +73,28 @@ const ProjectImage = ({
     // Fallback: try resolve by chat name
     const u = resolveUserByName(name);
     return u || null;
-  }, [type, name, participants, friends, profiles, myUserId, me?.user_id]);
+  }, [type, name, participants, profile_images, myUserId, me?.user_id, me?.profile_image, resolveUserById, resolveUserByName]);
 
   const projectUsers = useMemo(() => {
     const myId = Number(myUserId ?? me?.user_id);
     if (type === "dm") return [];
-    // Show only invited participants passed via props; exclude me
+    
+    // profile_images가 있으면 우선적으로 사용
+    if (Array.isArray(profile_images) && profile_images.length > 0) {
+      return profile_images.slice(0, 4).map((imageUrl, index) => ({
+        user_id: index,
+        name: `참여자 ${index + 1}`,
+        nickname: `참여자 ${index + 1}`,
+        profile_image: imageUrl,
+      }));
+    }
+    
+    // profile_images가 없으면 기존 participants 로직 사용
     const invited = Array.isArray(participants) ? participants : [];
     const resolved = invited
       .map((p) => {
         const uid = Number(p.user_id ?? p.id);
         if (!uid || uid === myId) return null;
-        // Do not override with store; use incoming data only
         return {
           user_id: uid,
           name: p.name ?? p.nickname ?? "",
@@ -83,11 +105,7 @@ const ProjectImage = ({
       .filter(Boolean)
       .slice(0, 4);
     return resolved;
-  }, [type, participants, myUserId, me?.user_id]);
-
-  const renderInitial = (displayName) => (
-    <span>{(displayName || "?").charAt(0)}</span>
-  );
+  }, [type, participants, profile_images, myUserId, me?.user_id]);
 
   const cellStyle = {
     width: "50%",
@@ -97,8 +115,6 @@ const ProjectImage = ({
     justifyContent: "center",
     overflow: "hidden",
   };
-
-  const imgStyle = { width: "100%", height: "100%", objectFit: "cover" };
 
   return (
     <div className="project-image" style={{ width: size, height: size, position: "relative" }}>

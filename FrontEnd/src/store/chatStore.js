@@ -248,6 +248,16 @@ export const useChatStore = create((set, get) => ({
               }))
             : exist?.participants || [];
          
+         // profile_images가 있으면 참여자 정보에 이미지 추가
+         const participantsWithImages = Array.isArray(p?.profile_images) && p.profile_images.length > 0
+            ? p.profile_images.map((imageUrl, index) => ({
+                 user_id: index, // 임시 ID, 실제로는 participants와 매핑 필요
+                 nickname: `참여자 ${index + 1}`,
+                 name: `참여자 ${index + 1}`,
+                 profile_image: imageUrl,
+              }))
+            : participants;
+         
          return {
             id: pid,
             type: isPrivate ? 'dm' : 'project', // is_private 기반으로 type 결정
@@ -256,7 +266,8 @@ export const useChatStore = create((set, get) => ({
             lastTime: exist?.lastTime || '',
             lastTs: exist?.lastTs || 0,
             unread: Number(p?.unread_count) || 0,
-            participants,
+            participants: participantsWithImages,
+            profile_images: p?.profile_images || [], // profile_images 필드 추가
             description: p?.description || p?.project_description || '',
             is_private: isPrivate, // is_private 값 유지
             max_members: p?.max_members || 0,
