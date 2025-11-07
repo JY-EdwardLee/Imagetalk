@@ -104,7 +104,7 @@ export default function KonvaTest() {
    const setCurrentLayerId = useDrawingStore(state => state.setCurrentLayerId);
    const currentLayerId = useDrawingStore(state => state.currentLayerId);
    const isLayerVisible = useDrawingStore(state => state.isLayerVisible);
-   
+
    // layer panel state
    const [showLayerPanel, setShowLayerPanel] = useState(false);
 
@@ -157,8 +157,8 @@ export default function KonvaTest() {
                      : data.object_type.toLowerCase() === 'rectangle'
                        ? 'rect'
                        : data.object_type.toLowerCase() === 'circle'
-                       ? 'circle'
-                       : data.object_type.toLowerCase(),
+                         ? 'circle'
+                         : data.object_type.toLowerCase(),
                x: data.x || 0,
                y: data.y || 0,
                points: processedPoints, // 변환된 points 배열 사용
@@ -171,7 +171,7 @@ export default function KonvaTest() {
                lineCap: 'round',
                lineJoin: 'round',
                globalCompositeOperation: 'source-over',
-               layerId: data.canvas_layer_id || 1, // 레이어 ID 추가
+               layerId: data.canvas_layer_id, // 레이어 ID 추가
             };
 
             // addToHistory를 통해 shapes 업데이트 (setShapes 중복 호출 제거)
@@ -183,7 +183,13 @@ export default function KonvaTest() {
       [addToHistory], // shapes 의존성 제거 완료
    );
 
-   const { sendCanvasUpdate, sendCanvasErase } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
+   const { sendCanvasUpdate, sendCanvasErase } = useCanvasSocket(
+      canvasId,
+      myUserId,
+      me?.name,
+      handleCanvasUpdate,
+      currentLayerId,
+   );
 
    // 그리기 완료 상태를 추적
    const [isDrawingComplete, setIsDrawingComplete] = useState(false);
@@ -451,7 +457,7 @@ export default function KonvaTest() {
       }
       addToHistory(finalShapes);
       setIsDrawing(false);
-      
+
       // 그리기 완료 상태 설정 (소켓 전송 트리거)
       setIsDrawingComplete(true);
    };
@@ -570,7 +576,7 @@ export default function KonvaTest() {
                      if (s.layerId && !isLayerVisible(s.layerId)) {
                         return null;
                      }
-                     
+
                      if (s.type === 'line') {
                         return (
                            <Line
@@ -591,17 +597,17 @@ export default function KonvaTest() {
                                     if (s.layerId === currentLayerId) {
                                        const newShapes = shapes.filter(shape => shape.id !== s.id);
                                        addToHistory(newShapes);
-                                       
+
                                        // 백엔드에 지우개 삭제 이벤트 전송
                                        sendCanvasErase({ objectIds: [s.id] });
-                                       
+
                                        console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
                                     } else {
-                                       console.log('[ERASER:blocked]', { 
-                                          id: s.id, 
-                                          shapeLayerId: s.layerId, 
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
                                           currentLayerId,
-                                          reason: 'Layer ID mismatch' 
+                                          reason: 'Layer ID mismatch',
                                        });
                                     }
                                  }
@@ -613,17 +619,17 @@ export default function KonvaTest() {
                                     if (s.layerId === currentLayerId) {
                                        const newShapes = shapes.filter(shape => shape.id !== s.id);
                                        addToHistory(newShapes);
-                                       
+
                                        // 백엔드에 지우개 삭제 이벤트 전송
                                        sendCanvasErase({ objectIds: [s.id] });
-                                       
+
                                        console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
                                     } else {
-                                       console.log('[ERASER:blocked]', { 
-                                          id: s.id, 
-                                          shapeLayerId: s.layerId, 
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
                                           currentLayerId,
-                                          reason: 'Layer ID mismatch' 
+                                          reason: 'Layer ID mismatch',
                                        });
                                     }
                                  }
@@ -654,17 +660,17 @@ export default function KonvaTest() {
                                     if (s.layerId === currentLayerId) {
                                        const newShapes = shapes.filter(shape => shape.id !== s.id);
                                        addToHistory(newShapes);
-                                       
+
                                        // 백엔드에 지우개 삭제 이벤트 전송
                                        sendCanvasErase({ objectIds: [s.id] });
-                                       
+
                                        console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
                                     } else {
-                                       console.log('[ERASER:blocked]', { 
-                                          id: s.id, 
-                                          shapeLayerId: s.layerId, 
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
                                           currentLayerId,
-                                          reason: 'Layer ID mismatch' 
+                                          reason: 'Layer ID mismatch',
                                        });
                                     }
                                  }
@@ -676,17 +682,17 @@ export default function KonvaTest() {
                                     if (s.layerId === currentLayerId) {
                                        const newShapes = shapes.filter(shape => shape.id !== s.id);
                                        addToHistory(newShapes);
-                                       
+
                                        // 백엔드에 지우개 삭제 이벤트 전송
                                        sendCanvasErase({ objectIds: [s.id] });
-                                       
+
                                        console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
                                     } else {
-                                       console.log('[ERASER:blocked]', { 
-                                          id: s.id, 
-                                          shapeLayerId: s.layerId, 
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
                                           currentLayerId,
-                                          reason: 'Layer ID mismatch' 
+                                          reason: 'Layer ID mismatch',
                                        });
                                     }
                                  }
@@ -713,17 +719,17 @@ export default function KonvaTest() {
                                     if (s.layerId === currentLayerId) {
                                        const newShapes = shapes.filter(shape => shape.id !== s.id);
                                        addToHistory(newShapes);
-                                       
+
                                        // 백엔드에 지우개 삭제 이벤트 전송
                                        sendCanvasErase({ objectIds: [s.id] });
-                                       
+
                                        console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
                                     } else {
-                                       console.log('[ERASER:blocked]', { 
-                                          id: s.id, 
-                                          shapeLayerId: s.layerId, 
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
                                           currentLayerId,
-                                          reason: 'Layer ID mismatch' 
+                                          reason: 'Layer ID mismatch',
                                        });
                                     }
                                  }
@@ -735,17 +741,17 @@ export default function KonvaTest() {
                                     if (s.layerId === currentLayerId) {
                                        const newShapes = shapes.filter(shape => shape.id !== s.id);
                                        addToHistory(newShapes);
-                                       
+
                                        // 백엔드에 지우개 삭제 이벤트 전송
                                        sendCanvasErase({ objectIds: [s.id] });
-                                       
+
                                        console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
                                     } else {
-                                       console.log('[ERASER:blocked]', { 
-                                          id: s.id, 
-                                          shapeLayerId: s.layerId, 
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
                                           currentLayerId,
-                                          reason: 'Layer ID mismatch' 
+                                          reason: 'Layer ID mismatch',
                                        });
                                     }
                                  }
@@ -874,12 +880,7 @@ export default function KonvaTest() {
          />
 
          {/* Layer Panel */}
-         {showLayerPanel && (
-            <LayerPanel
-               position={{ x: 20, y: 20 }}
-               onClose={() => setShowLayerPanel(false)}
-            />
-         )}
+         {showLayerPanel && <LayerPanel position={{ x: 20, y: 20 }} onClose={() => setShowLayerPanel(false)} />}
 
          {/* Inline Comment Input */}
          {inlineInputThreadId &&

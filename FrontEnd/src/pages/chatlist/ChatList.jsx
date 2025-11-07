@@ -114,10 +114,10 @@ const ChatList = ({ items = [] }) => {
                   return (
                      <ProjectImage
                         type={it.type}
-                        chatId={it.id}
                         name={it.name}
                         myUserId={myUserId}
                         participants={participants}
+                        profile_images={it.profile_images || []}
                         unread={it.unread}
                      />
                   );
