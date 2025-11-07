@@ -113,10 +113,11 @@ export const getRequestedFriendRequests = async (user_id) => {
 };
 
 export const cancelFriendRequest = async (friend_id) => {
-  const res = await fetch(`${API_BASE_URL}/auth/friends/request/${encodeURIComponent(friend_id)}`, {
-    method: 'DELETE',
+  const res = await fetch(`${API_BASE_URL}/auth/friends/cancel`, {
+    method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ friend_id }),
   });
   if (!res.ok) await parseError(res, '친구 요청 취소 실패');
   return res.json();
