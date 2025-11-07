@@ -1,5 +1,3 @@
-from msilib.schema import Media
-
 from sqlalchemy.orm.session import Session
 from fastapi import Depends
 from sqlalchemy.sql.expression import delete
