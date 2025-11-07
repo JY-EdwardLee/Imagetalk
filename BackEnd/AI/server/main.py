@@ -2,6 +2,7 @@ from fastmcp import FastMCP
 import re
 import json
 import requests
+import asyncio 
 from datetime import datetime
 from typing import Dict, List, Optional
 import os
@@ -10,11 +11,40 @@ from starlette.responses import JSONResponse
 
 load_dotenv()
 KAFKA_PRODUCER_URL = os.getenv("KAFKA_PRODUCER_URL")
+GET_PROJECT_MEMBER_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/with-members"
 
 mcp = FastMCP(name="schedule_agent", stateless_http=True)
 
 @mcp.tool
-def create_schedule(
+async def get_project_member(
+    project_id: int,
+    GET_PROJECT_MEMBER_URL: str = GET_PROJECT_MEMBER_URL
+) -> List[int]:
+    """
+    프로젝트의 멤버를 조회합니다.
+    해당 프로젝트의 멤버의 이름과 user_id를 통해서, agent가 참석자 목록을 생성할 수 있도록 합니다.
+    참석자 목록은 create_schedule, update_schedule의 attendees 파라미터에 사용됩니다.
+    대화에서 언급된 이름 또는 닉네임에 기반해 참석자 목록을 생성할 수 있도록 합니다.
+
+    Args:
+        project_id: 프로젝트 ID
+        GET_PROJECT_MEMBER_URL: 프로젝트 멤버 조회 URL
+    
+    Returns:
+        프로젝트 멤버 ID 리스트
+    """
+    try:
+        response = requests.get(f"{GET_PROJECT_MEMBER_URL}", params={"project_id": project_id})
+        if response.status_code in [200, 201]:
+            project_members = response.json().get("project_members")
+            return [member.get("user") for member in project_members]
+        else:
+            return []
+    except Exception as e:
+        return []
+
+@mcp.tool
+async def create_schedule(
     user_id: int,
     name: str,
     description: str,
@@ -23,6 +53,7 @@ def create_schedule(
     project_id: int = None,
     end_date: str = None,
     schedule_type: str = "task",
+    attendees: List[int] = None,
     kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
     """
@@ -38,6 +69,7 @@ def create_schedule(
         project_id: 프로젝트 ID (선택)
         end_date: 종료일 (선택, ISO 8601 형식)
         schedule_type: 일정 유형 ("meeting" 또는 "task")
+        attendees: 참석자 목록 (선택)
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
     
     Returns:
@@ -53,7 +85,8 @@ def create_schedule(
         "color": color,
         "start_date": start_date,
         "end_date": end_date or start_date,
-        "type": schedule_type
+        "type": schedule_type,
+        "attendees": attendees
     }
     
     try:
@@ -92,7 +125,7 @@ def create_schedule(
 
 
 @mcp.tool
-def create_multiple_schedules(
+async def create_multiple_schedules(
     schedules: List[Dict],
     kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
@@ -110,6 +143,7 @@ def create_multiple_schedules(
             - start_date: 시작일 (ISO 8601)
             - end_date: 종료일 (선택)
             - type: 일정 유형 ("meeting" 또는 "task")
+            - attendees: 참석자 목록 (선택)
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
     
     Returns:
@@ -165,7 +199,7 @@ def create_multiple_schedules(
 
 
 @mcp.tool
-def update_schedule(
+async def update_schedule(
     schedule_id: int,
     user_id: int,
     color: str,
@@ -174,6 +208,7 @@ def update_schedule(
     description: str = None,
     start_date: str = None,
     end_date: str = None,
+    attendees: List[str] = None,
     kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:
     """
@@ -188,6 +223,7 @@ def update_schedule(
         description: 일정 설명 (선택)
         start_date: 시작일 (선택)
         end_date: 종료일 (선택)
+        attendees: 참석자 목록 (선택)
         kafka_producer_url: 스케줄 프로듀서 서비스 URL
     
     Returns:
@@ -208,7 +244,8 @@ def update_schedule(
         data['description'] = description
     if color:
         data['color'] = color
-
+    if attendees:
+        data['attendees'] = attendees
 
     try:
         response = requests.put(
@@ -241,7 +278,7 @@ def update_schedule(
         }
 
 @mcp.tool
-def delete_schedule(
+async def delete_schedule(
     schedule_id: int,
     kafka_producer_url: str = KAFKA_PRODUCER_URL
 ) -> Dict:

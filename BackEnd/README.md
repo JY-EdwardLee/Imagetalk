@@ -51,15 +51,18 @@ backend/
 3. 마이그레이션 생성
 - 스캔해 리비전 생성 (auth 폴더에 저장)
 ``` bash
-    alembic revision --autogenerate -m "Initial media schema" <- 여기는 직접 입력
-```
-- 업그레이드
-```bash
-    alembic upgrade head
+    uv run alembic revision --autogenerate -m "{name of migration}" <- {name of migration} 여기는 직접 입력
 ```
 
-4. 적용
-- uv run alembic upgrade head
+4. 업그레이드
+```bash
+    uv run alembic upgrade head
+```
+
+5. 현재 마이그레이션 확인
+```bash
+    uv run alembic current
+```
 
 
 ## 설치 및 실행
