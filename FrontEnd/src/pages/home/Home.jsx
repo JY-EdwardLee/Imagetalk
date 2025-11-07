@@ -2,7 +2,6 @@ import { useEffect, useState, useCallback } from "react";
 import { useAuthStore } from "../../store/auth";
 import Intro from "../../assets/intro.svg";
 import ChatList from "../chatlist/ChatList";
-import ChatTab from "../chatlist/ChatTab";
 import { useChatStore } from "../../store/chatStore";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChatRoom from "../chatroom/ChatRoom";
@@ -29,7 +28,6 @@ export default function Home() {
   const chats = useChatStore((s) => s.chats) || [];
   const [q, setQ] = useState("");
   const [projectOpen, setProjectOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("all");
 
   // filter by project name or participant names
   const match = (room) => {
@@ -46,23 +44,8 @@ export default function Home() {
   };
 
   const sortByLast = (arr) => [...arr].sort((a, b) => (b?.lastTs || 0) - (a?.lastTs || 0));
-  
-  // is_private 기반으로 탭 필터링
-  const allChats = sortByLast(chats.filter(match));
-  const projectChats = sortByLast(chats.filter((c) => !c.is_private && match(c)));
-  const dmChats = sortByLast(chats.filter((c) => c.is_private && match(c)));
-  
-  // 현재 선택된 탭에 따라 표시할 채팅방 목록 결정
-  const getFilteredChats = () => {
-    switch (activeTab) {
-      case "project":
-        return projectChats;
-      case "dm":
-        return dmChats;
-      default:
-        return allChats;
-    }
-  };
+  const projects = sortByLast(chats.filter((c) => !c.is_private && match(c)));
+  const dms = sortByLast(chats.filter((c) => c.is_private && match(c)));
 
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
@@ -172,7 +155,6 @@ export default function Home() {
                 }}
               />
             </div>
-            <ChatTab activeTab={activeTab} onChangeTab={setActiveTab} />
             <div className="nice-scroll" style={{ overflowY: "auto", paddingRight: 2, flex: 1, paddingBottom: SIDE_NAVBAR_HEIGHT }}>
               {(!isAuthenticated) ? (
                 <>
@@ -186,7 +168,7 @@ export default function Home() {
                   </div>
                 </>
               ) : (
-                <ChatList items={getFilteredChats()} />
+                <ChatList items={[...projects, ...dms]} />
               )}
             </div>
             {isAuthenticated && (
