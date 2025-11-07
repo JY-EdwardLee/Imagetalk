@@ -1,5 +1,25 @@
 import { create } from 'zustand';
 
+// 세션 스토리지에서 레이어 표시 상태 로드
+const loadLayerVisibilityFromSession = () => {
+   try {
+      const saved = sessionStorage.getItem('layerVisibility');
+      return saved ? JSON.parse(saved) : {};
+   } catch (error) {
+      console.warn('Failed to load layer visibility from session:', error);
+      return {};
+   }
+};
+
+// 세션 스토리지에 레이어 표시 상태 저장
+const saveLayerVisibilityToSession = (visibility) => {
+   try {
+      sessionStorage.setItem('layerVisibility', JSON.stringify(visibility));
+   } catch (error) {
+      console.warn('Failed to save layer visibility to session:', error);
+   }
+};
+
 const useDrawingStore = create((set, get) => ({
    // toolbar states
    tool: 'hand',
@@ -30,6 +50,7 @@ const useDrawingStore = create((set, get) => ({
    // layer states
    layers: [],
    currentLayerId: 1,
+   layerVisibility: loadLayerVisibilityFromSession(), // 세션 스토리지에서 초기 상태 로드
 
    // actions
    setTool: tool => set({ tool }),
@@ -193,8 +214,33 @@ const useDrawingStore = create((set, get) => ({
    },
 
    // layer actions
-   setLayers: layers => set({ layers }),
+   setLayers: layers => {
+      const { layerVisibility } = get();
+      const newLayerVisibility = { ...layerVisibility };
+      // 새로운 레이어가 추가되면 기본적으로 표시 상태로 설정
+      layers.forEach(layer => {
+         if (!(layer.canvas_layer_id in newLayerVisibility)) {
+            newLayerVisibility[layer.canvas_layer_id] = true;
+         }
+      });
+      const updatedState = { layers, layerVisibility: newLayerVisibility };
+      set(updatedState);
+      saveLayerVisibilityToSession(newLayerVisibility); // 세션에 저장
+   },
    setCurrentLayerId: layerId => set({ currentLayerId: layerId }),
+   toggleLayerVisibility: layerId => {
+      const { layerVisibility } = get();
+      const newLayerVisibility = {
+         ...layerVisibility,
+         [layerId]: !layerVisibility[layerId]
+      };
+      set({ layerVisibility: newLayerVisibility });
+      saveLayerVisibilityToSession(newLayerVisibility); // 세션에 저장
+   },
+   isLayerVisible: layerId => {
+      const { layerVisibility } = get();
+      return layerVisibility[layerId] !== false; // 기본값은 true
+   },
    findMyLayerId: userId => {
       const { layers } = get();
       const myLayer = layers.find(layer => layer.user_id === userId);
