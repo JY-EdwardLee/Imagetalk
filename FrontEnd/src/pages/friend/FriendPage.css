@@ -100,8 +100,9 @@
 }
 .friend-page__add-error {
   margin-top: 6px;
+  margin-left: 8px;
   color: #ef4444;
-  font-size: 13px;
+  font-size: 11px;
 }
 
 /* Request Sections */
