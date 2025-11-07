@@ -74,6 +74,14 @@ export const useChatStore = create((set, get) => ({
    },
 
    // 메시지 관련 액션들
+   clearMessages: projectId => {
+      const pid = String(projectId);
+      const { messages } = get();
+      const nextMessages = { ...messages };
+      delete nextMessages[pid];
+      set({ messages: nextMessages });
+   },
+
    ensureMessages: projectId => {
       const pid = String(projectId);
       const { messages } = get();
@@ -89,25 +97,24 @@ export const useChatStore = create((set, get) => ({
       const pid = String(projectId);
       const { messages, chats, storageImages } = get();
       const list = messages[pid] || [];
-      
+
       // 중복 메시지 체크 (message_id로 확인) - 더 강력한 체크
-      const existingMessage = list.find(m => 
-         m.message_id === msg.message_id || 
-         (m.sender_id === msg.sender_id && 
-          m.content === msg.content && 
-          m.created_at === msg.created_at)
+      const existingMessage = list.find(
+         m =>
+            m.message_id === msg.message_id ||
+            (m.sender_id === msg.sender_id && m.content === msg.content && m.created_at === msg.created_at),
       );
       if (existingMessage) {
          return; // 이미 존재하는 메시지는 추가하지 않음
       }
-      
+
       // 메시지 개수 제한 (최근 100개만 유지)
       const MAX_MESSAGES = 100;
       let updatedList = [...list, msg];
       if (updatedList.length > MAX_MESSAGES) {
          updatedList = updatedList.slice(-MAX_MESSAGES);
       }
-      
+
       const nextMessages = { ...messages, [pid]: updatedList };
 
       // 채팅 목록의 lastMessage, lastTs 업데이트
@@ -202,18 +209,18 @@ export const useChatStore = create((set, get) => ({
    },
 
    // 활성 채팅방이 아닌 메시지 정리 (메모리 최적화)
-   cleanupInactiveMessages: (activeProjectIds) => {
+   cleanupInactiveMessages: activeProjectIds => {
       const { messages } = get();
       const activeIds = new Set(activeProjectIds.map(String));
       const nextMessages = {};
-      
+
       // 활성 채팅방의 메시지만 유지
       Object.keys(messages).forEach(pid => {
          if (activeIds.has(pid)) {
             nextMessages[pid] = messages[pid];
          }
       });
-      
+
       set({ messages: nextMessages });
    },
 
@@ -226,7 +233,7 @@ export const useChatStore = create((set, get) => ({
    hydrateProjects: responseData => {
       const { chats } = get();
       const projects = responseData?.projects || [];
-      
+
       // Build a map for quick lookup of existing chats by id (any type)
       const byId = new Map();
       for (const c of chats) {
@@ -236,9 +243,9 @@ export const useChatStore = create((set, get) => ({
          const pid = Number(p?.project_id);
          const exist = byId.get(pid);
          const isPrivate = !!p?.is_private; // is_private가 true이면 DM
-         
+
          // 백엔드 응답의 project_members에서 참여자 정보 추출
-         const participants = Array.isArray(p?.project_members) 
+         const participants = Array.isArray(p?.project_members)
             ? p.project_members.map(m => ({
                  user_id: m.user?.user_id,
                  role: m.role,
@@ -247,17 +254,18 @@ export const useChatStore = create((set, get) => ({
                  profile_image: m.user?.profile_image || '',
               }))
             : exist?.participants || [];
-         
+
          // profile_images가 있으면 참여자 정보에 이미지 추가
-         const participantsWithImages = Array.isArray(p?.profile_images) && p.profile_images.length > 0
-            ? p.profile_images.map((imageUrl, index) => ({
-                 user_id: index, // 임시 ID, 실제로는 participants와 매핑 필요
-                 nickname: `참여자 ${index + 1}`,
-                 name: `참여자 ${index + 1}`,
-                 profile_image: imageUrl,
-              }))
-            : participants;
-         
+         const participantsWithImages =
+            Array.isArray(p?.profile_images) && p.profile_images.length > 0
+               ? p.profile_images.map((imageUrl, index) => ({
+                    user_id: index, // 임시 ID, 실제로는 participants와 매핑 필요
+                    nickname: `참여자 ${index + 1}`,
+                    name: `참여자 ${index + 1}`,
+                    profile_image: imageUrl,
+                 }))
+               : participants;
+
          return {
             id: pid,
             type: isPrivate ? 'dm' : 'project', // is_private 기반으로 type 결정

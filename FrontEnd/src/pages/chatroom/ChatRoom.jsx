@@ -414,16 +414,10 @@ const ChatRoom = () => {
                   return normalizedMsg;
                });
                const state = useChatStore.getState();
-               const existingMessages = state.ensureMessages(pid); // ensureMessages가 기존 메시지 반환
-               const ids = new Set(existingMessages.map(m => m.message_id));
-
-               // 서버에서 받은 메시지 중 기존에 없는 것만 추가
-               for (const m of normalized) {
-                  if (!ids.has(m.message_id)) {
-                     state.addMessage(pid, m);
-                     ids.add(m.message_id); // 추가된 ID를 Set에 추가하여 중복 방지
-                  }
-               }
+               
+               // 채팅방 메시지 초기화 후 서버 메시지로 교체
+               state.clearMessages(pid);
+               normalized.forEach(m => state.addMessage(pid, m));
             } catch (e) {
                console.warn('[init messages http error]', e);
                showToast('채팅 불러오기에 실패했습니다.');
