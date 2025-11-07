@@ -62,24 +62,28 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       
       // frontend ID에서 실제 canvas_layer_object_id 추출
       const objectIds = eraseData.objectIds || [];
-      const canvasLayerObjectIds = objectIds.map(id => {
-         // 'circle_26046' 형식에서 숫자 부분 추출
-         const parts = id.split('_');
-         return parseInt(parts[parts.length - 1]) || id;
-      });
+      // 첫 번째 객체만 삭제 (단일 객체 삭제)
+      const canvasLayerObjectId = objectIds.length > 0 ? objectIds[0] : null;
+      
+      if (!canvasLayerObjectId) {
+         console.warn('삭제할 객체 ID가 없습니다.');
+         return;
+      }
+      
+      // 'circle_26046' 형식에서 숫자 부분 추출
+      const parts = canvasLayerObjectId.split('_');
+      const objectId = parseInt(parts[parts.length - 1]) || canvasLayerObjectId;
       
       const data = {
          canvas_id: parseInt(canvasId),
          layer_id: currentLayerId || 1, // 동적 레이어 ID 사용
-         object_ids: canvasLayerObjectIds, // 숫자 ID로 변환
-         user_id: myUserId,
-         timestamp: new Date().toISOString()
+         object_id: objectId, // 단일 객체 ID (숫자)
       };
       
-      console.log('🗑️ 지우개 데이터 전송:', { originalIds: objectIds, convertedIds: canvasLayerObjectIds, data });
+      console.log('🗑️ 지우개 데이터 전송:', { originalId: canvasLayerObjectId, convertedId: objectId, data });
       
       emitCanvasErase(String(canvasId), data);
-   }, [canvasId, myUserId, currentLayerId]);
+   }, [canvasId, currentLayerId]);
 
    // WebSocket 연결 for Canvas
    useEffect(() => {
