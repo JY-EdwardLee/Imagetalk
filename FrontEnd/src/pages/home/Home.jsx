@@ -7,6 +7,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChatRoom from "../chatroom/ChatRoom";
 import ProjectCreateModal from "../chatlist/ProjectCreateModal";
 import { useUserStore } from "../../store/userStore";
+import { createProject } from "../../apis/chatApi";
 import AddChatIcon from "../../assets/add_chat.png";
 import ChatIcon from "../../assets/chat.png";
 import FriendIcon from "../../assets/friend.png";
@@ -73,37 +74,16 @@ export default function Home() {
 
   const handleCreateProject = useCallback(async (payload) => {
     try {
-      const { name, invited_user_ids } = payload || {};
-      const chat = addProjectChat?.({ name: name || '새 프로젝트' });
-      if (chat?.id && Array.isArray(invited_user_ids)) {
-        const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
-        const resolve = (uid) => {
-          const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
-          if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
-          return { user_id: uid, id: uid };
-        };
-        const participants = ids.map((uid) => resolve(uid));
-        setChatParticipants?.(chat.id, participants);
-      }
-      if (chat?.id) navigate(`/chat/${chat.id}`);
-    } catch {
-      const { name, invited_user_ids } = payload || {};
-      const chat = addProjectChat?.({ name: name || '새 프로젝트' });
-      if (chat?.id && Array.isArray(invited_user_ids)) {
-        const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
-        const resolve = (uid) => {
-          const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
-          if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
-          return { user_id: uid, id: uid };
-        };
-        const participants = ids.map((uid) => resolve(uid));
-        setChatParticipants?.(chat.id, participants);
-      }
-      if (chat?.id) navigate(`/chat/${chat.id}`);
-    } finally {
-      setProjectOpen(false);
+      const { name, description, participant_emails } = payload || {};
+      const result = await createProject(meId, { name, description, participant_emails });
+      // 백엔드에서 반환한 project_id로 채팅방 목록 새로고침
+      await hydrateProjects();
+      return result; // ProjectCreateModal에서 navigate에 사용
+    } catch (e) {
+      console.error("프로젝트 생성 실패", e);
+      throw e;
     }
-  }, [addProjectChat, setChatParticipants, profiles, friends, navigate]);
+  }, [meId, hydrateProjects]);
 
   useEffect(() => {
     if (projectId) setOpen(true);

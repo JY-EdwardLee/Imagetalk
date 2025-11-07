@@ -19,6 +19,13 @@ export async function getMembers(projectId) {
    return data;
 }
 
+export async function createProject(userId, payload) {
+   const uid = Number(userId);
+   if (!Number.isFinite(uid)) throw new Error('createProject requires valid user id');
+   const { data } = await api.post('/chat/group-chat', payload, { params: { user_id: uid } });
+   return data;
+}
+
 export async function ensureDirectChat(myUserId, friendId) {
    const uid = Number(myUserId);
    const fid = Number(friendId);
