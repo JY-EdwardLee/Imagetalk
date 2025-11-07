@@ -10,7 +10,8 @@
 
 .project-modal {
   width: 500px;
-  height: 400px;
+  min-width: 500px;
+  min-height: 400px;
   max-width: 92vw;
   max-height: 85vh;
   overflow: auto;
@@ -24,7 +25,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 15px;
+  margin-bottom: 30px;
 }
 
 .project-modal__close {
@@ -40,7 +41,7 @@
 .project-modal__form {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 20px;
 }
 
 .project-modal__field {
@@ -81,12 +82,21 @@
   font-size: 14px;
 }
 
+.project-modal__friends-scroll {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
 .project-modal__actions {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
   margin-top: auto;
   padding-top: 20px;
+}
+
+.project-modal__actions--step1 {
+  margin-top: 70px;
 }
 
 .project-modal__btn {

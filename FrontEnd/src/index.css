@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 /* Tailwind v4: define breakpoints (optional override / ensure consistency) */
+/* eslint-disable-next-line at-rule-no-unknown */
 @theme {
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
@@ -39,4 +40,13 @@
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
   }
+}
+
+/* Fullscreen: prevent scroll in F11 fullscreen */
+:fullscreen {
+  overflow: hidden;
+}
+:fullscreen body,
+:fullscreen #root {
+  overflow: hidden;
 }
