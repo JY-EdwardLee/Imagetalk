@@ -1,10 +1,12 @@
 // 채팅 생성 모달 (2단계)
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useUserStore } from "../../store/userStore";
 import ProfileImage from "../../components/ProfileImage";
 import "./ProjectCreateModal.css";
 
 const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
+  const navigate = useNavigate();
   const [step, setStep] = useState(1); // 1: 기본정보, 2: 초대
   const [name, setName] = useState("");
   const [isPrivate, setIsPrivate] = useState(true); // 초대받은 사람만 (UI only)
@@ -64,18 +66,27 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const canInvite = totalInviteCount > 0 && totalInviteCount <= 9;
   const inviteLimitWarning = totalInviteCount > 9 ? '채팅방에 10명까지만 입장할 수 있습니다' : null;
 
-  const submitCreate = (withInvites) => {
+  const submitCreate = async (withInvites) => {
     // 선택된 친구들의 이메일을 수집
     const selectedEmails = selected
       .map((uid) => friends.find((f) => f.user_id === uid)?.email)
       .filter(Boolean);
     const emails = withInvites ? [...participantEmails, ...selectedEmails] : [];
-    onCreate({
-      name: name.trim(),
-      description: "", // UI에 없으므로 빈 문자열 전송
-      participant_emails: emails,
-    });
-    onClose();
+    try {
+      const result = await onCreate({
+        name: name.trim(),
+        description: "", // UI에 없으므로 빈 문자열 전송
+        participant_emails: emails,
+      });
+      // 성공 시 project_id로 이동
+      if (result?.project_id) {
+        navigate(`/chat/${result.project_id}`);
+      }
+      onClose();
+    } catch (e) {
+      // 에러는 호출한 쪽에서 처리하거나, 여기서 처리 가능
+      console.error("생성 실패", e);
+    }
   };
 
   const handleCreateClick = () => {
