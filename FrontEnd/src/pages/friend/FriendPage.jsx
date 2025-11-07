@@ -220,7 +220,7 @@ const FriendPage = () => {
          if (e?.message?.includes('존재하지') || e?.message?.includes('없는') || e?.status === 404) {
             setAddEmailError('없는 이메일입니다');
          } else {
-            setAddEmailError(e?.message || '친구 요청 실패');
+            setAddEmailError(e?.message || '존재하지 않는 이메일입니다');
          }
       } finally {
          setLoadingAdd(false);
