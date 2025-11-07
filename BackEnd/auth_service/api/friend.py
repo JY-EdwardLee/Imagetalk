@@ -4,7 +4,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
-from database import get_db
+from database import get_db, Friend, FriendStatus
 from schema import (
     SearchUserByEmailRequest, 
     AddFriendRequest, 
