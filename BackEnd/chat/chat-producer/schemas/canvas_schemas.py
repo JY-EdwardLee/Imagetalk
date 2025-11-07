@@ -47,14 +47,14 @@ class LayerResponse(BaseModel):
 class LayerObjectRequest(BaseModel):
     """레이어 객체 생성/수정 요청 스키마"""
     object_type: str = Field(..., description="LINE, RECTANGLE, CIRCLE, PEN")
-    x: Optional[int] = None
-    y: Optional[int] = None
-    points: Optional[List[Dict[str, int]]] = None  # PEN 전용
+    x: Optional[float] = None
+    y: Optional[float] = None
+    points: Optional[List[Dict[str, float]]] = None  # PEN 전용 - float으로 변경
     fill: Optional[str] = None
     stroke: Optional[str] = None
-    radius: Optional[int] = None  # CIRCLE 전용
-    width: Optional[int] = None  # RECT 전용
-    height: Optional[int] = None  # RECT 전용
+    radius: Optional[float] = None  # CIRCLE 전용 - float으로 변경
+    width: Optional[float] = None  # RECT 전용 - float으로 변경
+    height: Optional[float] = None  # RECT 전용 - float으로 변경
     z_index: int = 0
 
 
@@ -63,14 +63,14 @@ class LayerObjectResponse(BaseModel):
     canvas_layer_object_id: int
     canvas_layer_id: int
     object_type: str
-    x: Optional[int] = None
-    y: Optional[int] = None
-    points: Optional[List[Dict[str, int]]] = None
+    x: Optional[float] = None
+    y: Optional[float] = None
+    points: Optional[List[Dict[str, float]]] = None  # float으로 변경
     fill: Optional[str] = None
     stroke: Optional[str] = None
-    radius: Optional[int] = None
-    width: Optional[int] = None
-    height: Optional[int] = None
+    radius: Optional[float] = None  # float으로 변경
+    width: Optional[float] = None  # float으로 변경
+    height: Optional[float] = None  # float으로 변경
     z_index: int
     created_at: str
     updated_at: str

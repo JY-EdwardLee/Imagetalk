@@ -47,6 +47,11 @@ class RejectFriendRequest(BaseModel):
     friend_id: int
 
 
+class CancelFriendRequest(BaseModel):
+    """친구 요청 취소"""
+    friend_id: int
+
+
 class RefreshTokenRequest(BaseModel):
     """토큰 갱신 요청"""
     pass  # Refresh Token은 HttpOnly Cookie에서 자동 추출

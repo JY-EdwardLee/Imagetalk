@@ -2,7 +2,7 @@
 캔버스 관련 SQLAlchemy 모델
 """
 
-from sqlalchemy import Column, BigInteger, Integer, String, Boolean, DateTime, Text, ForeignKey, JSON
+from sqlalchemy import Column, BigInteger, Integer, String, Boolean, DateTime, Text, ForeignKey, JSON, Float
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from db.database import Base
@@ -71,14 +71,14 @@ class CanvasLayerObject(Base):
     canvas_layer_object_id = Column(BigInteger, primary_key=True, autoincrement=False)  # Redis에서 생성한 ID 사용
     canvas_layer_id = Column(BigInteger, ForeignKey("canvas_layers.canvas_layer_id"), nullable=False, index=True)
     object_type = Column(String(20), nullable=False)  # LINE, RECTANGLE, CIRCLE, PEN
-    x = Column(Integer, nullable=True)
-    y = Column(Integer, nullable=True)
+    x = Column(Float, nullable=True)  # float으로 변경
+    y = Column(Float, nullable=True)  # float으로 변경
     points = Column(JSON, nullable=True)  # PEN 전용 점들 배열
     fill = Column(String(20), nullable=True)
     stroke = Column(String(20), nullable=True)
-    radius = Column(Integer, nullable=True)  # CIRCLE 전용
-    width = Column(Integer, nullable=True)  # RECT 전용
-    height = Column(Integer, nullable=True)  # RECT 전용
+    radius = Column(Float, nullable=True)  # CIRCLE 전용 - float으로 변경
+    width = Column(Float, nullable=True)  # RECT 전용 - float으로 변경
+    height = Column(Float, nullable=True)  # RECT 전용 - float으로 변경
     z_index = Column(Integer, default=0)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
@@ -93,8 +93,8 @@ class CanvasLayerComment(Base):
     
     layer_comment_id = Column(BigInteger, primary_key=True, autoincrement=False)  # Redis에서 생성한 ID 사용
     canvas_layer_id = Column(BigInteger, ForeignKey("canvas_layers.canvas_layer_id"), nullable=False, index=True)
-    x = Column(Integer, nullable=False)
-    y = Column(Integer, nullable=False)
+    x = Column(Float, nullable=False)  # float으로 변경
+    y = Column(Float, nullable=False)  # float으로 변경
     creator_id = Column(BigInteger, nullable=False)
     profile_image = Column(String(255), nullable=True)  # 생성자 프로필 이미지
     created_at = Column(DateTime, server_default=func.now())
