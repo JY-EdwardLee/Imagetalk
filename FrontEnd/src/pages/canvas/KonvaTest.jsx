@@ -8,6 +8,7 @@ import rectCursor from '../../assets/free-icon-squares-14254310.png';
 import DrawingToolbar from './DrawingToolbar.jsx';
 import CommentPanel from './CommentPanel.jsx';
 import InlineCommentInput from './InlineCommentInput.jsx';
+import LayerPanel from './LayerPanel.jsx';
 import useDrawingStore from '../../store/drawingStore.js';
 import { useUserStore } from '../../store/userStore';
 import { useCanvasSocket } from '../../hooks/useCanvasSocket';
@@ -102,6 +103,10 @@ export default function KonvaTest() {
    const setLayers = useDrawingStore(state => state.setLayers);
    const setCurrentLayerId = useDrawingStore(state => state.setCurrentLayerId);
    const currentLayerId = useDrawingStore(state => state.currentLayerId);
+   const isLayerVisible = useDrawingStore(state => state.isLayerVisible);
+   
+   // layer panel state
+   const [showLayerPanel, setShowLayerPanel] = useState(false);
 
    // 캔버스 데이터 로드
    useCanvasData(canvasId, setShapes, addToHistory, setTool, setCanvasImageUrl, setLayers, setCurrentLayerId, myUserId);
@@ -166,6 +171,7 @@ export default function KonvaTest() {
                lineCap: 'round',
                lineJoin: 'round',
                globalCompositeOperation: 'source-over',
+               layerId: data.canvas_layer_id || 1, // 레이어 ID 추가
             };
 
             // addToHistory를 통해 shapes 업데이트 (setShapes 중복 호출 제거)
@@ -329,6 +335,7 @@ export default function KonvaTest() {
             lineCap: 'round',
             lineJoin: 'round',
             globalCompositeOperation: 'source-over',
+            layerId: currentLayerId, // 현재 레이어 ID 할당
          };
          console.log('[DRAW:start]', { tool, start: pos, line });
          setShapes([...shapes, line]);
@@ -342,6 +349,7 @@ export default function KonvaTest() {
             height: 0,
             stroke: strokeColor,
             strokeWidth,
+            layerId: currentLayerId, // 현재 레이어 ID 할당
          });
          console.log('[DRAW:start]', { tool, start: pos });
       } else if (tool === 'circle') {
@@ -355,6 +363,7 @@ export default function KonvaTest() {
             radius: 0,
             stroke: strokeColor,
             strokeWidth,
+            layerId: currentLayerId, // 현재 레이어 ID 할당
          });
          console.log('[DRAW:start]', { tool, start: pos });
       }
@@ -557,6 +566,11 @@ export default function KonvaTest() {
 
                   {(Array.isArray(shapes) ? shapes : []).map(s => {
                      const isSelected = s.id === selectedId;
+                     // 레이어가 보이지 않으면 렌더링하지 않음
+                     if (s.layerId && !isLayerVisible(s.layerId)) {
+                        return null;
+                     }
+                     
                      if (s.type === 'line') {
                         return (
                            <Line
@@ -855,7 +869,17 @@ export default function KonvaTest() {
             onRedo={redo}
             canUndo={canUndo()}
             canRedo={canRedo()}
+            onLayerToggle={() => setShowLayerPanel(!showLayerPanel)}
+            showLayerPanel={showLayerPanel}
          />
+
+         {/* Layer Panel */}
+         {showLayerPanel && (
+            <LayerPanel
+               position={{ x: 20, y: 20 }}
+               onClose={() => setShowLayerPanel(false)}
+            />
+         )}
 
          {/* Inline Comment Input */}
          {inlineInputThreadId &&

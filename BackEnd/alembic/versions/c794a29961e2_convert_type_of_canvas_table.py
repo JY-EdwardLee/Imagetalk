@@ -34,7 +34,6 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_media_files_message_id'), 'media_files', ['message_id'], unique=False)
     op.create_index(op.f('ix_media_files_project_id'), 'media_files', ['project_id'], unique=False)
-    op.drop_table('bookmarks')
     op.drop_constraint(op.f('canvas_comment_threads_ibfk_1'), 'canvas_comment_threads', type_='foreignkey')
     op.create_foreign_key(None, 'canvas_comment_threads', 'canvas_layer_comments', ['layer_comment_id'], ['layer_comment_id'])
     op.alter_column('canvas_layer_comments', 'x',
@@ -103,16 +102,7 @@ def downgrade() -> None:
                existing_nullable=False)
     op.drop_constraint(None, 'canvas_comment_threads', type_='foreignkey')
     op.create_foreign_key(op.f('canvas_comment_threads_ibfk_1'), 'canvas_comment_threads', 'canvas_layer_comments', ['layer_comment_id'], ['layer_comment_id'], ondelete='CASCADE')
-    op.create_table('bookmarks',
-    sa.Column('media_bookmarks_id', mysql.INTEGER(), autoincrement=True, nullable=False),
-    sa.Column('user_id', mysql.INTEGER(), autoincrement=False, nullable=True),
-    sa.Column('media_id', mysql.INTEGER(), autoincrement=False, nullable=True),
-    sa.Column('created_at', mysql.DATETIME(), nullable=True),
-    sa.PrimaryKeyConstraint('media_bookmarks_id'),
-    mysql_collate='utf8mb4_0900_ai_ci',
-    mysql_default_charset='utf8mb4',
-    mysql_engine='InnoDB'
-    )
+
     op.drop_index(op.f('ix_media_files_project_id'), table_name='media_files')
     op.drop_index(op.f('ix_media_files_message_id'), table_name='media_files')
     op.drop_table('media_files')

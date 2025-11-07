@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse
 
 load_dotenv()
 KAFKA_PRODUCER_URL = os.getenv("KAFKA_PRODUCER_URL")
-GET_PROJECT_MEMBER_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/with-members"
+GET_PROJECT_MEMBER_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/members"
 
 mcp = FastMCP(name="schedule_agent", stateless_http=True)
 
@@ -34,7 +34,8 @@ async def get_project_member(
         프로젝트 멤버 ID 리스트
     """
     try:
-        response = requests.get(f"{GET_PROJECT_MEMBER_URL}", params={"project_id": project_id})
+        url = GET_PROJECT_MEMBER_URL.format(project_id=project_id)
+        response = requests.get(url)
         if response.status_code in [200, 201]:
             project_members = response.json().get("project_members")
             return [member.get("user") for member in project_members]
