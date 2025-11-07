@@ -1,18 +1,20 @@
-// 채팅 생성 모달
+// 채팅 생성 모달 (2단계)
 import { useMemo, useState } from "react";
 import { useUserStore } from "../../store/userStore";
 import ProfileImage from "../../components/ProfileImage";
 import "./ProjectCreateModal.css";
 
 const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
+  const [step, setStep] = useState(1); // 1: 기본정보, 2: 초대
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [isPrivate, setIsPrivate] = useState(true);
-  const [maxMembers, setMaxMembers] = useState(10);
-  const [email, setEmail] = useState("");
+  const [isPrivate, setIsPrivate] = useState(true); // 초대받은 사람만 (UI only)
+
+  // 초대 단계 상태
   const friends = useUserStore((s) => s.friends);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState([]); // user_id[]
+  const [emailInput, setEmailInput] = useState("");
+  const [participantEmails, setParticipantEmails] = useState([]); // string[]
 
   const filteredFriends = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -30,152 +32,194 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
     );
   };
 
-  const handleCreate = () => {
-    const cappedMax = Math.min(Number(maxMembers) || 10, 10);
+  const addEmail = () => {
+    const v = emailInput.trim();
+    if (!v) return;
+    if (!participantEmails.includes(v)) setParticipantEmails((prev) => [...prev, v]);
+    setEmailInput("");
+  };
+
+  const removeEmail = (v) => {
+    setParticipantEmails((prev) => prev.filter((x) => x !== v));
+  };
+
+  const canCreate = name.trim().length > 0;
+  const canInvite = selected.length > 0 || participantEmails.length > 0;
+
+  const submitCreate = (withInvites) => {
+    // 선택된 친구들의 이메일을 수집
+    const selectedEmails = selected
+      .map((uid) => friends.find((f) => f.user_id === uid)?.email)
+      .filter(Boolean);
+    const emails = withInvites ? [...participantEmails, ...selectedEmails] : [];
     onCreate({
       name: name.trim(),
-      description: description.trim() || undefined,
-      is_private: !!isPrivate,
-      max_members: cappedMax,
-      email: email.trim() || undefined,
-      invited_user_ids: selected,
+      description: "", // UI에 없으므로 빈 문자열 전송
+      participant_emails: emails,
     });
     onClose();
+  };
+
+  const handleCreateClick = () => {
+    if (!canCreate) return;
+    if (isPrivate) {
+      setStep(2);
+    } else {
+      submitCreate(false);
+    }
   };
 
   return (
     <div className="project-modal__backdrop" onClick={onClose}>
       <div className="project-modal" onClick={(e) => e.stopPropagation()}>
         <div className="project-modal__head">
-          <strong>프로젝트 생성</strong>
-          <button
-            className="project-modal__btn"
-            onClick={onClose}
-            aria-label="닫기"
-          >
-            닫기
-          </button>
+          <strong>{step === 1 ? "채널 생성" : "멤버를 초대하세요."}</strong>
+          <button className="project-modal__btn" onClick={onClose} aria-label="닫기">닫기</button>
         </div>
-        <div className="project-modal__form">
-          <div className="project-modal__field">
-            <label className="project-modal__label">프로젝트 이름</label>
-            <input
-              className="project-modal__input"
-              placeholder="예) 이미지톡 프로젝트"
-              value={name}
-              maxLength={100}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
 
-          <div className="project-modal__field">
-            <label className="project-modal__label">설명</label>
-            <textarea
-              className="project-modal__input"
-              placeholder="프로젝트 설명을 입력하세요"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="project-modal__field">
-            <label className="project-modal__label">비공개</label>
-            <input
-              type="checkbox"
-              className="project-modal__input"
-              checked={isPrivate}
-              onChange={(e) => setIsPrivate(e.target.checked)}
-            />
-          </div>
-
-          <div className="project-modal__field">
-            <label className="project-modal__label">최대 인원(최대 10명)</label>
-            <input
-              type="number"
-              className="project-modal__input"
-              min={1}
-              max={10}
-              value={maxMembers}
-              onChange={(e) => setMaxMembers(e.target.value)}
-            />
-          </div>
-
-          <div className="project-modal__field">
-            <label className="project-modal__label">초대할 친구 이메일</label>
-            <input
-              className="project-modal__input"
-              placeholder="friend@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <span className="project-modal__hint">
-              또는 아래에서 친구 목록에서 선택하도록 개선 예정
-            </span>
-          </div>
-
-          <div className="project-modal__friends">
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-              <label className="project-modal__label" style={{ margin: 0 }}>친구 선택</label>
-              <div style={{ fontSize: 12, color: "#666" }}>선택 {selected.length}명</div>
+        {step === 1 && (
+          <div className="project-modal__form">
+            <div className="project-modal__field">
+              <label className="project-modal__label">채널 이름</label>
+              <input
+                className="project-modal__input"
+                placeholder="채널 이름을 입력해주세요."
+                value={name}
+                maxLength={100}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
-            <input
-              className="project-modal__input"
-              placeholder="이름/이메일 검색"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 10, maxHeight: 220, overflowY: "auto" }}>
-              {filteredFriends.map((f) => {
-                const sel = selected.includes(f.user_id);
-                return (
-                  <button
-                    type="button"
-                    key={f.user_id}
-                    onClick={() => toggleSelect(f.user_id)}
-                    className="project-modal__friendchip"
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: 8,
-                      borderRadius: 10,
-                      border: sel ? "2px solid #4f46e5" : "1px solid #ddd",
-                      background: sel ? "#eef2ff" : "#fff",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <ProfileImage name={f.nickname || f.name} src={f.profile_image || ""} size={28} />
-                    <div style={{ textAlign: "left", overflow: "hidden" }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
-                        {f.nickname || f.name}
-                      </div>
-                      <div style={{ fontSize: 11, color: "#777", whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
-                        {f.email || ""}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-              {filteredFriends.length === 0 && (
-                <div style={{ gridColumn: "1 / -1", textAlign: "center", color: "#888", padding: 16 }}>
-                  친구가 없습니다
+
+            <div className="project-modal__field">
+              <label className="project-modal__label">공개설정</label>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={!isPrivate}
+                    onChange={(e) => setIsPrivate(!e.target.checked)}
+                  />
+                  아무나 참여 가능
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={isPrivate}
+                    onChange={(e) => setIsPrivate(e.target.checked)}
+                  />
+                  초대받은 사람만
+                </label>
+              </div>
+            </div>
+
+            <div className="project-modal__actions">
+              <button className="project-modal__btn" onClick={onClose}>취소</button>
+              <button
+                className="project-modal__btn project-modal__btn--primary"
+                onClick={handleCreateClick}
+                disabled={!canCreate}
+              >
+                생성하기
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="project-modal__form">
+            <div className="project-modal__field">
+              <label className="project-modal__label">이메일</label>
+              <input
+                className="project-modal__input"
+                placeholder="멤버의 이메일을 입력해주세요."
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addEmail()}
+              />
+            </div>
+
+            {(participantEmails.length > 0) && (
+              <div className="project-modal__field">
+                <label className="project-modal__label">초대내역</label>
+                <div className="invite-list">
+                  {participantEmails.map((em) => (
+                    <span key={em} className="invite-chip">
+                      {em}
+                      <button className="chip-x" onClick={() => removeEmail(em)}>✕</button>
+                    </span>
+                  ))}
                 </div>
-              )}
+              </div>
+            )}
+
+            <div className="project-modal__friends">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                <label className="project-modal__label" style={{ margin: 0 }}>친구 선택</label>
+                <div style={{ fontSize: 12, color: "#666" }}>선택 {selected.length}명</div>
+              </div>
+              <input
+                className="project-modal__input"
+                placeholder="이름/이메일 검색"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, marginTop: 10, maxHeight: 220, overflowY: "auto" }}>
+                {filteredFriends.map((f) => {
+                  const sel = selected.includes(f.user_id);
+                  return (
+                    <button
+                      type="button"
+                      key={f.user_id}
+                      onClick={() => toggleSelect(f.user_id)}
+                      className="project-modal__friendchip"
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        padding: 8,
+                        borderRadius: 10,
+                        border: sel ? "2px solid #4f46e5" : "1px solid #ddd",
+                        background: sel ? "#eef2ff" : "#fff",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <ProfileImage name={f.nickname || f.name} src={f.profile_image || ""} size={28} />
+                      <div style={{ textAlign: "left", overflow: "hidden" }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                          {f.nickname || f.name}
+                        </div>
+                        <div style={{ fontSize: 11, color: "#777", whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                          {f.email || ""}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+                {filteredFriends.length === 0 && (
+                  <div style={{ gridColumn: "1 / -1", textAlign: "center", color: "#888", padding: 16 }}>
+                    친구가 없습니다
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="project-modal__actions" style={{ justifyContent: "space-between" }}>
+              <div>
+                <button className="project-modal__btn" onClick={() => setStep(1)}>← 뒤로가기</button>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="project-modal__btn project-modal__btn--ghost" onClick={() => submitCreate(false)}>건너뛰기</button>
+                <button
+                  className="project-modal__btn project-modal__btn--primary"
+                  onClick={() => submitCreate(true)}
+                  disabled={!canInvite}
+                >
+                  초대
+                </button>
+              </div>
             </div>
           </div>
-
-          <div className="project-modal__actions">
-            <button className="project-modal__btn" onClick={onClose}>
-              취소
-            </button>
-            <button
-              className="project-modal__btn project-modal__btn--primary"
-              onClick={handleCreate}
-            >
-              생성
-            </button>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );
