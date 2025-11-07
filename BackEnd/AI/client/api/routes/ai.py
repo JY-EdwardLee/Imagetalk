@@ -1,7 +1,6 @@
 from fastapi import APIRouter
 from schema.message_schema import ResponseMessage, RequestMessage
 from fastapi import status
-from fastapi import BackgroundTasks
 from services.schedule_ai import make_schedule, transform_meeting_transcript
 
 router = APIRouter()
@@ -12,9 +11,8 @@ router = APIRouter()
         status_code=status.HTTP_201_CREATED)
 def ai(
     messageRequest : RequestMessage,
-    background_tasks: BackgroundTasks = BackgroundTasks(),
 ):
 
     payload = transform_meeting_transcript(messageRequest.dialogue, messageRequest.project_id, messageRequest.user_id)
-    background_tasks.add_task(make_schedule, payload)
-    return ResponseMessage(message="AI")
+    make_schedule(payload)
+    return ResponseMessage(message="일정 생성을 위한 LLM 처리가 완료되었습니다.")
