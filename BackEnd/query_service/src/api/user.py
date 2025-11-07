@@ -69,7 +69,6 @@ def get_user_projects_handler(
     # start = time.time()
 
     user: User | None = user_repo.get_user_by_id(user_id=user_id)
-    user: User | None = user_repo.get_user_by_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -83,8 +82,11 @@ def get_user_projects_handler(
     for p in projects:
         last_message = message_repo.get_last_message_by_message_project_id(p.project_id)
         project_name = p.name
-        if is_private:
+        profile_images = [pm.user.profile_image for pm in p.project_members]
+        if p.is_private:
             project_name = next((pm.user.name for pm in p.project_members if pm.user.name != user.name), user.name)
+            profile_images = [pm.user.profile_image for pm in p.project_members if pm.user.profile_image != user.profile_image]
+
 
         # unread_count - user:{user_id}:project:{project_id}:unread_count , redis 키 형식
 
@@ -101,14 +103,12 @@ def get_user_projects_handler(
             "member_count": len(p.project_members),
             "last_message": last_message.content if last_message else None,
             "has_image": bool(last_message and last_message.message_type == MessageType.IMAGE),
-            "unread_count": unread_count,  # 미완
+            "unread_count": unread_count,
             "joined_at": next(
                 (pm.joined_at for pm in p.project_members if pm.user_id == user_id),
                 None,
             ),
-            "profile_images": [
-                pm.user.profile_image for pm in p.project_members
-            ]
+            "profile_images": profile_images
         })
 
     # end = time.time()
