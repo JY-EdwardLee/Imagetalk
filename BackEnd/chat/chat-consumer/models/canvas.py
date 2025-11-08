@@ -106,7 +106,7 @@ class CanvasCommentThread(Base):
     """캔버스 말풍선원댓글(스레드) 모델"""
     __tablename__ = "canvas_comment_threads"
     
-    thread_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    thread_id = Column(BigInteger, primary_key=True, autoincrement=False)  # Redis에서 생성한 ID 사용
     layer_comment_id = Column(BigInteger, ForeignKey("canvas_layer_comments.layer_comment_id"), nullable=False, index=True)
     user_id = Column(BigInteger, nullable=False)
     content = Column(Text, nullable=False)
