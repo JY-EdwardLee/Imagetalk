@@ -537,6 +537,63 @@ async def generate_canvas_comment_id(canvas_id: int, layer_id: int) -> int:
         import uuid
         return int(uuid.uuid4().hex[:8], 16)
 
+async def generate_canvas_thread_id() -> int:
+    """
+    Redis atomic increment로 즉시 댓글(thread) ID 생성 (MySQL 저장 전)
+    
+    Returns:
+        int: 생성된 댓글 ID (thread_id)
+    """
+    try:
+        from redis_service import get_redis_service
+        redis_service = get_redis_service()
+        
+        if not redis_service or not redis_service.redis_client:
+            logger.warning("⚠️ Redis가 없어서 UUID 사용")
+            import uuid
+            # UUID를 숫자로 변환 (간단히 앞 8자리만 사용)
+            return int(uuid.uuid4().hex[:8], 16)
+        
+        # Redis 키 생성: 전역적으로 유니크한 댓글 ID 생성
+        # thread_id는 PRIMARY KEY이므로 전역적으로 유니크해야 함
+        key = f"canvas:global:next_thread_id"
+        
+        # Atomic increment (원자적으로 증가)
+        next_id = await redis_service.redis_client.incr(key)
+        
+        # 처음 실행 시 MySQL 전역 최대값과 동기화
+        if next_id == 1:
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasCommentThread
+                from sqlalchemy import select, func
+                
+                async with AsyncSessionLocal() as db:
+                    # 전역 최대 ID 조회
+                    query = select(func.max(CanvasCommentThread.thread_id))
+                    result = await db.execute(query)
+                    max_id = result.scalar()
+                    
+                    if max_id:
+                        # MySQL 최대값으로 Redis 초기화
+                        await redis_service.redis_client.set(key, max_id)
+                        # 다시 증가
+                        next_id = await redis_service.redis_client.incr(key)
+                        logger.info(f"✅ Redis 댓글 ID 생성기 초기화: 전역 max_id={max_id}, next_id={next_id}")
+            except Exception as e:
+                logger.warning(f"⚠️ MySQL 최대값 조회 실패 (무시하고 계속): {e}")
+        
+        logger.debug(f"🔍 댓글 ID 생성: thread_id={next_id}")
+        return next_id
+        
+    except Exception as e:
+        logger.error(f"❌ 댓글 ID 생성 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # 실패 시 UUID 사용
+        import uuid
+        return int(uuid.uuid4().hex[:8], 16)
+
 @sio.event
 async def canvas_draw(sid, data):
     """캔버스 그리기 이벤트"""
@@ -858,35 +915,41 @@ async def canvas_comment_create(sid, data):
             comment_id = await generate_canvas_comment_id(canvas_id, layer_id)
             logger.info(f"✅ 말풍선 ID 생성 완료: layer_comment_id={comment_id}")
             
-            # 2. ID를 comment_data에 포함
+            # 첫 번째 댓글의 thread_id도 즉시 생성 (즉시 삭제 가능하도록)
+            thread_id = await generate_canvas_thread_id()
+            logger.info(f"✅ 첫 댓글 ID 생성 완료: thread_id={thread_id}")
+            
+            # 2. ID를 comment_data에 포함 (프로필 이미지, thread_id 포함)
             comment_update_data = {
                 'action': 'comment_create',
                 'layer_comment_id': comment_id,  # Redis에서 생성한 ID 즉시 포함
+                'thread_id': thread_id,  # 첫 번째 댓글의 thread_id 포함
                 'canvas_id': canvas_id,
                 'layer_id': layer_id,
                 'x': x,
                 'y': y,
                 'creator_id': user_id,
-                'profile_image': profile_image,  # 프로필 이미지 포함
+                'profile_image': profile_image,  # 프로필 이미지 포함 (브로드캐스트용)
                 'content': content,
                 'timestamp': datetime.now().isoformat()
             }
-            logger.debug(f"📦 말풍선 데이터 구성: {comment_update_data}")
+            logger.info(f"📦 말풍선 데이터 구성 완료: layer_comment_id={comment_id}, profile_image={profile_image}")
+            logger.debug(f"📦 전체 데이터: {comment_update_data}")
             
-            # 3. 즉시 브로드캐스트 (ID 포함, 모든 사람에게 - 요청자 포함)
-            logger.info(f"📡 말풍선 브로드캐스트 시작: room={room}, layer_comment_id={comment_id}")
+            # 3. 즉시 브로드캐스트 (프로필 이미지 포함, 모든 사람에게 - 요청자 포함)
+            logger.info(f"📡 말풍선 브로드캐스트 시작: room={room}, layer_comment_id={comment_id}, profile_image={profile_image}")
             await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
             logger.info(f"✅ 말풍선 브로드캐스트 완료: room={room}, layer_comment_id={comment_id}")
             
-            # 4. Redis에 저장 (ID 확정됨)
-            logger.info(f"💾 Redis 저장 시작: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={comment_id}")
+            # 4. Redis에 저장 (프로필 이미지 포함, ID 확정됨)
+            logger.info(f"💾 Redis 저장 시작: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={comment_id}, profile_image={profile_image}")
             await save_comment_to_redis(sid, room, comment_update_data)
-            logger.info(f"✅ Redis 저장 완료: layer_comment_id={comment_id}")
+            logger.info(f"✅ Redis 저장 완료: layer_comment_id={comment_id}, profile_image={profile_image}")
             
-            # 5. Kafka로 전송 (비동기 MySQL 저장, ID는 이미 확정)
-            logger.info(f"📨 Kafka 전송 시작: event_type=comment_created, layer_comment_id={comment_id}")
+            # 5. Kafka로 전송 (프로필 이미지 포함, 비동기 MySQL 저장, ID는 이미 확정)
+            logger.info(f"📨 Kafka 전송 시작: event_type=comment_created, layer_comment_id={comment_id}, profile_image={profile_image}")
             await send_comment_to_kafka(sid, room, comment_update_data, 'comment_created')
-            logger.info(f"✅ Kafka 전송 완료: layer_comment_id={comment_id}")
+            logger.info(f"✅ Kafka 전송 완료: layer_comment_id={comment_id}, profile_image={profile_image}")
             
             logger.info(f"✅ 말풍선 생성 요청 처리 완료: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}, layer_comment_id={comment_id}")
             
@@ -898,6 +961,9 @@ async def canvas_comment_create(sid, data):
                 'message': f'말풍선 생성 실패: {str(e)}',
                 'timestamp': datetime.now().isoformat()
             }, room=sid)
+
+# 중복 댓글 전송 방지를 위한 딕셔너리 (sid별로 관리)
+_pending_comment_requests = {}  # {(sid, layer_comment_id, content): timestamp}
 
 @sio.event
 async def canvas_comment_add(sid, data):
@@ -931,16 +997,57 @@ async def canvas_comment_add(sid, data):
                 }, room=sid)
                 return
             
-            logger.info(f"💬 댓글 추가 요청: layer_comment_id={layer_comment_id}, user_id={user_id}")
+            # 중복 요청 체크: 같은 sid에서 같은 layer_comment_id와 content를 3초 내에 보냈는지 확인
+            request_key = (sid, int(layer_comment_id), content.strip())
+            now = datetime.now()
             
-            # 말풍선 존재 확인
+            logger.info(f"🔍 백엔드 중복 체크 시작: sid={sid}, layer_comment_id={layer_comment_id}, content={content[:30]}..., request_key={request_key}, pending_keys={list(_pending_comment_requests.keys())}")
+            
+            if request_key in _pending_comment_requests:
+                last_request_time = _pending_comment_requests[request_key]
+                time_diff = (now - last_request_time).total_seconds()
+                
+                logger.warning(f"⚠️ 중복 댓글 요청 감지: sid={sid}, layer_comment_id={layer_comment_id}, content={content[:30]}..., {time_diff:.2f}초 전에 요청됨")
+                
+                if time_diff < 3.0:  # 3초 이내
+                    logger.warning(f"⚠️ 중복 요청 거부: {time_diff:.2f}초 전에 동일한 요청이 있었습니다.")
+                    await sio.emit('error', {
+                        'message': '중복 요청입니다. 잠시 후 다시 시도해주세요.',
+                        'timestamp': datetime.now().isoformat()
+                    }, room=sid)
+                    return
+            
+            # 요청 시간 기록
+            _pending_comment_requests[request_key] = now
+            logger.info(f"✅ 요청 시간 기록: request_key={request_key}, now={now}")
+            
+            # 5초 후 자동으로 제거 (메모리 정리)
+            async def cleanup_request():
+                await asyncio.sleep(5)
+                if request_key in _pending_comment_requests:
+                    del _pending_comment_requests[request_key]
+                    logger.debug(f"🧹 요청 키 정리: request_key={request_key}")
+            asyncio.create_task(cleanup_request())
+            
+            logger.info(f"💬 댓글 추가 요청 처리 시작: layer_comment_id={layer_comment_id}, user_id={user_id}, content={content[:30]}...")
+            
+            # 말풍선 존재 확인 및 canvas_id, layer_id 조회 (같은 세션 내에서)
+            canvas_id = None
+            layer_id = None
+            profile_image = None
+            
             try:
                 from db.database import AsyncSessionLocal
-                from models.canvas import CanvasLayerComment
+                from models.canvas import CanvasLayerComment, CanvasLayer
+                from models.user import User
                 from sqlalchemy import select
+                from sqlalchemy.orm import selectinload
                 
                 async with AsyncSessionLocal() as db:
-                    comment_query = select(CanvasLayerComment).where(
+                    # 말풍선과 레이어를 함께 조회 (selectinload로 관계 로딩)
+                    comment_query = select(CanvasLayerComment).options(
+                        selectinload(CanvasLayerComment.layer)
+                    ).where(
                         CanvasLayerComment.layer_comment_id == int(layer_comment_id)
                     )
                     comment_result = await db.execute(comment_query)
@@ -954,7 +1061,11 @@ async def canvas_comment_add(sid, data):
                         }, room=sid)
                         return
                     
-                    logger.debug(f"✅ 말풍선 존재 확인: layer_comment_id={layer_comment_id}")
+                    # 세션 내에서 canvas_id와 layer_id 가져오기
+                    canvas_id = comment.layer.canvas_id
+                    layer_id = comment.layer.canvas_layer_id
+                    
+                    logger.debug(f"✅ 말풍선 존재 확인: layer_comment_id={layer_comment_id}, canvas_id={canvas_id}, layer_id={layer_id}")
             
             except Exception as e:
                 logger.error(f"❌ 말풍선 확인 실패: {e}")
@@ -966,32 +1077,65 @@ async def canvas_comment_add(sid, data):
                 }, room=sid)
                 return
             
-            # canvas_id와 layer_id를 comment에서 가져오기
-            canvas_id = comment.layer.canvas_id
-            layer_id = comment.layer.canvas_layer_id
+            # user_id로 프로필 이미지 조회
+            try:
+                from db.database import AsyncSessionLocal
+                from models.user import User
+                from sqlalchemy import select
+                
+                async with AsyncSessionLocal() as db:
+                    user_query = select(User).where(
+                        User.user_id == int(user_id)
+                    )
+                    user_result = await db.execute(user_query)
+                    user = user_result.scalar_one_or_none()
+                    
+                    if user:
+                        profile_image = user.profile_image
+                        logger.info(f"✅ 프로필 이미지 조회 완료: user_id={user_id}, profile_image={profile_image}")
+                    else:
+                        logger.warning(f"⚠️ 사용자를 찾을 수 없음: user_id={user_id}")
+            except Exception as e:
+                logger.warning(f"⚠️ 프로필 이미지 조회 실패 (무시하고 계속): {e}")
             
-            # 1. 즉시 브로드캐스트
+            # Redis에서 thread_id 즉시 생성 (즉시 삭제 가능하도록)
+            thread_id = await generate_canvas_thread_id()
+            logger.info(f"✅ 댓글 ID 생성 완료: thread_id={thread_id}")
+            
+            # 1. 즉시 브로드캐스트 (프로필 이미지, thread_id 포함, 모든 사람에게)
             comment_update_data = {
                 'action': 'comment_add_thread',
+                'thread_id': thread_id,  # Redis에서 생성한 thread_id 포함
                 'layer_comment_id': layer_comment_id,
                 'canvas_id': canvas_id,  # 프론트엔드에서 필터링을 위해 추가
                 'layer_id': layer_id,  # 프론트엔드에서 필터링을 위해 추가
                 'user_id': user_id,
+                'profile_image': profile_image,  # 프로필 이미지 포함
                 'content': content,
                 'timestamp': datetime.now().isoformat()
             }
+            logger.info(f"📡 댓글 추가 브로드캐스트 시작: room={room}, layer_comment_id={layer_comment_id}, profile_image={profile_image}")
             await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
+            logger.info(f"✅ 댓글 추가 브로드캐스트 완료: room={room}, layer_comment_id={layer_comment_id}")
             
-            # 2. Redis 업데이트 (canvas_id, layer_id 포함)
+            # 2. Redis 업데이트 (canvas_id, layer_id, profile_image 포함)
             thread_data_with_ids = {
                 **comment_update_data,
                 'canvas_id': canvas_id,
-                'layer_id': layer_id
+                'layer_id': layer_id,
+                'profile_image': profile_image
             }
+            logger.info(f"💾 Redis 업데이트 시작: layer_comment_id={layer_comment_id}, profile_image={profile_image}")
             await update_comment_thread_in_redis(sid, room, thread_data_with_ids)
+            logger.info(f"✅ Redis 업데이트 완료: layer_comment_id={layer_comment_id}")
             
-            # 3. Kafka로 전송 (나중에 구현)
+            # 3. Kafka로 전송 (프로필 이미지 포함, 비동기 MySQL 저장)
+            import uuid
+            message_id = str(uuid.uuid4())
+            comment_update_data['_message_id'] = message_id  # 고유 메시지 ID 추가
+            logger.info(f"📨 Kafka 전송 시작: event_type=comment_thread_added, layer_comment_id={layer_comment_id}, profile_image={profile_image}, message_id={message_id}")
             await send_comment_to_kafka(sid, room, comment_update_data, 'comment_thread_added')
+            logger.info(f"✅ Kafka 전송 완료: layer_comment_id={layer_comment_id}, message_id={message_id}")
             
             logger.info(f"✅ 댓글 추가 요청 처리 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
             
@@ -1042,9 +1186,13 @@ async def canvas_comment_delete(sid, data):
                 from db.database import AsyncSessionLocal
                 from models.canvas import CanvasLayerComment
                 from sqlalchemy import select
+                from sqlalchemy.orm import selectinload
                 
                 async with AsyncSessionLocal() as db:
-                    comment_query = select(CanvasLayerComment).where(
+                    # 레이어 관계를 미리 로드 (selectinload 사용)
+                    comment_query = select(CanvasLayerComment).options(
+                        selectinload(CanvasLayerComment.layer)
+                    ).where(
                         CanvasLayerComment.layer_comment_id == int(layer_comment_id)
                     )
                     comment_result = await db.execute(comment_query)
@@ -1058,9 +1206,9 @@ async def canvas_comment_delete(sid, data):
                         }, room=sid)
                         return
                     
-                    # 레이어 소유자 확인
-                    if comment.layer.user_id != user_id:
-                        logger.warning(f"⚠️ 권한 없음: 레이어 소유자={comment.layer.user_id}, 요청자={user_id}")
+                    # 말풍선 생성자 확인 (생성한 유저만 삭제 가능)
+                    if comment.creator_id != user_id:
+                        logger.warning(f"⚠️ 권한 없음: 말풍선 생성자={comment.creator_id}, 요청자={user_id}")
                         await sio.emit('error', {
                             'message': '본인이 만든 말풍선만 삭제할 수 있습니다.',
                             'timestamp': datetime.now().isoformat()
@@ -1069,7 +1217,7 @@ async def canvas_comment_delete(sid, data):
                     
                     logger.info(f"✅ 말풍선 삭제 권한 확인 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
                     
-                    # canvas_id와 layer_id를 comment에서 가져오기
+                    # 세션 내에서 canvas_id와 layer_id 가져오기
                     canvas_id = comment.layer.canvas_id
                     layer_id = comment.layer.canvas_layer_id
             
@@ -1092,11 +1240,14 @@ async def canvas_comment_delete(sid, data):
             }
             await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
             
-            # 2. Redis에서 제거 (나중에 구현)
-            await delete_comment_from_redis(sid, room, layer_comment_id)
+            # 2. Redis에서 제거
+            await delete_comment_from_redis(sid, room, layer_comment_id, canvas_id, layer_id)
             
-            # 3. Kafka로 전송 (나중에 구현)
-            await send_comment_to_kafka(sid, room, {'layer_comment_id': layer_comment_id}, 'comment_deleted')
+            # 3. Kafka로 전송
+            await send_comment_to_kafka(sid, room, {
+                'layer_comment_id': layer_comment_id,
+                'canvas_id': canvas_id
+            }, 'comment_deleted')
             
             logger.info(f"✅ 말풍선 삭제 요청 처리 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
             
@@ -1106,6 +1257,193 @@ async def canvas_comment_delete(sid, data):
             logger.error(traceback.format_exc())
             await sio.emit('error', {
                 'message': f'말풍선 삭제 실패: {str(e)}',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+
+@sio.event
+async def canvas_comment_thread_delete(sid, data):
+    """댓글 삭제 이벤트"""
+    room = data.get('room')
+    delete_data = data.get('delete_data', {})
+    
+    if room and delete_data:
+        try:
+            # 사용자 정보 확인
+            user_info = socketio_service.connected_users.get(sid, {})
+            user_id = user_info.get('user_id')
+            
+            if not user_id:
+                logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}")
+                await sio.emit('error', {
+                    'message': '인증이 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 필수 데이터 확인
+            layer_comment_id = delete_data.get('layer_comment_id')
+            thread_id = delete_data.get('thread_id')
+            
+            if not all([layer_comment_id, thread_id]):
+                logger.warning(f"⚠️ 필수 데이터 누락: {delete_data}")
+                await sio.emit('error', {
+                    'message': 'layer_comment_id와 thread_id가 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            logger.info(f"🗑️ 댓글 삭제 요청: layer_comment_id={layer_comment_id}, thread_id={thread_id}, user_id={user_id}")
+            
+            # 말풍선 및 댓글 확인
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayerComment, CanvasCommentThread
+                from sqlalchemy import select, func
+                from sqlalchemy.orm import selectinload
+                
+                async with AsyncSessionLocal() as db:
+                    # 말풍선과 댓글들, 레이어를 함께 조회 (selectinload로 관계 로딩)
+                    comment_query = select(CanvasLayerComment).options(
+                        selectinload(CanvasLayerComment.threads),
+                        selectinload(CanvasLayerComment.layer)  # 레이어도 미리 로드
+                    ).where(
+                        CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                    )
+                    comment_result = await db.execute(comment_query)
+                    comment = comment_result.scalar_one_or_none()
+                    
+                    if not comment:
+                        logger.warning(f"⚠️ 말풍선을 찾을 수 없음: layer_comment_id={layer_comment_id}")
+                        await sio.emit('error', {
+                            'message': '말풍선을 찾을 수 없습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    # 세션 내에서 canvas_id와 layer_id 가져오기
+                    canvas_id = comment.layer.canvas_id
+                    layer_id = comment.layer.canvas_layer_id
+                    
+                    # 삭제할 댓글 찾기
+                    thread_to_delete = None
+                    for thread in comment.threads:
+                        if thread.thread_id == int(thread_id):
+                            thread_to_delete = thread
+                            break
+                    
+                    if not thread_to_delete:
+                        logger.warning(f"⚠️ 댓글을 찾을 수 없음: thread_id={thread_id}")
+                        await sio.emit('error', {
+                            'message': '댓글을 찾을 수 없습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    # 권한 확인: 댓글 생성자만 삭제 가능
+                    if thread_to_delete.user_id != user_id:
+                        logger.warning(f"⚠️ 권한 없음: 댓글 생성자={thread_to_delete.user_id}, 요청자={user_id}")
+                        await sio.emit('error', {
+                            'message': '본인이 작성한 댓글만 삭제할 수 있습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    # 첫 번째 댓글인지 확인
+                    # 조건 1: thread_id가 가장 작은 것 (Redis atomic increment이므로 가장 먼저 생성된 것)
+                    # 조건 2: created_at이 가장 오래된 것
+                    # 조건 3: 말풍선 생성자(creator_id)와 댓글 작성자(user_id)가 같은 것
+                    if not comment.threads:
+                        is_first_thread = False
+                    else:
+                        threads_sorted_by_id = sorted(comment.threads, key=lambda t: t.thread_id)
+                        threads_sorted_by_time = sorted(comment.threads, key=lambda t: t.created_at)
+                        
+                        # 삭제하려는 댓글이 말풍선 생성자의 댓글인지 확인
+                        is_creator_thread = thread_to_delete.user_id == comment.creator_id
+                        
+                        # thread_id가 가장 작고, created_at이 가장 오래된 것이 첫 번째 댓글
+                        is_first_by_id = threads_sorted_by_id[0].thread_id == int(thread_id)
+                        is_first_by_time = threads_sorted_by_time[0].thread_id == int(thread_id)
+                        
+                        # 세 조건을 모두 만족해야 첫 번째 댓글로 판단
+                        is_first_thread = (
+                            is_first_by_id and
+                            is_first_by_time and
+                            is_creator_thread
+                        )
+                        
+                        logger.debug(f"🔍 첫 번째 댓글 판단: thread_id={thread_id}, is_first={is_first_thread}, "
+                                   f"is_first_by_id={is_first_by_id}, is_first_by_time={is_first_by_time}, "
+                                   f"is_creator_thread={is_creator_thread}, "
+                                   f"comment_creator_id={comment.creator_id}, thread_user_id={thread_to_delete.user_id}, "
+                                   f"min_thread_id={threads_sorted_by_id[0].thread_id if threads_sorted_by_id else None}, "
+                                   f"oldest_thread_id={threads_sorted_by_time[0].thread_id if threads_sorted_by_time else None}")
+                    
+                    if is_first_thread:
+                        # 첫 번째 댓글 삭제: 말풍선 전체 삭제
+                        logger.info(f"🗑️ 첫 번째 댓글 삭제 감지: 말풍선 전체 삭제 처리")
+                        
+                        # 1. 즉시 브로드캐스트 (말풍선 삭제)
+                        comment_update_data = {
+                            'action': 'comment_delete',
+                            'layer_comment_id': layer_comment_id,
+                            'canvas_id': canvas_id,
+                            'layer_id': layer_id
+                        }
+                        await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
+                        
+                        # 2. Redis에서 제거
+                        await delete_comment_from_redis(sid, room, layer_comment_id, canvas_id, layer_id)
+                        
+                        # 3. Kafka로 전송 (말풍선 삭제)
+                        await send_comment_to_kafka(sid, room, {
+                            'layer_comment_id': layer_comment_id,
+                            'canvas_id': canvas_id
+                        }, 'comment_deleted')
+                        
+                        logger.info(f"✅ 첫 번째 댓글 삭제로 인한 말풍선 삭제 처리 완료: layer_comment_id={layer_comment_id}")
+                    else:
+                        # 일반 댓글 삭제: 해당 댓글만 삭제
+                        logger.info(f"🗑️ 일반 댓글 삭제 처리: thread_id={thread_id}")
+                        
+                        # 1. 즉시 브로드캐스트 (댓글 삭제)
+                        comment_update_data = {
+                            'action': 'comment_thread_delete',
+                            'layer_comment_id': layer_comment_id,
+                            'thread_id': thread_id,
+                            'canvas_id': canvas_id,
+                            'layer_id': layer_id
+                        }
+                        await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
+                        
+                        # 2. Redis에서 댓글 제거 (나중에 구현)
+                        # await delete_comment_thread_from_redis(sid, room, layer_comment_id, thread_id)
+                        
+                        # 3. Kafka로 전송 (댓글 삭제)
+                        await send_comment_to_kafka(sid, room, {
+                            'layer_comment_id': layer_comment_id,
+                            'thread_id': thread_id,
+                            'canvas_id': canvas_id
+                        }, 'comment_thread_deleted')
+                        
+                        logger.info(f"✅ 댓글 삭제 처리 완료: thread_id={thread_id}")
+            
+            except Exception as e:
+                logger.error(f"❌ 댓글 확인 실패: {e}")
+                import traceback
+                logger.error(traceback.format_exc())
+                await sio.emit('error', {
+                    'message': f'댓글 확인 실패: {str(e)}',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+        except Exception as e:
+            logger.error(f"❌ 댓글 삭제 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('error', {
+                'message': f'댓글 삭제 실패: {str(e)}',
                 'timestamp': datetime.now().isoformat()
             }, room=sid)
 
@@ -1191,7 +1529,7 @@ async def update_comment_thread_in_redis(sid: str, room: str, thread_data: Dict)
         logger.error(traceback.format_exc())
         # Redis 실패는 치명적이지 않으므로 계속 진행
 
-async def delete_comment_from_redis(sid: str, room: str, layer_comment_id: int):
+async def delete_comment_from_redis(sid: str, room: str, layer_comment_id: int, canvas_id: int = None, layer_id: int = None):
     """Redis에서 말풍선 제거"""
     try:
         from redis_service import get_redis_service
@@ -1201,40 +1539,45 @@ async def delete_comment_from_redis(sid: str, room: str, layer_comment_id: int):
             logger.warning("⚠️ Redis가 없어서 말풍선 삭제 건너뜀")
             return
         
-        # canvas_id와 layer_id를 찾기 위해 DB 조회
-        try:
-            from db.database import AsyncSessionLocal
-            from models.canvas import CanvasLayerComment
-            from sqlalchemy import select
+        # canvas_id와 layer_id가 제공되지 않은 경우에만 DB 조회
+        if canvas_id is None or layer_id is None:
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayerComment
+                from sqlalchemy import select
+                from sqlalchemy.orm import selectinload
+                
+                async with AsyncSessionLocal() as db:
+                    comment_query = select(CanvasLayerComment).options(
+                        selectinload(CanvasLayerComment.layer)
+                    ).where(
+                        CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                    )
+                    comment_result = await db.execute(comment_query)
+                    comment = comment_result.scalar_one_or_none()
+                    
+                    if not comment:
+                        logger.warning(f"⚠️ 말풍선을 찾을 수 없음: layer_comment_id={layer_comment_id}, Redis 삭제 건너뜀")
+                        return
+                    
+                    canvas_id = comment.layer.canvas_id
+                    layer_id = comment.layer.canvas_layer_id
             
-            async with AsyncSessionLocal() as db:
-                comment_query = select(CanvasLayerComment).where(
-                    CanvasLayerComment.layer_comment_id == int(layer_comment_id)
-                )
-                comment_result = await db.execute(comment_query)
-                comment = comment_result.scalar_one_or_none()
-                
-                if not comment:
-                    logger.warning(f"⚠️ 말풍선을 찾을 수 없음: layer_comment_id={layer_comment_id}, Redis 삭제 건너뜀")
-                    return
-                
-                canvas_id = comment.layer.canvas_id
-                layer_id = comment.layer.canvas_layer_id
-                
-                # Redis에서 제거
-                deleted = await redis_service.remove_canvas_comment(
-                    canvas_id=int(canvas_id),
-                    layer_id=int(layer_id),
-                    layer_comment_id=int(layer_comment_id)
-                )
-                
-                if deleted:
-                    logger.debug(f"✅ 말풍선 Redis 삭제 완료: layer_comment_id={layer_comment_id}")
-                else:
-                    logger.debug(f"⚠️ Redis에서 말풍선을 찾을 수 없음 (이미 삭제되었거나 아직 저장 안됨): layer_comment_id={layer_comment_id}")
+            except Exception as db_error:
+                logger.error(f"❌ 말풍선 조회 실패 (Redis 삭제 건너뜀): {db_error}")
+                return
         
-        except Exception as db_error:
-            logger.error(f"❌ 말풍선 조회 실패 (Redis 삭제 건너뜀): {db_error}")
+        # Redis에서 제거
+        deleted = await redis_service.remove_canvas_comment(
+            canvas_id=int(canvas_id),
+            layer_id=int(layer_id),
+            layer_comment_id=int(layer_comment_id)
+        )
+        
+        if deleted:
+            logger.debug(f"✅ 말풍선 Redis 삭제 완료: layer_comment_id={layer_comment_id}")
+        else:
+            logger.debug(f"⚠️ Redis에서 말풍선을 찾을 수 없음 (이미 삭제되었거나 아직 저장 안됨): layer_comment_id={layer_comment_id}")
     
     except Exception as e:
         logger.error(f"❌ 말풍선 Redis 삭제 실패: {e}")
@@ -1267,38 +1610,60 @@ async def send_comment_to_kafka(sid: str, room: str, comment_data: Dict, event_t
         
         # 이벤트 타입별로 데이터 구성
         if event_type == 'comment_created':
-            # 말풍선 생성: layer_comment_id는 이미 Redis에서 생성되어 확정됨
+            # 말풍선 생성: layer_comment_id, thread_id는 이미 Redis에서 생성되어 확정됨
             layer_comment_id = comment_data.get('layer_comment_id')
+            thread_id = comment_data.get('thread_id')  # 첫 번째 댓글의 thread_id
             if not layer_comment_id:
                 logger.warning(f"⚠️ layer_comment_id가 없음: {comment_data}, Kafka 전송 건너뜀")
                 return
             
+            if not thread_id:
+                logger.warning(f"⚠️ thread_id가 없음: {comment_data}, Kafka 전송 건너뜀")
+                return
+            
+            profile_image = comment_data.get('profile_image')
             kafka_message = {
                 "layer_id": layer_id,
                 "user_id": user_id,
                 "project_id": int(room),
                 "layer_comment_id": layer_comment_id,
+                "thread_id": thread_id,  # 첫 번째 댓글의 thread_id 포함
                 "x": comment_data.get('x'),
                 "y": comment_data.get('y'),
                 "creator_id": comment_data.get('creator_id', user_id),
+                "profile_image": profile_image,  # 프로필 이미지 포함 (MySQL 저장용)
                 "content": comment_data.get('content'),  # 첫 댓글 내용
                 "timestamp": comment_data.get('timestamp')
             }
+            logger.debug(f"📨 Kafka 메시지 구성: thread_id={thread_id}, profile_image={profile_image}")
             
         elif event_type == 'comment_thread_added':
+            # 댓글 추가: _message_id, thread_id 포함
+            _message_id = comment_data.get('_message_id')  # 고유 메시지 ID 추출
+            thread_id = comment_data.get('thread_id')  # Redis에서 생성한 thread_id
+            logger.debug(f"📨 Kafka 메시지 구성: _message_id={_message_id}, thread_id={thread_id}")
             # 댓글 추가: 기존 말풍선에 댓글 추가
             layer_comment_id = comment_data.get('layer_comment_id')
             if not layer_comment_id:
                 logger.warning(f"⚠️ layer_comment_id가 없음: {comment_data}, Kafka 전송 건너뜀")
                 return
             
+            if not thread_id:
+                logger.warning(f"⚠️ thread_id가 없음: {comment_data}, Kafka 전송 건너뜀")
+                return
+            
+            profile_image = comment_data.get('profile_image')
             kafka_message = {
+                "thread_id": thread_id,  # Redis에서 생성한 thread_id 포함
                 "layer_comment_id": layer_comment_id,
                 "user_id": user_id,
                 "project_id": int(room),
+                "profile_image": profile_image,  # 프로필 이미지 포함 (MySQL 저장용)
                 "content": comment_data.get('content'),
-                "timestamp": comment_data.get('timestamp')
+                "timestamp": comment_data.get('timestamp'),
+                "_message_id": _message_id  # 고유 메시지 ID 포함 (중복 추적용)
             }
+            logger.debug(f"📨 Kafka 메시지 구성 (댓글 추가): thread_id={thread_id}, profile_image={profile_image}, _message_id={_message_id}")
             
         elif event_type == 'comment_deleted':
             # 말풍선 삭제
@@ -1309,6 +1674,21 @@ async def send_comment_to_kafka(sid: str, room: str, comment_data: Dict, event_t
             
             kafka_message = {
                 "layer_comment_id": layer_comment_id,
+                "user_id": user_id,
+                "project_id": int(room)
+            }
+            
+        elif event_type == 'comment_thread_deleted':
+            # 댓글 삭제
+            layer_comment_id = comment_data.get('layer_comment_id')
+            thread_id = comment_data.get('thread_id')
+            if not all([layer_comment_id, thread_id]):
+                logger.warning(f"⚠️ layer_comment_id 또는 thread_id가 없음: {comment_data}, Kafka 전송 건너뜀")
+                return
+            
+            kafka_message = {
+                "layer_comment_id": layer_comment_id,
+                "thread_id": thread_id,
                 "user_id": user_id,
                 "project_id": int(room)
             }

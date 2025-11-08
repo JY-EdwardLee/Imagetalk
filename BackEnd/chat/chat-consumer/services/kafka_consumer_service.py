@@ -80,6 +80,7 @@ class KafkaConsumerService:
             "errors": 0,
             "last_processed": None
         }
+        self._processed_message_ids = set()  # 처리된 message_id 추적 (중복 처리 방지)
     
     def _json_deserializer(self, message):
         """
@@ -268,9 +269,18 @@ class KafkaConsumerService:
                     
                     if message_batch:
                         logger.info(f"✅ 메시지 배치 수신: {len(message_batch)}개 파티션")
+                        # 처리한 offset을 추적하여 중복 처리 방지
+                        processed_offsets = set()
                         for topic_partition, messages in message_batch.items():
                             logger.info(f"📦 파티션 {topic_partition.topic}[{topic_partition.partition}]에서 {len(messages)}개 메시지 수신")
                             for message in messages:
+                                # 중복 처리 방지: 같은 offset을 이미 처리했는지 확인
+                                message_key = (topic_partition.topic, topic_partition.partition, message.offset)
+                                if message_key in processed_offsets:
+                                    logger.warning(f"⚠️ 중복 메시지 감지: topic={topic_partition.topic}, partition={topic_partition.partition}, offset={message.offset} (건너뜀)")
+                                    continue
+                                
+                                processed_offsets.add(message_key)
                                 logger.info(f"📨 메시지 처리 시작: topic={topic_partition.topic}, partition={topic_partition.partition}, offset={message.offset}")
                                 await self._handle_message(topic_partition.topic, message)
                                 logger.info(f"✅ 메시지 처리 완료: topic={topic_partition.topic}, offset={message.offset}")
@@ -608,6 +618,10 @@ class KafkaConsumerService:
                 logger.info(f"🗑️ comment_deleted 이벤트 처리 시작")
                 await self._handle_comment_deleted(data)
                 logger.info(f"✅ comment_deleted 이벤트 처리 완료")
+            elif event_type == "comment_thread_deleted":
+                logger.info(f"🗑️ comment_thread_deleted 이벤트 처리 시작")
+                await self._handle_comment_thread_deleted(data)
+                logger.info(f"✅ comment_thread_deleted 이벤트 처리 완료")
             else:
                 logger.warning(f"⚠️ 지원하지 않는 캔버스 이벤트 타입: {event_type}")
                 return
@@ -800,6 +814,7 @@ class KafkaConsumerService:
         
         logger.info(f"🔍 데이터 파싱: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}")
         logger.debug(f"🔍 comment_data: {comment_data}")
+        logger.debug(f"🔍 profile_image: {comment_data.get('profile_image')}")
         
         try:
             canvas_id = int(canvas_id) if canvas_id else None
@@ -863,32 +878,49 @@ class KafkaConsumerService:
                     logger.warning(f"⚠️ 기존 말풍선 확인 실패 (무시하고 계속): {check_error}")
                 
                 # 말풍선 생성 (첫 댓글은 content에 저장되지 않음 - thread로 저장됨)
+                profile_image = comment_data.get("profile_image")
                 canvas_comment = CanvasLayerComment(
                     layer_comment_id=int(layer_comment_id),  # Redis에서 생성한 ID 명시적 지정
                     canvas_layer_id=int(layer_id),
                     x=comment_data.get("x"),
                     y=comment_data.get("y"),
                     creator_id=comment_data.get("creator_id", user_id),
-                    profile_image=comment_data.get("profile_image")  # 프로필 이미지 저장
+                    profile_image=profile_image  # 프로필 이미지 저장
                 )
                 
-                logger.debug(f"🔍 생성된 말풍선: layer_comment_id={canvas_comment.layer_comment_id}, canvas_layer_id={canvas_comment.canvas_layer_id}")
+                logger.info(f"🔍 생성된 말풍선: layer_comment_id={canvas_comment.layer_comment_id}, canvas_layer_id={canvas_comment.canvas_layer_id}, profile_image={profile_image}")
                 
                 session.add(canvas_comment)
                 logger.debug(f"🔍 session.add 완료, flush 시도...")
                 await session.flush()
                 logger.debug(f"🔍 flush 완료!")
                 
-                # 첫 댓글을 thread로 저장
+                # 첫 댓글을 thread로 저장 (Redis에서 생성한 thread_id 사용)
                 if comment_data.get("content"):
                     from models.canvas import CanvasCommentThread
-                    first_thread = CanvasCommentThread(
-                        layer_comment_id=int(layer_comment_id),
-                        user_id=comment_data.get("creator_id", user_id),
-                        content=comment_data.get("content")
-                    )
-                    session.add(first_thread)
-                    logger.debug(f"🔍 첫 댓글 thread 추가 완료")
+                    thread_id = comment_data.get("thread_id")
+                    if not thread_id:
+                        logger.warning(f"⚠️ thread_id가 없음: comment_data={comment_data}, 첫 댓글 저장 건너뜀")
+                    else:
+                        thread_id = int(thread_id)
+                        # thread_id 중복 체크
+                        existing_thread_check = select(CanvasCommentThread).where(
+                            CanvasCommentThread.thread_id == thread_id
+                        )
+                        existing_thread_result = await session.execute(existing_thread_check)
+                        existing_thread = existing_thread_result.scalar_one_or_none()
+                        
+                        if existing_thread:
+                            logger.warning(f"⚠️ thread_id 충돌: thread_id={thread_id}가 이미 존재함! (건너뜀)")
+                        else:
+                            first_thread = CanvasCommentThread(
+                                thread_id=thread_id,  # Redis에서 생성한 thread_id 사용
+                                layer_comment_id=int(layer_comment_id),
+                                user_id=comment_data.get("creator_id", user_id),
+                                content=comment_data.get("content")
+                            )
+                            session.add(first_thread)
+                            logger.debug(f"🔍 첫 댓글 thread 추가 완료: thread_id={thread_id}")
                 
                 # flush 검증
                 try:
@@ -953,20 +985,39 @@ class KafkaConsumerService:
         """
         말풍선 댓글 추가 이벤트 처리 (MySQL 저장)
         """
-        logger.info(f"📥 _handle_comment_thread_added 호출")
+        message_id = data.get("data", {}).get("_message_id", "unknown")
+        logger.info(f"📥 _handle_comment_thread_added 호출: message_id={message_id}")
+        
+        # message_id 기반 중복 처리 방지
+        if message_id != "unknown" and message_id in self._processed_message_ids:
+            logger.warning(f"⚠️ 이미 처리된 message_id: {message_id} (건너뜀)")
+            return
         
         comment_data = data.get("data", {})
         layer_comment_id = comment_data.get("layer_comment_id")
         user_id = comment_data.get("user_id")
         content = comment_data.get("content")
+        profile_image = comment_data.get("profile_image")  # 프로필 이미지 (브로드캐스트용, 현재는 DB에 저장하지 않음)
         
-        logger.info(f"🔍 데이터 파싱: layer_comment_id={layer_comment_id}, user_id={user_id}")
+        logger.info(f"🔍 데이터 파싱: message_id={message_id}, layer_comment_id={layer_comment_id}, user_id={user_id}, profile_image={profile_image}")
+        
+        # message_id 기록 (처리 시작)
+        if message_id != "unknown":
+            self._processed_message_ids.add(message_id)
+            # 10초 후 자동으로 제거 (메모리 정리)
+            import asyncio
+            async def cleanup_message_id():
+                await asyncio.sleep(10)
+                if message_id in self._processed_message_ids:
+                    self._processed_message_ids.remove(message_id)
+                    logger.debug(f"🧹 message_id 정리: {message_id}")
+            asyncio.create_task(cleanup_message_id())
         
         if not all([layer_comment_id, user_id, content]):
             logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: layer_comment_id={layer_comment_id}, user_id={user_id}, content={content}")
             return
         
-        logger.info(f"✅ 필수 데이터 검증 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
+        logger.info(f"✅ 필수 데이터 검증 완료: layer_comment_id={layer_comment_id}, user_id={user_id}, profile_image={profile_image}")
         
         async with AsyncSessionLocal() as session:
             try:
@@ -988,20 +1039,132 @@ class KafkaConsumerService:
                 
                 logger.debug(f"✅ 말풍선 존재 확인: layer_comment_id={layer_comment_id}")
                 
-                # 댓글(thread) 생성
+                # 중복 체크: message_id 기반 먼저 확인 (가장 빠르고 정확)
+                # 그 다음 DB 레벨 중복 체크
+                from datetime import datetime, timedelta
+                now = datetime.now()
+                time_threshold = now - timedelta(seconds=10)  # 10초로 확대 (더 안전하게)
+                
+                # 최근 10초 내 같은 사용자가 같은 내용을 작성한 댓글 확인
+                duplicate_check = select(CanvasCommentThread).where(
+                    CanvasCommentThread.layer_comment_id == int(layer_comment_id),
+                    CanvasCommentThread.user_id == int(user_id),
+                    CanvasCommentThread.content == content,
+                    CanvasCommentThread.created_at >= time_threshold
+                ).order_by(CanvasCommentThread.created_at.desc())
+                
+                duplicate_result = await session.execute(duplicate_check)
+                duplicate_threads = duplicate_result.scalars().all()
+                
+                if duplicate_threads:
+                    # 최신 댓글이 방금 저장된 것인지 확인 (10초 이내)
+                    latest_thread = duplicate_threads[0]
+                    # created_at을 naive datetime으로 변환
+                    created_at_naive = latest_thread.created_at.replace(tzinfo=None) if latest_thread.created_at.tzinfo else latest_thread.created_at
+                    # timedelta 객체 생성 후 total_seconds() 호출
+                    time_diff = (now - created_at_naive).total_seconds()
+                    
+                    logger.info(f"🔍 중복 체크 상세: layer_comment_id={layer_comment_id}, user_id={user_id}, content={content[:30]}..., time_diff={time_diff:.2f}초, latest_thread_id={latest_thread.thread_id}, latest_created_at={latest_thread.created_at}")
+                    
+                    if time_diff < 10.0:  # 10초 이내에 저장된 댓글이 있으면 중복으로 간주
+                        logger.warning(f"⚠️ 중복 댓글 감지: message_id={message_id}, layer_comment_id={layer_comment_id}, user_id={user_id}, content={content[:50]}... (방금 저장된 댓글과 동일, {time_diff:.2f}초 전)")
+                        logger.warning(f"⚠️ 기존 댓글 ID: {latest_thread.thread_id}, 생성 시간: {latest_thread.created_at}")
+                        logger.warning(f"⚠️ 이 메시지는 건너뛰지만 offset은 커밋됩니다. (무한 반복 방지)")
+                        logger.warning(f"⚠️ 중복 댓글 건너뜀: 저장하지 않음 (message_id={message_id})")
+                        # message_id 제거 (중복으로 감지되었으므로 처리 목록에서 제거)
+                        if message_id != "unknown" and message_id in self._processed_message_ids:
+                            self._processed_message_ids.remove(message_id)
+                        return
+                    else:
+                        logger.debug(f"🔍 중복 체크 통과: 최근 댓글이 {time_diff:.2f}초 전에 저장됨 (10초 이상 차이)")
+                
+                # Kafka 메시지에서 thread_id 가져오기 (Redis에서 생성한 ID)
+                thread_id = comment_data.get('thread_id')
+                if not thread_id:
+                    logger.warning(f"⚠️ thread_id가 없음: comment_data={comment_data}, MySQL 저장 건너뜀")
+                    # message_id 제거 (처리 실패)
+                    if message_id != "unknown" and message_id in self._processed_message_ids:
+                        self._processed_message_ids.remove(message_id)
+                    return
+                
+                thread_id = int(thread_id)
+                logger.info(f"🔍 thread_id 확인: thread_id={thread_id}")
+                
+                # thread_id 중복 체크 (이미 존재하는지 확인)
+                existing_thread_check = select(CanvasCommentThread).where(
+                    CanvasCommentThread.thread_id == thread_id
+                )
+                existing_thread_result = await session.execute(existing_thread_check)
+                existing_thread = existing_thread_result.scalar_one_or_none()
+                
+                if existing_thread:
+                    logger.warning(f"⚠️ thread_id 충돌: thread_id={thread_id}가 이미 존재함! (건너뜀)")
+                    # message_id 제거 (처리 실패)
+                    if message_id != "unknown" and message_id in self._processed_message_ids:
+                        self._processed_message_ids.remove(message_id)
+                    return
+                
+                # 댓글(thread) 생성 (Redis에서 생성한 thread_id 사용)
+                # 참고: 현재 CanvasCommentThread 모델에는 profile_image 필드가 없음
+                # 필요하면 나중에 테이블에 추가 가능
                 thread = CanvasCommentThread(
+                    thread_id=thread_id,  # Redis에서 생성한 thread_id 사용
                     layer_comment_id=int(layer_comment_id),
                     user_id=int(user_id),
                     content=content
                 )
+                logger.debug(f"🔍 생성된 댓글: layer_comment_id={thread.layer_comment_id}, user_id={thread.user_id}, profile_image={profile_image} (브로드캐스트용)")
+                
+                # 저장 전 최종 중복 체크 (flush 전에 한 번 더 확인)
+                # 같은 트랜잭션 내에서 방금 추가한 객체와 중복 체크
+                final_duplicate_check = select(CanvasCommentThread).where(
+                    CanvasCommentThread.layer_comment_id == int(layer_comment_id),
+                    CanvasCommentThread.user_id == int(user_id),
+                    CanvasCommentThread.content == content,
+                    CanvasCommentThread.created_at >= time_threshold  # 시간 범위도 포함
+                ).order_by(CanvasCommentThread.created_at.desc()).limit(1)
+                
+                final_duplicate_result = await session.execute(final_duplicate_check)
+                final_duplicate = final_duplicate_result.scalar_one_or_none()
+                
+                if final_duplicate:
+                    # 이미 같은 댓글이 존재함 (방금 추가한 것이 아닌 다른 것)
+                    created_at_naive = final_duplicate.created_at.replace(tzinfo=None) if final_duplicate.created_at.tzinfo else final_duplicate.created_at
+                    time_diff = (now - created_at_naive).total_seconds()
+                    
+                    if time_diff < 10.0:  # 10초로 확대
+                        logger.warning(f"⚠️ 최종 중복 체크 실패: 같은 댓글이 {time_diff:.2f}초 전에 이미 존재함 (thread_id={final_duplicate.thread_id})")
+                        await session.rollback()
+                        # message_id 제거 (중복으로 감지되었으므로 처리 목록에서 제거)
+                        if message_id != "unknown" and message_id in self._processed_message_ids:
+                            self._processed_message_ids.remove(message_id)
+                        return
+                
+                logger.info(f"🔍 MySQL 저장 시도 전: layer_comment_id={layer_comment_id}, user_id={user_id}, content={content[:30]}..., thread_id={thread.thread_id if hasattr(thread, 'thread_id') else 'None (아직 생성 안됨)'}")
                 
                 session.add(thread)
                 await session.flush()
                 
+                logger.info(f"🔍 flush 후: thread_id={thread.thread_id}")
+                
                 # commit
                 await session.commit()
                 
-                logger.info(f"✅ 말풍선 댓글 MySQL 저장 완료: layer_comment_id={layer_comment_id}, user_id={user_id}")
+                logger.info(f"✅ 말풍선 댓글 MySQL 저장 완료: message_id={message_id}, layer_comment_id={layer_comment_id}, user_id={user_id}, thread_id={thread.thread_id}, content={content[:30]}...")
+                
+                # 저장 확인: 실제로 DB에 저장되었는지 확인 (새 세션에서)
+                from db.database import AsyncSessionLocal as NewAsyncSessionLocal
+                async with NewAsyncSessionLocal() as verify_session:
+                    verify_query = select(CanvasCommentThread).where(
+                        CanvasCommentThread.thread_id == thread.thread_id
+                    )
+                    verify_result = await verify_session.execute(verify_query)
+                    verify_thread = verify_result.scalar_one_or_none()
+                    
+                    if verify_thread:
+                        logger.info(f"✅ 저장 확인 완료: thread_id={thread.thread_id}, content={verify_thread.content[:30]}...")
+                    else:
+                        logger.error(f"❌ 저장 확인 실패: thread_id={thread.thread_id}가 DB에 없습니다!")
                 
             except Exception as e:
                 await session.rollback()
@@ -1011,6 +1174,9 @@ class KafkaConsumerService:
                 import traceback
                 logger.error(traceback.format_exc())
                 logger.error(f"❌ 예상치 못한 에러 발생. 저장을 건너뜁니다.")
+                # message_id 제거 (에러 발생 시 처리 목록에서 제거)
+                if message_id != "unknown" and message_id in self._processed_message_ids:
+                    self._processed_message_ids.remove(message_id)
                 return
     
     async def _handle_comment_deleted(self, data: Dict[str, Any]):
@@ -1048,7 +1214,15 @@ class KafkaConsumerService:
                     await session.commit()
                     return
                 
-                # 말풍선 삭제 (CASCADE로 thread도 자동 삭제됨)
+                # 먼저 관련된 댓글(threads) 삭제 (외래키 제약조건 때문에)
+                from models.canvas import CanvasCommentThread
+                delete_threads_query = delete(CanvasCommentThread).where(
+                    CanvasCommentThread.layer_comment_id == int(layer_comment_id)
+                )
+                await session.execute(delete_threads_query)
+                logger.debug(f"🗑️ 관련 댓글 삭제 완료: layer_comment_id={layer_comment_id}")
+                
+                # 그 다음 말풍선 삭제
                 delete_query = delete(CanvasLayerComment).where(
                     CanvasLayerComment.layer_comment_id == int(layer_comment_id)
                 )
@@ -1056,12 +1230,70 @@ class KafkaConsumerService:
                 
                 await session.commit()
                 
-                logger.info(f"✅ 말풍선 MySQL 삭제 완료: layer_comment_id={layer_comment_id}")
+                logger.info(f"✅ 말풍선 MySQL 삭제 완료: layer_comment_id={layer_comment_id} (관련 댓글 포함)")
                 
             except Exception as e:
                 await session.rollback()
                 error_msg = str(e)
                 logger.error(f"❌ 말풍선 MySQL 삭제 실패: {error_msg}")
+                
+                import traceback
+                logger.error(traceback.format_exc())
+                logger.error(f"❌ 예상치 못한 에러 발생. 삭제를 건너뜁니다.")
+                return
+    
+    async def _handle_comment_thread_deleted(self, data: Dict[str, Any]):
+        """
+        댓글 삭제 이벤트 처리 (MySQL 삭제)
+        """
+        logger.info(f"📥 _handle_comment_thread_deleted 호출")
+        
+        comment_data = data.get("data", {})
+        layer_comment_id = comment_data.get("layer_comment_id")
+        thread_id = comment_data.get("thread_id")
+        
+        logger.info(f"🔍 데이터 파싱: layer_comment_id={layer_comment_id}, thread_id={thread_id}")
+        
+        if not all([layer_comment_id, thread_id]):
+            logger.warning(f"⚠️ layer_comment_id 또는 thread_id가 누락되었습니다: {comment_data}")
+            return
+        
+        logger.info(f"✅ 필수 데이터 검증 완료: layer_comment_id={layer_comment_id}, thread_id={thread_id}")
+        
+        async with AsyncSessionLocal() as session:
+            try:
+                from models.canvas import CanvasCommentThread
+                from sqlalchemy import delete, select
+                
+                # 댓글 존재 확인
+                thread_check = select(CanvasCommentThread).where(
+                    CanvasCommentThread.thread_id == int(thread_id),
+                    CanvasCommentThread.layer_comment_id == int(layer_comment_id)
+                )
+                thread_result = await session.execute(thread_check)
+                thread = thread_result.scalar_one_or_none()
+                
+                if not thread:
+                    logger.warning(f"⚠️ 삭제할 댓글이 존재하지 않음: thread_id={thread_id}, layer_comment_id={layer_comment_id} (이미 삭제되었거나 없음)")
+                    # 이미 삭제되었으면 성공으로 처리
+                    await session.commit()
+                    return
+                
+                # 댓글 삭제
+                delete_query = delete(CanvasCommentThread).where(
+                    CanvasCommentThread.thread_id == int(thread_id),
+                    CanvasCommentThread.layer_comment_id == int(layer_comment_id)
+                )
+                await session.execute(delete_query)
+                
+                await session.commit()
+                
+                logger.info(f"✅ 댓글 MySQL 삭제 완료: thread_id={thread_id}, layer_comment_id={layer_comment_id}")
+                
+            except Exception as e:
+                await session.rollback()
+                error_msg = str(e)
+                logger.error(f"❌ 댓글 MySQL 삭제 실패: {error_msg}")
                 
                 import traceback
                 logger.error(traceback.format_exc())
