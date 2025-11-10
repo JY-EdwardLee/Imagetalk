@@ -59,8 +59,10 @@ const PlanPage = () => {
   const viewPlans = useMemo(() => {
     if (activeTab === "mine") {
       return scopedPlans.filter((p) => {
-        const assignedOk = Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId);
-        const ownerOk = p.user_id != null && Number(p.user_id) === Number(myUserId);
+        const assignedOk =
+          Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId);
+        const ownerOk =
+          p.user_id != null && Number(p.user_id) === Number(myUserId);
         return assignedOk || ownerOk;
       });
     }
@@ -116,21 +118,37 @@ const PlanPage = () => {
 
     const maxSlots = 3;
     const slotHeight = 15;
-    const keyOf = (p) => String(p.id ?? p.plan_id ?? p.title ?? p.name ?? p.content ?? `${p.start}-${p.end}`);
+    const keyOf = (p) =>
+      String(
+        p.id ??
+          p.plan_id ??
+          p.title ??
+          p.name ??
+          p.content ??
+          `${p.start}-${p.end}`,
+      );
     const hash = (s) => {
       let h = 0;
-      for (let i = 0; i < s.length; i++) { h = ((h << 5) - h) + s.charCodeAt(i); h |= 0; }
+      for (let i = 0; i < s.length; i++) {
+        h = (h << 5) - h + s.charCodeAt(i);
+        h |= 0;
+      }
       return Math.abs(h);
     };
     const slotBase = (p) => hash(keyOf(p)) % maxSlots;
 
     const parseColor = (c) => {
       if (!c) return [253, 236, 200];
-      if (c.startsWith('#')) {
-        const hex = c.replace('#','');
-        const n = hex.length === 3
-          ? hex.split('').map(x => parseInt(x + x, 16))
-          : [parseInt(hex.slice(0,2),16), parseInt(hex.slice(2,4),16), parseInt(hex.slice(4,6),16)];
+      if (c.startsWith("#")) {
+        const hex = c.replace("#", "");
+        const n =
+          hex.length === 3
+            ? hex.split("").map((x) => parseInt(x + x, 16))
+            : [
+                parseInt(hex.slice(0, 2), 16),
+                parseInt(hex.slice(2, 4), 16),
+                parseInt(hex.slice(4, 6), 16),
+              ];
         return n;
       }
       const m = c.match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
@@ -138,13 +156,17 @@ const PlanPage = () => {
       return [253, 236, 200];
     };
     const isLight = (c) => {
-      const [r,g,b] = parseColor(c);
-      const L = (0.2126*(r/255)**2.2 + 0.7152*(g/255)**2.2 + 0.0722*(b/255)**2.2);
+      const [r, g, b] = parseColor(c);
+      const L =
+        0.2126 * (r / 255) ** 2.2 +
+        0.7152 * (g / 255) ** 2.2 +
+        0.0722 * (b / 255) ** 2.2;
       return L > 0.6;
     };
 
-    const sorted = dayPlans.slice().sort((a,b) => {
-      const sa = slotBase(a), sb = slotBase(b);
+    const sorted = dayPlans.slice().sort((a, b) => {
+      const sa = slotBase(a),
+        sb = slotBase(b);
       if (sa !== sb) return sa - sb;
       return keyOf(a).localeCompare(keyOf(b));
     });
@@ -153,8 +175,12 @@ const PlanPage = () => {
     for (const p of sorted) {
       if (bands.length >= maxSlots) break;
       const base = slotBase(p);
-      let s = base, tries = 0;
-      while (taken.has(s) && tries < maxSlots) { s = (s + 1) % maxSlots; tries++; }
+      let s = base,
+        tries = 0;
+      while (taken.has(s) && tries < maxSlots) {
+        s = (s + 1) % maxSlots;
+        tries++;
+      }
       if (taken.has(s)) continue;
       taken.add(s);
       const color = p.color || "#fdecc8";
@@ -164,7 +190,7 @@ const PlanPage = () => {
         isEnd: k === p.end,
         label: p.title || p.name || p.content || "일정",
         slot: s,
-        textColor: isLight(color) ? '#111' : '#fff',
+        textColor: isLight(color) ? "#111" : "#fff",
       });
     }
     const more = Math.max(0, dayPlans.length - bands.length);
@@ -181,13 +207,13 @@ const PlanPage = () => {
             style={{ background: b.color, top: `${b.slot * slotHeight}px` }}
           >
             {b.isStart && (
-              <span className="cal-band__label" style={{ color: b.textColor }}>{b.label}</span>
+              <span className="cal-band__label" style={{ color: b.textColor }}>
+                {b.label}
+              </span>
             )}
           </div>
         ))}
-        {more > 0 && (
-          <div className="cal-more">+{more} more</div>
-        )}
+        {more > 0 && <div className="cal-more">+{more} more</div>}
       </div>
     );
   };

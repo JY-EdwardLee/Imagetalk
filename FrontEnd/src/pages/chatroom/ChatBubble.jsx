@@ -8,7 +8,7 @@ const ChatBubble = ({
   avatarUrl,
   onImageClick,
 }) => {
-  const isSystem = message?.message_type === 'SYSTEM';
+  const isSystem = message?.message_type === "SYSTEM";
   const formatTime = (iso) => {
     if (!iso) return "";
     const d = new Date(iso);
@@ -21,9 +21,7 @@ const ChatBubble = ({
   if (isSystem) {
     return (
       <div className="bubble bubble--system">
-        <div className="bubble__system">
-          {message?.content || ''}
-        </div>
+        <div className="bubble__system">{message?.content || ""}</div>
       </div>
     );
   }
@@ -55,7 +53,9 @@ const ChatBubble = ({
         {!isMine && name && <div className="bubble__meta">{name}</div>}
         <div style={{ display: "flex", alignItems: "flex-end", gap: 6 }}>
           {isMine && (
-            <div className="bubble__time">{formatTime(message?.created_at)}</div>
+            <div className="bubble__time">
+              {formatTime(message?.created_at)}
+            </div>
           )}
           {message?.message_type === "IMAGE" ? (
             <img
@@ -69,7 +69,9 @@ const ChatBubble = ({
             <div className="bubble__body">{message?.content}</div>
           )}
           {!isMine && (
-            <div className="bubble__time">{formatTime(message?.created_at)}</div>
+            <div className="bubble__time">
+              {formatTime(message?.created_at)}
+            </div>
           )}
         </div>
       </div>

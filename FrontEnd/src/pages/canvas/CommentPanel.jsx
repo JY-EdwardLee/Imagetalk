@@ -370,7 +370,7 @@ export default function CommentPanel({
                       wordBreak: "break-word",
                     }}
                   >
-                    {(comment.content ?? comment.text ?? '').trim()}
+                    {(comment.content ?? comment.text ?? "").trim()}
                   </p>
                 )}
               </div>
