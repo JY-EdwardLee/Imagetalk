@@ -95,31 +95,55 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
 
    // 말풍선 생성 함수 (첫 댓글 포함)
    const sendCanvasCommentCreate = useCallback((commentData) => {
-      if (!canvasId || !commentData) return;
-      
+      if (!canvasId || !commentData) return Promise.resolve(null);
+
+      const request_id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const data = {
          canvas_id: parseInt(canvasId),
          layer_id: currentLayerId || 1,
          x: commentData.x,
          y: commentData.y,
          content: commentData.content,
+         request_id,
       };
-      
+
       console.log('💬 말풍선 생성 데이터 전송:', data);
-      emitCanvasCommentCreate(String(canvasId), data);
+      return new Promise(resolve => {
+         try {
+            emitCanvasCommentCreate(String(canvasId), data, ack => {
+               console.log('✅ 말풍선 생성 ACK 수신:', ack);
+               resolve(ack || null);
+            });
+         } catch (e) {
+            console.error('canvas_comment_create emit 실패:', e);
+            resolve(null);
+         }
+      });
    }, [canvasId, currentLayerId]);
 
    // 기존 말풍선에 댓글 추가 함수
    const sendCanvasCommentAdd = useCallback((threadData) => {
-      if (!canvasId || !threadData) return;
-      
+      if (!canvasId || !threadData) return Promise.resolve(null);
+
+      const request_id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const data = {
          layer_comment_id: threadData.layer_comment_id,
          content: threadData.content,
+         request_id,
       };
-      
+
       console.log('💬 댓글 추가 데이터 전송:', data);
-      emitCanvasCommentAdd(String(canvasId), data);
+      return new Promise(resolve => {
+         try {
+            emitCanvasCommentAdd(String(canvasId), data, ack => {
+               console.log('✅ 댓글 추가 ACK 수신:', ack);
+               resolve(ack || null);
+            });
+         } catch (e) {
+            console.error('canvas_comment_add emit 실패:', e);
+            resolve(null);
+         }
+      });
    }, [canvasId]);
 
    // 말풍선 삭제 함수
