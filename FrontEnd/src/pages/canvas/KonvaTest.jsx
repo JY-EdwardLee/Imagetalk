@@ -149,44 +149,42 @@ export default function KonvaTest() {
    shapesRef.current = shapes;
 
    const handleCanvasUpdate = useCallback(
-      data => {
+      (data) => {
          console.log('🎨 KonvaTest handleCanvasUpdate 호출됨:', data);
 
-         // 배열 페이로드(배치 동기화) 지원: 각 항목을 동일 로직으로 처리
+         // 배열 페이로드(배치 동기화) 지원
          if (Array.isArray(data)) {
-            data.forEach(item => handleCanvasUpdate(item));
+            data.forEach((item) => handleCanvasUpdate(item));
             return;
          }
 
-         // 말풍선 관련 데이터 처리
+         // 말풍선 관련 처리 및 객체 삭제 브로드캐스트
          if (data && data.action) {
+            if ((data.action.includes('erase') || data.action.includes('delete')) && (data.object_id || data.canvas_layer_object_id)) {
+               const oid = data.object_id ?? data.canvas_layer_object_id;
+               if (oid != null) {
+                  setShapes((prev) => prev.filter((sh) => sh.object_id !== oid));
+                  console.log('🗑️ 객체 삭제 브로드캐스트 반영:', { object_id: oid });
+                  return;
+               }
+            }
+
             switch (data.action) {
-               case 'comment_create':
-                  // 말풍선 생성 (첫 댓글 포함)
-                  console.log('💬 말풍선 생성 데이터 수신:', data);
+               case 'comment_create': {
                   if (data.layer_comment_id && data.content) {
                      const realThreadId = `comment_${data.layer_comment_id}`;
-
-                     // 이미 같은 layer_comment_id를 가진 말풍선이 있는지 확인
-                     const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
+                     const existingThread = commentThreads.find((t) => t.layer_comment_id === data.layer_comment_id);
                      if (!existingThread) {
-                        // 대기 중(미매핑) 말풍선 찾기: 좌표 근접치 기반 (id 패턴 의존 제거)
-                        const pendingList = commentThreads.filter(t => t.layer_comment_id == null);
+                        const pendingList = commentThreads.filter((t) => t.layer_comment_id == null);
                         let tempThread = null;
                         if (pendingList.length) {
                            const candidates = pendingList
-                              .map(t => ({
-                                 t,
-                                 dx: Math.abs((t.x ?? 0) - (data.x ?? 0)),
-                                 dy: Math.abs((t.y ?? 0) - (data.y ?? 0)),
-                              }))
-                              .filter(o => o.dx + o.dy < 120) // 허용 거리 증가
+                              .map((t) => ({ t, dx: Math.abs((t.x ?? 0) - (data.x ?? 0)), dy: Math.abs((t.y ?? 0) - (data.y ?? 0)) }))
+                              .filter((o) => o.dx + o.dy < 120)
                               .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
                            tempThread = candidates[0]?.t || pendingList[0] || null;
                         }
-
                         if (tempThread) {
-                           // 기존 말풍선을 in-place 업데이트(동일 id 유지)
                            const updatedThread = {
                               ...tempThread,
                               layer_comment_id: data.layer_comment_id,
@@ -194,8 +192,7 @@ export default function KonvaTest() {
                                  {
                                     id: `thread_${data.thread_id}`,
                                     content: data.content,
-                                    author:
-                                       data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                    author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                                     timestamp: data.timestamp || new Date().toISOString(),
                                     thread_id: data.thread_id,
                                     creator_id: data.creator_id,
@@ -205,22 +202,10 @@ export default function KonvaTest() {
                               creator_id: data.creator_id,
                               profile_image: data.profile_image,
                            };
-
-                           // 삭제 후 동일 id로 재추가하여 갱신 (comments 포함)
                            deleteCommentThread(tempThread.id);
                            addCommentThread(updatedThread);
-
-                           // active 유지
-                           if (activeThreadId === tempThread.id) {
-                              setActiveThreadId(tempThread.id);
-                           }
-
-                           console.log('✅ 대기 말풍선 in-place 업데이트 완료:', {
-                              id: tempThread.id,
-                              realId: realThreadId,
-                           });
+                           if (activeThreadId === tempThread.id) setActiveThreadId(tempThread.id);
                         } else {
-                           // 대기 말풍선이 없으면 새로 생성 (다른 사용자가 생성한 경우)
                            addCommentThread({
                               id: realThreadId,
                               x: data.x,
@@ -229,8 +214,7 @@ export default function KonvaTest() {
                                  {
                                     id: `thread_${data.thread_id}`,
                                     content: data.content,
-                                    author:
-                                       data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                    author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                                     timestamp: data.timestamp || new Date().toISOString(),
                                     thread_id: data.thread_id,
                                     creator_id: data.creator_id,
@@ -241,23 +225,14 @@ export default function KonvaTest() {
                               creator_id: data.creator_id,
                               profile_image: data.profile_image,
                            });
-                           console.log('✅ 새 말풍선 생성 완료:', { threadId: realThreadId });
                         }
-                     } else {
-                        console.log('⚠️ 이미 존재하는 말풍선:', { layer_comment_id: data.layer_comment_id });
                      }
+                     return;
                   }
-                  break;
-
-               case 'comment_add_thread':
-                  // 기존 말풍선에 댓글 추가
-                  console.log('💬 댓글 추가 데이터 수신:', data);
+               case 'comment_add_thread': {
                   if (data.layer_comment_id && data.thread_id && data.content) {
-                     // 해당 말풍선 찾아서 댓글 추가
-                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     console.log('🔍 찾은 말풍선:', threads.length, '개');
-
-                     threads.forEach(thread => {
+                     const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach((thread) => {
                         const newComment = {
                            id: `thread_${data.thread_id}`,
                            content: data.content,
@@ -267,134 +242,77 @@ export default function KonvaTest() {
                            creator_id: data.creator_id,
                            profile_image: data.profile_image,
                         };
-
                         addComment(thread.id, newComment);
-                        console.log('✅ 댓글 추가 완료:', { threadId: thread.id, commentId: newComment.id });
                      });
                   }
-                  break;
-
-               case 'comment_delete':
-                  // 말풍선 삭제
-                  console.log('🗑️ 말풍선 삭제 데이터 수신:', data);
+                  return;
+               }
+               case 'comment_delete': {
                   if (data.layer_comment_id) {
-                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => {
-                        deleteCommentThread(thread.id);
-                     });
+                     const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach((thread) => deleteCommentThread(thread.id));
                   }
-                  break;
-
-               case 'comment_thread_delete':
-                  // 말풍선 내 특정 댓글 삭제
-                  console.log('🗑️ 댓글 삭제 데이터 수신:', data);
+                  return;
+               }
+               case 'comment_thread_delete': {
                   if (data.layer_comment_id && data.thread_id) {
-                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => {
-                        const comment = thread.comments.find(c => c.thread_id === data.thread_id);
-                        if (comment) {
-                           deleteComment(thread.id, comment.id);
-                           console.log('✅ 댓글 삭제 완료:', {
-                              threadId: thread.id,
-                              commentId: comment.id,
-                              thread_id: data.thread_id,
-                           });
-                        }
+                     const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach((thread) => {
+                        const comment = thread.comments.find((c) => c.thread_id === data.thread_id);
+                        if (comment) deleteComment(thread.id, comment.id);
                      });
                   }
-                  break;
-
-               case 'comment_move':
-                  // 말풍선 위치 이동 브로드캐스트 처리
-                  console.log('📍 말풍선 이동 데이터 수신:', data);
+                  return;
+               }
+               case 'comment_move': {
                   if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
-                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => {
-                        updateThreadPosition(thread.id, data.new_x, data.new_y);
-                        console.log('✅ 말풍선 위치 갱신:', { threadId: thread.id, x: data.new_x, y: data.new_y });
-                     });
+                     const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach((thread) => updateThreadPosition(thread.id, data.new_x, data.new_y));
                   }
+                  return;
+               }
+               default:
                   break;
             }
-            return; // 말풍선 데이터는 shapes 처리하지 않음
          }
 
-         // 수신된 개별 객체를 shapes 배열에 추가
+         // 서버 생성 → 그대로 append
          if (data && data.object_type) {
-            // 서버 생성 echo → 로컬 최근 도형과 근사 매칭 후 object_id만 주입, 실패 시 append
             const lower = String(data.object_type || '').toLowerCase();
             const isLine = lower === 'pen' || lower === 'line';
             const type = isLine ? 'line' : lower === 'rectangle' ? 'rect' : lower === 'circle' ? 'circle' : lower;
-            // points 배열 형식 통일
             let processedPoints = [];
             if (Array.isArray(data.points)) {
                processedPoints = data.points.length > 0 && typeof data.points[0] === 'object'
-                  ? data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                  ? data.points.flatMap((p) => [Number(p.x || 0), Number(p.y || 0)])
                   : data.points.map(Number);
             }
-            const serverShape = {
+            const newShape = {
+               id: `${type}_${data.canvas_layer_object_id || data.object_id || Date.now()}`,
                type,
                x: Number(data.x) || 0,
                y: Number(data.y) || 0,
                points: processedPoints,
-               stroke: data.stroke || '#ff0000',
+               stroke: data.stroke || '#000000',
                strokeWidth: 4,
+               tension: 0,
+               lineCap: 'round',
+               lineJoin: 'round',
+               globalCompositeOperation: 'source-over',
                radius: Number(data.radius) || 0,
                width: Number(data.width) || 0,
                height: Number(data.height) || 0,
                object_id: data.canvas_layer_object_id || data.object_id,
                layerId: data.canvas_layer_id,
             };
-
-            setShapes(prev => {
-               const objectId = serverShape.object_id;
-               if (!objectId) return prev; // 서버 확정 ID 없으면 스킵
-               // 후보: 같은 타입, 같은 레이어, object_id 없음, 최근 것부터 검사
-               const tolerance = 10; // px
-               for (let i = prev.length - 1; i >= 0; i--) {
-                  const sh = prev[i];
-                  if (!sh || sh.object_id || sh.type !== serverShape.type || sh.layerId !== serverShape.layerId) continue;
-                  // 근사 매칭: rect/circle은 x,y 근접, line은 첫 포인트/시작점 근접
-                  if (serverShape.type === 'line') {
-                     const sx = serverShape.points?.[0];
-                     const sy = serverShape.points?.[1];
-                     const lx = Array.isArray(sh.points) ? sh.points[0] : undefined;
-                     const ly = Array.isArray(sh.points) ? sh.points[1] : undefined;
-                     const ok = [sx, sy, lx, ly].every(n => typeof n === 'number');
-                     if (ok && Math.abs(sx - lx) + Math.abs(sy - ly) <= tolerance * 2) {
-                        const updated = [...prev];
-                        updated[i] = { ...sh, object_id: objectId };
-                        return updated;
-                     }
-                  } else {
-                     const ok =
-                        Math.abs((sh.x || 0) - (serverShape.x || 0)) <= tolerance &&
-                        Math.abs((sh.y || 0) - (serverShape.y || 0)) <= tolerance;
-                     if (ok) {
-                        const updated = [...prev];
-                        updated[i] = { ...sh, object_id: objectId };
-                        return updated;
-                     }
-                  }
-               }
-               // 매칭 실패 → append (서버에서 온 확정 객체)
-               const newShape = {
-                  id: `${serverShape.type}_${objectId}`,
-                  ...serverShape,
-                  tension: 0,
-                  lineCap: 'round',
-                  lineJoin: 'round',
-                  globalCompositeOperation: 'source-over',
-               };
-               return [...prev, newShape];
-            });
+            setShapes((prev) => [...prev, newShape]);
             return;
          }
 
-         // 객체 이동 브로드캐스트 처리
+         // 객체 이동
          if (data && data.action === 'object_move' && typeof data.object_id !== 'undefined') {
             const { object_id, new_x, new_y, new_points } = data;
-            setShapes(prev => prev.map(sh => (
+            setShapes((prev) => prev.map((sh) => (
                sh.object_id === object_id
                   ? {
                        ...sh,
@@ -402,7 +320,7 @@ export default function KonvaTest() {
                        y: typeof new_y === 'number' ? new_y : sh.y,
                        points: Array.isArray(new_points)
                           ? (new_points.length > 0 && typeof new_points[0] === 'object'
-                               ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                               ? new_points.flatMap((p) => [Number(p.x || 0), Number(p.y || 0)])
                                : new_points.map(Number))
                           : sh.points,
                     }
@@ -412,7 +330,6 @@ export default function KonvaTest() {
          }
       },
       [
-         addToHistory,
          addComment,
          addCommentThread,
          commentThreads,
@@ -422,7 +339,9 @@ export default function KonvaTest() {
          myUserId,
          activeThreadId,
          setActiveThreadId,
-      ], // 말풍선 관련 의존성 추가
+         updateThreadPosition,
+         setShapes,
+      ],
    );
 
    const {
@@ -575,7 +494,7 @@ export default function KonvaTest() {
       if (pos.x < 0 || pos.x > CANVAS_W || pos.y < 0 || pos.y > CANVAS_H) return;
 
       if (tool === 'pen') {
-         const line = {
+         setDraftShape({
             id: `line_${Date.now()}`,
             type: 'line',
             tool,
@@ -586,10 +505,9 @@ export default function KonvaTest() {
             lineCap: 'round',
             lineJoin: 'round',
             globalCompositeOperation: 'source-over',
-            layerId: currentLayerId, // 현재 레이어 ID 할당
-         };
-         console.log('[DRAW:start]', { tool, start: pos, line });
-         setShapes(prev => [...prev, line]);
+            layerId: currentLayerId,
+         });
+         console.log('[DRAW:start]', { tool, start: pos });
       } else if (tool === 'rect') {
          setDraftShape({
             id: `rect_${Date.now()}`,
@@ -657,17 +575,10 @@ export default function KonvaTest() {
          handleMouseUp();
          return;
       }
-      if (tool === 'pen') {
-         setShapes(prev => {
-            if (!prev.length) return prev;
-            const next = [...prev];
-            const last = next[next.length - 1];
-            if (last && last.type === 'line') {
-               last.points = [...(last.points || []), pos.x, pos.y];
-               console.log('[DRAW:update]', { tool, addedPoint: pos, totalPoints: last.points.length });
-            }
-            return next;
-         });
+      if (tool === 'pen' && draftShape && draftShape.type === 'line') {
+         const nextPoints = [...(draftShape.points || []), pos.x, pos.y];
+         setDraftShape({ ...draftShape, points: nextPoints });
+         console.log('[DRAW:update]', { tool, addedPoint: pos, totalPoints: nextPoints.length });
       } else if (tool === 'rect' && draftShape) {
          const w = pos.x - draftShape.x;
          const h = pos.y - draftShape.y;
@@ -691,23 +602,16 @@ export default function KonvaTest() {
       }
 
       if (!isDrawing) return;
-      let finalShapes = shapes;
+      if (!isDrawing) return;
+      // 서버-주도: 최종 도형만 만들어 전송하고 로컬 shapes에는 추가하지 않음
       if (draftShape) {
-         finalShapes = [...shapes, draftShape];
-         console.log('[DRAW:end]', { tool, finalized: draftShape });
+         const finalized = { ...draftShape };
          setDraftShape(null);
+         console.log('[DRAW:end]', { tool, finalized });
+         // 최신 shape만 담은 배열로 전송
+         sendCanvasUpdate([finalized]);
       }
-      if (!draftShape && tool === 'pen') {
-         const last = shapes[shapes.length - 1];
-         if (last && last.type === 'line') {
-            console.log('[DRAW:end]', { tool, pointsCount: last.points.length, last });
-         }
-      }
-      addToHistory(finalShapes);
       setIsDrawing(false);
-
-      // 그리기 완료 상태 설정 (소켓 전송 트리거)
-      setIsDrawingComplete(true);
    };
 
    if (isLoading) {
@@ -835,10 +739,24 @@ export default function KonvaTest() {
                         imageSmoothingEnabled={false}
                      />
                   )}
+                  {draftShape && draftShape.type === 'line' && (
+                     <Line
+                        points={(Array.isArray(draftShape.points) ? draftShape.points : []).map(n => (Number.isFinite(n) ? Number(n) : 0))}
+                        stroke={draftShape.stroke || '#000'}
+                        strokeWidth={Number.isFinite(draftShape.strokeWidth) ? Number(draftShape.strokeWidth) : 1}
+                        tension={Number.isFinite(draftShape.tension) ? Number(draftShape.tension) : 0}
+                        lineCap={draftShape.lineCap || 'round'}
+                        lineJoin={draftShape.lineJoin || 'round'}
+                        globalCompositeOperation={draftShape.globalCompositeOperation || 'source-over'}
+                        strokeScaleEnabled={false}
+                        listening={false}
+                     />
+                  )}
 
                   {(Array.isArray(shapes) ? shapes : []).map(s => {
                      const isSelected = s.id === selectedId;
                      // 레이어가 보이지 않으면 렌더링하지 않음
+                     if (s.layerId && !isLayerVisible(s.layerId)) return null;
 
                      if (s.type === 'line') {
                        const pts = Array.isArray(s.points)
@@ -909,30 +827,29 @@ export default function KonvaTest() {
                        );
                     }
                      if (s.type === 'rect') {
-                        const norm = normalizeRect(s);
-                        const w = Number.isFinite(norm.width) ? Math.abs(Number(norm.width)) : 0;
-                        const h = Number.isFinite(norm.height) ? Math.abs(Number(norm.height)) : 0;
-                        const sw = Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1;
-                        return (
-                           <Rect
-                              key={s.id}
-                              id={s.id}
-                              x={norm.x}
-                              y={norm.y}
-                              width={Math.abs(norm.width)}
-                              height={Math.abs(norm.height)}
-                              stroke={s.stroke}
-                              strokeWidth={s.strokeWidth}
-                              strokeScaleEnabled={false} // ★ NEW
+                       const norm = normalizeRect(s);
+                       const nx = Number.isFinite(norm.x) ? Number(norm.x) : 0;
+                       const ny = Number.isFinite(norm.y) ? Number(norm.y) : 0;
+                       const nw = Number.isFinite(norm.width) ? Math.abs(Number(norm.width)) : 0;
+                       const nh = Number.isFinite(norm.height) ? Math.abs(Number(norm.height)) : 0;
+                       const swv = Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1;
+                       return (
+                          <Rect
+                             key={s.id}
+                             id={s.id}
+                             x={nx}
+                             y={ny}
+                             width={nw}
+                             height={nh}
+                             stroke={s.stroke || '#000'}
+                             strokeWidth={swv}
+                             strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
                                     // 내 레이어 ID와 일치하는 객체만 지울 수 있음
                                     if (s.layerId === currentLayerId) {
-                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                       addToHistory(newShapes);
-
-                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       // 서버-주도: 로컬 상태 수정 없이 삭제 전송만
                                        sendCanvasErase({ objectIds: [s.id] });
 
                                        console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
@@ -972,7 +889,7 @@ export default function KonvaTest() {
                               onDragEnd={e => {
                                  const nx = Math.max(0, Math.min(CANVAS_W, e.target.x()));
                                  const ny = Math.max(0, Math.min(CANVAS_H, e.target.y()));
-                                 setShapes(prev => prev.map(sh => (sh.id === s.id ? { ...sh, x: nx, y: ny } : sh)));
+                                 // 서버-주도: 로컬 좌표 갱신 없이 이동 전송만
                                  if (s.layerId === currentLayerId && s.object_id) {
                                     sendCanvasObjectMove({ object_id: s.object_id, new_x: nx, new_y: ny });
                                  }
@@ -986,11 +903,11 @@ export default function KonvaTest() {
                            <Circle
                               key={s.id}
                               id={s.id}
-                              x={s.x}
-                              y={s.y}
-                              radius={Math.max(0, s.radius)}
-                              stroke={s.stroke}
-                              strokeWidth={s.strokeWidth}
+                              x={Number.isFinite(s.x) ? Number(s.x) : 0}
+                              y={Number.isFinite(s.y) ? Number(s.y) : 0}
+                              radius={Number.isFinite(s.radius) ? Math.max(0, Number(s.radius)) : 0}
+                              stroke={s.stroke || '#000'}
+                              strokeWidth={Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1}
                               strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
@@ -1040,7 +957,10 @@ export default function KonvaTest() {
                               onDragEnd={e => {
                                  const nx = Math.max(0, Math.min(CANVAS_W, e.target.x()));
                                  const ny = Math.max(0, Math.min(CANVAS_H, e.target.y()));
-                                 setShapes(prev => prev.map(sh => (sh.id === s.id ? { ...sh, x: nx, y: ny } : sh)));
+                                 // 서버-주도: 로컬 좌표 갱신 없이 이동 전송만 (원은 object_id 없어도 서버가 반영함)
+                                 if (s.layerId === currentLayerId && s.object_id) {
+                                    sendCanvasObjectMove({ object_id: s.object_id, new_x: nx, new_y: ny });
+                                 }
                                  console.log('[OBJECT:move]', { id: s.id, object_id: s.object_id, x: nx, y: ny });
                               }}
                            />
