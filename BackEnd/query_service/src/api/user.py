@@ -1,10 +1,11 @@
+import json
 import time
 
 from fastapi import HTTPException, APIRouter, Depends
 
 from db.redis import client
 from model.friend import FriendStatus
-from model.message import MessageType
+from model.message import MessageType, Message
 from model.user import User
 from repository.bookmark import BookmarkRepository
 from repository.media import MediaRepository
@@ -66,7 +67,7 @@ def get_user_projects_handler(
         message_repo: MessageRepository = Depends(MessageRepository),
         is_private: bool | None = None,
 ) -> UserProjectsResponse:
-    # start = time.time()
+    start = time.time()
 
     user: User | None = user_repo.get_user_by_id(user_id=user_id)
 
@@ -80,7 +81,20 @@ def get_user_projects_handler(
 
     project_responses = []
     for p in projects:
-        last_message = message_repo.get_last_message_by_message_project_id(p.project_id)
+        raw = client.get(f"last_message:{p.project_id}")
+        last_message = None
+        has_image: bool | None = None
+        content:str | None = None
+        if raw:
+            last_message = json.loads(raw)
+            has_image = last_message["message_type"] != "TEXT"
+            content = last_message["content"]
+        else:
+            last_message = message_repo.get_last_message_by_message_project_id(p.project_id)
+            if last_message:
+                has_image = last_message and last_message.message_type == MessageType.IMAGE
+                content = last_message.content
+
         project_name = p.name
         profile_images = [pm.user.profile_image for pm in p.project_members]
         if p.is_private:
@@ -101,8 +115,8 @@ def get_user_projects_handler(
             "max_members": p.max_members,
             "owner_id": p.owner_id,
             "member_count": len(p.project_members),
-            "last_message": last_message.content if last_message else None,
-            "has_image": bool(last_message and last_message.message_type == MessageType.IMAGE),
+            "last_message": content,
+            "has_image": True if has_image else False,
             "unread_count": unread_count,
             "joined_at": next(
                 (pm.joined_at for pm in p.project_members if pm.user_id == user_id),
@@ -111,8 +125,8 @@ def get_user_projects_handler(
             "profile_images": profile_images
         })
 
-    # end = time.time()
-    # print(f"실행 시간: {end - start:.4f}초")
+    end = time.time()
+    print(f"실행 시간: {end - start:.4f}초")
 
     return UserProjectsResponse.model_validate({
         "user_id": user.user_id,
