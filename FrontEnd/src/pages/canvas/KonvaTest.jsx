@@ -176,22 +176,9 @@ export default function KonvaTest() {
                               profile_image: data.profile_image,
                            };
 
-                           // 삭제 후 동일 id로 재추가하여 갱신
+                           // 삭제 후 동일 id로 재추가하여 갱신 (comments 포함)
                            deleteCommentThread(tempThread.id);
                            addCommentThread(updatedThread);
-                           // 스토어 구현 상 comments 필드가 무시될 수 있으므로 명시적으로 첫 댓글 추가
-                           addComment(
-                              tempThread.id,
-                              {
-                                 id: `thread_${data.thread_id}`,
-                                 content: data.content,
-                                 author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
-                                 timestamp: data.timestamp || new Date().toISOString(),
-                                 thread_id: data.thread_id,
-                                 creator_id: data.creator_id,
-                                 profile_image: data.profile_image,
-                              }
-                           );
 
                            // active 유지
                            if (activeThreadId === tempThread.id) {
@@ -205,14 +192,7 @@ export default function KonvaTest() {
                               id: realThreadId,
                               x: data.x,
                               y: data.y,
-                              layer_comment_id: data.layer_comment_id,
-                              creator_id: data.creator_id,
-                              profile_image: data.profile_image,
-                           });
-                           // 첫 댓글 명시적으로 추가
-                           addComment(
-                              realThreadId,
-                              {
+                              comments: [{
                                  id: `thread_${data.thread_id}`,
                                  content: data.content,
                                  author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
@@ -220,8 +200,11 @@ export default function KonvaTest() {
                                  thread_id: data.thread_id,
                                  creator_id: data.creator_id,
                                  profile_image: data.profile_image,
-                              }
-                           );
+                              }],
+                              layer_comment_id: data.layer_comment_id,
+                              creator_id: data.creator_id,
+                              profile_image: data.profile_image,
+                           });
                            console.log('✅ 새 말풍선 생성 완료:', { threadId: realThreadId });
                         }
                      } else {
@@ -1076,15 +1059,8 @@ export default function KonvaTest() {
                            id: tempThreadId,
                            x: thread.x,
                            y: thread.y,
-                           comments: [{
-                              id: `temp_${Date.now()}`,
-                              content: text,
-                              author: me?.name || '나',
-                              timestamp: new Date().toISOString(),
-                              thread_id: null,
-                              creator_id: myUserId,
-                              profile_image: me?.profile_image,
-                           }],
+                           // 임시 단계에서는 댓글을 미리 넣지 않음 (빈 항목 방지)
+                           comments: [],
                            layer_comment_id: null, // 임시로 null 설정
                            creator_id: myUserId,
                            profile_image: me?.profile_image,
