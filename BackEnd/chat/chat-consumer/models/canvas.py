@@ -11,7 +11,7 @@ import enum
 
 class MediaFile(Base):
     """미디어 파일 모델"""
-    __tablename__ = "media_files"
+    __tablename__ = "media_file"
     
     media_id = Column(BigInteger, primary_key=True, autoincrement=True)
     project_id = Column(BigInteger, nullable=False, index=True)
