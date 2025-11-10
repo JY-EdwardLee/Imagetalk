@@ -1,7 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAuthStore } from "../../store/auth";
 import Intro from "../../assets/intro.svg";
-import "./Home.css";
 import ChatList from "../chatlist/ChatList";
 import { useChatStore } from "../../store/chatStore";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
@@ -133,30 +132,7 @@ export default function Home() {
     if (projectId) setOpen(true);
   }, [projectId]);
 
-  // 비로그인 상태: 사이드바 없이 랜딩 화면 표시
-  if (!isAuthenticated) {
-    return (
-      <div className="landing-root">
-        <img src={Intro} alt="" aria-hidden className="landing-illustration" />
-        <section className="landing-section">
-          <div className="landing-title">
-            <span style={{ color: "#4E7AFE" }}>이미지톡</span>
-            <span>과 함께 </span>
-            <span style={{ color: "#4E7AFE" }}>어디서든 피드백</span>
-            <span>을 시작해보세요.</span>
-          </div>
-          <p className="landing-desc">
-            이미지톡은 다국어 번역과 이미지 협업을 지원하는 메신저입니다.
-          </p>
-          <div className="landing-actions">
-            <button onClick={() => navigate("/login")} className="btn-primary">
-              로그인
-            </button>
-          </div>
-        </section>
-      </div>
-    );
-  }
+  // 비로그인 상태는 App.jsx에서 처리
 
   return (
     <div style={{ display: "flex", height: "calc(100vh - 49px)" }}>
@@ -164,7 +140,7 @@ export default function Home() {
       <SideNav />
 
       {/* 채팅방 리스트 영역 (채널 선택 시만 표시) */}
-      {(location.pathname === "/" || location.pathname.startsWith("/chat")) && !projectId && (
+      {(location.pathname === "/chatlist" || location.pathname.startsWith("/chat")) && !projectId && (
         <aside
           style={{
             width: 320,
