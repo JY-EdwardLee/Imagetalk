@@ -6,6 +6,7 @@ import ProjectCreateModal from "../chatlist/ProjectCreateModal";
 import { createProject } from "../../apis/chatApi";
 import { useChatStore } from "../../store/chatStore";
 import { useUserStore } from "../../store/userStore";
+import SideNav from "../../components/SideNav";
 import Intro from "../../assets/intro.svg";
 import "./LandingPage.css";
 
@@ -32,7 +33,11 @@ const LandingPage = () => {
   };
 
   return (
-    <div className="landing-root">
+    <div style={{ display: "flex", height: isAuthenticated ? "calc(100vh - 49px)" : "100vh" }}>
+      {/* 로그인 시 사이드바 표시 */}
+      {isAuthenticated && <SideNav />}
+      
+      <div className="landing-root" style={{ flex: 1 }}>
       <img src={Intro} alt="" aria-hidden className="landing-illustration" />
       <section className="landing-section">
         <div className="landing-title">
@@ -67,12 +72,13 @@ const LandingPage = () => {
           )}
         </div>
       </section>
-      {projectOpen && (
-        <ProjectCreateModal
-          onClose={() => setProjectOpen(false)}
-          onCreate={handleCreateProject}
-        />
-      )}
+        {projectOpen && (
+          <ProjectCreateModal
+            onClose={() => setProjectOpen(false)}
+            onCreate={handleCreateProject}
+          />
+        )}
+      </div>
     </div>
   );
 };
