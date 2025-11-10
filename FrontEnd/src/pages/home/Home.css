@@ -3,31 +3,32 @@
   height: calc(100vh - 49px);
   background: #fff;
 }
-/* Blurred glow circles */
-.landing-root::before, .landing-root::after {
+
+/* Blurred background blobs (left side) */
+.landing-root::before,
+.landing-root::after {
   content: "";
   position: absolute;
   border-radius: 50%;
-  filter: blur(60px);
+  filter: blur(70px);
   pointer-events: none;
+  z-index: 0; /* behind illustration and text */
 }
-/* Blue glow (top-right) */
+/* Top-left blue glow */
 .landing-root::before {
   width: 520px;
   height: 520px;
-  right: -120px;
+  left: -160px;
   top: -140px;
-  background: radial-gradient(closest-side, rgba(78,122,254,0.35), rgba(78,122,254,0.12) 60%, rgba(78,122,254,0) 100%);
-  z-index: 0;
+  background: radial-gradient(closest-side, rgba(78,122,254,0.32), rgba(78,122,254,0.12) 60%, rgba(78,122,254,0) 100%);
 }
-/* Red glow (bottom-right) */
+/* Bottom-left red glow */
 .landing-root::after {
   width: 520px;
   height: 520px;
-  right: 80px;
-  bottom: -120px;
-  background: radial-gradient(closest-side, rgba(255,102,102,0.28), rgba(255,102,102,0.10) 60%, rgba(255,102,102,0) 100%);
-  z-index: 0;
+  left: -120px;
+  bottom: -160px;
+  background: radial-gradient(closest-side, rgba(255,102,102,0.24), rgba(255,102,102,0.10) 60%, rgba(255,102,102,0) 100%);
 }
 
 .landing-illustration {
@@ -82,43 +83,3 @@
   cursor: pointer;
 }
 
-/* 작은 화면에서는 다시 줄바꿈 허용 (선택) */
-@media (max-width: 560px) {
-  .landing-title {
-    white-space: normal;
-  }
-  .landing-section {
-    max-width: 90vw;
-    left: 6%;
-  }
-}
-
-/* 화면이 좁아질 때 텍스트를 이미지 위로 자연스럽게 오버레이 */
-@media (max-width: 1024px) {
-  .landing-section {
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    text-align: center;
-    z-index: 2;
-  }
-  .landing-illustration {
-    left: 68%;
-    opacity: 0.98;
-  }
-}
-
-@media (max-width: 768px) {
-  .landing-section {
-    max-width: 92vw;
-    padding: 12px;
-  }
-  .landing-title {
-    white-space: normal;
-  }
-  .landing-illustration {
-    left: 64%;
-    width: min(720px, 95vw);
-    opacity: 0.95;
-  }
-}
