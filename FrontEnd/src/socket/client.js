@@ -360,48 +360,64 @@ export function emitCanvasErase(room, eraseData) {
 }
 
 // 말풍선(쓰레드와 댓글) 관련 웹소켓 발신 함수
-export function emitCanvasCommentCreate(room, commentData) {
+export function emitCanvasCommentCreate(room, commentData, ack) {
    if (!socket?.connected) {
       console.warn('Socket not connected for canvas comment create');
       return;
    }
-   socket.emit('canvas_comment_create', {
-      room,
-      comment_data: commentData,
-   });
+   socket.emit(
+      'canvas_comment_create',
+      {
+         room,
+         comment_data: commentData,
+      },
+      typeof ack === 'function' ? ack : undefined,
+   );
 }
 
-export function emitCanvasCommentAdd(room, threadData) {
+export function emitCanvasCommentAdd(room, threadData, ack) {
    if (!socket?.connected) {
       console.warn('Socket not connected for canvas comment add');
       return;
    }
-   socket.emit('canvas_comment_add', {
-      room,
-      thread_data: threadData,
-   });
+   socket.emit(
+      'canvas_comment_add',
+      {
+         room,
+         thread_data: threadData,
+      },
+      typeof ack === 'function' ? ack : undefined,
+   );
 }
 
-export function emitCanvasCommentDelete(room, commentData) {
+export function emitCanvasCommentDelete(room, commentData, ack) {
    if (!socket?.connected) {
       console.warn('Socket not connected for canvas comment delete');
       return;
    }
-   socket.emit('canvas_comment_delete', {
-      room,
-      comment_data: commentData,
-   });
+   socket.emit(
+      'canvas_comment_delete',
+      {
+         room,
+         comment_data: commentData,
+      },
+      typeof ack === 'function' ? ack : undefined,
+   );
 }
 
-export function emitCanvasCommentThreadDelete(room, threadData) {
+export function emitCanvasCommentThreadDelete(room, threadData, ack) {
    if (!socket?.connected) {
       console.warn('Socket not connected for canvas comment thread delete');
       return;
    }
-   socket.emit('canvas_comment_thread_delete', {
-      room,
-      thread_data: threadData,
-   });
+   socket.emit(
+      'canvas_comment_thread_delete',
+      {
+         room,
+         thread_data: threadData,
+      },
+      typeof ack === 'function' ? ack : undefined,
+   );
 }
 
 export function getSocket() {
