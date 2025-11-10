@@ -160,7 +160,7 @@ export default function KonvaTest() {
 
          // 말풍선 관련 처리 및 객체 삭제 브로드캐스트
          if (data && data.action) {
-            if ((data.action.includes('erase') || data.action.includes('delete')) && (data.object_id || data.canvas_layer_object_id)) {
+            if ((data.action === 'erase' || data.action === 'delete') && (data.object_id || data.canvas_layer_object_id)) {
                const oid = data.object_id ?? data.canvas_layer_object_id;
                if (oid != null) {
                   setShapes((prev) => prev.filter((sh) => sh.object_id !== oid));
