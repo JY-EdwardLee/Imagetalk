@@ -342,14 +342,33 @@ export const useChatStore = create((set, get) => ({
 
       // 백엔드 응답의 project_members에서 참여자 정보 추출
       const participants = Array.isArray(p?.project_members)
-        ? p.project_members.map((m) => ({
-            user_id: m.user?.user_id,
-            role: m.role,
-            nickname: m.user?.nickname || m.user?.name || "",
-            name: m.user?.name || m.user?.nickname || "",
-            profile_image: m.user?.profile_image || "",
-          }))
+        ? p.project_members.map((m) => {
+            // 디버깅: 프로젝트 멤버 구조 확인
+            console.log(`[chatStore] Project member structure:`, {
+              member: m,
+              user: m?.user,
+              user_id: m?.user?.user_id,
+              nickname: m?.user?.nickname,
+              name: m?.user?.name,
+            });
+            
+            return {
+              user_id: m.user?.user_id,
+              role: m.role,
+              nickname: m.user?.nickname || m.user?.name || "",
+              name: m.user?.name || m.user?.nickname || "",
+              profile_image: m.user?.profile_image || "",
+            };
+          })
         : exist?.participants || [];
+      
+      // 디버깅: 참여자 목록 확인
+      if (participants.length === 0) {
+        console.warn(`[chatStore] No participants for project ${pid}:`, {
+          project_members: p?.project_members,
+          exist_participants: exist?.participants,
+        });
+      }
 
       // profile_images가 있으면 참여자 정보에 이미지 추가
       const participantsWithImages =

@@ -56,6 +56,16 @@ const ChatRoom = () => {
           const mapped = members.map((m) => {
             const user = m?.user || {};
             const uid = Number(user?.user_id);
+            
+            // 디버깅: 멤버 구조 확인
+            console.log(`[ChatRoom] Member structure:`, {
+              member: m,
+              user: user,
+              user_id: user?.user_id,
+              nickname: user?.nickname,
+              name: user?.name,
+            });
+            
             return {
               id: uid,
               name: user?.nickname || user?.name || "",
@@ -205,13 +215,22 @@ const ChatRoom = () => {
         : null;
       return otherEntry ? [meEntry, otherEntry] : [meEntry];
     }
-    // Project: use chatStore participants (updated by socket), fallback to API participants
+    // Project: use API participants for real-time data, fallback to chat participants
     const base =
-      Array.isArray(chat?.participants) && chat.participants.length > 0
-        ? chat.participants
-        : apiParticipants.length > 0
-          ? apiParticipants
+      apiParticipants.length > 0
+        ? apiParticipants
+        : Array.isArray(chat?.participants)
+          ? chat.participants
           : [];
+    
+    // 디버깅: 참여자 목록 확인
+    console.log(`[ChatRoom] Participants for project ${projectId}:`, {
+      chat_participants: chat?.participants,
+      apiParticipants,
+      base,
+      chat_id: chat?.id,
+    });
+    
     const out = base.map((p) => {
       const uid = Number(p.user_id ?? p.id);
       const nm = p.nickname || p.name || "";
