@@ -263,24 +263,16 @@ export const useCanvasSocket = (
 
     // 캔버스 업데이트 이벤트 수신
     const handleCanvasUpdate = (data) => {
-      // 댓글 관련 액션은 즉시 반영 (시간 필터링 제외)
-      const isCommentAction = data?.action && (
-        data.action.includes('comment') || 
-        data.action.includes('delete') ||
-        data.action.includes('create')
-      );
-      // 서버에서 확정된 ID가 포함된 경우(객체 생성/동기화 포함)는 필터링 제외
+      // 댓글/객체 액션 또는 생성 payload는 즉시 반영 (시간 필터링 제외)
+      const isCommentAction = !!(data?.action && data.action.includes('comment'));
+      const isObjectAction = !!(data?.action && (data.action.includes('object') || data.action.includes('erase') || data.action.includes('delete') || data.action.includes('move') || data.action.includes('create')));
+      const isCreatePayload = !!(data && data.object_type);
       const hasServerIds = !!(data && (data.canvas_layer_object_id || data.object_id));
-      
-      if (!isCommentAction && !hasServerIds) {
-        // 자신이 보낸 메시지는 무시 (타임스탬프 기반 필터링)
+
+      if (!(isCommentAction || isObjectAction || isCreatePayload || hasServerIds)) {
         const currentTime = Date.now();
         const timeDiff = currentTime - lastSentTimeRef.current;
-
-        // 100ms 이내에 수신된 데이터는 자신이 보낸 데이터로 간주
-        if (timeDiff < 100) {
-          return;
-        }
+        if (timeDiff < 100) return;
       }
 
       // 외부에서 전달받은 핸들러 호출
