@@ -316,6 +316,185 @@ async def leave_chat_room(
         await db.execute(update_project_query)
         await db.commit()
         
+        # 5-1. 멤버 수가 0이 되면 프로젝트 삭제 (1대1 채팅만)
+        if new_member_count == 0 and project.is_private == True:
+            logger.info(f"🗑️ 1대1 채팅방 삭제 시작: project_id={project_id} (멤버 수 0)")
+            
+            try:
+                # 프로젝트 관련 데이터 삭제
+                from models.canvas import CanvasRoom, MediaFile
+                from models.project import ProjectInvite
+                
+                # 1. Message 및 관련 데이터 삭제
+                from models.message import MessageMention
+                
+                # 1-1. MessageMention 삭제 (Message 삭제 전에 먼저 삭제)
+                # 프로젝트의 모든 메시지 ID 조회
+                message_ids_query = select(MessageModel.message_id).where(
+                    MessageModel.project_id == project_id
+                )
+                message_ids_result = await db.execute(message_ids_query)
+                message_ids = [row[0] for row in message_ids_result.all()]
+                
+                if message_ids:
+                    delete_mentions_query = delete(MessageMention).where(
+                        MessageMention.message_id.in_(message_ids)
+                    )
+                    await db.execute(delete_mentions_query)
+                    logger.info(f"✅ 메시지 멘션 삭제 완료: project_id={project_id}, message_count={len(message_ids)}")
+                
+                # 1-2. Message 삭제
+                delete_messages_query = delete(MessageModel).where(
+                    MessageModel.project_id == project_id
+                )
+                await db.execute(delete_messages_query)
+                logger.info(f"✅ 메시지 삭제 완료: project_id={project_id}")
+                
+                # 2. CanvasRoom 및 관련 데이터 삭제 (수동 삭제 - MySQL에 FOREIGN KEY CASCADE가 없으므로)
+                from models.canvas import CanvasLayer, CanvasLayerObject, CanvasLayerComment, CanvasCommentThread
+                
+                # 2-1. 프로젝트의 모든 CanvasRoom 조회
+                canvas_rooms_query = select(CanvasRoom).where(
+                    CanvasRoom.project_id == project_id
+                )
+                canvas_rooms_result = await db.execute(canvas_rooms_query)
+                canvas_rooms = canvas_rooms_result.scalars().all()
+                canvas_ids = [room.canvas_id for room in canvas_rooms]
+                
+                if canvas_ids:
+                    # 2-2. 각 CanvasRoom의 CanvasLayer 조회
+                    canvas_layers_query = select(CanvasLayer).where(
+                        CanvasLayer.canvas_id.in_(canvas_ids)
+                    )
+                    canvas_layers_result = await db.execute(canvas_layers_query)
+                    canvas_layers = canvas_layers_result.scalars().all()
+                    canvas_layer_ids = [layer.canvas_layer_id for layer in canvas_layers]
+                    
+                    if canvas_layer_ids:
+                        # 2-3. CanvasCommentThread 삭제 (가장 하위 레벨)
+                        delete_threads_query = delete(CanvasCommentThread).where(
+                            CanvasCommentThread.layer_comment_id.in_(
+                                select(CanvasLayerComment.layer_comment_id).where(
+                                    CanvasLayerComment.canvas_layer_id.in_(canvas_layer_ids)
+                                )
+                            )
+                        )
+                        await db.execute(delete_threads_query)
+                        logger.info(f"✅ 캔버스 댓글 스레드 삭제 완료: project_id={project_id}")
+                        
+                        # 2-4. CanvasLayerComment 삭제
+                        delete_comments_query = delete(CanvasLayerComment).where(
+                            CanvasLayerComment.canvas_layer_id.in_(canvas_layer_ids)
+                        )
+                        await db.execute(delete_comments_query)
+                        logger.info(f"✅ 캔버스 댓글 삭제 완료: project_id={project_id}")
+                        
+                        # 2-5. CanvasLayerObject 삭제
+                        delete_objects_query = delete(CanvasLayerObject).where(
+                            CanvasLayerObject.canvas_layer_id.in_(canvas_layer_ids)
+                        )
+                        await db.execute(delete_objects_query)
+                        logger.info(f"✅ 캔버스 객체 삭제 완료: project_id={project_id}")
+                    
+                    # 2-6. CanvasLayer 삭제
+                    delete_layers_query = delete(CanvasLayer).where(
+                        CanvasLayer.canvas_id.in_(canvas_ids)
+                    )
+                    await db.execute(delete_layers_query)
+                    logger.info(f"✅ 캔버스 레이어 삭제 완료: project_id={project_id}")
+                
+                # 2-7. CanvasRoom 삭제
+                delete_canvas_rooms_query = delete(CanvasRoom).where(
+                    CanvasRoom.project_id == project_id
+                )
+                await db.execute(delete_canvas_rooms_query)
+                logger.info(f"✅ 캔버스 방 삭제 완료: project_id={project_id}")
+                
+                # 3. MediaFile 삭제
+                delete_media_files_query = delete(MediaFile).where(
+                    MediaFile.project_id == project_id
+                )
+                await db.execute(delete_media_files_query)
+                logger.info(f"✅ 미디어 파일 삭제 완료: project_id={project_id}")
+                
+                # 4. ProjectInvite 삭제
+                delete_invites_query = delete(ProjectInvite).where(
+                    ProjectInvite.project_id == project_id
+                )
+                await db.execute(delete_invites_query)
+                logger.info(f"✅ 프로젝트 초대 삭제 완료: project_id={project_id}")
+                
+                # 5. ProjectMember 삭제 (이미 비어있지만 확실히 하기 위해)
+                delete_all_members_query = delete(ProjectMember).where(
+                    ProjectMember.project_id == project_id
+                )
+                await db.execute(delete_all_members_query)
+                logger.info(f"✅ 프로젝트 멤버 삭제 완료: project_id={project_id}")
+                
+                # 6. Project 삭제
+                delete_project_query = delete(Project).where(
+                    Project.project_id == project_id
+                )
+                await db.execute(delete_project_query)
+                await db.commit()
+                logger.info(f"✅ 프로젝트 삭제 완료: project_id={project_id}")
+                
+                # 7. Redis 데이터 정리
+                try:
+                    from redis_service import get_redis_service
+                    redis_service = get_redis_service()
+                    
+                    # 마지막 메시지 삭제
+                    last_message_key = f"last_message:{project_id}"
+                    if redis_service.redis_client:
+                        await redis_service.redis_client.delete(last_message_key)
+                    
+                    # 메시지 배열 삭제
+                    messages_key = f"chat:messages:{project_id}"
+                    if redis_service.redis_client:
+                        await redis_service.redis_client.delete(messages_key)
+                    
+                    # 읽지 않은 메시지 카운트 삭제 (모든 사용자)
+                    # 패턴 매칭으로 삭제하기 어려우므로 TTL에 맡김
+                    
+                    logger.info(f"✅ Redis 데이터 삭제 완료: project_id={project_id}")
+                except Exception as redis_error:
+                    logger.warning(f"⚠️ Redis 데이터 삭제 실패 (무시하고 계속 진행): {redis_error}")
+                
+                # 8. Socket.IO로 프로젝트 삭제 알림
+                try:
+                    from services.socketio_service import socketio_service
+                    from socketio import AsyncServer
+                    sio = socketio_service.sio
+                    
+                    await sio.emit('project_deleted', {
+                        'project_id': project_id,
+                        'reason': 'all_members_left',
+                        'timestamp': datetime.now().isoformat()
+                    }, room=str(project_id))
+                    
+                    logger.info(f"✅ 프로젝트 삭제 알림 전송 완료: project_id={project_id}")
+                except Exception as socket_error:
+                    logger.warning(f"⚠️ Socket.IO 알림 실패 (무시하고 계속 진행): {socket_error}")
+                
+                return {
+                    "status": "success",
+                    "message": "채팅방에서 나갔습니다. (채팅방이 삭제되었습니다.)",
+                    "project_id": project_id,
+                    "user_id": current_user_id,
+                    "member_count": 0,
+                    "project_deleted": True,
+                    "timestamp": datetime.now().isoformat()
+                }
+                
+            except Exception as delete_error:
+                logger.error(f"❌ 프로젝트 삭제 실패: {delete_error}")
+                import traceback
+                logger.error(traceback.format_exc())
+                await db.rollback()
+                # 삭제 실패해도 나가기는 성공한 것으로 처리
+                logger.warning(f"⚠️ 프로젝트 삭제 실패했지만 사용자는 나갔습니다: project_id={project_id}")
+        
         # 6. Socket.IO로 다른 사용자들에게 나가기 알림
         try:
             from services.socketio_service import socketio_service
