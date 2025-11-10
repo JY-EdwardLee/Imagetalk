@@ -1,10 +1,35 @@
-// 메인 랜딩 페이지 (비로그인 상태)
+// 메인 랜딩 페이지
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuthStore } from "../../store/auth";
+import ProjectCreateModal from "../chatlist/ProjectCreateModal";
+import { createProject } from "../../apis/chatApi";
+import { useChatStore } from "../../store/chatStore";
+import { useUserStore } from "../../store/userStore";
 import Intro from "../../assets/intro.svg";
 import "./LandingPage.css";
 
 const LandingPage = () => {
   const navigate = useNavigate();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const [projectOpen, setProjectOpen] = useState(false);
+  const hydrateProjects = useChatStore((s) => s.hydrateProjects);
+  const meId = useUserStore((s) => s.me?.id);
+
+  const handleCreateProject = async (name, participantIds) => {
+    try {
+      const result = await createProject({
+        name,
+        owner_id: meId,
+        participant_ids: participantIds,
+      });
+      await hydrateProjects();
+      return result;
+    } catch (e) {
+      console.error("프로젝트 생성 실패", e);
+      throw e;
+    }
+  };
 
   return (
     <div className="landing-root">
@@ -20,20 +45,34 @@ const LandingPage = () => {
           이미지톡은 다국어 번역과 이미지 협업을 지원하는 메신저입니다.
         </p>
         <div className="landing-actions">
-          <button onClick={() => navigate("/login")} className="btn-primary">
-            채팅생성
-          </button>
-          <button
-            onClick={() => navigate("/login")}
-            className="btn-secondary"
-          >
-            멤버초대
-          </button>
-          <button onClick={() => navigate("/login")} className="btn-tertiary">
-            DM보내기
-          </button>
+          {!isAuthenticated ? (
+            <button onClick={() => navigate("/login")} className="btn-primary">
+              로그인
+            </button>
+          ) : (
+            <>
+              <button onClick={() => setProjectOpen(true)} className="btn-primary">
+                채팅생성
+              </button>
+              <button
+                onClick={() => window.alert("멤버초대 기능은 추후 구현 예정입니다.")}
+                className="btn-secondary"
+              >
+                멤버초대
+              </button>
+              <button onClick={() => navigate("/friend")} className="btn-tertiary">
+                DM보내기
+              </button>
+            </>
+          )}
         </div>
       </section>
+      {projectOpen && (
+        <ProjectCreateModal
+          onClose={() => setProjectOpen(false)}
+          onCreate={handleCreateProject}
+        />
+      )}
     </div>
   );
 };
