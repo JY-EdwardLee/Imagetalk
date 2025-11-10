@@ -61,6 +61,27 @@ class RedisService:
         except Exception:
             return None
 
+    async def set_last_message(self, project_id: int, message: Dict[str, Any]):
+        """
+        프로젝트의 마지막 메시지를 별도 키로 저장
+        
+        Args:
+            project_id: 프로젝트 ID
+            message: 메시지 데이터 (user_id, content, message_type, timestamp 등)
+        """
+        if not self.redis_client:
+            return
+        try:
+            key = f"last_message:{project_id}"
+            await self.redis_client.setex(
+                key,
+                604800,  # TTL: 7일 (604800초) - 채팅방 목록에서 마지막 메시지 표시용
+                json.dumps(message, ensure_ascii=False, default=str)
+            )
+            logger.debug(f"✅ 마지막 메시지 저장: project_id={project_id}")
+        except Exception as e:
+            logger.error(f"❌ 마지막 메시지 저장 실패: {e}")
+
     async def add_message_to_cache(self, project_id: int, message: Dict[str, Any], max_messages: int = 100):
         if not self.redis_client:
             return
