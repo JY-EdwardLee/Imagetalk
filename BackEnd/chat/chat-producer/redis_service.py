@@ -75,7 +75,7 @@ class RedisService:
             key = f"last_message:{project_id}"
             await self.redis_client.setex(
                 key,
-                3600,  # TTL: 1시간 (메시지 배열과 동일)
+                604800,  # TTL: 7일 (604800초) - 채팅방 목록에서 마지막 메시지 표시용
                 json.dumps(message, ensure_ascii=False, default=str)
             )
             logger.debug(f"✅ 마지막 메시지 저장: project_id={project_id}")
