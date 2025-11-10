@@ -128,10 +128,12 @@ export function initSocket(params = {}) {
     if (isDM) {
       st.ensureMessages(String(room));
       st.addMessage(String(room), sysMsg);
+      console.log(`[Socket] Messages after adding:`, st.messages[String(room)]?.slice(-3)); // 최근 3개 메시지
     } else {
       const pid = Number(room);
       st.ensureMessages(pid);
       st.addMessage(pid, sysMsg);
+      console.log(`[Socket] Messages after adding:`, st.messages[pid]?.slice(-3)); // 최근 3개 메시지
     }
   };
 
