@@ -998,8 +998,9 @@ async def canvas_comment_create(sid, data):
             
             logger.info(f"💬 말풍선 생성 요청: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}, x={x}, y={y}")
             
-            # user_id로 프로필 이미지 조회
+            # user_id로 프로필 이미지 및 닉네임 조회
             profile_image = None
+            nickname = None
             try:
                 from db.database import AsyncSessionLocal
                 from models.user import User
@@ -1014,11 +1015,12 @@ async def canvas_comment_create(sid, data):
                     
                     if user:
                         profile_image = user.profile_image
-                        logger.info(f"✅ 프로필 이미지 조회 완료: user_id={user_id}, profile_image={profile_image}")
+                        nickname = user.nickname or user.name  # 닉네임이 없으면 이름 사용
+                        logger.info(f"✅ 사용자 정보 조회 완료: user_id={user_id}, profile_image={profile_image}, nickname={nickname}")
                     else:
                         logger.warning(f"⚠️ 사용자를 찾을 수 없음: user_id={user_id}")
             except Exception as e:
-                logger.warning(f"⚠️ 프로필 이미지 조회 실패 (무시하고 계속): {e}")
+                logger.warning(f"⚠️ 사용자 정보 조회 실패 (무시하고 계속): {e}")
             
             # 레이어 소유자 확인 (본인 레이어에만 말풍선 생성 가능)
             try:
@@ -1071,7 +1073,7 @@ async def canvas_comment_create(sid, data):
             thread_id = await generate_canvas_thread_id()
             logger.info(f"✅ 첫 댓글 ID 생성 완료: thread_id={thread_id}")
             
-            # 2. ID를 comment_data에 포함 (프로필 이미지, thread_id 포함)
+            # 2. ID를 comment_data에 포함 (프로필 이미지, 닉네임, thread_id 포함)
             comment_update_data = {
                 'action': 'comment_create',
                 'layer_comment_id': comment_id,  # Redis에서 생성한 ID 즉시 포함
@@ -1082,6 +1084,7 @@ async def canvas_comment_create(sid, data):
                 'y': y,
                 'creator_id': user_id,
                 'profile_image': profile_image,  # 프로필 이미지 포함 (브로드캐스트용)
+                'nickname': nickname,  # 생성자 닉네임 포함
                 'content': content,
                 'timestamp': datetime.now().isoformat()
             }
@@ -1229,7 +1232,8 @@ async def canvas_comment_add(sid, data):
                 }, room=sid)
                 return
             
-            # user_id로 프로필 이미지 조회
+            # user_id로 프로필 이미지 및 닉네임 조회
+            nickname = None
             try:
                 from db.database import AsyncSessionLocal
                 from models.user import User
@@ -1244,17 +1248,18 @@ async def canvas_comment_add(sid, data):
                     
                     if user:
                         profile_image = user.profile_image
-                        logger.info(f"✅ 프로필 이미지 조회 완료: user_id={user_id}, profile_image={profile_image}")
+                        nickname = user.nickname or user.name  # 닉네임이 없으면 이름 사용
+                        logger.info(f"✅ 사용자 정보 조회 완료: user_id={user_id}, profile_image={profile_image}, nickname={nickname}")
                     else:
                         logger.warning(f"⚠️ 사용자를 찾을 수 없음: user_id={user_id}")
             except Exception as e:
-                logger.warning(f"⚠️ 프로필 이미지 조회 실패 (무시하고 계속): {e}")
+                logger.warning(f"⚠️ 사용자 정보 조회 실패 (무시하고 계속): {e}")
             
             # Redis에서 thread_id 즉시 생성 (즉시 삭제 가능하도록)
             thread_id = await generate_canvas_thread_id()
             logger.info(f"✅ 댓글 ID 생성 완료: thread_id={thread_id}")
             
-            # 1. 즉시 브로드캐스트 (프로필 이미지, thread_id 포함, 모든 사람에게)
+            # 1. 즉시 브로드캐스트 (프로필 이미지, 닉네임, thread_id 포함, 모든 사람에게)
             comment_update_data = {
                 'action': 'comment_add_thread',
                 'thread_id': thread_id,  # Redis에서 생성한 thread_id 포함
@@ -1263,6 +1268,7 @@ async def canvas_comment_add(sid, data):
                 'layer_id': layer_id,  # 프론트엔드에서 필터링을 위해 추가
                 'user_id': user_id,
                 'profile_image': profile_image,  # 프로필 이미지 포함
+                'nickname': nickname,  # 댓글 작성자 닉네임 포함
                 'content': content,
                 'timestamp': datetime.now().isoformat()
             }
