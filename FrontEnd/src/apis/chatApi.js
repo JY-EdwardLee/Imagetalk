@@ -123,59 +123,18 @@ export async function getFriends(userId) {
 }
 
 export async function leaveProject(userId, projectId) {
-  const uid = Number(userId);
   const pid = Number(projectId);
-  if (!Number.isFinite(uid) || !Number.isFinite(pid))
-    throw new Error("leaveProject requires valid user id and project id");
+  if (!Number.isFinite(pid))
+    throw new Error("leaveProject requires valid project id");
 
-  // 여러 엔드포인트 패턴 시도
-  const endpoints = [
-    { method: "delete", url: `/chat/projects/${pid}/members/${uid}` },
-    {
-      method: "post",
-      url: `/chat/projects/${pid}/leave`,
-      params: { user_id: uid },
-    },
-    {
-      method: "delete",
-      url: `/chat/projects/${pid}/members`,
-      params: { user_id: uid },
-    },
-    {
-      method: "post",
-      url: `/chat/group-chat/${pid}/leave`,
-      params: { user_id: uid },
-    },
-  ];
-
-  let lastError = null;
-  for (const endpoint of endpoints) {
-    try {
-      console.log(`Trying ${endpoint.method.toUpperCase()} ${endpoint.url}`);
-      let response;
-      if (endpoint.method === "delete") {
-        response = await api.delete(
-          endpoint.url,
-          endpoint.params ? { params: endpoint.params } : {},
-        );
-      } else {
-        response = await api.post(
-          endpoint.url,
-          null,
-          endpoint.params ? { params: endpoint.params } : {},
-        );
-      }
-      console.log("방 나가기 성공:", response.data);
-      return response.data;
-    } catch (error) {
-      console.log(
-        `Failed ${endpoint.method.toUpperCase()} ${endpoint.url}:`,
-        error.response?.status,
-      );
-      lastError = error;
-    }
+  try {
+    // 새로운 API 엔드포인트: DELETE /api/chat/projects/{project_id}/leave
+    // JWT 토큰은 쿠키에서 자동으로 전송됨 (credentials: 'include')
+    const response = await api.delete(`/chat/projects/${pid}/leave`);
+    console.log("방 나가기 성공:", response.data);
+    return response.data;
+  } catch (error) {
+    console.error("방 나가기 실패:", error.response?.data || error.message);
+    throw error;
   }
-
-  // 모든 엔드포인트 실패
-  throw lastError || new Error("방 나가기 실패: 모든 엔드포인트 시도 실패");
 }
