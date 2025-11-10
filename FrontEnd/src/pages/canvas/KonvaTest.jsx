@@ -227,8 +227,9 @@ export default function KonvaTest() {
                            });
                         }
                      }
-                     break;
                   }
+                  break;
+               }
                case 'comment_add_thread': {
                   if (data.layer_comment_id && data.thread_id && data.content) {
                      const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
