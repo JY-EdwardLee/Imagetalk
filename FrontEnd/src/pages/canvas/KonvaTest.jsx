@@ -1071,6 +1071,37 @@ export default function KonvaTest() {
                            x: thread.x,
                            y: thread.y,
                            content: text,
+                        }).then(ack => {
+                           // ACK 기반 즉시 업데이트 (브로드캐스트 대기하지 않음)
+                           if (!ack) return;
+                           const realLcid = ack.layer_comment_id || ack.layerCommentId;
+                           const realTid = ack.thread_id || ack.threadId;
+                           if (!realLcid) return;
+                           const realThreadId = `comment_${realLcid}`;
+
+                           // 임시 스레드를 실제 스레드로 교체
+                           deleteCommentThread(tempThreadId);
+                           addCommentThread({
+                              id: realThreadId,
+                              x: thread.x,
+                              y: thread.y,
+                              comments: [
+                                 {
+                                    id: `thread_${realTid || Date.now()}`,
+                                    content: text,
+                                    author: me?.name || '나',
+                                    timestamp: ack.timestamp || new Date().toISOString(),
+                                    thread_id: realTid || null,
+                                    creator_id: ack.creator_id || myUserId,
+                                    profile_image: ack.profile_image || me?.profile_image,
+                                 },
+                              ],
+                              layer_comment_id: realLcid,
+                              creator_id: ack.creator_id || myUserId,
+                              profile_image: ack.profile_image || me?.profile_image,
+                           });
+                           setActiveThreadId(realThreadId);
+                           console.log('✅ ACK로 즉시 생성 반영:', { tempThreadId, realThreadId });
                         });
                         
                         // 3. 임시 말풍선을 active 상태로 설정
@@ -1128,7 +1159,22 @@ export default function KonvaTest() {
                               content: content,
                            };
                            console.log('📤 전송할 threadData:', threadData);
-                           sendCanvasCommentAdd(threadData);
+                           sendCanvasCommentAdd(threadData).then(ack => {
+                              // ACK 수신 시 즉시 UI 반영
+                              if (!ack) return;
+                              const realTid = ack.thread_id || ack.threadId;
+                              const newComment = {
+                                 id: `thread_${realTid || Date.now()}`,
+                                 content: content,
+                                 author: ack.creator_id === myUserId ? (me?.name || '나') : '상대방',
+                                 timestamp: ack.timestamp || new Date().toISOString(),
+                                 thread_id: realTid || null,
+                                 creator_id: ack.creator_id || myUserId,
+                                 profile_image: ack.profile_image || me?.profile_image,
+                              };
+                              addComment(thread.id, newComment);
+                              console.log('✅ ACK로 댓글 즉시 반영:', { threadId: thread.id, commentId: newComment.id });
+                           });
                         } else {
                            console.error('❌ thread를 찾을 수 없음:', threadId);
                         }
