@@ -18,7 +18,9 @@ const ChatBubble = ({
     return `${hh}:${mm}`;
   };
 
+  // 디버깅: 시스템 메시지 확인
   if (isSystem) {
+    console.log("[ChatBubble] Rendering system message:", message);
     return (
       <div className="bubble bubble--system">
         <div className="bubble__system">{message?.content || ""}</div>
