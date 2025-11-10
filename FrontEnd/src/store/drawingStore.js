@@ -119,37 +119,80 @@ const useDrawingStore = create((set, get) => ({
    canRedo: () => get().historyStep < get().history.length - 1,
 
    // comment thread actions
-   addCommentThread: (x, y) => {
+   addCommentThread: (arg1, arg2) => {
       const { commentThreads } = get();
-      const newThread = {
-         id: `thread_${Date.now()}`,
-         x,
-         y,
-         comments: [],
-         createdAt: new Date().toISOString(),
-      };
+      // Overload: (x, y) or (threadObject)
+      let threadObj;
+      if (typeof arg1 === 'object' && arg1 !== null) {
+         // Full thread object path
+         const obj = arg1;
+         threadObj = {
+            id: obj.id || `thread_${Date.now()}`,
+            x: obj.x ?? 0,
+            y: obj.y ?? 0,
+            // keep any extra fields like layer_comment_id, creator_id, profile_image
+            ...obj,
+            comments: Array.isArray(obj.comments) ? obj.comments : [],
+            createdAt: obj.createdAt || new Date().toISOString(),
+         };
+      } else {
+         // Legacy path: (x, y)
+         const x = arg1;
+         const y = arg2;
+         threadObj = {
+            id: `thread_${Date.now()}`,
+            x,
+            y,
+            comments: [],
+            createdAt: new Date().toISOString(),
+         };
+      }
+
       set({
-         commentThreads: [...commentThreads, newThread],
-         activeThreadId: newThread.id,
+         commentThreads: [...commentThreads, threadObj],
+         activeThreadId: threadObj.id,
       });
-      return newThread.id;
+      return threadObj.id;
    },
 
-   addComment: (threadId, text, author = 'User') => {
+   addComment: (threadId, payload, author = 'User') => {
       const { commentThreads } = get();
+      const isObjectPayload = typeof payload === 'object' && payload !== null;
+      const newComment = (() => {
+         if (isObjectPayload) {
+            const obj = payload;
+            // Support both {content,timestamp} and legacy {text,createdAt}
+            const content = obj.content ?? obj.text ?? '';
+            const ts = obj.timestamp || obj.createdAt || new Date().toISOString();
+            return {
+               id: obj.id || `comment_${Date.now()}`,
+               text: content, // keep legacy key for existing UI paths
+               content,       // keep new key for new UI paths
+               author: obj.author ?? author ?? 'User',
+               createdAt: obj.createdAt || ts,
+               timestamp: ts,
+               // pass-through optional fields used by UI
+               profile_image: obj.profile_image,
+               creator_id: obj.creator_id,
+               thread_id: obj.thread_id,
+            };
+         }
+         // Legacy path: (threadId, text, author)
+         return {
+            id: `comment_${Date.now()}`,
+            text: String(payload ?? ''),
+            content: String(payload ?? ''),
+            author,
+            createdAt: new Date().toISOString(),
+            timestamp: new Date().toISOString(),
+         };
+      })();
+
       const updatedThreads = commentThreads.map(thread => {
          if (thread.id === threadId) {
             return {
                ...thread,
-               comments: [
-                  ...thread.comments,
-                  {
-                     id: `comment_${Date.now()}`,
-                     text,
-                     author,
-                     createdAt: new Date().toISOString(),
-                  },
-               ],
+               comments: [...(thread.comments || []), newComment],
             };
          }
          return thread;

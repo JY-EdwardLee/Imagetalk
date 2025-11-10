@@ -147,15 +147,15 @@ export default function KonvaTest() {
                      // 이미 같은 layer_comment_id를 가진 말풍선이 있는지 확인
                      const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
                      if (!existingThread) {
-                        // 대기 중(미매핑) 말풍선 찾기: 1) temp_ 우선, 2) 좌표 근접치로 보정
+                        // 대기 중(미매핑) 말풍선 찾기: 좌표 근접치 기반 (id 패턴 의존 제거)
                         const pendingList = commentThreads.filter(t => t.layer_comment_id == null);
-                        let tempThread = pendingList.find(t => t.id.startsWith('temp_')) || null;
-                        if (!tempThread && pendingList.length) {
+                        let tempThread = null;
+                        if (pendingList.length) {
                            const candidates = pendingList
-                              .map(t => ({ t, dx: Math.abs((t.x || 0) - (data.x || 0)), dy: Math.abs((t.y || 0) - (data.y || 0)) }))
-                              .filter(o => o.dx < 40 && o.dy < 40)
+                              .map(t => ({ t, dx: Math.abs((t.x ?? 0) - (data.x ?? 0)), dy: Math.abs((t.y ?? 0) - (data.y ?? 0)) }))
+                              .filter(o => (o.dx + o.dy) < 120) // 허용 거리 증가
                               .sort((a, b) => (a.dx + a.dy) - (b.dx + b.dy));
-                           tempThread = candidates[0]?.t || null;
+                           tempThread = candidates[0]?.t || pendingList[0] || null;
                         }
 
                         if (tempThread) {
@@ -1096,36 +1096,9 @@ export default function KonvaTest() {
                            y: thread.y,
                            content: text,
                         }).then(ack => {
-                           // ACK 기반 즉시 업데이트 (브로드캐스트 대기하지 않음)
-                           if (!ack) return;
-                           const realLcid = ack.layer_comment_id || ack.layerCommentId;
-                           const realTid = ack.thread_id || ack.threadId;
-                           if (!realLcid) return;
-                           const realThreadId = `comment_${realLcid}`;
-
-                           // 임시 스레드를 실제 스레드로 교체
-                           deleteCommentThread(tempThreadId);
-                           addCommentThread({
-                              id: realThreadId,
-                              x: thread.x,
-                              y: thread.y,
-                              comments: [
-                                 {
-                                    id: `thread_${realTid || Date.now()}`,
-                                    content: text,
-                                    author: me?.name || '나',
-                                    timestamp: ack.timestamp || new Date().toISOString(),
-                                    thread_id: realTid || null,
-                                    creator_id: ack.creator_id || myUserId,
-                                    profile_image: ack.profile_image || me?.profile_image,
-                                 },
-                              ],
-                              layer_comment_id: realLcid,
-                              creator_id: ack.creator_id || myUserId,
-                              profile_image: ack.profile_image || me?.profile_image,
-                           });
-                           setActiveThreadId(realThreadId);
-                           console.log('✅ ACK로 즉시 생성 반영:', { tempThreadId, realThreadId });
+                           // 생성 ACK는 레이스를 유발할 수 있으므로, 브로드캐스트(comment_create) 처리에 맡깁니다.
+                           // 필요 시 여기서도 비파괴적으로 메타만 기록할 수 있으나, 현재는 로그만 남깁니다.
+                           console.log('✅ 말풍선 생성 ACK 수신:', ack);
                         });
                         
                         // 3. 임시 말풍선을 active 상태로 설정
@@ -1184,9 +1157,12 @@ export default function KonvaTest() {
                            };
                            console.log('📤 전송할 threadData:', threadData);
                            sendCanvasCommentAdd(threadData).then(ack => {
-                              // ACK 수신 시 즉시 UI 반영
                               if (!ack) return;
                               const realTid = ack.thread_id || ack.threadId;
+                              // 중복 방지: 동일 thread_id 댓글이 이미 있으면 스킵
+                              const latest = commentThreads.find(t => t.id === thread.id);
+                              const exists = latest?.comments?.some?.(c => c.thread_id && realTid && c.thread_id === realTid);
+                              if (exists) return;
                               const newComment = {
                                  id: `thread_${realTid || Date.now()}`,
                                  content: content,
