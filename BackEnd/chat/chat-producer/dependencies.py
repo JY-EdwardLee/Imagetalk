@@ -79,15 +79,13 @@ def verify_token(token: str):
 
 
 async def get_current_user_id(
-    authorization: Optional[str] = Header(None),
     access_token: Optional[str] = Cookie(None)
 ) -> int:
     """
     JWT 토큰에서 user_id 추출
-    Authorization 헤더 또는 Cookie에서 토큰을 받을 수 있습니다.
+    Cookie에서만 토큰을 읽습니다.
     
     Args:
-        authorization: Authorization 헤더 (Bearer token)
         access_token: Cookie에서 자동으로 추출된 토큰
         
     Returns:
@@ -99,13 +97,8 @@ async def get_current_user_id(
     token = None
     token_source = None
     
-    # 1. Authorization 헤더에서 토큰 추출 (우선순위)
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization.split(" ")[1]
-        token_source = "Authorization Header"
-        logger.info("🔐 Authorization 헤더에서 토큰 추출")
-    # 2. Cookie에서 토큰 추출
-    elif access_token:
+    # Cookie에서 토큰 추출
+    if access_token:
         token = access_token
         token_source = "Cookie"
         logger.info("🍪 Cookie에서 토큰 추출")
@@ -114,7 +107,7 @@ async def get_current_user_id(
         logger.warning("⚠️ 토큰이 없습니다.")
         raise HTTPException(
             status_code=401,
-            detail="인증이 필요합니다. Authorization 헤더 또는 Cookie에 토큰을 포함해주세요."
+            detail="인증이 필요합니다. Cookie에 access_token을 포함해주세요."
         )
     
     logger.info(f"🔐 토큰 검증 시작 (출처: {token_source}, 토큰 길이: {len(token)})")
