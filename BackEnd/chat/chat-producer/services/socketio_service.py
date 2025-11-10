@@ -944,37 +944,42 @@ async def canvas_object_move(sid, data):
             logger.info(f"📍 캔버스 객체 이동 요청: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, new_x={new_x}, new_y={new_y}, user_id={user_id}, has_points={new_points is not None}")
             
             # 보안 검증: 레이어 소유자 확인 (본인 레이어의 객체만 이동 가능)
+            # ⚠️ 중요: 권한 체크 실패 시 반드시 return하여 이후 로직 실행 방지
+            layer_owner_id = None
             try:
                 from db.database import AsyncSessionLocal
                 from models.canvas import CanvasLayer
                 from sqlalchemy import select
                 
                 async with AsyncSessionLocal() as db:
-                    # 레이어 조회
+                    # canvas_id와 layer_id 모두 확인 (다른 캔버스의 레이어 사용 방지)
                     layer_query = select(CanvasLayer).where(
-                        CanvasLayer.canvas_layer_id == layer_id
+                        CanvasLayer.canvas_layer_id == int(layer_id),
+                        CanvasLayer.canvas_id == int(canvas_id)  # canvas_id도 함께 확인
                     )
                     layer_result = await db.execute(layer_query)
                     layer = layer_result.scalar_one_or_none()
                     
                     if not layer:
-                        logger.warning(f"⚠️ 레이어를 찾을 수 없음: layer_id={layer_id}")
+                        logger.warning(f"⚠️ 레이어를 찾을 수 없음: layer_id={layer_id}, canvas_id={canvas_id}, user_id={user_id}")
                         await sio.emit('error', {
-                            'message': '레이어를 찾을 수 없습니다.',
+                            'message': f'유효하지 않은 레이어 ID입니다. (layer_id={layer_id}, canvas_id={canvas_id})',
                             'timestamp': datetime.now().isoformat()
                         }, room=sid)
-                        return
+                        return  # 반드시 return하여 이후 로직 실행 방지
+                    
+                    layer_owner_id = layer.user_id
                     
                     # 본인 레이어인지 확인
                     if layer.user_id != user_id:
-                        logger.warning(f"⚠️ 권한 없음: 레이어 소유자={layer.user_id}, 요청자={user_id}")
+                        logger.warning(f"⚠️ 권한 없음: 레이어 소유자={layer.user_id}, 요청자={user_id}, layer_id={layer_id}, canvas_id={canvas_id}")
                         await sio.emit('error', {
                             'message': '본인이 그린 객체만 이동할 수 있습니다.',
                             'timestamp': datetime.now().isoformat()
                         }, room=sid)
-                        return
+                        return  # 반드시 return하여 이후 로직 실행 방지
                     
-                    logger.info(f"✅ 레이어 소유자 확인 완료: layer_id={layer_id}, owner={layer.user_id}, requester={user_id}")
+                    logger.info(f"✅ 레이어 소유자 확인 완료: layer_id={layer_id}, canvas_id={canvas_id}, owner={layer.user_id}, requester={user_id}")
                     
             except Exception as e:
                 logger.error(f"❌ 레이어 소유자 확인 실패: {e}")
@@ -984,7 +989,16 @@ async def canvas_object_move(sid, data):
                     'message': f'이동 권한 확인 실패: {str(e)}',
                     'timestamp': datetime.now().isoformat()
                 }, room=sid)
-                return
+                return  # 반드시 return하여 이후 로직 실행 방지
+            
+            # 추가 안전장치: 권한 체크가 실패했을 경우를 대비한 이중 체크
+            if layer_owner_id is None or layer_owner_id != user_id:
+                logger.error(f"❌ 권한 체크 실패 (이중 체크): layer_owner_id={layer_owner_id}, user_id={user_id}, layer_id={layer_id}, canvas_id={canvas_id}")
+                await sio.emit('error', {
+                    'message': '이동 권한이 없습니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return  # 반드시 return하여 이후 로직 실행 방지
             
             # 1. 즉시 브로드캐스트 (실시간성)
             broadcast_data = {
@@ -1691,6 +1705,155 @@ async def canvas_comment_thread_delete(sid, data):
             logger.error(traceback.format_exc())
             await sio.emit('error', {
                 'message': f'댓글 삭제 실패: {str(e)}',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+
+@sio.event
+async def canvas_comment_move(sid, data):
+    """말풍선 위치 이동 이벤트"""
+    room = data.get('room')
+    move_data = data.get('move_data', {})
+    
+    if room and move_data:
+        try:
+            # 사용자 정보 가져오기
+            user_info = socketio_service.connected_users.get(sid, {})
+            user_id = user_info.get('user_id')
+            
+            if not user_id:
+                logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}, 이동 요청 무시")
+                await sio.emit('error', {
+                    'message': '인증이 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 이동할 말풍선 정보 추출
+            canvas_id = move_data.get('canvas_id')
+            layer_id = move_data.get('layer_id')
+            layer_comment_id = move_data.get('layer_comment_id')
+            new_x = move_data.get('new_x')
+            new_y = move_data.get('new_y')
+            
+            if not all([canvas_id, layer_id, layer_comment_id, new_x is not None, new_y is not None]):
+                logger.warning(f"⚠️ 이동 정보 불완전: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}")
+                await sio.emit('error', {
+                    'message': '이동할 말풍선 정보가 불완전합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            logger.info(f"💬 말풍선 이동 요청: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}, user_id={user_id}")
+            
+            # 보안 검증: 말풍선 생성자 확인 (본인이 생성한 말풍선만 이동 가능)
+            # ⚠️ 중요: 권한 체크 실패 시 반드시 return하여 이후 로직 실행 방지
+            comment_creator_id = None
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayerComment
+                from sqlalchemy import select
+                
+                async with AsyncSessionLocal() as db:
+                    # canvas_id와 layer_id, layer_comment_id 모두 확인
+                    comment_query = select(CanvasLayerComment).where(
+                        CanvasLayerComment.layer_comment_id == int(layer_comment_id),
+                        CanvasLayerComment.canvas_layer_id == int(layer_id)
+                    )
+                    comment_result = await db.execute(comment_query)
+                    comment = comment_result.scalar_one_or_none()
+                    
+                    if not comment:
+                        logger.warning(f"⚠️ 말풍선을 찾을 수 없음: layer_comment_id={layer_comment_id}, layer_id={layer_id}, canvas_id={canvas_id}, user_id={user_id}")
+                        await sio.emit('error', {
+                            'message': f'유효하지 않은 말풍선 ID입니다. (layer_comment_id={layer_comment_id}, layer_id={layer_id})',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return  # 반드시 return하여 이후 로직 실행 방지
+                    
+                    comment_creator_id = comment.creator_id
+                    
+                    # 본인이 생성한 말풍선인지 확인
+                    if comment.creator_id != user_id:
+                        logger.warning(f"⚠️ 권한 없음: 말풍선 생성자={comment.creator_id}, 요청자={user_id}, layer_comment_id={layer_comment_id}, layer_id={layer_id}, canvas_id={canvas_id}")
+                        await sio.emit('error', {
+                            'message': '본인이 생성한 말풍선만 이동할 수 있습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return  # 반드시 return하여 이후 로직 실행 방지
+                    
+                    logger.info(f"✅ 말풍선 생성자 확인 완료: layer_comment_id={layer_comment_id}, canvas_id={canvas_id}, creator={comment.creator_id}, requester={user_id}")
+                    
+            except Exception as e:
+                logger.error(f"❌ 말풍선 생성자 확인 실패: {e}")
+                import traceback
+                logger.error(traceback.format_exc())
+                await sio.emit('error', {
+                    'message': f'이동 권한 확인 실패: {str(e)}',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return  # 반드시 return하여 이후 로직 실행 방지
+            
+            # 추가 안전장치: 권한 체크가 실패했을 경우를 대비한 이중 체크
+            if comment_creator_id is None or comment_creator_id != user_id:
+                logger.error(f"❌ 권한 체크 실패 (이중 체크): comment_creator_id={comment_creator_id}, user_id={user_id}, layer_comment_id={layer_comment_id}, layer_id={layer_id}, canvas_id={canvas_id}")
+                await sio.emit('error', {
+                    'message': '이동 권한이 없습니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return  # 반드시 return하여 이후 로직 실행 방지
+            
+            # 1. 즉시 브로드캐스트 (실시간성)
+            broadcast_data = {
+                'action': 'comment_move',
+                'canvas_id': canvas_id,
+                'layer_id': layer_id,
+                'layer_comment_id': layer_comment_id,
+                'new_x': new_x,
+                'new_y': new_y
+            }
+            
+            await socketio_service.send_canvas_update(room, broadcast_data, skip_sid=None)  # 모든 사용자에게 전송 (전송자 포함)
+            
+            # 2. Redis에서 위치 업데이트 (실패해도 계속 진행 - DB 업데이트가 중요)
+            from redis_service import get_redis_service
+            redis_service = get_redis_service()
+            redis_updated = await redis_service.update_canvas_comment_position(
+                canvas_id, layer_id, layer_comment_id, new_x, new_y
+            )
+            if not redis_updated:
+                logger.warning(f"⚠️ Redis에서 말풍선을 찾을 수 없음 (이미 삭제되었거나 아직 저장 안됨): canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+                # Redis 업데이트 실패는 무시하고 계속 진행 (MySQL 업데이트가 중요)
+            
+            # 3. Kafka로 전송 (MySQL 업데이트용 - chat-consumer가 처리)
+            from services.kafka_service import get_kafka_service
+            kafka_service = get_kafka_service()
+            
+            kafka_message = {
+                "layer_id": layer_id,
+                "user_id": user_id,
+                "project_id": int(room),
+                "layer_comment_id": layer_comment_id,
+                "new_x": new_x,
+                "new_y": new_y
+            }
+            
+            success = kafka_service.send_canvas_event(
+                event_type="canvas_comment_moved",
+                canvas_id=str(canvas_id),
+                data=kafka_message
+            )
+            
+            if success:
+                logger.info(f"✅ 말풍선 이동 완료: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}, user_id={user_id}")
+            else:
+                logger.warning(f"⚠️ 말풍선 이동 Kafka 전송 실패: canvas_id={canvas_id}, layer_comment_id={layer_comment_id}")
+            
+        except Exception as e:
+            logger.error(f"❌ 말풍선 이동 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('error', {
+                'message': f'말풍선 이동 실패: {str(e)}',
                 'timestamp': datetime.now().isoformat()
             }, room=sid)
 

@@ -219,12 +219,12 @@ class KafkaService:
             logger.info(f"📤 Kafka 전송 시도: topic={KAFKA_TOPIC_CANVAS}, event_type={event_type}, canvas_id={canvas_id}")
             logger.debug(f"📤 전송할 메시지: {message_data}")
             
-            # 1대1 구조이므로 파티션을 지정하지 않음 (라운드 로빈으로 분산)
-            # Consumer가 할당받은 파티션에서 메시지를 받을 수 있도록 함
-            # Consumer가 여러 파티션을 할당받으면 모든 파티션에서 메시지를 받을 수 있음
+            # canvas_id를 key로 사용하여 같은 캔버스의 모든 이벤트가 같은 파티션으로 가도록 함
+            # 이렇게 하면 순서 보장과 함께 Consumer가 해당 파티션을 할당받으면 메시지를 받을 수 있음
+            # key_serializer가 자동으로 인코딩하므로 문자열로 전달
             future = self.producer.send(
                 KAFKA_TOPIC_CANVAS,
-                key=None,  # key=None으로 라운드 로빈 분산
+                key=str(canvas_id),  # canvas_id를 key로 사용하여 파티션 결정 (key_serializer가 인코딩 처리)
                 value=message_data
             )
             
