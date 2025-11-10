@@ -33,7 +33,7 @@ const LandingPage = () => {
   };
 
   return (
-    <div style={{ display: "flex", height: isAuthenticated ? "calc(100vh - 49px)" : "100vh" }}>
+    <div style={{ display: "flex", height: "calc(100vh - 49px)" }}>
       {/* 로그인 시 사이드바 표시 */}
       {isAuthenticated && <SideNav />}
       

@@ -1,5 +1,6 @@
 // 세로 아이콘 네비게이션
 import { useNavigate, useLocation } from "react-router-dom";
+import { useChatStore } from "../store/chatStore";
 import ChatIcon from "../assets/chat.png";
 import FriendIcon from "../assets/friend.png";
 import CalendarIcon from "../assets/calendar.png";
@@ -8,6 +9,8 @@ import FileIcon from "../assets/file.png";
 const SideNav = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const toggleChatList = useChatStore((s) => s.toggleChatList);
+  const setChatListOpen = useChatStore((s) => s.setChatListOpen);
 
   const navItems = [
     { key: "chat", path: "/chatlist", icon: ChatIcon, label: "채널" },
@@ -38,7 +41,19 @@ const SideNav = () => {
         return (
           <button
             key={item.key}
-            onClick={() => navigate(item.path)}
+            onClick={() => {
+              if (item.key === "chat") {
+                // 채널 아이콘: 이미 /chatlist에 있으면 토글, 아니면 이동
+                if (location.pathname === "/chatlist" || location.pathname.startsWith("/chat")) {
+                  toggleChatList();
+                } else {
+                  navigate(item.path);
+                  setChatListOpen(true);
+                }
+              } else {
+                navigate(item.path);
+              }
+            }}
             title={item.label}
             aria-label={item.label}
             style={{
