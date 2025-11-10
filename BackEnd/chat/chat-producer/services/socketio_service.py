@@ -1759,8 +1759,18 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
             'user_id': user_id,
             'user_info': user_detail,
             'project_id': project_id,  # 채팅방 목록 업데이트용
-            'timestamp': datetime.now().isoformat()
+            'timestamp': datetime.now().isoformat(),
+            'isSchedule' : False # 채팅 내용이 일정 관련인지 체크
         }
+        
+        try:
+            is_schedule = await check_schedule_message(content)
+            enhanced_message_data['isSchedule'] = is_schedule
+        except Exception as e:
+            logger.error(f"❌ AI 모델 호출 실패: {e}")
+            pass
+        
+        
         
         # 1. 즉시 브로드캐스트 (실시간성)
         await socketio_service.send_message(room, enhanced_message_data, skip_sid=sid)
