@@ -227,7 +227,7 @@ export default function KonvaTest() {
                            });
                         }
                      }
-                     return;
+                     break;
                   }
                case 'comment_add_thread': {
                   if (data.layer_comment_id && data.thread_id && data.content) {
@@ -245,14 +245,14 @@ export default function KonvaTest() {
                         addComment(thread.id, newComment);
                      });
                   }
-                  return;
+                  break;
                }
                case 'comment_delete': {
                   if (data.layer_comment_id) {
                      const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
                      threads.forEach((thread) => deleteCommentThread(thread.id));
                   }
-                  return;
+                  break;
                }
                case 'comment_thread_delete': {
                   if (data.layer_comment_id && data.thread_id) {
@@ -262,14 +262,14 @@ export default function KonvaTest() {
                         if (comment) deleteComment(thread.id, comment.id);
                      });
                   }
-                  return;
+                  break;
                }
                case 'comment_move': {
                   if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
                      const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
                      threads.forEach((thread) => updateThreadPosition(thread.id, data.new_x, data.new_y));
                   }
-                  return;
+                  break;
                }
                default:
                   break;
