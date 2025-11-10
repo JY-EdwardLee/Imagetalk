@@ -10,7 +10,7 @@ const SideNav = () => {
   const location = useLocation();
 
   const navItems = [
-    { key: "chat", path: "/", icon: ChatIcon, label: "채널" },
+    { key: "chat", path: "/chatlist", icon: ChatIcon, label: "채널" },
     { key: "friend", path: "/friend", icon: FriendIcon, label: "친구" },
     { key: "daily", path: "/daily", icon: CalendarIcon, label: "캘린더" },
     { key: "storage", path: "/storage", icon: FileIcon, label: "보관함" },
@@ -32,7 +32,7 @@ const SideNav = () => {
       {navItems.map((item) => {
         const active =
           item.key === "chat"
-            ? location.pathname === "/" || location.pathname.startsWith("/chat")
+            ? location.pathname === "/chatlist" || location.pathname.startsWith("/chat")
             : location.pathname.startsWith(item.path);
 
         return (

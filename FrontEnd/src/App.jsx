@@ -6,6 +6,7 @@ import Navbar from "./components/Navbar";
 import StoragePage from "./pages/storage/StoragePage";
 import ChatImagePage from "./pages/chatroom/ChatImagePage";
 import Home from "./pages/home/Home.jsx";
+import LandingPage from "./pages/landing/LandingPage.jsx";
 import SocialCallback from "./pages/login/SocialCallback.jsx";
 import SetupEmail from "./pages/login/SetupEmail.jsx";
 import KonvaTest from "./pages/canvas/KonvaTest.jsx";
@@ -70,8 +71,8 @@ function AppContent() {
     return children;
   };
 
-  const HomeWithLoginOpen = () => {
-    return <Home />;
+  const LandingWithLoginOpen = () => {
+    return <LandingPage />;
   };
 
   return (
@@ -85,6 +86,15 @@ function AppContent() {
         }}
       />
       <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route
+          path="/chatlist"
+          element={
+            <RequireAuth>
+              <Home />
+            </RequireAuth>
+          }
+        />
         <Route
           path="/chat/:projectId"
           element={
@@ -141,7 +151,7 @@ function AppContent() {
             </RequireAuth>
           }
         />
-        <Route path="/login" element={<HomeWithLoginOpen />} />
+        <Route path="/login" element={<LandingWithLoginOpen />} />
         <Route path="/:provider/redirect" element={<SocialCallback />} />
         <Route path="/setup-email" element={<SetupEmail />} />
         <Route path="/konva-test" element={<KonvaTest />} />
@@ -161,7 +171,6 @@ function AppContent() {
             </RequireAuth>
           }
         />
-        <Route path="/" element={<Home />} />
         <Route
           path="*"
           element={
