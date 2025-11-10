@@ -36,25 +36,32 @@ export default function Home() {
     if (!q) return true;
     const term = q.trim().toLowerCase();
     if (!term) return true;
-    
+
     // 채팅방 제목 검색
-    if (String(room.name || "").toLowerCase().includes(term)) return true;
-    
+    if (
+      String(room.name || "")
+        .toLowerCase()
+        .includes(term)
+    )
+      return true;
+
     // 참여자 검색 - 더 강력한 검색 로직
     const parts = Array.isArray(room.participants) ? room.participants : [];
-    
+
     // 디버깅을 위한 로그 (실제 운영에서는 제거 가능)
-    console.log(`Searching for "${term}" in room "${room.name}" with ${parts.length} participants`);
-    
+    console.log(
+      `Searching for "${term}" in room "${room.name}" with ${parts.length} participants`,
+    );
+
     for (const p of parts) {
       // 닉네임, 이름, 이메일 등 다양한 필드에서 검색
       const searchFields = [
-        p?.nickname || '',
-        p?.name || '',
-        p?.email || '',
-        String(p?.user_id || '') // 사용자 ID로도 검색 가능
+        p?.nickname || "",
+        p?.name || "",
+        p?.email || "",
+        String(p?.user_id || ""), // 사용자 ID로도 검색 가능
       ];
-      
+
       for (const field of searchFields) {
         if (field && field.toLowerCase().includes(term)) {
           console.log(`Found match: ${field} in room ${room.name}`);
@@ -62,23 +69,24 @@ export default function Home() {
         }
       }
     }
-    
+
     return false;
   };
 
-  const sortByLast = (arr) => [...arr].sort((a, b) => {
-    const aTs = a?.lastTs || 0;
-    const bTs = b?.lastTs || 0;
-    
-    // 둘 다 대화 내용이 없으면 원래 순서 유지
-    if (aTs === 0 && bTs === 0) return 0;
-    // a만 대화 내용이 없으면 a를 뒤로
-    if (aTs === 0) return 1;
-    // b만 대화 내용이 없으면 b를 뒤로
-    if (bTs === 0) return -1;
-    // 둘 다 대화 내용이 있으면 최신 순으로 정렬
-    return bTs - aTs;
-  });
+  const sortByLast = (arr) =>
+    [...arr].sort((a, b) => {
+      const aTs = a?.lastTs || 0;
+      const bTs = b?.lastTs || 0;
+
+      // 둘 다 대화 내용이 없으면 원래 순서 유지
+      if (aTs === 0 && bTs === 0) return 0;
+      // a만 대화 내용이 없으면 a를 뒤로
+      if (aTs === 0) return 1;
+      // b만 대화 내용이 없으면 b를 뒤로
+      if (bTs === 0) return -1;
+      // 둘 다 대화 내용이 있으면 최신 순으로 정렬
+      return bTs - aTs;
+    });
   const projects = sortByLast(chats.filter((c) => !c.is_private && match(c)));
   const dms = sortByLast(chats.filter((c) => c.is_private && match(c)));
 
@@ -99,25 +107,32 @@ export default function Home() {
             hydrateProjects(res);
           }
         } catch (error) {
-          console.error('채팅방 목록을 불러오는데 실패했습니다:', error);
+          console.error("채팅방 목록을 불러오는데 실패했습니다:", error);
         }
       };
       fetchChats();
     }
   }, [isAuthenticated, meId, hydrateProjects]);
 
-  const handleCreateProject = useCallback(async (payload) => {
-    try {
-      const { name, description, participant_emails } = payload || {};
-      const result = await createProject(meId, { name, description, participant_emails });
-      // 백엔드에서 반환한 project_id로 채팅방 목록 새로고침
-      await hydrateProjects();
-      return result; // ProjectCreateModal에서 navigate에 사용
-    } catch (e) {
-      console.error("프로젝트 생성 실패", e);
-      throw e;
-    }
-  }, [meId, hydrateProjects]);
+  const handleCreateProject = useCallback(
+    async (payload) => {
+      try {
+        const { name, description, participant_emails } = payload || {};
+        const result = await createProject(meId, {
+          name,
+          description,
+          participant_emails,
+        });
+        // 백엔드에서 반환한 project_id로 채팅방 목록 새로고침
+        await hydrateProjects();
+        return result; // ProjectCreateModal에서 navigate에 사용
+      } catch (e) {
+        console.error("프로젝트 생성 실패", e);
+        throw e;
+      }
+    },
+    [meId, hydrateProjects],
+  );
 
   useEffect(() => {
     if (projectId) setOpen(true);
@@ -135,10 +150,13 @@ export default function Home() {
             <span style={{ color: "#4E7AFE" }}>어디서든 피드백</span>
             <span>을 시작해보세요.</span>
           </div>
-          <p className="landing-desc">이미지톡은 다국어 번역과 이미지 협업을 지원하는 메신저입니다.</p>
+          <p className="landing-desc">
+            이미지톡은 다국어 번역과 이미지 협업을 지원하는 메신저입니다.
+          </p>
           <div className="landing-actions">
-            <button onClick={() => navigate('/login')} className="btn-primary">로그인</button>
-            <button onClick={() => navigate('/setup-email')} className="btn-secondary">회원가입</button>
+            <button onClick={() => navigate("/login")} className="btn-primary">
+              로그인
+            </button>
           </div>
         </section>
       </div>
@@ -173,7 +191,17 @@ export default function Home() {
           ≡
         </button>
         {open && (
-          <div style={{ color: "#111", fontSize: 12, display: "flex", flexDirection: "column", gap: 6, flex: 1, minHeight: 0 }}>
+          <div
+            style={{
+              color: "#111",
+              fontSize: 12,
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+              flex: 1,
+              minHeight: 0,
+            }}
+          >
             <div style={{ position: "relative", margin: "4px 8px 12px" }}>
               <input
                 value={q}
@@ -189,15 +217,43 @@ export default function Home() {
                 }}
               />
             </div>
-            <div className="nice-scroll" style={{ overflowY: "auto", paddingRight: 2, flex: 1, paddingBottom: SIDE_NAVBAR_HEIGHT }}>
-              {(!isAuthenticated) ? (
+            <div
+              className="nice-scroll"
+              style={{
+                overflowY: "auto",
+                paddingRight: 2,
+                flex: 1,
+                paddingBottom: SIDE_NAVBAR_HEIGHT,
+              }}
+            >
+              {!isAuthenticated ? (
                 <>
-                  <div style={{ fontWeight: 800, fontSize: 14, margin: "10px 8px 6px" }}>
-                    채팅 <span style={{ color: "#6b7280", fontWeight: 600 }}>0</span>
+                  <div
+                    style={{
+                      fontWeight: 800,
+                      fontSize: 14,
+                      margin: "10px 8px 6px",
+                    }}
+                  >
+                    채팅{" "}
+                    <span style={{ color: "#6b7280", fontWeight: 600 }}>0</span>
                   </div>
-                  <div style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}>
-                    채팅을 시작하려면{' '}
-                    <button onClick={() => navigate('/login')} style={{ border: 0, background: 'transparent', color: '#4E7AFE', cursor: 'pointer', padding: 0 }}>로그인</button>
+                  <div
+                    style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}
+                  >
+                    채팅을 시작하려면{" "}
+                    <button
+                      onClick={() => navigate("/login")}
+                      style={{
+                        border: 0,
+                        background: "transparent",
+                        color: "#4E7AFE",
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      로그인
+                    </button>
                     하세요
                   </div>
                 </>
@@ -226,37 +282,64 @@ export default function Home() {
                   cursor: "pointer",
                 }}
               >
-                <img src={AddChatIcon} alt="add chat" style={{ width: 24, height: 24 }} />
+                <img
+                  src={AddChatIcon}
+                  alt="add chat"
+                  style={{ width: 24, height: 24 }}
+                />
               </button>
             )}
             {/* Sidebar bottom navbar */}
-            <div style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: SIDE_NAVBAR_HEIGHT,
-              borderTop: "1px solid #e5e7eb",
-              background: "#fff",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-around",
-              padding: "0 8px",
-              zIndex: 2,
-            }}>
+            <div
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: SIDE_NAVBAR_HEIGHT,
+                borderTop: "1px solid #e5e7eb",
+                background: "#fff",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-around",
+                padding: "0 8px",
+                zIndex: 2,
+              }}
+            >
               {[
                 { key: "chat", path: "/", icon: ChatIcon, label: "채팅" },
-                { key: "friend", path: "/friend", icon: FriendIcon, label: "친구" },
-                { key: "daily", path: "/daily", icon: CalendarIcon, label: "일정" },
-                { key: "storage", path: "/storage", icon: FileIcon, label: "서랍" },
+                {
+                  key: "friend",
+                  path: "/friend",
+                  icon: FriendIcon,
+                  label: "친구",
+                },
+                {
+                  key: "daily",
+                  path: "/daily",
+                  icon: CalendarIcon,
+                  label: "일정",
+                },
+                {
+                  key: "storage",
+                  path: "/storage",
+                  icon: FileIcon,
+                  label: "서랍",
+                },
               ].map((it) => {
-                const active = it.key === 'chat'
-                  ? (location.pathname === '/' || location.pathname.startsWith('/chat'))
-                  : location.pathname.startsWith(it.path);
+                const active =
+                  it.key === "chat"
+                    ? location.pathname === "/" ||
+                      location.pathname.startsWith("/chat")
+                    : location.pathname.startsWith(it.path);
                 return (
                   <button
                     key={it.key}
-                    onClick={() => it.key === 'chat' ? navigate('/', { state: { openSidebar: true } }) : navigate(it.path)}
+                    onClick={() =>
+                      it.key === "chat"
+                        ? navigate("/", { state: { openSidebar: true } })
+                        : navigate(it.path)
+                    }
                     title={it.label}
                     aria-label={it.label}
                     style={{
@@ -270,11 +353,21 @@ export default function Home() {
                       padding: 6,
                       borderRadius: 10,
                       color: active ? "#4E7AFE" : "#6b7280",
-                      outline: active ? "2px solid rgba(78,122,254,0.12)" : "none",
+                      outline: active
+                        ? "2px solid rgba(78,122,254,0.12)"
+                        : "none",
                       backgroundColor: active ? "#eef2ff" : "transparent",
                     }}
                   >
-                    <img src={it.icon} alt="" style={{ width: 20, height: 20, opacity: active ? 1 : 0.9 }} />
+                    <img
+                      src={it.icon}
+                      alt=""
+                      style={{
+                        width: 20,
+                        height: 20,
+                        opacity: active ? 1 : 0.9,
+                      }}
+                    />
                   </button>
                 );
               })}
@@ -292,8 +385,15 @@ export default function Home() {
           if (path.startsWith("/storage")) return <StoragePage />;
           return (
             <>
-              <section style={{ maxWidth: 920, margin: "64px auto", padding: "0 24px", position: "relative", zIndex: 1 }}>
-              </section>
+              <section
+                style={{
+                  maxWidth: 920,
+                  margin: "64px auto",
+                  padding: "0 24px",
+                  position: "relative",
+                  zIndex: 1,
+                }}
+              ></section>
               <img
                 src={Intro}
                 alt=""

@@ -72,7 +72,9 @@
 .react-calendar__month-view__days__day:nth-child(7n) {
   border-right: 1px solid #edeff3;
 }
-.react-calendar__month-view__weeks > .react-calendar__month-view__week:last-child .react-calendar__tile {
+.react-calendar__month-view__weeks
+  > .react-calendar__month-view__week:last-child
+  .react-calendar__tile {
   border-bottom: 1px solid #edeff3;
 }
 .react-calendar__tile {
@@ -102,7 +104,6 @@
 .react-calendar__month-view__days__day--neighboringMonth {
   color: #a5acb8;
 }
-
 
 /* 기간 하이라이트 - 날짜 숫자 아래 얇은 형광펜 바 */
 .cal-range::after {

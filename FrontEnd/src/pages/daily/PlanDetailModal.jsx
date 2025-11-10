@@ -69,7 +69,11 @@ const PlanDetailModal = ({
 
         <div className="plan-create__group">
           <div className="plan-create__label">메모</div>
-          <PlanTextField value={description || ""} onChange={() => {}} rows={4} />
+          <PlanTextField
+            value={description || ""}
+            onChange={() => {}}
+            rows={4}
+          />
         </div>
 
         <div className="plan-detail__actions">
