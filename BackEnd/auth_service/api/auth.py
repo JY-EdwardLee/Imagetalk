@@ -2,9 +2,10 @@
 인증 API 엔드포인트
 """
 
-from fastapi import APIRouter, Depends, Response, Request, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, Response, Request, HTTPException, UploadFile, File, Header
 from sqlalchemy.orm import Session
 from database import get_db, UserTokenRepository, UserRepository, User
+
 from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, NaverCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse, UpdateUserRequest, VerifyTokenRequest, VerifyTokenResponse
 from service import AuthService
 from service.google_oauth_service import GoogleOAuthService
@@ -15,6 +16,8 @@ from security import create_access_token, create_refresh_token, get_refresh_toke
 from dependencies import get_current_user
 from uuid import uuid4
 from pathlib import Path
+
+from urllib.parse import urlparse
 import os
 # 두 가지 실행 환경을 모두 지원하는 조건부 import
 try:
@@ -382,8 +385,24 @@ async def refresh_token(
 
 @router.get("/verify")
 async def verify_access_token(
-    current_user: User = Depends(get_current_user)
+        response: Response,
+        current_user: User = Depends(get_current_user),
+        x_original_uri: str = Header(...),
 ):
+    user_id = current_user.user_id
+
+    parsed = urlparse(x_original_uri)
+    path_parts = parsed.path.strip("/").split("/")
+
+    if path_parts[:3] == ["api", "query", "users"]:
+        uri_user_id = path_parts[3]
+        if uri_user_id != user_id:
+            raise HTTPException(status_code=403, detail="Access Denied For This User")
+
+    response.status_code = 204
+    response.headers["User-Id"] = user_id
+    return
+
     """
     Access Token 검증 (Cookie/Header 자동)
     
