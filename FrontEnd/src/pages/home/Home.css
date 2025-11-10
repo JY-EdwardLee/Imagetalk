@@ -1,0 +1,8 @@
+.landing-root{position:relative;height:calc(100vh - 49px);background:linear-gradient(180deg,#f7f8ff 0%, #ffffff 60%)}
+.landing-illustration{position:absolute;top:50%;left:60%;transform:translate(-50%,-50%);width:min(820px,82vw);max-height:72vh;opacity:1;pointer-events:none;user-select:none;z-index:0}
+.landing-section{position:absolute;left:8%;top:50%;transform:translateY(-50%);max-width:520px;padding:16px}
+.landing-title{line-height:1.25;font-weight:800;color:#111;margin-bottom:18px;font-size:clamp(18px,3.4vw,28px)}
+.landing-desc{color:#6b7280;font-size:13px;margin-bottom:20px}
+.landing-actions{display:flex;gap:10px}
+.btn-primary{height:40px;padding:0 18px;border-radius:8px;border:1px solid #4E7AFE;background:#4E7AFE;color:#fff;font-weight:700;cursor:pointer}
+.btn-secondary{height:40px;padding:0 18px;border-radius:8px;border:1px solid #c7d2fe;background:#fff;color:#4E7AFE;font-weight:700;cursor:pointer}
