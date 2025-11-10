@@ -222,6 +222,35 @@ export default function CommentPanel({
                   <div
                     style={{ display: "flex", gap: 8, alignItems: "center" }}
                   >
+                    {/* 프로필 이미지 */}
+                    {comment.profile_image ? (
+                      <img
+                        src={comment.profile_image}
+                        alt={comment.author}
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: "50%",
+                          objectFit: "cover",
+                        }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: 24,
+                          height: 24,
+                          borderRadius: "50%",
+                          backgroundColor: "#e5e7eb",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          fontSize: 10,
+                          color: "#6b7280",
+                        }}
+                      >
+                        {comment.author?.charAt(0)?.toUpperCase() || "U"}
+                      </div>
+                    )}
                     <span
                       style={{
                         fontSize: 12,
