@@ -17,49 +17,55 @@ const ProjectImage = ({
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
 
-  const resolveUserById = useCallback((uid) => {
-    if (uid == null) return null;
-    return profiles?.[uid] || friends?.find?.((f) => f.user_id === uid) || null;
-  }, [profiles, friends]);
+  const resolveUserById = useCallback(
+    (uid) => {
+      if (uid == null) return null;
+      return (
+        profiles?.[uid] || friends?.find?.((f) => f.user_id === uid) || null
+      );
+    },
+    [profiles, friends],
+  );
 
-  const resolveUserByName = useCallback((n) => {
-    if (!n) return null;
-    const byFriend = friends?.find?.(
-      (f) => f.nickname === n || f.name === n,
-    );
-    if (byFriend) return byFriend;
-    // search profiles map
-    if (profiles) {
-      for (const uid of Object.keys(profiles)) {
-        const p = profiles[uid];
-        if (p?.nickname === n || p?.name === n) return p;
+  const resolveUserByName = useCallback(
+    (n) => {
+      if (!n) return null;
+      const byFriend = friends?.find?.((f) => f.nickname === n || f.name === n);
+      if (byFriend) return byFriend;
+      // search profiles map
+      if (profiles) {
+        for (const uid of Object.keys(profiles)) {
+          const p = profiles[uid];
+          if (p?.nickname === n || p?.name === n) return p;
+        }
       }
-    }
-    return null;
-  }, [friends, profiles]);
+      return null;
+    },
+    [friends, profiles],
+  );
 
   const dmUser = useMemo(() => {
     if (type !== "dm") return null;
     const myId = myUserId ?? me?.user_id;
-    
+
     // profile_images가 있으면 첫 번째 이미지 사용 (DM은 2명이므로 상대방 이미지)
     if (Array.isArray(profile_images) && profile_images.length > 0) {
       // 내 프로필 이미지와 다른 이미지를 상대방으로 사용
       const myProfileImage = me?.profile_image;
-      const otherImage = profile_images.find(img => img !== myProfileImage) || profile_images[0];
+      const otherImage =
+        profile_images.find((img) => img !== myProfileImage) ||
+        profile_images[0];
       return {
         user_id: 1, // 임시 ID
-        nickname: name || '상대방',
-        name: name || '상대방',
+        nickname: name || "상대방",
+        name: name || "상대방",
         profile_image: otherImage,
       };
     }
-    
+
     // profile_images가 없으면 기존 participants 로직 사용
     if (Array.isArray(participants) && participants.length > 0) {
-      const other = participants.find(
-        (p) => (p.user_id ?? p.id) !== myId,
-      );
+      const other = participants.find((p) => (p.user_id ?? p.id) !== myId);
       if (other) {
         return (
           resolveUserById(other.user_id ?? other.id) || {
@@ -73,12 +79,22 @@ const ProjectImage = ({
     // Fallback: try resolve by chat name
     const u = resolveUserByName(name);
     return u || null;
-  }, [type, name, participants, profile_images, myUserId, me?.user_id, me?.profile_image, resolveUserById, resolveUserByName]);
+  }, [
+    type,
+    name,
+    participants,
+    profile_images,
+    myUserId,
+    me?.user_id,
+    me?.profile_image,
+    resolveUserById,
+    resolveUserByName,
+  ]);
 
   const projectUsers = useMemo(() => {
     const myId = Number(myUserId ?? me?.user_id);
     if (type === "dm") return [];
-    
+
     // profile_images가 있으면 우선적으로 사용
     if (Array.isArray(profile_images) && profile_images.length > 0) {
       return profile_images.slice(0, 4).map((imageUrl, index) => ({
@@ -88,7 +104,7 @@ const ProjectImage = ({
         profile_image: imageUrl,
       }));
     }
-    
+
     // profile_images가 없으면 기존 participants 로직 사용
     const invited = Array.isArray(participants) ? participants : [];
     const resolved = invited
@@ -117,9 +133,23 @@ const ProjectImage = ({
   };
 
   return (
-    <div className="project-image" style={{ width: size, height: size, position: "relative" }}>
+    <div
+      className="project-image"
+      style={{ width: size, height: size, position: "relative" }}
+    >
       {type === "dm" ? (
-        <div style={{ width: "100%", height: "100%", borderRadius: Math.max(12, Math.round(size * 0.22)), overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", background: "#f6f6f6" }}>
+        <div
+          style={{
+            width: "100%",
+            height: "100%",
+            borderRadius: Math.max(12, Math.round(size * 0.22)),
+            overflow: "hidden",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "#f6f6f6",
+          }}
+        >
           <ProfileImage
             name={dmUser?.nickname || dmUser?.name || name}
             src={dmUser?.profile_image || ""}
@@ -129,23 +159,44 @@ const ProjectImage = ({
       ) : (
         (() => {
           const count = projectUsers.length;
-          const wrapStyle = { width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", position: "relative" };
+          const wrapStyle = {
+            width: "100%",
+            height: "100%",
+            borderRadius: 8,
+            overflow: "hidden",
+            position: "relative",
+          };
           const renderAvatar = (u, key, stylePx) => {
             const displayName = u?.nickname || u?.name || name;
             const sz = stylePx.size;
             const pos = stylePx.pos;
             return (
-              <div key={key} style={{ position: "absolute", left: pos.left, right: pos.right, top: pos.top, bottom: pos.bottom }}>
-                <div style={{
-                  width: sz,
-                  height: sz,
-                  borderRadius: Math.max(10, Math.round(sz * 0.22)),
-                  overflow: "hidden",
-                  border: "2px solid #fff",
-                  boxSizing: "border-box",
-                  background: "#f2f2f2",
-                }}>
-                  <ProfileImage name={displayName} src={u?.profile_image || ""} size={sz} />
+              <div
+                key={key}
+                style={{
+                  position: "absolute",
+                  left: pos.left,
+                  right: pos.right,
+                  top: pos.top,
+                  bottom: pos.bottom,
+                }}
+              >
+                <div
+                  style={{
+                    width: sz,
+                    height: sz,
+                    borderRadius: Math.max(10, Math.round(sz * 0.22)),
+                    overflow: "hidden",
+                    border: "2px solid #fff",
+                    boxSizing: "border-box",
+                    background: "#f2f2f2",
+                  }}
+                >
+                  <ProfileImage
+                    name={displayName}
+                    src={u?.profile_image || ""}
+                    size={sz}
+                  />
                 </div>
               </div>
             );
@@ -156,7 +207,10 @@ const ProjectImage = ({
             return (
               <div style={wrapStyle}>
                 {projectUsers[0]
-                  ? renderAvatar(projectUsers[0], 0, { size: size, pos: { left: 0, top: 0 } })
+                  ? renderAvatar(projectUsers[0], 0, {
+                      size: size,
+                      pos: { left: 0, top: 0 },
+                    })
                   : null}
               </div>
             );
@@ -168,8 +222,14 @@ const ProjectImage = ({
             const px = Math.round(size * sz);
             return (
               <div style={wrapStyle}>
-                {renderAvatar(projectUsers[0], 0, { size: px, pos: { left: 0, top: 0 } })}
-                {renderAvatar(projectUsers[1], 1, { size: px, pos: { right: 0, bottom: 0 } })}
+                {renderAvatar(projectUsers[0], 0, {
+                  size: px,
+                  pos: { left: 0, top: 0 },
+                })}
+                {renderAvatar(projectUsers[1], 1, {
+                  size: px,
+                  pos: { right: 0, bottom: 0 },
+                })}
               </div>
             );
           }
@@ -179,42 +239,80 @@ const ProjectImage = ({
             const px = Math.round(size * sz);
             return (
               <div style={wrapStyle}>
-                <div style={{ position: "absolute", left: "50%", transform: "translateX(-50%)", top: 0 }}>
-                  <div style={{
-                    width: px,
-                    height: px,
-                    borderRadius: Math.max(10, Math.round(px * 0.22)),
-                    overflow: "hidden",
-                    border: "2px solid #fff",
-                    boxSizing: "border-box",
-                    background: "#f2f2f2",
-                  }}>
-                    <ProfileImage name={projectUsers[0]?.nickname || projectUsers[0]?.name || name} src={projectUsers[0]?.profile_image || ""} size={px} />
+                <div
+                  style={{
+                    position: "absolute",
+                    left: "50%",
+                    transform: "translateX(-50%)",
+                    top: 0,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: px,
+                      height: px,
+                      borderRadius: Math.max(10, Math.round(px * 0.22)),
+                      overflow: "hidden",
+                      border: "2px solid #fff",
+                      boxSizing: "border-box",
+                      background: "#f2f2f2",
+                    }}
+                  >
+                    <ProfileImage
+                      name={
+                        projectUsers[0]?.nickname ||
+                        projectUsers[0]?.name ||
+                        name
+                      }
+                      src={projectUsers[0]?.profile_image || ""}
+                      size={px}
+                    />
                   </div>
                 </div>
-                {renderAvatar(projectUsers[1], 1, { size: px, pos: { left: 0, bottom: 0 } })}
-                {renderAvatar(projectUsers[2], 2, { size: px, pos: { right: 0, bottom: 0 } })}
+                {renderAvatar(projectUsers[1], 1, {
+                  size: px,
+                  pos: { left: 0, bottom: 0 },
+                })}
+                {renderAvatar(projectUsers[2], 2, {
+                  size: px,
+                  pos: { right: 0, bottom: 0 },
+                })}
               </div>
             );
           }
           // 4 or more: 2x2 grid of first 4
           return (
-            <div style={{ width: "100%", height: "100%", display: "flex", flexWrap: "wrap", borderRadius: 8, overflow: "hidden" }}>
+            <div
+              style={{
+                width: "100%",
+                height: "100%",
+                display: "flex",
+                flexWrap: "wrap",
+                borderRadius: 8,
+                overflow: "hidden",
+              }}
+            >
               {[0, 1, 2, 3].map((idx) => {
                 const u = projectUsers[idx];
                 const displayName = u?.nickname || u?.name;
                 return (
                   <div key={idx} style={cellStyle}>
-                    <div style={{
-                      width: "90%",
-                      height: "90%",
-                      borderRadius: 12,
-                      overflow: "hidden",
-                      border: "2px solid #fff",
-                      boxSizing: "border-box",
-                      background: "#f2f2f2",
-                    }}>
-                      <ProfileImage name={displayName || name} src={u?.profile_image || ""} size={Math.floor(size / 2)} />
+                    <div
+                      style={{
+                        width: "90%",
+                        height: "90%",
+                        borderRadius: 12,
+                        overflow: "hidden",
+                        border: "2px solid #fff",
+                        boxSizing: "border-box",
+                        background: "#f2f2f2",
+                      }}
+                    >
+                      <ProfileImage
+                        name={displayName || name}
+                        src={u?.profile_image || ""}
+                        size={Math.floor(size / 2)}
+                      />
                     </div>
                   </div>
                 );

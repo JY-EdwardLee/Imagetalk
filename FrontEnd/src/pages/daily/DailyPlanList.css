@@ -19,14 +19,17 @@
   color: #374151;
   font-weight: 500;
   font-size: 12px;
-  box-shadow: 0 1px rgba(0,0,0,0.05);
+  box-shadow: 0 1px rgba(0, 0, 0, 0.05);
   cursor: pointer;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .daily-list__add:hover {
   background: linear-gradient(180deg, #ffffff, #f4f7ff);
-  box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
   border-color: #dbe1f5;
 }
 

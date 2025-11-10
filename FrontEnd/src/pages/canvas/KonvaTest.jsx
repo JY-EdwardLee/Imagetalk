@@ -1,10 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva';
-import penCursor from '../../assets/free-icon-pen-1250615.png';
-import eraserCursor from '../../assets/free-icon-eraser-9294627.png';
-import circleCursor from '../../assets/free-icon-circle-274355.png';
-import rectCursor from '../../assets/free-icon-squares-14254310.png';
 import DrawingToolbar from './DrawingToolbar.jsx';
 import CommentPanel from './CommentPanel.jsx';
 import InlineCommentInput from './InlineCommentInput.jsx';
@@ -19,6 +15,7 @@ import { normalizeRect } from '../../utils/canvasUtils';
 
 export default function KonvaTest() {
    const { canvasId } = useParams();
+   const navigate = useNavigate();
    const { me } = useUserStore();
    const myUserId = me?.user_id || 1;
    const { containerRef, width, height } = useContainerSize();
@@ -29,6 +26,16 @@ export default function KonvaTest() {
    // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
    const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : null;
    const image = useHTMLImage(imageUrl);
+
+   // High-contrast SVG cursor data URIs for visibility on dark/light backgrounds
+   const penCursorSvg =
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><path d='M2 22 L10 20 L22 8 L16 2 L4 14 L2 22 Z' fill='white' stroke='black' stroke-width='1.5' stroke-linejoin='round'/><circle cx='3' cy='21' r='1.2' fill='black'/></svg>";
+   const eraserCursorSvg =
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><path d='M4 16 L10 22 L20 12 L14 6 Z' fill='white' stroke='black' stroke-width='1.5' stroke-linejoin='round'/></svg>";
+   const rectCursorSvg =
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><rect x='3' y='3' width='18' height='18' fill='white' fill-opacity='0.6' stroke='black' stroke-width='1.5'/></svg>";
+   const circleCursorSvg =
+      "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><circle cx='12' cy='12' r='8' fill='white' fill-opacity='0.6' stroke='black' stroke-width='1.5'/></svg>";
 
    const stageRef = useRef(null);
    const transformerRef = useRef(null);
@@ -143,57 +150,75 @@ export default function KonvaTest() {
                   console.log('💬 말풍선 생성 데이터 수신:', data);
                   if (data.layer_comment_id && data.content) {
                      const realThreadId = `comment_${data.layer_comment_id}`;
-                     
+
                      // 이미 같은 layer_comment_id를 가진 말풍선이 있는지 확인
                      const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
                      if (!existingThread) {
-                        // 임시 말풍선 찾기 (현재 active 상태인 임시 말풍선)
-                        const tempThread = commentThreads.find(t => t.id.startsWith('temp_') && t.layer_comment_id === null);
-                        
+                        // 대기 중(미매핑) 말풍선 찾기: 좌표 근접치 기반 (id 패턴 의존 제거)
+                        const pendingList = commentThreads.filter(t => t.layer_comment_id == null);
+                        let tempThread = null;
+                        if (pendingList.length) {
+                           const candidates = pendingList
+                              .map(t => ({
+                                 t,
+                                 dx: Math.abs((t.x ?? 0) - (data.x ?? 0)),
+                                 dy: Math.abs((t.y ?? 0) - (data.y ?? 0)),
+                              }))
+                              .filter(o => o.dx + o.dy < 120) // 허용 거리 증가
+                              .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
+                           tempThread = candidates[0]?.t || pendingList[0] || null;
+                        }
+
                         if (tempThread) {
-                           // 임시 말풍선을 실제 말풍선으로 업데이트
+                           // 기존 말풍선을 in-place 업데이트(동일 id 유지)
                            const updatedThread = {
                               ...tempThread,
-                              id: realThreadId,
                               layer_comment_id: data.layer_comment_id,
-                              comments: [{
-                                 id: `thread_${data.thread_id}`,
-                                 content: data.content,
-                                 author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
-                                 timestamp: data.timestamp || new Date().toISOString(),
-                                 thread_id: data.thread_id,
-                                 creator_id: data.creator_id,
-                                 profile_image: data.profile_image,
-                              }],
+                              comments: [
+                                 {
+                                    id: `thread_${data.thread_id}`,
+                                    content: data.content,
+                                    author: data.creator_id === myUserId ? me?.name || '나' : '상대방',
+                                    timestamp: data.timestamp || new Date().toISOString(),
+                                    thread_id: data.thread_id,
+                                    creator_id: data.creator_id,
+                                    profile_image: data.profile_image,
+                                 },
+                              ],
                               creator_id: data.creator_id,
                               profile_image: data.profile_image,
                            };
-                           
-                           // 임시 말풍선 삭제하고 실제 말풍선 추가
+
+                           // 삭제 후 동일 id로 재추가하여 갱신 (comments 포함)
                            deleteCommentThread(tempThread.id);
                            addCommentThread(updatedThread);
-                           
-                           // active 상태도 업데이트
+
+                           // active 유지
                            if (activeThreadId === tempThread.id) {
-                              setActiveThreadId(realThreadId);
+                              setActiveThreadId(tempThread.id);
                            }
-                           
-                           console.log('✅ 임시 말풍선 업데이트 완료:', { tempId: tempThread.id, realId: realThreadId });
+
+                           console.log('✅ 대기 말풍선 in-place 업데이트 완료:', {
+                              id: tempThread.id,
+                              realId: realThreadId,
+                           });
                         } else {
-                           // 임시 말풍선이 없으면 새로 생성 (다른 사용자가 생성한 경우)
+                           // 대기 말풍선이 없으면 새로 생성 (다른 사용자가 생성한 경우)
                            addCommentThread({
                               id: realThreadId,
                               x: data.x,
                               y: data.y,
-                              comments: [{
-                                 id: `thread_${data.thread_id}`,
-                                 content: data.content,
-                                 author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
-                                 timestamp: data.timestamp || new Date().toISOString(),
-                                 thread_id: data.thread_id,
-                                 creator_id: data.creator_id,
-                                 profile_image: data.profile_image,
-                              }],
+                              comments: [
+                                 {
+                                    id: `thread_${data.thread_id}`,
+                                    content: data.content,
+                                    author: data.creator_id === myUserId ? me?.name || '나' : '상대방',
+                                    timestamp: data.timestamp || new Date().toISOString(),
+                                    thread_id: data.thread_id,
+                                    creator_id: data.creator_id,
+                                    profile_image: data.profile_image,
+                                 },
+                              ],
                               layer_comment_id: data.layer_comment_id,
                               creator_id: data.creator_id,
                               profile_image: data.profile_image,
@@ -218,7 +243,7 @@ export default function KonvaTest() {
                         const newComment = {
                            id: `thread_${data.thread_id}`,
                            content: data.content,
-                           author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
+                           author: data.creator_id === myUserId ? me?.name || '나' : '상대방',
                            timestamp: data.timestamp || new Date().toISOString(),
                            thread_id: data.thread_id,
                            creator_id: data.creator_id,
@@ -638,6 +663,24 @@ export default function KonvaTest() {
 
    return (
       <div ref={containerRef} style={{ width: '100%', height: '100vh', position: 'relative', overflow: 'hidden' }}>
+         <button
+            className="chatroom__back"
+            onClick={() => navigate(-1)}
+            style={{
+               position: 'absolute',
+               top: 16,
+               left: 16,
+               zIndex: 20,
+               background: 'transparent',
+               border: 0,
+               padding: 0,
+               color: '#555',
+               textDecoration: 'none',
+               fontSize: 18,
+               cursor: 'pointer',
+            }}>
+            ←
+         </button>
          <Stage
             ref={stageRef}
             width={width}
@@ -655,13 +698,13 @@ export default function KonvaTest() {
                         ? 'grabbing'
                         : 'grab'
                      : tool === 'pen'
-                       ? `url('${penCursor}') 0 32, crosshair`
+                       ? `url("${penCursorSvg}") 2 22, crosshair`
                        : tool === 'eraser'
-                         ? `url('${eraserCursor}') 16 16, crosshair`
+                         ? `url("${eraserCursorSvg}") 12 12, crosshair`
                          : tool === 'rect'
-                           ? `url('${rectCursor}') 8 8, crosshair`
+                           ? `url("${rectCursorSvg}") 12 12, crosshair`
                            : tool === 'circle'
-                             ? `url('${circleCursor}') 8 8, crosshair`
+                             ? `url("${circleCursorSvg}") 12 12, crosshair`
                              : tool === 'comment'
                                ? 'pointer'
                                : 'default',
@@ -980,9 +1023,10 @@ export default function KonvaTest() {
                         />
                         {/* 프로필 이미지 */}
                         {thread.profile_image && (
-                           <Group clipFunc={(ctx) => {
-                              ctx.arc(0, -10, 10, 0, Math.PI * 2, false);
-                           }}>
+                           <Group
+                              clipFunc={ctx => {
+                                 ctx.arc(0, -10, 10, 0, Math.PI * 2, false);
+                              }}>
                               <KonvaImage
                                  x={-10}
                                  y={-20}
@@ -1052,27 +1096,24 @@ export default function KonvaTest() {
                            id: tempThreadId,
                            x: thread.x,
                            y: thread.y,
-                           comments: [{
-                              id: `temp_${Date.now()}`,
-                              content: text,
-                              author: me?.name || '나',
-                              timestamp: new Date().toISOString(),
-                              thread_id: null,
-                              creator_id: myUserId,
-                              profile_image: me?.profile_image,
-                           }],
+                           // 임시 단계에서는 댓글을 미리 넣지 않음 (빈 항목 방지)
+                           comments: [],
                            layer_comment_id: null, // 임시로 null 설정
                            creator_id: myUserId,
                            profile_image: me?.profile_image,
                         });
-                        
+
                         // 2. 웹소켓으로 말풍선 생성 전송
                         sendCanvasCommentCreate({
                            x: thread.x,
                            y: thread.y,
                            content: text,
+                        }).then(ack => {
+                           // 생성 ACK는 레이스를 유발할 수 있으므로, 브로드캐스트(comment_create) 처리에 맡깁니다.
+                           // 필요 시 여기서도 비파괴적으로 메타만 기록할 수 있으나, 현재는 로그만 남깁니다.
+                           console.log('✅ 말풍선 생성 ACK 수신:', ack);
                         });
-                        
+
                         // 3. 임시 말풍선을 active 상태로 설정
                         setActiveThreadId(tempThreadId);
                         setInlineInputThreadId(null);
@@ -1121,14 +1162,37 @@ export default function KonvaTest() {
                         const thread = commentThreads.find(t => t.id === threadId);
                         console.log('🔍 댓글 추가 시 찾은 thread:', thread);
                         console.log('🔍 현재 commentThreads:', commentThreads);
-                        
+
                         if (thread) {
                            const threadData = {
                               layer_comment_id: thread.layer_comment_id,
                               content: content,
                            };
                            console.log('📤 전송할 threadData:', threadData);
-                           sendCanvasCommentAdd(threadData);
+                           sendCanvasCommentAdd(threadData).then(ack => {
+                              if (!ack) return;
+                              const realTid = ack.thread_id || ack.threadId;
+                              // 중복 방지: 동일 thread_id 댓글이 이미 있으면 스킵
+                              const latest = commentThreads.find(t => t.id === thread.id);
+                              const exists = latest?.comments?.some?.(
+                                 c => c.thread_id && realTid && c.thread_id === realTid,
+                              );
+                              if (exists) return;
+                              const newComment = {
+                                 id: `thread_${realTid || Date.now()}`,
+                                 content: content,
+                                 author: ack.creator_id === myUserId ? me?.name || '나' : '상대방',
+                                 timestamp: ack.timestamp || new Date().toISOString(),
+                                 thread_id: realTid || null,
+                                 creator_id: ack.creator_id || myUserId,
+                                 profile_image: ack.profile_image || me?.profile_image,
+                              };
+                              addComment(thread.id, newComment);
+                              console.log('✅ ACK로 댓글 즉시 반영:', {
+                                 threadId: thread.id,
+                                 commentId: newComment.id,
+                              });
+                           });
                         } else {
                            console.error('❌ thread를 찾을 수 없음:', threadId);
                         }

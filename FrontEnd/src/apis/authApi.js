@@ -1,11 +1,11 @@
 /**
  * 인증/인가 관련 API 모듈
- * 
+ *
  * 주의: GET 관련 API는 totalGetApi.js로 이전되었습니다.
  * 사용자 조회 관련 함수는 totalGetApi.js의 userApi를 사용하세요.
  */
 
-import api from './Baseapi';
+import api from "./Baseapi";
 
 /**
  * 로그아웃 API 호출
@@ -14,10 +14,10 @@ import api from './Baseapi';
  */
 export const logout = async () => {
   try {
-    const { data } = await api.post('/auth/logout');
+    const { data } = await api.post("/auth/logout");
     return data;
   } catch (error) {
-    console.error('로그아웃 API 오류:', error);
+    console.error("로그아웃 API 오류:", error);
     throw error;
   }
 };
@@ -27,10 +27,10 @@ export const logout = async () => {
  */
 export const refreshToken = async () => {
   try {
-    const { data } = await api.post('/auth/refresh');
+    const { data } = await api.post("/auth/refresh");
     return data;
   } catch (error) {
-    console.error('토큰 갱신 API 오류:', error);
+    console.error("토큰 갱신 API 오류:", error);
     throw error;
   }
 };
@@ -40,10 +40,10 @@ export const refreshToken = async () => {
  */
 export const emailLogin = async (email) => {
   try {
-    const { data } = await api.post('/auth/login', { email });
+    const { data } = await api.post("/auth/login", { email });
     return data;
   } catch (error) {
-    console.error('임시 로그인 API 오류:', error);
+    console.error("임시 로그인 API 오류:", error);
     throw error;
   }
 };
@@ -54,31 +54,38 @@ export const emailLogin = async (email) => {
  * - Multipart(form-data): fields(email?, nickname?, language?) + file (이미지 Blob)
  *   profile_image가 data URL일 경우 파일 업로드 처리
  */
-export const updateCurrentUser = async ({ email, nickname, language, profile_image } = {}) => {
-  const isDataUrl = typeof profile_image === 'string' && /^data:image\//.test(profile_image);
+export const updateCurrentUser = async ({
+  email,
+  nickname,
+  language,
+  profile_image,
+} = {}) => {
+  const isDataUrl =
+    typeof profile_image === "string" && /^data:image\//.test(profile_image);
 
   const send = async (method, body, headers) => {
-    if (method === 'PATCH') return api.patch('/auth/users/me', body, { headers });
-    if (method === 'PUT') return api.put('/auth/users/me', body, { headers });
-    return api.request({ url: '/auth/users/me', method, data: body, headers });
+    if (method === "PATCH")
+      return api.patch("/auth/users/me", body, { headers });
+    if (method === "PUT") return api.put("/auth/users/me", body, { headers });
+    return api.request({ url: "/auth/users/me", method, data: body, headers });
   };
 
   try {
     if (isDataUrl) {
       // data URL -> Blob 변환 후 multipart 전송
       const blob = await (await fetch(profile_image)).blob();
-      const mime = blob.type || 'image/png';
-      const ext = mime.split('/')[1] || 'png';
+      const mime = blob.type || "image/png";
+      const ext = mime.split("/")[1] || "png";
       const fd = new FormData();
-      if (email != null) fd.append('email', email);
-      if (nickname != null) fd.append('nickname', nickname);
-      if (language != null) fd.append('language', language);
-      fd.append('file', blob, `avatar.${ext}`);
+      if (email != null) fd.append("email", email);
+      if (nickname != null) fd.append("nickname", nickname);
+      if (language != null) fd.append("language", language);
+      fd.append("file", blob, `avatar.${ext}`);
 
-      let res = await send('PATCH', fd, {});
+      let res = await send("PATCH", fd, {});
       if (res.status === 405) {
         // 서버가 PATCH 미지원 시 PUT 재시도
-        res = await send('PUT', fd, {});
+        res = await send("PUT", fd, {});
       }
       const data = res.data;
       return data;
@@ -91,24 +98,26 @@ export const updateCurrentUser = async ({ email, nickname, language, profile_ima
     if (language != null) payload.language = language;
     if (profile_image != null) payload.profile_image = profile_image; // URL 전달 시
 
-    let res = await send('PATCH', payload, { 'Content-Type': 'application/json' });
+    let res = await send("PATCH", payload, {
+      "Content-Type": "application/json",
+    });
     if (res.status === 405) {
-      res = await send('PUT', payload, { 'Content-Type': 'application/json' });
+      res = await send("PUT", payload, { "Content-Type": "application/json" });
     }
     const data = res.data;
     return data;
   } catch (error) {
-    console.error('내 프로필 수정 API 오류:', error);
+    console.error("내 프로필 수정 API 오류:", error);
     throw error;
   }
 };
 
 export const deleteCurrentUser = async () => {
   try {
-    const { data } = await api.delete('/auth/users/me');
+    const { data } = await api.delete("/auth/users/me");
     return data;
   } catch (error) {
-    console.error('회원 탈퇴 API 오류:', error);
+    console.error("회원 탈퇴 API 오류:", error);
     throw error;
   }
 };

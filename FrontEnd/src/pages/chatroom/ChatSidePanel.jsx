@@ -17,15 +17,18 @@ const ChatSidePanel = ({
   const navigate = useNavigate();
   const removeChat = useChatStore((s) => s.removeChat);
   const storageImages = useChatStore((s) => s.storageImages);
-  const removeSchedulesByProject = useScheduleStore((s) => s.removeSchedulesByProject);
+  const removeSchedulesByProject = useScheduleStore(
+    (s) => s.removeSchedulesByProject,
+  );
   const ownerId = useMemo(() => {
     // 다양한 방식으로 방장 ID 확인
-    const owner = participants.find((p) => 
-      p.isOwner || 
-      p.role === 'owner' || 
-      p.is_owner ||
-      p.user_id === participants[0]?.owner_id ||
-      p.id === participants[0]?.owner_id
+    const owner = participants.find(
+      (p) =>
+        p.isOwner ||
+        p.role === "owner" ||
+        p.is_owner ||
+        p.user_id === participants[0]?.owner_id ||
+        p.id === participants[0]?.owner_id,
     );
     return owner?.id || owner?.user_id;
   }, [participants]);
@@ -63,11 +66,11 @@ const ChatSidePanel = ({
     try {
       // API 호출하여 서버에서 참여자 제거
       await leaveProject(myUserId, projectId);
-      
+
       // 스토어에서 정리
       removeChat(projectId);
       removeSchedulesByProject(projectId);
-      
+
       onClose?.();
       navigate("/", { replace: true });
     } catch (error) {
@@ -96,25 +99,36 @@ const ChatSidePanel = ({
         <div className="chatpanel__files">
           <div className="chatpanel__files-head">
             <div className="chatpanel__section-title">파일</div>
-            <button className="chatpanel__files-more" onClick={goStorage} aria-label="open storage">›</button>
+            <button
+              className="chatpanel__files-more"
+              onClick={goStorage}
+              aria-label="open storage"
+            >
+              ›
+            </button>
           </div>
           <div className="chatpanel__thumbs">
-            {([...(storageImages || [])]
+            {[...(storageImages || [])]
               .filter((img) => Number(img.project_id) === Number(projectId))
               .sort((a, b) => {
                 const ta = new Date(a.created_at || 0).getTime();
                 const tb = new Date(b.created_at || 0).getTime();
                 return tb - ta;
               })
-              .slice(0, 4)).map((img) => (
-              <div key={img.id} className="chatpanel__thumb" onClick={goStorage}>
-                <img
-                  className="chatpanel__thumb-img"
-                  src={img.file_url || img.dataUrl}
-                  alt="thumb"
-                />
-              </div>
-            ))}
+              .slice(0, 4)
+              .map((img) => (
+                <div
+                  key={img.id}
+                  className="chatpanel__thumb"
+                  onClick={goStorage}
+                >
+                  <img
+                    className="chatpanel__thumb-img"
+                    src={img.file_url || img.dataUrl}
+                    alt="thumb"
+                  />
+                </div>
+              ))}
           </div>
         </div>
 

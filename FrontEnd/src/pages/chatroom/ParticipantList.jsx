@@ -10,27 +10,34 @@ const ParticipantList = ({
 }) => {
   const me = useUserStore((s) => s.me);
   const profiles = useUserStore((s) => s.profiles);
-  
+
   // 방장인지 확인하는 함수
   const isOwner = (participant) => {
     const pid = participant.id || participant.user_id;
-    return pid === ownerId || 
-           participant.isOwner || 
-           participant.role === 'owner' || 
-           participant.is_owner;
+    return (
+      pid === ownerId ||
+      participant.isOwner ||
+      participant.role === "owner" ||
+      participant.is_owner
+    );
   };
-  
+
   return (
     <ul className="participant__list">
       {participants.map((u) => {
         const isMe = u.id === myUserId || u.user_id === myUserId;
         const uid = u.user_id ?? u.id;
-        
+
         // 1:1 채팅방에서도 본인의 실제 닉네임과 프로필 표시
-        const displayName = u.nickname || u.name || me?.nickname || me?.name || '알 수 없음';
-        const imgSrc = u.profile_image || u.avatarUrl || me?.profile_image || '';
+        const displayName =
+          u.nickname ||
+          u.name ||
+          (isMe && (me?.nickname || me?.name)) ||
+          "알 수 없음";
+        const imgSrc =
+          u.profile_image || u.avatarUrl || (isMe && me?.profile_image) || "";
         const userIsOwner = isOwner(u);
-        
+
         return (
           <li
             key={uid ?? displayName}
@@ -43,7 +50,9 @@ const ParticipantList = ({
             <div className="participant__name">
               {displayName}
               {userIsOwner && (
-                <span className="participant__crown" title="방장">👑</span>
+                <span className="participant__crown" title="방장">
+                  👑
+                </span>
               )}
             </div>
           </li>

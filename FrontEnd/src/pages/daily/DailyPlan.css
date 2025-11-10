@@ -4,7 +4,9 @@
   gap: 10px;
   padding: 8px 6px;
   border-radius: 8px;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .daily-plan__main {
@@ -31,13 +33,16 @@
   align-self: stretch;
   border-radius: 2px;
   background: var(--plan-color, #111);
-  transition: width 0.15s ease, background-color 0.15s ease;
+  transition:
+    width 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .daily-plan:hover {
   /* subtle tint using plan color; fallbacks gracefully if color-mix unsupported */
   background: color-mix(in srgb, var(--plan-color, #3b82f6) 8%, #ffffff);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--plan-color, #3b82f6) 18%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--plan-color, #3b82f6) 18%, transparent);
 }
 
 .daily-plan:hover .daily-plan__colorbar {

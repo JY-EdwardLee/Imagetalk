@@ -261,7 +261,7 @@ export default function CommentPanel({
                       {comment.author}
                     </span>
                     <span style={{ fontSize: 11, color: "#9ca3af" }}>
-                      {formatDate(comment.createdAt)}
+                      {formatDate(comment.timestamp || comment.createdAt)}
                     </span>
                   </div>
                   {/* 케밥 메뉴 */}
@@ -370,7 +370,7 @@ export default function CommentPanel({
                       wordBreak: "break-word",
                     }}
                   >
-                    {comment.text}
+                    {(comment.content ?? comment.text ?? "").trim()}
                   </p>
                 )}
               </div>
