@@ -142,19 +142,21 @@ export default function KonvaTest() {
                   // 말풍선 생성 (첫 댓글 포함)
                   console.log('💬 말풍선 생성 데이터 수신:', data);
                   if (data.layer_comment_id && data.content) {
-                     // 백엔드에서 생성된 layer_comment_id를 그대로 사용
-                     const threadId = `comment_${data.layer_comment_id}`;
-
-                     // 이미 같은 layer_comment_id를 가진 말풍선이 있는지 확인 (중복 방지)
+                     const realThreadId = `comment_${data.layer_comment_id}`;
+                     
+                     // 이미 같은 layer_comment_id를 가진 말풍선이 있는지 확인
                      const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
                      if (!existingThread) {
-                        // Zustand store에 말풍선 추가
-                        addCommentThread({
-                           id: threadId,
-                           x: data.x,
-                           y: data.y,
-                           comments: [
-                              {
+                        // 임시 말풍선 찾기 (현재 active 상태인 임시 말풍선)
+                        const tempThread = commentThreads.find(t => t.id.startsWith('temp_') && t.layer_comment_id === null);
+                        
+                        if (tempThread) {
+                           // 임시 말풍선을 실제 말풍선으로 업데이트
+                           const updatedThread = {
+                              ...tempThread,
+                              id: realThreadId,
+                              layer_comment_id: data.layer_comment_id,
+                              comments: [{
                                  id: `thread_${data.thread_id}`,
                                  content: data.content,
                                  author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
@@ -162,14 +164,42 @@ export default function KonvaTest() {
                                  thread_id: data.thread_id,
                                  creator_id: data.creator_id,
                                  profile_image: data.profile_image,
-                              },
-                           ],
-                           layer_comment_id: data.layer_comment_id,
-                           creator_id: data.creator_id,
-                           profile_image: data.profile_image,
-                        });
-
-                        console.log('✅ 말풍선 생성 완료:', { threadId, layer_comment_id: data.layer_comment_id });
+                              }],
+                              creator_id: data.creator_id,
+                              profile_image: data.profile_image,
+                           };
+                           
+                           // 임시 말풍선 삭제하고 실제 말풍선 추가
+                           deleteCommentThread(tempThread.id);
+                           addCommentThread(updatedThread);
+                           
+                           // active 상태도 업데이트
+                           if (activeThreadId === tempThread.id) {
+                              setActiveThreadId(realThreadId);
+                           }
+                           
+                           console.log('✅ 임시 말풍선 업데이트 완료:', { tempId: tempThread.id, realId: realThreadId });
+                        } else {
+                           // 임시 말풍선이 없으면 새로 생성 (다른 사용자가 생성한 경우)
+                           addCommentThread({
+                              id: realThreadId,
+                              x: data.x,
+                              y: data.y,
+                              comments: [{
+                                 id: `thread_${data.thread_id}`,
+                                 content: data.content,
+                                 author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
+                                 timestamp: data.timestamp || new Date().toISOString(),
+                                 thread_id: data.thread_id,
+                                 creator_id: data.creator_id,
+                                 profile_image: data.profile_image,
+                              }],
+                              layer_comment_id: data.layer_comment_id,
+                              creator_id: data.creator_id,
+                              profile_image: data.profile_image,
+                           });
+                           console.log('✅ 새 말풍선 생성 완료:', { threadId: realThreadId });
+                        }
                      } else {
                         console.log('⚠️ 이미 존재하는 말풍선:', { layer_comment_id: data.layer_comment_id });
                      }
@@ -283,6 +313,8 @@ export default function KonvaTest() {
          deleteCommentThread,
          me?.name,
          myUserId,
+         activeThreadId,
+         setActiveThreadId,
       ], // 말풍선 관련 의존성 추가
    );
 
@@ -1014,15 +1046,37 @@ export default function KonvaTest() {
                   <InlineCommentInput
                      position={{ x: screenX + 25, y: screenY - 25 }}
                      onSubmit={text => {
-                        // 웹소켓으로 말풍선 생성 전송 (첫 댓글 포함)
+                        // 1. 먼저 빈 말풍선을 로컬에 생성 (임시 ID)
+                        const tempThreadId = `temp_${Date.now()}`;
+                        addCommentThread({
+                           id: tempThreadId,
+                           x: thread.x,
+                           y: thread.y,
+                           comments: [{
+                              id: `temp_${Date.now()}`,
+                              content: text,
+                              author: me?.name || '나',
+                              timestamp: new Date().toISOString(),
+                              thread_id: null,
+                              creator_id: myUserId,
+                              profile_image: me?.profile_image,
+                           }],
+                           layer_comment_id: null, // 임시로 null 설정
+                           creator_id: myUserId,
+                           profile_image: me?.profile_image,
+                        });
+                        
+                        // 2. 웹소켓으로 말풍선 생성 전송
                         sendCanvasCommentCreate({
                            x: thread.x,
                            y: thread.y,
                            content: text,
                         });
-                        // 로컬 상태 업데이트 제거 - 웹소켓 응답으로만 처리
+                        
+                        // 3. 임시 말풍선을 active 상태로 설정
+                        setActiveThreadId(tempThreadId);
                         setInlineInputThreadId(null);
-                        console.log('[COMMENT:inline-submit]', { threadId: thread.id, text });
+                        console.log('[COMMENT:inline-submit]', { tempThreadId, text });
                      }}
                      onCancel={() => {
                         if (thread.comments.length === 0) {
