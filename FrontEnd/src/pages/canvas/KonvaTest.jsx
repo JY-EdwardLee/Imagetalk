@@ -1,10 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva';
-import penCursor from '../../assets/free-icon-pen-1250615.png';
-import eraserCursor from '../../assets/free-icon-eraser-9294627.png';
-import circleCursor from '../../assets/free-icon-circle-274355.png';
-import rectCursor from '../../assets/free-icon-squares-14254310.png';
 import DrawingToolbar from './DrawingToolbar.jsx';
 import CommentPanel from './CommentPanel.jsx';
 import InlineCommentInput from './InlineCommentInput.jsx';
@@ -30,6 +26,12 @@ export default function KonvaTest() {
    // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
    const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : null;
    const image = useHTMLImage(imageUrl);
+
+   // High-contrast SVG cursor data URIs for visibility on dark/light backgrounds
+   const penCursorSvg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><path d='M2 22 L10 20 L22 8 L16 2 L4 14 L2 22 Z' fill='white' stroke='black' stroke-width='1.5' stroke-linejoin='round'/><circle cx='3' cy='21' r='1.2' fill='black'/></svg>";
+   const eraserCursorSvg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><path d='M4 16 L10 22 L20 12 L14 6 Z' fill='white' stroke='black' stroke-width='1.5' stroke-linejoin='round'/></svg>";
+   const rectCursorSvg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><rect x='3' y='3' width='18' height='18' fill='white' fill-opacity='0.6' stroke='black' stroke-width='1.5'/></svg>";
+   const circleCursorSvg = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><circle cx='12' cy='12' r='8' fill='white' fill-opacity='0.6' stroke='black' stroke-width='1.5'/></svg>";
 
    const stageRef = useRef(null);
    const transformerRef = useRef(null);
@@ -693,13 +695,13 @@ export default function KonvaTest() {
                         ? 'grabbing'
                         : 'grab'
                      : tool === 'pen'
-                       ? `url('${penCursor}') 0 32, crosshair`
+                       ? `url("${penCursorSvg}") 2 22, crosshair`
                        : tool === 'eraser'
-                         ? `url('${eraserCursor}') 16 16, crosshair`
+                         ? `url("${eraserCursorSvg}") 12 12, crosshair`
                          : tool === 'rect'
-                           ? `url('${rectCursor}') 8 8, crosshair`
+                           ? `url("${rectCursorSvg}") 12 12, crosshair`
                            : tool === 'circle'
-                             ? `url('${circleCursor}') 8 8, crosshair`
+                             ? `url("${circleCursorSvg}") 12 12, crosshair`
                              : tool === 'comment'
                                ? 'pointer'
                                : 'default',
