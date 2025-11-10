@@ -148,24 +148,35 @@ export default function KonvaTest() {
    const shapesRef = useRef(shapes);
    shapesRef.current = shapes;
 
+   // handleCanvasUpdate 호출 횟수 추적
+   const updateCallCount = useRef(0);
    const handleCanvasUpdate = useCallback(
-      (data) => {
-         console.log('🎨 KonvaTest handleCanvasUpdate 호출됨:', data);
-         console.log('🔍 handleCanvasUpdate 진입 직전 shapes 개수:', shapesRef.current.length, shapesRef.current);
+      data => {
+         updateCallCount.current += 1;
+         const callId = updateCallCount.current;
+         console.log(`🎨 [${callId}] KonvaTest handleCanvasUpdate 호출됨:`, data);
+         console.log(
+            `🔍 [${callId}] handleCanvasUpdate 진입 직전 shapes 개수:`,
+            shapesRef.current.length,
+            shapesRef.current,
+         );
 
          // 배열 페이로드(배치 동기화) 지원
          if (Array.isArray(data)) {
-            data.forEach((item) => handleCanvasUpdate(item));
+            data.forEach(item => handleCanvasUpdate(item));
             return;
          }
 
          // 말풍선 관련 처리 및 객체 삭제 브로드캐스트
          if (data && data.action) {
-            if ((data.action === 'erase' || data.action === 'delete') && (data.object_id || data.canvas_layer_object_id)) {
+            if (
+               (data.action === 'erase' || data.action === 'delete') &&
+               (data.object_id || data.canvas_layer_object_id)
+            ) {
                const oid = data.object_id ?? data.canvas_layer_object_id;
                if (oid != null) {
-                  setShapes((prev) => {
-                     const next = prev.filter((sh) => sh.object_id !== oid);
+                  setShapes(prev => {
+                     const next = prev.filter(sh => sh.object_id !== oid);
                      console.log('🗂️ setShapes(filter) 실행 후 shapes 개수:', next.length);
                      return next;
                   });
@@ -178,14 +189,18 @@ export default function KonvaTest() {
                case 'comment_create': {
                   if (data.layer_comment_id && data.content) {
                      const realThreadId = `comment_${data.layer_comment_id}`;
-                     const existingThread = commentThreads.find((t) => t.layer_comment_id === data.layer_comment_id);
+                     const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
                      if (!existingThread) {
-                        const pendingList = commentThreads.filter((t) => t.layer_comment_id == null);
+                        const pendingList = commentThreads.filter(t => t.layer_comment_id == null);
                         let tempThread = null;
                         if (pendingList.length) {
                            const candidates = pendingList
-                              .map((t) => ({ t, dx: Math.abs((t.x ?? 0) - (data.x ?? 0)), dy: Math.abs((t.y ?? 0) - (data.y ?? 0)) }))
-                              .filter((o) => o.dx + o.dy < 120)
+                              .map(t => ({
+                                 t,
+                                 dx: Math.abs((t.x ?? 0) - (data.x ?? 0)),
+                                 dy: Math.abs((t.y ?? 0) - (data.y ?? 0)),
+                              }))
+                              .filter(o => o.dx + o.dy < 120)
                               .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
                            tempThread = candidates[0]?.t || pendingList[0] || null;
                         }
@@ -197,7 +212,8 @@ export default function KonvaTest() {
                                  {
                                     id: `thread_${data.thread_id}`,
                                     content: data.content,
-                                    author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                    author:
+                                       data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                                     timestamp: data.timestamp || new Date().toISOString(),
                                     thread_id: data.thread_id,
                                     creator_id: data.creator_id,
@@ -219,7 +235,8 @@ export default function KonvaTest() {
                                  {
                                     id: `thread_${data.thread_id}`,
                                     content: data.content,
-                                    author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                    author:
+                                       data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                                     timestamp: data.timestamp || new Date().toISOString(),
                                     thread_id: data.thread_id,
                                     creator_id: data.creator_id,
@@ -237,8 +254,8 @@ export default function KonvaTest() {
                }
                case 'comment_add_thread': {
                   if (data.layer_comment_id && data.thread_id && data.content) {
-                     const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach((thread) => {
+                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach(thread => {
                         const newComment = {
                            id: `thread_${data.thread_id}`,
                            content: data.content,
@@ -255,16 +272,16 @@ export default function KonvaTest() {
                }
                case 'comment_delete': {
                   if (data.layer_comment_id) {
-                     const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach((thread) => deleteCommentThread(thread.id));
+                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach(thread => deleteCommentThread(thread.id));
                   }
                   break;
                }
                case 'comment_thread_delete': {
                   if (data.layer_comment_id && data.thread_id) {
-                     const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach((thread) => {
-                        const comment = thread.comments.find((c) => c.thread_id === data.thread_id);
+                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach(thread => {
+                        const comment = thread.comments.find(c => c.thread_id === data.thread_id);
                         if (comment) deleteComment(thread.id, comment.id);
                      });
                   }
@@ -272,8 +289,8 @@ export default function KonvaTest() {
                }
                case 'comment_move': {
                   if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
-                     const threads = commentThreads.filter((t) => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach((thread) => updateThreadPosition(thread.id, data.new_x, data.new_y));
+                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach(thread => updateThreadPosition(thread.id, data.new_x, data.new_y));
                   }
                   break;
                }
@@ -289,9 +306,10 @@ export default function KonvaTest() {
             const type = isLine ? 'line' : lower === 'rectangle' ? 'rect' : lower === 'circle' ? 'circle' : lower;
             let processedPoints = [];
             if (Array.isArray(data.points)) {
-               processedPoints = data.points.length > 0 && typeof data.points[0] === 'object'
-                  ? data.points.flatMap((p) => [Number(p.x || 0), Number(p.y || 0)])
-                  : data.points.map(Number);
+               processedPoints =
+                  data.points.length > 0 && typeof data.points[0] === 'object'
+                     ? data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                     : data.points.map(Number);
             }
             const newShape = {
                id: `${type}_${data.canvas_layer_object_id || data.object_id || Date.now()}`,
@@ -309,9 +327,9 @@ export default function KonvaTest() {
                width: Number(data.width) || 0,
                height: Number(data.height) || 0,
                object_id: data.canvas_layer_object_id || data.object_id,
-               layerId: (typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id),
+               layerId: typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id,
             };
-            setShapes((prev) => {
+            setShapes(prev => {
                const next = [...prev, newShape];
                console.log('🗂️ setShapes(append) 실행 후 shapes 개수:', next.length);
                return next;
@@ -323,21 +341,21 @@ export default function KonvaTest() {
          // 객체 이동
          if (data && data.action === 'object_move' && typeof data.object_id !== 'undefined') {
             const { object_id, new_x, new_y, new_points } = data;
-            setShapes((prev) => {
-               const next = prev.map((sh) => (
+            setShapes(prev => {
+               const next = prev.map(sh =>
                   sh.object_id === object_id
                      ? {
                           ...sh,
                           x: typeof new_x === 'number' ? new_x : sh.x,
                           y: typeof new_y === 'number' ? new_y : sh.y,
                           points: Array.isArray(new_points)
-                             ? (new_points.length > 0 && typeof new_points[0] === 'object'
-                                  ? new_points.flatMap((p) => [Number(p.x || 0), Number(p.y || 0)])
-                                  : new_points.map(Number))
+                             ? new_points.length > 0 && typeof new_points[0] === 'object'
+                                ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                                : new_points.map(Number)
                              : sh.points,
                        }
-                     : sh
-               ));
+                     : sh,
+               );
                console.log('🗂️ setShapes(object_move) 실행 후 shapes 개수:', next.length);
                return next;
             });
@@ -382,31 +400,31 @@ export default function KonvaTest() {
    }, [isDrawingComplete, shapes, sendCanvasUpdate]);
 
    useEffect(() => {
-     const transformer = transformerRef.current;
-     if (!transformer) return;
-     const stage = stageRef.current;
-     if (!stage) {
-        transformer.nodes([]);
-        return;
-     }
-     // 선택 모드가 아니면 Transformer 비활성화
-     if (tool !== 'select') {
-        transformer.nodes([]);
-        return;
-     }
-     // 선택된 노드가 없으면 Transformer 비활성화
-     if (!selectedId) {
-        transformer.nodes([]);
-        return;
-     }
-     const selectedNode = stage.findOne('#' + selectedId);
-     if (selectedNode) {
-        transformer.nodes([selectedNode]);
-        transformer.getLayer().batchDraw();
-     } else {
-        transformer.nodes([]);
-     }
-  }, [selectedId, tool, shapes]);
+      const transformer = transformerRef.current;
+      if (!transformer) return;
+      const stage = stageRef.current;
+      if (!stage) {
+         transformer.nodes([]);
+         return;
+      }
+      // 선택 모드가 아니면 Transformer 비활성화
+      if (tool !== 'select') {
+         transformer.nodes([]);
+         return;
+      }
+      // 선택된 노드가 없으면 Transformer 비활성화
+      if (!selectedId) {
+         transformer.nodes([]);
+         return;
+      }
+      const selectedNode = stage.findOne('#' + selectedId);
+      if (selectedNode) {
+         transformer.nodes([selectedNode]);
+         transformer.getLayer().batchDraw();
+      } else {
+         transformer.nodes([]);
+      }
+   }, [selectedId, tool, shapes]);
 
    const handleWheel = e => {
       e.evt.preventDefault();
@@ -626,25 +644,25 @@ export default function KonvaTest() {
    };
 
    const handleMouseUp = () => {
-     if (tool === 'hand' && isPanning) {
-        setIsPanning(false);
-        return;
-     }
+      if (tool === 'hand' && isPanning) {
+         setIsPanning(false);
+         return;
+      }
 
       if (!isDrawing) return;
-     if (!isDrawing) return;
-     // 서버-주도: 최종 도형만 만들어 전송하고 로컬 shapes에는 추가하지 않음
-     if (draftShape) {
-        const finalized = { ...draftShape };
-        setDraftShape(null);
-        console.log('[DRAW:end]', { tool, finalized });
-        // 최신 shape만 담은 배열로 전송
-        sendCanvasUpdate([finalized]);
-     }
-     setIsDrawing(false);
-     // 드로잉 종료 시 선택 상태 초기화
-     if (selectedId) setSelectedId(null);
-  };
+      if (!isDrawing) return;
+      // 서버-주도: 최종 도형만 만들어 전송하고 로컬 shapes에는 추가하지 않음
+      if (draftShape) {
+         const finalized = { ...draftShape };
+         setDraftShape(null);
+         console.log('[DRAW:end]', { tool, finalized });
+         // 최신 shape만 담은 배열로 전송
+         sendCanvasUpdate([finalized]);
+      }
+      setIsDrawing(false);
+      // 드로잉 종료 시 선택 상태 초기화
+      if (selectedId) setSelectedId(null);
+   };
 
    if (isLoading) {
       return (
@@ -773,7 +791,9 @@ export default function KonvaTest() {
                   )}
                   {draftShape && draftShape.type === 'line' && (
                      <Line
-                        points={(Array.isArray(draftShape.points) ? draftShape.points : []).map(n => (Number.isFinite(n) ? Number(n) : 0))}
+                        points={(Array.isArray(draftShape.points) ? draftShape.points : []).map(n =>
+                           Number.isFinite(n) ? Number(n) : 0,
+                        )}
                         stroke={draftShape.stroke || '#000'}
                         strokeWidth={Number.isFinite(draftShape.strokeWidth) ? Number(draftShape.strokeWidth) : 1}
                         tension={Number.isFinite(draftShape.tension) ? Number(draftShape.tension) : 0}
@@ -791,91 +811,90 @@ export default function KonvaTest() {
                      if (s.layerId && !isLayerVisible(s.layerId)) return null;
 
                      if (s.type === 'line') {
-                       const pts = Array.isArray(s.points)
-                          ? s.points
-                              .map(n => (Number.isFinite(n) ? Number(n) : 0))
-                          : [];
-                       const sw = Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1;
-                       return (
-                          <Line
-                             key={s.id}
-                             id={s.id}
-                             points={pts}
-                             stroke={s.stroke || '#000'}
-                             strokeWidth={sw}
-                             tension={Number.isFinite(s.tension) ? Number(s.tension) : 0}
-                             lineCap={s.lineCap || 'round'}
-                             lineJoin={s.lineJoin || 'round'}
-                             globalCompositeOperation={s.globalCompositeOperation || 'source-over'}
-                             strokeScaleEnabled={false} // ★ NEW: 확대 시 선두께 고정
-                             onClick={() => {
-                                if (tool === 'select') setSelectedId(s.id);
-                                if (tool === 'eraser') {
-                                   // 내 레이어 ID와 일치하는 객체만 지울 수 있음
-                                   if (s.layerId === currentLayerId) {
-                                      const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                      addToHistory(newShapes);
+                        const pts = Array.isArray(s.points)
+                           ? s.points.map(n => (Number.isFinite(n) ? Number(n) : 0))
+                           : [];
+                        const sw = Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1;
+                        return (
+                           <Line
+                              key={s.id}
+                              id={s.id}
+                              points={pts}
+                              stroke={s.stroke || '#000'}
+                              strokeWidth={sw}
+                              tension={Number.isFinite(s.tension) ? Number(s.tension) : 0}
+                              lineCap={s.lineCap || 'round'}
+                              lineJoin={s.lineJoin || 'round'}
+                              globalCompositeOperation={s.globalCompositeOperation || 'source-over'}
+                              strokeScaleEnabled={false} // ★ NEW: 확대 시 선두께 고정
+                              onClick={() => {
+                                 if (tool === 'select') setSelectedId(s.id);
+                                 if (tool === 'eraser') {
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
 
-                                      // 백엔드에 지우개 삭제 이벤트 전송
-                                      sendCanvasErase({ objectIds: [s.id] });
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
 
-                                      console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
-                                   } else {
-                                      console.log('[ERASER:blocked]', {
-                                         id: s.id,
-                                         shapeLayerId: s.layerId,
-                                         currentLayerId,
-                                         reason: 'Layer ID mismatch',
-                                      });
-                                   }
-                                }
-                             }}
-                             onTap={() => {
-                                if (tool === 'select') setSelectedId(s.id);
-                                if (tool === 'eraser') {
-                                   // 내 레이어 ID와 일치하는 객체만 지울 수 있음
-                                   if (s.layerId === currentLayerId) {
-                                      const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                      addToHistory(newShapes);
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch',
+                                       });
+                                    }
+                                 }
+                              }}
+                              onTap={() => {
+                                 if (tool === 'select') setSelectedId(s.id);
+                                 if (tool === 'eraser') {
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
 
-                                      // 백엔드에 지우개 삭제 이벤트 전송
-                                      sendCanvasErase({ objectIds: [s.id] });
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
 
-                                      console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
-                                   } else {
-                                      console.log('[ERASER:blocked]', {
-                                         id: s.id,
-                                         shapeLayerId: s.layerId,
-                                         currentLayerId,
-                                         reason: 'Layer ID mismatch',
-                                      });
-                                   }
-                                }
-                             }}
-                             draggable={tool === 'select' && isSelected && !!s.object_id}
-                             opacity={isSelected ? 0.7 : 1}
-                             hitStrokeWidth={20}
-                          />
-                       );
-                    }
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch',
+                                       });
+                                    }
+                                 }
+                              }}
+                              draggable={tool === 'select' && isSelected && !!s.object_id}
+                              opacity={isSelected ? 0.7 : 1}
+                              hitStrokeWidth={20}
+                           />
+                        );
+                     }
                      if (s.type === 'rect') {
-                       const norm = normalizeRect(s);
-                       const nx = Number.isFinite(norm.x) ? Number(norm.x) : 0;
-                       const ny = Number.isFinite(norm.y) ? Number(norm.y) : 0;
-                       const nw = Number.isFinite(norm.width) ? Math.abs(Number(norm.width)) : 0;
-                       const nh = Number.isFinite(norm.height) ? Math.abs(Number(norm.height)) : 0;
-                       const swv = Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1;
-                       return (
-                          <Rect
-                             key={s.id}
-                             id={s.id}
-                             x={nx}
-                             y={ny}
-                             width={nw}
-                             height={nh}
-                             stroke={s.stroke || '#000'}
-                             strokeWidth={swv}
-                             strokeScaleEnabled={false} // ★ NEW
+                        const norm = normalizeRect(s);
+                        const nx = Number.isFinite(norm.x) ? Number(norm.x) : 0;
+                        const ny = Number.isFinite(norm.y) ? Number(norm.y) : 0;
+                        const nw = Number.isFinite(norm.width) ? Math.abs(Number(norm.width)) : 0;
+                        const nh = Number.isFinite(norm.height) ? Math.abs(Number(norm.height)) : 0;
+                        const swv = Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1;
+                        return (
+                           <Rect
+                              key={s.id}
+                              id={s.id}
+                              x={nx}
+                              y={ny}
+                              width={nw}
+                              height={nh}
+                              stroke={s.stroke || '#000'}
+                              strokeWidth={swv}
+                              strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
                                  if (tool === 'eraser') {
