@@ -123,11 +123,11 @@ export const useCanvasData = (
   }, [
     canvasId,
     addToHistory,
-    setShapes,
     setTool,
     setCanvasImageUrl,
     setLayers,
     setCurrentLayerId,
     myUserId,
+    addCommentThread,
   ]);
 };
