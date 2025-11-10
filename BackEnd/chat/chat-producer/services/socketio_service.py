@@ -20,6 +20,7 @@ from models.project import ProjectMember
 from sqlalchemy import insert, select, update
 import sys
 from pathlib import Path
+from services.classification import classification
 
 # JWT 토큰 검증 함수 (MSA: 독립적인 구현)
 # MSA 구조: 각 서비스는 독립적으로 JWT 토큰을 검증합니다.
@@ -1750,6 +1751,9 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 사용자 상세 정보 조회
         user_detail = await get_user_detail(user_id)
         
+        # 텍스트 분류
+        isSchedule =  True if classification(content) > 0.9 else False
+
         # 프론트엔드 API 명세서에 맞춘 메시지 데이터 구성
         # 프론트엔드 수신 형식: socket.on("chat_message", (data) => { ... })
         # data에 message_type, content, user_info 포함
@@ -1759,7 +1763,8 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
             'user_id': user_id,
             'user_info': user_detail,
             'project_id': project_id,  # 채팅방 목록 업데이트용
-            'timestamp': datetime.now().isoformat()
+            'timestamp': datetime.now().isoformat(),
+            'isSchedule': isSchedule
         }
         
         # 1. 즉시 브로드캐스트 (실시간성)
@@ -2178,7 +2183,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
             logger.info(f"✅ 이미지 메시지 브로드캐스트 완료: message_id={saved_message_id}, canvas_id={saved_canvas_id}")
             
         except Exception as e:
-            logger.error(f"❌ Socket.IO 브로드캐스트 실패: {e}")
+            logger.error(f"❌ Socket.IO 브로드캐스트 실패: {e}")    
             # 브로드캐스트 실패는 치명적이지 않으므로 계속 진행
             
     except Exception as e:

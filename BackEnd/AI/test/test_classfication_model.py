@@ -1,6 +1,15 @@
 import joblib
+from fastapi import FastAPI
+import numpy as np
+
 model = joblib.load("char_calibrated.joblib")
 
-prob_1 = model.predict_proba(["오늘 밤에 색감 체크 가능하신가요?"])[0, :1]
+app = FastAPI()
+    
 
-print(prob_1)
+@app.get("/test")
+def test_model(text: str):
+    prob_1 = model.predict_proba([text])[0, :1]
+    
+    # NumPy 배열을 Python 리스트로 변환하여 JSON 직렬화 가능하게 만듦
+    return {"probability": prob_1.tolist()}
