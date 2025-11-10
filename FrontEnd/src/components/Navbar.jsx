@@ -30,8 +30,15 @@ const Navbar = () => {
         display: "flex",
         gap: "12px",
         padding: "18px 23px",
-        borderBottom: "1px solid #eee",
+        borderBottom: "1px solid rgba(255, 255, 255, 0.2)",
         alignItems: "center",
+        background: "rgba(255, 255, 255, 0.8)",
+        backdropFilter: "blur(12px)",
+        WebkitBackdropFilter: "blur(12px)",
+        boxShadow: "0 4px 32px rgba(0, 0, 0, 0.08)",
+        position: "sticky",
+        top: 0,
+        zIndex: 10,
       }}
     >
       <button
