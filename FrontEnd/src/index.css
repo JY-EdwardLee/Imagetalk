@@ -22,7 +22,7 @@
     margin: 0;
     padding: 0;
     height: 100%;
-    overflow-x: hidden; /* 가로 스크롤 방지 */
+    overflow: hidden; /* 모든 스크롤 방지 */
   }
   #root {
     height: 100%;
