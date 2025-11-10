@@ -303,7 +303,7 @@ export default function KonvaTest() {
                width: Number(data.width) || 0,
                height: Number(data.height) || 0,
                object_id: data.canvas_layer_object_id || data.object_id,
-               layerId: data.canvas_layer_id,
+               layerId: (typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id),
             };
             setShapes((prev) => [...prev, newShape]);
             return;
