@@ -76,6 +76,19 @@ class LayerObjectResponse(BaseModel):
     updated_at: str
 
 
+class LayerCommentResponse(BaseModel):
+    """레이어 말풍선 응답 스키마"""
+    layer_comment_id: int
+    canvas_layer_id: int
+    x: int
+    y: int
+    creator_id: int
+    profile_image: Optional[str] = None
+    content: str
+    created_at: str
+    threads: List[Dict[str, Any]] = []
+
+
 class LayerWithObjectsResponse(BaseModel):
     """레이어와 객체를 포함한 응답 스키마"""
     canvas_layer_id: int
@@ -85,6 +98,7 @@ class LayerWithObjectsResponse(BaseModel):
     is_visible: bool
     created_at: str
     objects: List[LayerObjectResponse]
+    comments: List[LayerCommentResponse] = []  # 말풍선 필드 추가
 
 
 class CanvasAllDataResponse(BaseModel):
@@ -97,6 +111,7 @@ class CanvasAllDataResponse(BaseModel):
     layers: List[LayerWithObjectsResponse]
     total_layers: int
     total_objects: int
+    total_comments: int = 0  # 전체 말풍선 개수 필드 추가
 
 
 class LayerToggleRequest(BaseModel):

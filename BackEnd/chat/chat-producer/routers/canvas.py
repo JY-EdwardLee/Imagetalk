@@ -357,10 +357,24 @@ async def get_canvas_all_data(
                             
                             threads_data = []
                             first_content = ''  # 첫 번째 댓글의 content (말풍선 표시용)
+                            
+                            # user_id 목록 수집
+                            user_ids = [thread.user_id for thread in threads]
+                            
+                            # users 테이블에서 프로필 이미지 조회
+                            from models.user import User
+                            users_query = select(User.user_id, User.profile_image).where(
+                                User.user_id.in_(user_ids) if user_ids else False
+                            )
+                            users_result = await db.execute(users_query)
+                            users_dict = {user.user_id: user.profile_image for user in users_result.all()}
+                            
                             for thread in threads:
+                                profile_image = users_dict.get(thread.user_id)
                                 threads_data.append({
                                     "thread_id": thread.thread_id,
                                     "user_id": thread.user_id,
+                                    "profile_image": profile_image,  # 프로필 이미지 포함
                                     "content": thread.content,
                                     "created_at": thread.created_at.isoformat() if thread.created_at else None
                                 })
@@ -532,7 +546,8 @@ async def get_canvas_all_data(
                     if len(comments_data) > 0:
                         logger.info(f"📝 레이어 {layer.canvas_layer_id} 말풍선 데이터: {[c['layer_comment_id'] for c in comments_data]}")
                     
-                    layers_data.append({
+                    # comments 필드가 항상 포함되도록 보장
+                    layer_data = {
                         "canvas_layer_id": layer.canvas_layer_id,
                         "canvas_id": layer.canvas_id,
                         "user_id": layer.user_id,
@@ -540,10 +555,11 @@ async def get_canvas_all_data(
                         "is_visible": layer.is_visible if layer.is_visible is not None else True,
                         "created_at": layer_created_at,
                         "objects": objects_data,
-                        "comments": comments_data  # 말풍선 데이터 추가
-                    })
+                        "comments": comments_data  # 말풍선 데이터 추가 (항상 포함)
+                    }
+                    layers_data.append(layer_data)
                     logger.info(f"✅ 레이어 {layer.canvas_layer_id} 처리 완료: 객체 {len(objects_data)}개, 말풍선 {len(comments_data)}개")
-                    logger.debug(f"🔍 레이어 {layer.canvas_layer_id} 추가된 데이터 구조: {list(layers_data[-1].keys())}")
+                    logger.info(f"🔍 레이어 {layer.canvas_layer_id} 추가된 데이터 구조: keys={list(layer_data.keys())}, comments 필드 존재={('comments' in layer_data)}, comments 개수={len(layer_data.get('comments', []))}")
                 except Exception as layer_error:
                     logger.error(f"❌ 레이어 데이터 변환 실패: layer_id={layer.canvas_layer_id if hasattr(layer, 'canvas_layer_id') else 'unknown'}, error={layer_error}")
                     import traceback
@@ -570,6 +586,12 @@ async def get_canvas_all_data(
         
         logger.info(f"✅ 캔버스 전체 데이터 조회 완료: canvas_id={canvas_id}, 레이어={len(layers_data)}개, 객체={sum(len(layer['objects']) for layer in layers_data)}개, 말풍선={total_comments}개")
         
+        # 최종 응답 전 검증: 모든 레이어에 comments 필드가 있는지 확인
+        for layer in layers_data:
+            if 'comments' not in layer:
+                logger.error(f"❌ 레이어 {layer.get('canvas_layer_id')}에 comments 필드가 없습니다! 강제로 추가합니다.")
+                layer['comments'] = []
+        
         response_data = {
             "canvas_id": canvas.canvas_id,
             "media_id": canvas.media_id,
@@ -582,7 +604,7 @@ async def get_canvas_all_data(
             "total_comments": total_comments  # 전체 말풍선 개수 추가
         }
         
-        # 디버깅: JSON 직렬화 전 최종 확인
+        # JSON 직렬화 전 최종 검증
         logger.info(f"🔍 JSON 직렬화 전 검증: layers[0]에 comments 필드 존재 여부={('comments' in response_data['layers'][0]) if response_data['layers'] else 'N/A'}")
         
         return response_data

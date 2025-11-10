@@ -86,3 +86,19 @@ export async function getCanvasMysqlObjects(canvasId, layerId = null) {
   const response = await api.get(`/canvas/${canvasId}/mysql`, { params });
   return response.data;
 }
+
+// ================================
+// 말풍선(쓰레드와 댓글) 관련 API
+// ================================
+
+// 말풍선 생성 (첫 댓글 포함) - 웹소켓 이벤트로 처리
+// 이 함수는 직접 호출하지 않고 socket.io 이벤트를 사용합니다
+
+// 기존 말풍선에 댓글 추가 - 웹소켓 이벤트로 처리
+// 이 함수는 직접 호출하지 않고 socket.io 이벤트를 사용합니다
+
+// 말풍선 삭제 - 웹소켓 이벤트로 처리
+// 이 함수는 직접 호출하지 않고 socket.io 이벤트를 사용합니다
+
+// 말풍선 댓글 삭제 - 웹소켓 이벤트로 처리
+// 이 함수는 직접 호출하지 않고 socket.io 이벤트를 사용합니다

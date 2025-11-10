@@ -1,5 +1,13 @@
 import { useEffect, useCallback, useRef } from 'react';
-import { getSocket, emitCanvasDraw, emitCanvasErase } from '../socket/client';
+import { 
+   getSocket, 
+   emitCanvasDraw, 
+   emitCanvasErase,
+   emitCanvasCommentCreate,
+   emitCanvasCommentAdd,
+   emitCanvasCommentDelete,
+   emitCanvasCommentThreadDelete
+} from '../socket/client';
 
 export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, currentLayerId) => {
    // 마지막으로 전송한 타임스탬프를 저장하여 필터링
@@ -85,6 +93,62 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       emitCanvasErase(String(canvasId), data);
    }, [canvasId, currentLayerId]);
 
+   // 말풍선 생성 함수 (첫 댓글 포함)
+   const sendCanvasCommentCreate = useCallback((commentData) => {
+      if (!canvasId || !commentData) return;
+      
+      const data = {
+         canvas_id: parseInt(canvasId),
+         layer_id: currentLayerId || 1,
+         x: commentData.x,
+         y: commentData.y,
+         content: commentData.content,
+      };
+      
+      console.log('💬 말풍선 생성 데이터 전송:', data);
+      emitCanvasCommentCreate(String(canvasId), data);
+   }, [canvasId, currentLayerId]);
+
+   // 기존 말풍선에 댓글 추가 함수
+   const sendCanvasCommentAdd = useCallback((threadData) => {
+      if (!canvasId || !threadData) return;
+      
+      const data = {
+         layer_comment_id: threadData.layer_comment_id,
+         content: threadData.content,
+      };
+      
+      console.log('💬 댓글 추가 데이터 전송:', data);
+      emitCanvasCommentAdd(String(canvasId), data);
+   }, [canvasId]);
+
+   // 말풍선 삭제 함수
+   const sendCanvasCommentDelete = useCallback((commentData) => {
+      if (!canvasId || !commentData) return;
+      
+      const data = {
+         layer_comment_id: commentData.layer_comment_id,
+         canvas_id: parseInt(canvasId),
+         layer_id: currentLayerId || 1,
+      };
+      
+      console.log('🗑️ 말풍선 삭제 데이터 전송:', data);
+      emitCanvasCommentDelete(String(canvasId), data);
+   }, [canvasId, currentLayerId]);
+
+   // 말풍선 댓글 삭제 함수
+   const sendCanvasCommentThreadDelete = useCallback((threadData) => {
+      if (!canvasId || !threadData) return;
+      
+      const data = {
+         layer_comment_id: threadData.layer_comment_id,
+         thread_id: threadData.thread_id,
+      };
+      
+      console.log('🗑️ 댓글 삭제 데이터 전송:', data);
+      emitCanvasCommentThreadDelete(String(canvasId), data);
+   }, [canvasId]);
+
    // WebSocket 연결 for Canvas
    useEffect(() => {
       const socket = getSocket();
@@ -132,5 +196,12 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       };
    }, [canvasId, myUserId, userName]);
 
-   return { sendCanvasUpdate, sendCanvasErase };
+   return { 
+      sendCanvasUpdate, 
+      sendCanvasErase,
+      sendCanvasCommentCreate,
+      sendCanvasCommentAdd,
+      sendCanvasCommentDelete,
+      sendCanvasCommentThreadDelete
+   };
 };

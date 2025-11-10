@@ -7,6 +7,7 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import ChatRoom from "../chatroom/ChatRoom";
 import ProjectCreateModal from "../chatlist/ProjectCreateModal";
 import { useUserStore } from "../../store/userStore";
+import { createProject } from "../../apis/chatApi";
 import AddChatIcon from "../../assets/add_chat.png";
 import ChatIcon from "../../assets/chat.png";
 import FriendIcon from "../../assets/friend.png";
@@ -34,16 +35,49 @@ export default function Home() {
     if (!q) return true;
     const term = q.trim().toLowerCase();
     if (!term) return true;
+    
+    // 채팅방 제목 검색
     if (String(room.name || "").toLowerCase().includes(term)) return true;
+    
+    // 참여자 검색 - 더 강력한 검색 로직
     const parts = Array.isArray(room.participants) ? room.participants : [];
+    
+    // 디버깅을 위한 로그 (실제 운영에서는 제거 가능)
+    console.log(`Searching for "${term}" in room "${room.name}" with ${parts.length} participants`);
+    
     for (const p of parts) {
-      const nm = String(p?.nickname || p?.name || "").toLowerCase();
-      if (nm && nm.includes(term)) return true;
+      // 닉네임, 이름, 이메일 등 다양한 필드에서 검색
+      const searchFields = [
+        p?.nickname || '',
+        p?.name || '',
+        p?.email || '',
+        String(p?.user_id || '') // 사용자 ID로도 검색 가능
+      ];
+      
+      for (const field of searchFields) {
+        if (field && field.toLowerCase().includes(term)) {
+          console.log(`Found match: ${field} in room ${room.name}`);
+          return true;
+        }
+      }
     }
+    
     return false;
   };
 
-  const sortByLast = (arr) => [...arr].sort((a, b) => (b?.lastTs || 0) - (a?.lastTs || 0));
+  const sortByLast = (arr) => [...arr].sort((a, b) => {
+    const aTs = a?.lastTs || 0;
+    const bTs = b?.lastTs || 0;
+    
+    // 둘 다 대화 내용이 없으면 원래 순서 유지
+    if (aTs === 0 && bTs === 0) return 0;
+    // a만 대화 내용이 없으면 a를 뒤로
+    if (aTs === 0) return 1;
+    // b만 대화 내용이 없으면 b를 뒤로
+    if (bTs === 0) return -1;
+    // 둘 다 대화 내용이 있으면 최신 순으로 정렬
+    return bTs - aTs;
+  });
   const projects = sortByLast(chats.filter((c) => !c.is_private && match(c)));
   const dms = sortByLast(chats.filter((c) => c.is_private && match(c)));
 
@@ -73,37 +107,16 @@ export default function Home() {
 
   const handleCreateProject = useCallback(async (payload) => {
     try {
-      const { name, invited_user_ids } = payload || {};
-      const chat = addProjectChat?.({ name: name || '새 프로젝트' });
-      if (chat?.id && Array.isArray(invited_user_ids)) {
-        const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
-        const resolve = (uid) => {
-          const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
-          if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
-          return { user_id: uid, id: uid };
-        };
-        const participants = ids.map((uid) => resolve(uid));
-        setChatParticipants?.(chat.id, participants);
-      }
-      if (chat?.id) navigate(`/chat/${chat.id}`);
-    } catch {
-      const { name, invited_user_ids } = payload || {};
-      const chat = addProjectChat?.({ name: name || '새 프로젝트' });
-      if (chat?.id && Array.isArray(invited_user_ids)) {
-        const ids = invited_user_ids.map((x) => Number(x)).filter((x) => !isNaN(x));
-        const resolve = (uid) => {
-          const p = profiles?.[uid] || friends?.find?.((f) => f.user_id === uid);
-          if (p) return { user_id: uid, id: uid, name: p.name, nickname: p.nickname ?? p.name, profile_image: p.profile_image ?? '' };
-          return { user_id: uid, id: uid };
-        };
-        const participants = ids.map((uid) => resolve(uid));
-        setChatParticipants?.(chat.id, participants);
-      }
-      if (chat?.id) navigate(`/chat/${chat.id}`);
-    } finally {
-      setProjectOpen(false);
+      const { name, description, participant_emails } = payload || {};
+      const result = await createProject(meId, { name, description, participant_emails });
+      // 백엔드에서 반환한 project_id로 채팅방 목록 새로고침
+      await hydrateProjects();
+      return result; // ProjectCreateModal에서 navigate에 사용
+    } catch (e) {
+      console.error("프로젝트 생성 실패", e);
+      throw e;
     }
-  }, [addProjectChat, setChatParticipants, profiles, friends, navigate]);
+  }, [meId, hydrateProjects]);
 
   useEffect(() => {
     if (projectId) setOpen(true);

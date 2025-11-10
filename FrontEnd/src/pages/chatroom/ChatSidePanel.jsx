@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useChatStore } from "../../store/chatStore";
+import { useScheduleStore } from "../../store/scheduleStore";
+import { leaveProject } from "../../apis/chatApi";
 import ParticipantList from "./ParticipantList";
 import "./ChatSidePanel.css";
 
@@ -15,10 +17,18 @@ const ChatSidePanel = ({
   const navigate = useNavigate();
   const removeChat = useChatStore((s) => s.removeChat);
   const storageImages = useChatStore((s) => s.storageImages);
-  const ownerId = useMemo(
-    () => participants.find((p) => p.isOwner)?.id,
-    [participants],
-  );
+  const removeSchedulesByProject = useScheduleStore((s) => s.removeSchedulesByProject);
+  const ownerId = useMemo(() => {
+    // 다양한 방식으로 방장 ID 확인
+    const owner = participants.find((p) => 
+      p.isOwner || 
+      p.role === 'owner' || 
+      p.is_owner ||
+      p.user_id === participants[0]?.owner_id ||
+      p.id === participants[0]?.owner_id
+    );
+    return owner?.id || owner?.user_id;
+  }, [participants]);
   const isIamOwner = ownerId === myUserId;
   const panelRef = useRef(null);
 
@@ -44,14 +54,26 @@ const ChatSidePanel = ({
     setCtxMenu(null);
   };
 
-  const handleLeave = () => {
+  const handleLeave = async () => {
     const ok = window.confirm(
-      "방을 나가면 주고받은 대화 내용과 이미지가 사라집니다. 정말 나가시겠습니까?",
+      "방을 나가면 주고받은 대화 내용과 이미지, 일정이 모두 사라집니다. 정말 나가시겠습니까?",
     );
     if (!ok) return;
-    removeChat(projectId);
-    onClose?.();
-    navigate("/", { replace: true });
+
+    try {
+      // API 호출하여 서버에서 참여자 제거
+      await leaveProject(myUserId, projectId);
+      
+      // 스토어에서 정리
+      removeChat(projectId);
+      removeSchedulesByProject(projectId);
+      
+      onClose?.();
+      navigate("/", { replace: true });
+    } catch (error) {
+      console.error("방 나가기 실패:", error);
+      alert("방 나가기에 실패했습니다. 다시 시도해주세요.");
+    }
   };
 
   return (

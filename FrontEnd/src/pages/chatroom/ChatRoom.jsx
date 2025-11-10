@@ -34,6 +34,39 @@ const ChatRoom = () => {
    const pid = isDirectId ? null : Number(projectId);
    const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : '');
    const storageImages = useChatStore(s => s.storageImages);
+   
+   // State for real-time participants from API
+   const [apiParticipants, setApiParticipants] = useState([]);
+   
+   // Fetch participants from API for project chats
+   useEffect(() => {
+      if (pid && !isDirectId) {
+         const fetchParticipants = async () => {
+            try {
+               const data = await apiGetMembers(pid);
+               const members = Array.isArray(data?.project_members) ? data.project_members : [];
+               const mapped = members.map(m => {
+                  const user = m?.user || {};
+                  const uid = Number(user?.user_id);
+                  return {
+                     id: uid,
+                     name: user?.nickname || user?.name || '',
+                     isOwner: String(m?.role || '') === 'OWNER',
+                     avatarUrl: user?.profile_image || '',
+                     profile_image: user?.profile_image || '',
+                  };
+               });
+               setApiParticipants(mapped);
+            } catch (e) {
+               console.warn('[fetch participants error]', e);
+               setApiParticipants([]);
+            }
+         };
+         fetchParticipants();
+      } else {
+         setApiParticipants([]);
+      }
+   }, [pid, isDirectId]);
    // DM helpers (early): decide if DM and compute dmRoom first to avoid TDZ
    const isDM = (typeof projectId === 'string' && projectId.startsWith('direct_')) || false;
    // For backend compliance: map DM to numeric project project_id
@@ -150,8 +183,8 @@ const ChatRoom = () => {
             : null;
          return otherEntry ? [meEntry, otherEntry] : [meEntry];
       }
-      // Project: use invited participants provided on chat item and ensure 'me' is included
-      const base = Array.isArray(chat?.participants) ? chat.participants : [];
+      // Project: use API participants for real-time data, fallback to chat participants
+      const base = apiParticipants.length > 0 ? apiParticipants : (Array.isArray(chat?.participants) ? chat.participants : []);
       const out = base.map(p => {
          const uid = Number(p.user_id ?? p.id);
          const nm = p.nickname || p.name || '';
@@ -177,13 +210,12 @@ const ChatRoom = () => {
       return out;
    }, [
       chat?.is_private,
+      apiParticipants,
+      chat?.participants,
+      myUserId,
+      location.state?.counterpart,
       headerTitle,
       messagesForParticipants,
-      myUserId,
-      chat?.participants,
-      location.state?.counterpart,
-      resolveById,
-      resolveByName,
    ]);
 
    // DM helpers
@@ -414,16 +446,10 @@ const ChatRoom = () => {
                   return normalizedMsg;
                });
                const state = useChatStore.getState();
-               const existingMessages = state.ensureMessages(pid); // ensureMessages가 기존 메시지 반환
-               const ids = new Set(existingMessages.map(m => m.message_id));
-
-               // 서버에서 받은 메시지 중 기존에 없는 것만 추가
-               for (const m of normalized) {
-                  if (!ids.has(m.message_id)) {
-                     state.addMessage(pid, m);
-                     ids.add(m.message_id); // 추가된 ID를 Set에 추가하여 중복 방지
-                  }
-               }
+               
+               // 채팅방 메시지 초기화 후 서버 메시지로 교체
+               state.clearMessages(pid);
+               normalized.forEach(m => state.addMessage(pid, m));
             } catch (e) {
                console.warn('[init messages http error]', e);
                showToast('채팅 불러오기에 실패했습니다.');

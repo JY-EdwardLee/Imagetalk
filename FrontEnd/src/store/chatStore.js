@@ -74,6 +74,14 @@ export const useChatStore = create((set, get) => ({
    },
 
    // 메시지 관련 액션들
+   clearMessages: projectId => {
+      const pid = String(projectId);
+      const { messages } = get();
+      const nextMessages = { ...messages };
+      delete nextMessages[pid];
+      set({ messages: nextMessages });
+   },
+
    ensureMessages: projectId => {
       const pid = String(projectId);
       const { messages } = get();
@@ -89,25 +97,24 @@ export const useChatStore = create((set, get) => ({
       const pid = String(projectId);
       const { messages, chats, storageImages } = get();
       const list = messages[pid] || [];
-      
+
       // 중복 메시지 체크 (message_id로 확인) - 더 강력한 체크
-      const existingMessage = list.find(m => 
-         m.message_id === msg.message_id || 
-         (m.sender_id === msg.sender_id && 
-          m.content === msg.content && 
-          m.created_at === msg.created_at)
+      const existingMessage = list.find(
+         m =>
+            m.message_id === msg.message_id ||
+            (m.sender_id === msg.sender_id && m.content === msg.content && m.created_at === msg.created_at),
       );
       if (existingMessage) {
          return; // 이미 존재하는 메시지는 추가하지 않음
       }
-      
+
       // 메시지 개수 제한 (최근 100개만 유지)
       const MAX_MESSAGES = 100;
       let updatedList = [...list, msg];
       if (updatedList.length > MAX_MESSAGES) {
          updatedList = updatedList.slice(-MAX_MESSAGES);
       }
-      
+
       const nextMessages = { ...messages, [pid]: updatedList };
 
       // 채팅 목록의 lastMessage, lastTs 업데이트
@@ -202,18 +209,18 @@ export const useChatStore = create((set, get) => ({
    },
 
    // 활성 채팅방이 아닌 메시지 정리 (메모리 최적화)
-   cleanupInactiveMessages: (activeProjectIds) => {
+   cleanupInactiveMessages: activeProjectIds => {
       const { messages } = get();
       const activeIds = new Set(activeProjectIds.map(String));
       const nextMessages = {};
-      
+
       // 활성 채팅방의 메시지만 유지
       Object.keys(messages).forEach(pid => {
          if (activeIds.has(pid)) {
             nextMessages[pid] = messages[pid];
          }
       });
-      
+
       set({ messages: nextMessages });
    },
 
@@ -226,19 +233,57 @@ export const useChatStore = create((set, get) => ({
    hydrateProjects: responseData => {
       const { chats } = get();
       const projects = responseData?.projects || [];
-      
+
       // Build a map for quick lookup of existing chats by id (any type)
       const byId = new Map();
       for (const c of chats) {
          byId.set(Number(c.id), c);
       }
+
+      // 시간 포맷팅 함수
+      const formatLastTime = ts => {
+         const d = new Date(ts);
+         const now = new Date();
+         const ymd = x => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
+         const todayKey = ymd(now);
+         const yesterday = new Date(now);
+         yesterday.setDate(now.getDate() - 1);
+         const yKey = ymd(yesterday);
+         const key = ymd(d);
+         if (key === todayKey) {
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            return `${hh}:${mm}`;
+         }
+         if (key === yKey) return '어제';
+         const mm = String(d.getMonth() + 1).padStart(2, '0');
+         const dd = String(d.getDate()).padStart(2, '0');
+         return `${d.getFullYear()}.${mm}.${dd}`;
+      };
+
+      const getMessageTimestampMs = m => {
+         const raw = m?.created_at ?? m?.createdAt ?? m?.timestamp ?? m?.ts ?? m?.updated_at ?? m?.updatedAt;
+         if (raw == null) return 0;
+         if (typeof raw === 'number') {
+            return raw > 1e12 ? raw : raw * 1000;
+         }
+         if (typeof raw === 'string') {
+            let t = Date.parse(raw);
+            if (isNaN(t)) {
+               t = Date.parse(raw.replace(' ', 'T'));
+            }
+            return isNaN(t) ? 0 : t;
+         }
+         return 0;
+      };
+
       const updated = projects.map(p => {
          const pid = Number(p?.project_id);
          const exist = byId.get(pid);
          const isPrivate = !!p?.is_private; // is_private가 true이면 DM
-         
+
          // 백엔드 응답의 project_members에서 참여자 정보 추출
-         const participants = Array.isArray(p?.project_members) 
+         const participants = Array.isArray(p?.project_members)
             ? p.project_members.map(m => ({
                  user_id: m.user?.user_id,
                  role: m.role,
@@ -247,24 +292,29 @@ export const useChatStore = create((set, get) => ({
                  profile_image: m.user?.profile_image || '',
               }))
             : exist?.participants || [];
-         
+
          // profile_images가 있으면 참여자 정보에 이미지 추가
-         const participantsWithImages = Array.isArray(p?.profile_images) && p.profile_images.length > 0
-            ? p.profile_images.map((imageUrl, index) => ({
-                 user_id: index, // 임시 ID, 실제로는 participants와 매핑 필요
-                 nickname: `참여자 ${index + 1}`,
-                 name: `참여자 ${index + 1}`,
-                 profile_image: imageUrl,
-              }))
-            : participants;
+         const participantsWithImages =
+            Array.isArray(p?.profile_images) && p.profile_images.length > 0
+               ? p.profile_images.map((imageUrl, index) => ({
+                    user_id: index, // 임시 ID, 실제로는 participants와 매핑 필요
+                    nickname: `참여자 ${index + 1}`,
+                    name: `참여자 ${index + 1}`,
+                    profile_image: imageUrl,
+                 }))
+               : participants;
+
+         // 백엔드에서 받은 시간 정보 우선 사용
+         const backendLastTs = getMessageTimestampMs(p);
+         const backendLastTime = backendLastTs > 0 ? formatLastTime(backendLastTs) : '';
          
          return {
             id: pid,
             type: isPrivate ? 'dm' : 'project', // is_private 기반으로 type 결정
             name: p?.name || p?.project_name || `프로젝트 #${pid}`,
             lastMessage: p?.has_image ? '이미지' : (p?.last_message ?? exist?.lastMessage ?? ''),
-            lastTime: exist?.lastTime || '',
-            lastTs: exist?.lastTs || 0,
+            lastTime: backendLastTime || exist?.lastTime || '',
+            lastTs: backendLastTs > 0 ? backendLastTs : (exist?.lastTs || 0),
             unread: Number(p?.unread_count) || 0,
             participants: participantsWithImages,
             profile_images: p?.profile_images || [], // profile_images 필드 추가

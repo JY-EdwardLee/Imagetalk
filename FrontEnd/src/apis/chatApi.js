@@ -19,6 +19,13 @@ export async function getMembers(projectId) {
    return data;
 }
 
+export async function createProject(userId, payload) {
+   const uid = Number(userId);
+   if (!Number.isFinite(uid)) throw new Error('createProject requires valid user id');
+   const { data } = await api.post('/chat/group-chat', payload, { params: { user_id: uid } });
+   return data;
+}
+
 export async function ensureDirectChat(myUserId, friendId) {
    const uid = Number(myUserId);
    const fid = Number(friendId);
@@ -91,5 +98,13 @@ export async function getFriends(userId) {
    const uid = Number(userId);
    if (!Number.isFinite(uid)) throw new Error('getFriends requires valid user id');
    const { data } = await totalGetApi.user.getUserWithFriends(uid);
+   return data;
+}
+
+export async function leaveProject(userId, projectId) {
+   const uid = Number(userId);
+   const pid = Number(projectId);
+   if (!Number.isFinite(uid) || !Number.isFinite(pid)) throw new Error('leaveProject requires valid user id and project id');
+   const { data } = await api.delete(`/chat/projects/${pid}/members/${uid}`);
    return data;
 }
