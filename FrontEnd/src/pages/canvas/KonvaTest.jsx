@@ -116,7 +116,17 @@ export default function KonvaTest() {
    const [showLayerPanel, setShowLayerPanel] = useState(false);
 
    // 캔버스 데이터 로드
-   useCanvasData(canvasId, setShapes, addToHistory, setTool, setCanvasImageUrl, setLayers, setCurrentLayerId, myUserId);
+   useCanvasData(
+      canvasId,
+      setShapes,
+      addToHistory,
+      setTool,
+      setCanvasImageUrl,
+      setLayers,
+      setCurrentLayerId,
+      myUserId,
+      addCommentThread,
+   );
 
    // 로딩 상태 관리
    useEffect(() => {
@@ -305,47 +315,73 @@ export default function KonvaTest() {
 
          // 수신된 개별 객체를 shapes 배열에 추가
          if (data && data.object_type) {
-            // points 배열 형식 변환 확인
+            // 서버 생성 echo → 로컬 최근 도형과 근사 매칭 후 object_id만 주입, 실패 시 append
+            const lower = String(data.object_type || '').toLowerCase();
+            const isLine = lower === 'pen' || lower === 'line';
+            const type = isLine ? 'line' : lower === 'rectangle' ? 'rect' : lower === 'circle' ? 'circle' : lower;
+            // points 배열 형식 통일
             let processedPoints = [];
             if (Array.isArray(data.points)) {
-               // 만약 [{x, y}, {x, y}] 형식이면 [x, y, x, y]로 변환
-               if (data.points.length > 0 && typeof data.points[0] === 'object') {
-                  processedPoints = data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)]);
-               } else {
-                  // 이미 [x, y, x, y] 형식이면 그대로 사용
-                  processedPoints = data.points.map(Number);
-               }
+               processedPoints = data.points.length > 0 && typeof data.points[0] === 'object'
+                  ? data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                  : data.points.map(Number);
             }
-
-            const newShape = {
-               id: `${data.object_type.toLowerCase()}_${data.user_id || 'unknown'}_${Date.now()}`,
-               type:
-                  data.object_type.toLowerCase() === 'pen'
-                     ? 'line'
-                     : data.object_type.toLowerCase() === 'rectangle'
-                       ? 'rect'
-                       : data.object_type.toLowerCase() === 'circle'
-                         ? 'circle'
-                         : data.object_type.toLowerCase(),
-               x: data.x || 0,
-               y: data.y || 0,
-               points: processedPoints, // 변환된 points 배열 사용
+            const serverShape = {
+               type,
+               x: Number(data.x) || 0,
+               y: Number(data.y) || 0,
+               points: processedPoints,
                stroke: data.stroke || '#ff0000',
                strokeWidth: 4,
-               radius: data.radius || 0,
-               width: data.width || 0,
-               height: data.height || 0,
+               radius: Number(data.radius) || 0,
+               width: Number(data.width) || 0,
+               height: Number(data.height) || 0,
                object_id: data.canvas_layer_object_id || data.object_id,
-               tension: 0,
-               lineCap: 'round',
-               lineJoin: 'round',
-               globalCompositeOperation: 'source-over',
-               layerId: data.canvas_layer_id, // 레이어 ID 추가
+               layerId: data.canvas_layer_id,
             };
 
-            // addToHistory를 통해 shapes 업데이트 (setShapes 중복 호출 제거)
-            setShapes(prev => [...prev, newShape]);
-            addToHistory([...shapes, newShape]);
+            setShapes(prev => {
+               const objectId = serverShape.object_id;
+               if (!objectId) return prev; // 서버 확정 ID 없으면 스킵
+               // 후보: 같은 타입, 같은 레이어, object_id 없음, 최근 것부터 검사
+               const tolerance = 10; // px
+               for (let i = prev.length - 1; i >= 0; i--) {
+                  const sh = prev[i];
+                  if (!sh || sh.object_id || sh.type !== serverShape.type || sh.layerId !== serverShape.layerId) continue;
+                  // 근사 매칭: rect/circle은 x,y 근접, line은 첫 포인트/시작점 근접
+                  if (serverShape.type === 'line') {
+                     const sx = serverShape.points?.[0];
+                     const sy = serverShape.points?.[1];
+                     const lx = Array.isArray(sh.points) ? sh.points[0] : undefined;
+                     const ly = Array.isArray(sh.points) ? sh.points[1] : undefined;
+                     const ok = [sx, sy, lx, ly].every(n => typeof n === 'number');
+                     if (ok && Math.abs(sx - lx) + Math.abs(sy - ly) <= tolerance * 2) {
+                        const updated = [...prev];
+                        updated[i] = { ...sh, object_id: objectId };
+                        return updated;
+                     }
+                  } else {
+                     const ok =
+                        Math.abs((sh.x || 0) - (serverShape.x || 0)) <= tolerance &&
+                        Math.abs((sh.y || 0) - (serverShape.y || 0)) <= tolerance;
+                     if (ok) {
+                        const updated = [...prev];
+                        updated[i] = { ...sh, object_id: objectId };
+                        return updated;
+                     }
+                  }
+               }
+               // 매칭 실패 → append (서버에서 온 확정 객체)
+               const newShape = {
+                  id: `${serverShape.type}_${objectId}`,
+                  ...serverShape,
+                  tension: 0,
+                  lineCap: 'round',
+                  lineJoin: 'round',
+                  globalCompositeOperation: 'source-over',
+               };
+               return [...prev, newShape];
+            });
             return;
          }
 
@@ -547,7 +583,7 @@ export default function KonvaTest() {
             layerId: currentLayerId, // 현재 레이어 ID 할당
          };
          console.log('[DRAW:start]', { tool, start: pos, line });
-         setShapes([...shapes, line]);
+         setShapes(prev => [...prev, line]);
       } else if (tool === 'rect') {
          setDraftShape({
             id: `rect_${Date.now()}`,
@@ -616,13 +652,16 @@ export default function KonvaTest() {
          return;
       }
       if (tool === 'pen') {
-         const next = [...shapes];
-         const last = next[next.length - 1];
-         if (last && last.type === 'line') {
-            last.points = [...last.points, pos.x, pos.y];
-            console.log('[DRAW:update]', { tool, addedPoint: pos, totalPoints: last.points.length });
-            setShapes(next);
-         }
+         setShapes(prev => {
+            if (!prev.length) return prev;
+            const next = [...prev];
+            const last = next[next.length - 1];
+            if (last && last.type === 'line') {
+               last.points = [...(last.points || []), pos.x, pos.y];
+               console.log('[DRAW:update]', { tool, addedPoint: pos, totalPoints: last.points.length });
+            }
+            return next;
+         });
       } else if (tool === 'rect' && draftShape) {
          const w = pos.x - draftShape.x;
          const h = pos.y - draftShape.y;
@@ -855,7 +894,7 @@ export default function KonvaTest() {
                                     }
                                  }
                               }}
-                              draggable={tool === 'select' && isSelected}
+                              draggable={tool === 'select' && isSelected && !!s.object_id}
                               opacity={isSelected ? 0.7 : 1}
                               hitStrokeWidth={20}
                            />
