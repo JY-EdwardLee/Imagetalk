@@ -73,6 +73,15 @@ export const useChatStore = create((set, get) => ({
       set({ chats: next });
    },
 
+   // Update chat name
+   updateChatName: (chatId, name) => {
+      const { chats } = get();
+      const next = chats.map(c =>
+         c.id === chatId ? { ...c, name } : c,
+      );
+      set({ chats: next });
+   },
+
    // 메시지 관련 액션들
    clearMessages: projectId => {
       const pid = String(projectId);
@@ -262,7 +271,8 @@ export const useChatStore = create((set, get) => ({
       };
 
       const getMessageTimestampMs = m => {
-         const raw = m?.created_at ?? m?.createdAt ?? m?.timestamp ?? m?.ts ?? m?.updated_at ?? m?.updatedAt;
+         // 백엔드 응답의 다양한 시간 필드 확인
+         const raw = m?.last_message_time || m?.updated_at || m?.created_at || m?.createdAt || m?.timestamp || m?.ts || m?.updated_at || m?.updatedAt || m?.message_id;
          if (raw == null) return 0;
          if (typeof raw === 'number') {
             return raw > 1e12 ? raw : raw * 1000;
@@ -307,6 +317,10 @@ export const useChatStore = create((set, get) => ({
          // 백엔드에서 받은 시간 정보 우선 사용
          const backendLastTs = getMessageTimestampMs(p);
          const backendLastTime = backendLastTs > 0 ? formatLastTime(backendLastTs) : '';
+         
+         // 디버깅 로그
+         console.log(`Project ${p?.name || p?.project_name}: backendTs=${backendLastTs}, backendTime="${backendLastTime}"`);
+         console.log(`Raw project data:`, p);
          
          return {
             id: pid,
