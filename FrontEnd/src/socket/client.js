@@ -135,6 +135,27 @@ export function initSocket(params = {}) {
       // 캔버스 지우기 데이터 처리
    });
 
+   // 말풍선(쓰레드와 댓글) 관련 웹소켓 이벤트
+   socket.on('canvas_comment_create', data => {
+      console.log('💬 말풍선 생성 수신:', data);
+      // 말풍선 생성 처리 (첫 댓글 포함)
+   });
+
+   socket.on('canvas_comment_add', data => {
+      console.log('💬 댓글 추가 수신:', data);
+      // 기존 말풍선에 댓글 추가 처리
+   });
+
+   socket.on('canvas_comment_delete', data => {
+      console.log('🗑️ 말풍선 삭제 수신:', data);
+      // 말풍선 삭제 처리
+   });
+
+   socket.on('canvas_comment_thread_delete', data => {
+      console.log('🗑️ 댓글 삭제 수신:', data);
+      // 말풍선 내 특정 댓글 삭제 처리
+   });
+
    // Unified typed payloads (DM 포함)
    socket.on('message', payload => {
       try {
@@ -335,6 +356,51 @@ export function emitCanvasErase(room, eraseData) {
    socket.emit('canvas_erase', {
       room,
       erase_data: eraseData,
+   });
+}
+
+// 말풍선(쓰레드와 댓글) 관련 웹소켓 발신 함수
+export function emitCanvasCommentCreate(room, commentData) {
+   if (!socket?.connected) {
+      console.warn('Socket not connected for canvas comment create');
+      return;
+   }
+   socket.emit('canvas_comment_create', {
+      room,
+      comment_data: commentData,
+   });
+}
+
+export function emitCanvasCommentAdd(room, threadData) {
+   if (!socket?.connected) {
+      console.warn('Socket not connected for canvas comment add');
+      return;
+   }
+   socket.emit('canvas_comment_add', {
+      room,
+      thread_data: threadData,
+   });
+}
+
+export function emitCanvasCommentDelete(room, commentData) {
+   if (!socket?.connected) {
+      console.warn('Socket not connected for canvas comment delete');
+      return;
+   }
+   socket.emit('canvas_comment_delete', {
+      room,
+      comment_data: commentData,
+   });
+}
+
+export function emitCanvasCommentThreadDelete(room, threadData) {
+   if (!socket?.connected) {
+      console.warn('Socket not connected for canvas comment thread delete');
+      return;
+   }
+   socket.emit('canvas_comment_thread_delete', {
+      room,
+      thread_data: threadData,
    });
 }
 

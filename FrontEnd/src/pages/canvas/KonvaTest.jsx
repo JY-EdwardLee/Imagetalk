@@ -133,7 +133,77 @@ export default function KonvaTest() {
 
    const handleCanvasUpdate = useCallback(
       data => {
-         console.log('🎨 KonvaTest handleCanvasUpdate 호출됨');
+         console.log('🎨 KonvaTest handleCanvasUpdate 호출됨:', data);
+
+         // 말풍선 관련 데이터 처리
+         if (data && data.action) {
+            switch (data.action) {
+               case 'comment_create':
+                  // 말풍선 생성 (첫 댓글 포함)
+                  console.log('💬 말풍선 생성 데이터 수신:', data);
+                  if (data.layer_comment_id && data.content) {
+                     // Zustand store에 말풍선 추가
+                     addCommentThread({
+                        id: `comment_${data.layer_comment_id}`,
+                        x: data.x,
+                        y: data.y,
+                        comments: [{
+                           id: `thread_${data.thread_id}`,
+                           content: data.content,
+                           author: me?.name || 'Unknown',
+                           timestamp: data.timestamp || new Date().toISOString(),
+                           thread_id: data.thread_id
+                        }],
+                        layer_comment_id: data.layer_comment_id
+                     });
+                  }
+                  break;
+                  
+               case 'comment_add_thread':
+                  // 기존 말풍선에 댓글 추가
+                  console.log('💬 댓글 추가 데이터 수신:', data);
+                  if (data.layer_comment_id && data.thread_id && data.content) {
+                     // 해당 말풍선 찾아서 댓글 추가
+                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach(thread => {
+                        addComment(thread.id, {
+                           id: `thread_${data.thread_id}`,
+                           content: data.content,
+                           author: data.user_name || 'Unknown',
+                           timestamp: data.timestamp || new Date().toISOString(),
+                           thread_id: data.thread_id
+                        });
+                     });
+                  }
+                  break;
+                  
+               case 'comment_delete':
+                  // 말풍선 삭제
+                  console.log('🗑️ 말풍선 삭제 데이터 수신:', data);
+                  if (data.layer_comment_id) {
+                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach(thread => {
+                        deleteCommentThread(thread.id);
+                     });
+                  }
+                  break;
+                  
+               case 'comment_thread_delete':
+                  // 말풍선 내 특정 댓글 삭제
+                  console.log('🗑️ 댓글 삭제 데이터 수신:', data);
+                  if (data.layer_comment_id && data.thread_id) {
+                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                     threads.forEach(thread => {
+                        const comment = thread.comments.find(c => c.thread_id === data.thread_id);
+                        if (comment) {
+                           deleteComment(thread.id, comment.id);
+                        }
+                     });
+                  }
+                  break;
+            }
+            return; // 말풍선 데이터는 shapes 처리하지 않음
+         }
 
          // 수신된 개별 객체를 shapes 배열에 추가
          if (data && data.object_type) {
@@ -180,10 +250,17 @@ export default function KonvaTest() {
             addToHistory(newShapes);
          }
       },
-      [addToHistory], // shapes 의존성 제거 완료
+      [addToHistory, addComment, addCommentThread, commentThreads, deleteComment, deleteCommentThread, me?.name], // 말풍선 관련 의존성 추가
    );
 
-   const { sendCanvasUpdate, sendCanvasErase } = useCanvasSocket(
+   const { 
+      sendCanvasUpdate, 
+      sendCanvasErase,
+      sendCanvasCommentCreate,
+      sendCanvasCommentAdd,
+      sendCanvasCommentDelete,
+      sendCanvasCommentThreadDelete
+   } = useCanvasSocket(
       canvasId,
       myUserId,
       me?.name,
@@ -895,6 +972,12 @@ export default function KonvaTest() {
                   <InlineCommentInput
                      position={{ x: screenX + 25, y: screenY - 25 }}
                      onSubmit={text => {
+                        // 웹소켓으로 말풍선 생성 전송 (첫 댓글 포함)
+                        sendCanvasCommentCreate({
+                           x: thread.x,
+                           y: thread.y,
+                           content: text
+                        });
                         addComment(thread.id, text);
                         setInlineInputThreadId(null);
                         console.log('[COMMENT:inline-submit]', { threadId: thread.id, text });
@@ -937,13 +1020,42 @@ export default function KonvaTest() {
                   <CommentPanel
                      thread={thread}
                      position={{ x: panelX, y: panelY }}
-                     onAddComment={addComment}
+                     onAddComment={(threadId, content) => {
+                        // 웹소켓으로 댓글 추가 전송
+                        const thread = commentThreads.find(t => t.id === threadId);
+                        if (thread) {
+                           sendCanvasCommentAdd({
+                              layer_comment_id: thread.layer_comment_id,
+                              content: content
+                           });
+                        }
+                        addComment(threadId, content);
+                        console.log('[COMMENT:add]', { threadId, content });
+                     }}
                      onClose={() => setActiveThreadId(null)}
                      onDelete={threadId => {
+                        // 웹소켓으로 말풍선 삭제 전송
+                        const thread = commentThreads.find(t => t.id === threadId);
+                        if (thread) {
+                           sendCanvasCommentDelete({
+                              layer_comment_id: thread.layer_comment_id
+                           });
+                        }
                         deleteCommentThread(threadId);
                         console.log('[COMMENT:delete]', { threadId });
                      }}
                      onDeleteComment={(threadId, commentId) => {
+                        // 웹소켓으로 댓글 삭제 전송
+                        const thread = commentThreads.find(t => t.id === threadId);
+                        if (thread) {
+                           const comment = thread.comments.find(c => c.id === commentId);
+                           if (comment) {
+                              sendCanvasCommentThreadDelete({
+                                 layer_comment_id: thread.layer_comment_id,
+                                 thread_id: comment.thread_id
+                              });
+                           }
+                        }
                         deleteComment(threadId, commentId);
                         console.log('[COMMENT:delete-comment]', { threadId, commentId });
                      }}
