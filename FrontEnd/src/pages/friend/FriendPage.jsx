@@ -28,6 +28,8 @@ const FriendPage = () => {
    const navigate = useNavigate();
    const ensureDMChat = useChatStore(s => s.ensureDMChat);
    const setChatParticipants = useChatStore(s => s.setChatParticipants);
+   const updateChatName = useChatStore(s => s.updateChatName);
+   const chats = useChatStore(s => s.chats);
    // 내 프로필: 전역 userStore에서 user_id만 가져옴
    const meId = useUserStore(s => s.me?.user_id);
    const setMeFull = useUserStore(s => s.setMeFull);
@@ -305,12 +307,23 @@ const FriendPage = () => {
          if (result?.project_id) {
             // 1:1 채팅방 제목을 상대방 이름으로 설정
             const friendName = user?.nickname || user?.name || `친구 #${friendId}`;
-            const dmChat = ensureDMChat(friendName, result.project_id);
+            
+            // 기존 채팅방이 있는지 확인하고 이름 업데이트
+            const existingChat = chats.find(c => c.id === result.project_id);
+            if (existingChat) {
+               // 기존 채팅방 이름 업데이트
+               updateChatName(result.project_id, friendName);
+            } else {
+               // 새 채팅방 생성
+               const dmChat = ensureDMChat(friendName, result.project_id);
+            }
             
             // 참여자 정보 설정 (나와 상대방)
+            const me = useUserStore.getState().me;
+            const myName = me?.nickname || me?.name || '알 수 없음';
             const participants = [
-               { user_id: meId, name: '나', isMe: true },
-               { user_id: friendId, name: friendName, isOwner: false }
+               { user_id: meId, name: myName, nickname: myName, isMe: true },
+               { user_id: friendId, name: friendName, nickname: friendName, isOwner: false }
             ];
             setChatParticipants(result.project_id, participants);
             
