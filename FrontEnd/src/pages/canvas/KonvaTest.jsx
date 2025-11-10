@@ -178,7 +178,8 @@ export default function KonvaTest() {
                                  {
                                     id: `thread_${data.thread_id}`,
                                     content: data.content,
-                                    author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                    author:
+                                       data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                                     timestamp: data.timestamp || new Date().toISOString(),
                                     thread_id: data.thread_id,
                                     creator_id: data.creator_id,
@@ -212,7 +213,8 @@ export default function KonvaTest() {
                                  {
                                     id: `thread_${data.thread_id}`,
                                     content: data.content,
-                                    author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                    author:
+                                       data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                                     timestamp: data.timestamp || new Date().toISOString(),
                                     thread_id: data.thread_id,
                                     creator_id: data.creator_id,
@@ -276,7 +278,11 @@ export default function KonvaTest() {
                         const comment = thread.comments.find(c => c.thread_id === data.thread_id);
                         if (comment) {
                            deleteComment(thread.id, comment.id);
-                           console.log('✅ 댓글 삭제 완료:', { threadId: thread.id, commentId: comment.id, thread_id: data.thread_id });
+                           console.log('✅ 댓글 삭제 완료:', {
+                              threadId: thread.id,
+                              commentId: comment.id,
+                              thread_id: data.thread_id,
+                           });
                         }
                      });
                   }
@@ -285,7 +291,7 @@ export default function KonvaTest() {
                case 'comment_move':
                   // 말풍선 위치 이동 브로드캐스트 처리
                   console.log('📍 말풍선 이동 데이터 수신:', data);
-                  if (data.layer_comment_id && (typeof data.new_x === 'number') && (typeof data.new_y === 'number')) {
+                  if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
                      const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
                      threads.forEach(thread => {
                         updateThreadPosition(thread.id, data.new_x, data.new_y);
@@ -850,15 +856,6 @@ export default function KonvaTest() {
                                  }
                               }}
                               draggable={tool === 'select' && isSelected}
-                              onDragEnd={e => {
-                                 const nx = Math.max(0, Math.min(CANVAS_W, e.target.x()));
-                                 const ny = Math.max(0, Math.min(CANVAS_H, e.target.y()));
-                                 setShapes(prev => prev.map(sh => (sh.id === s.id ? { ...sh, x: nx, y: ny } : sh)));
-                                 if (s.layerId === currentLayerId && s.object_id) {
-                                    sendCanvasObjectMove({ object_id: s.object_id, new_x: nx, new_y: ny });
-                                 }
-                                 console.log('[OBJECT:move]', { id: s.id, object_id: s.object_id, x: nx, y: ny });
-                              }}
                               opacity={isSelected ? 0.7 : 1}
                               hitStrokeWidth={20}
                            />
@@ -994,9 +991,6 @@ export default function KonvaTest() {
                                  const nx = Math.max(0, Math.min(CANVAS_W, e.target.x()));
                                  const ny = Math.max(0, Math.min(CANVAS_H, e.target.y()));
                                  setShapes(prev => prev.map(sh => (sh.id === s.id ? { ...sh, x: nx, y: ny } : sh)));
-                                 if (s.layerId === currentLayerId && s.object_id) {
-                                    sendCanvasObjectMove({ object_id: s.object_id, new_x: nx, new_y: ny });
-                                 }
                                  console.log('[OBJECT:move]', { id: s.id, object_id: s.object_id, x: nx, y: ny });
                               }}
                            />
