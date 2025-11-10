@@ -77,6 +77,64 @@ export function initSocket(params = {}) {
     console.error("❌ Socket reconnection failed");
   });
 
+  // Presence event handler function
+  const handlePresenceEvent = (type, payload) => {
+    console.log(`[Socket] ${type} event received:`, payload); // 디버깅 로그
+    
+    const room = payload.room || payload.room_id;
+    if (!room) {
+      console.warn(`[Socket] No room in ${type} event:`, payload);
+      return;
+    }
+    
+    const isDM =
+      typeof room === "string" && String(room).startsWith("direct_");
+    const st = useChatStore.getState();
+    const chatId = isDM ? String(room) : Number(room);
+    
+    // 닉네임 조회 (payload에 있으면 사용, 없으면 참여자 목록에서 찾기)
+    let userName = payload.nickname || payload.user_name || payload.name;
+    if (!userName && payload.user_id) {
+      const chat = st.chats.find(c => c.id === chatId);
+      const participant = chat?.participants?.find(p => p.user_id === payload.user_id);
+      userName = participant?.nickname || participant?.name;
+    }
+    
+    console.log(`[Socket] ${type} - userName:`, userName, `chatId:`, chatId); // 디버깅
+    
+    // user_left 이벤트 시 참여자 목록에서 제거
+    if (type === "user_left" && payload.user_id) {
+      st.removeParticipant(chatId, payload.user_id);
+    }
+    
+    // 시스템 메시지 생성
+    const defaultMsg = type === "user_joined" 
+      ? `${userName || "사용자"}님이 입장했습니다.`
+      : `${userName || "사용자"}님이 퇴장했습니다.`;
+    
+    const sysMsg = {
+      message_id: Date.now(),
+      project_id: chatId,
+      sender_id: null,
+      content: payload.message || defaultMsg,
+      message_type: "SYSTEM",
+      canvas_id: null,
+      created_at: payload.timestamp,
+      updated_at: payload.timestamp,
+    };
+    
+    console.log(`[Socket] Adding system message:`, sysMsg); // 디버깅
+    
+    if (isDM) {
+      st.ensureMessages(String(room));
+      st.addMessage(String(room), sysMsg);
+    } else {
+      const pid = Number(room);
+      st.ensureMessages(pid);
+      st.addMessage(pid, sysMsg);
+    }
+  };
+
   // Legacy/project payload
   socket.on("chat_message", (data) => {
     if (!data) return;
@@ -100,6 +158,17 @@ export function initSocket(params = {}) {
     const st = useChatStore.getState();
     st.ensureMessages(pid);
     st.addMessage(pid, normalized);
+  });
+
+  // 사용자 입장/퇴장 이벤트
+  socket.on("user_joined", (data) => {
+    console.log("[Socket] user_joined event:", data);
+    handlePresenceEvent("user_joined", data);
+  });
+
+  socket.on("user_left", (data) => {
+    console.log("[Socket] user_left event:", data);
+    handlePresenceEvent("user_left", data);
   });
 
   // Canvas 관련 웹소켓 이벤트 (백엔드와 동기화)
@@ -217,55 +286,7 @@ export function initSocket(params = {}) {
         return;
       }
 
-      // Presence events: user_joined/user_left → append as SYSTEM message
-      if (type === "user_joined" || type === "user_left") {
-        const room = payload.room || payload.room_id;
-        if (!room) return;
-        const isDM =
-          typeof room === "string" && String(room).startsWith("direct_");
-        const st = useChatStore.getState();
-        const chatId = isDM ? String(room) : Number(room);
-        
-        // 닉네임 조회 (payload에 있으면 사용, 없으면 참여자 목록에서 찾기)
-        let userName = payload.nickname || payload.user_name || payload.name;
-        if (!userName && payload.user_id) {
-          const chat = st.chats.find(c => c.id === chatId);
-          const participant = chat?.participants?.find(p => p.user_id === payload.user_id);
-          userName = participant?.nickname || participant?.name;
-        }
-        
-        // user_left 이벤트 시 참여자 목록에서 제거
-        if (type === "user_left" && payload.user_id) {
-          st.removeParticipant(chatId, payload.user_id);
-        }
-        
-        // 시스템 메시지 생성
-        const defaultMsg = type === "user_joined" 
-          ? `${userName || "사용자"}님이 입장했습니다.`
-          : `${userName || "사용자"}님이 퇴장했습니다.`;
-        
-        const sysMsg = {
-          message_id: Date.now(),
-          project_id: chatId,
-          sender_id: null,
-          content: payload.message || defaultMsg,
-          message_type: "SYSTEM",
-          canvas_id: null,
-          created_at: payload.timestamp,
-          updated_at: payload.timestamp,
-        };
-        
-        if (isDM) {
-          st.ensureMessages(String(room));
-          st.addMessage(String(room), sysMsg);
-        } else {
-          const pid = Number(room);
-          st.ensureMessages(pid);
-          st.addMessage(pid, sysMsg);
-        }
-        return;
-      }
-      if (type !== "message") return;
+            if (type !== "message") return;
 
       const room = payload.room || payload.room_id;
       const isDM =
