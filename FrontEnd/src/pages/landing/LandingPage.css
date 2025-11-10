@@ -1,0 +1,109 @@
+.landing-root {
+  position: relative;
+  height: 100%;
+  background: #fff;
+  overflow: hidden; /* 넘치는 요소 숨김 */
+}
+
+/* Blurred background blobs (left side) */
+.landing-root::before,
+.landing-root::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  pointer-events: none;
+  z-index: 0; /* behind illustration and text */
+}
+/* Top-left blue glow */
+.landing-root::before {
+  width: 520px;
+  height: 520px;
+  left: -160px;
+  top: -140px;
+  background: radial-gradient(closest-side, rgba(78,122,254,0.32), rgba(78,122,254,0.12) 60%, rgba(78,122,254,0) 100%);
+}
+/* Bottom-left red glow */
+.landing-root::after {
+  width: 520px;
+  height: 520px;
+  left: -120px;
+  bottom: -80px;
+  background: radial-gradient(closest-side, rgba(255,102,102,0.24), rgba(255,102,102,0.10) 60%, rgba(255,102,102,0) 100%);
+}
+
+.landing-illustration {
+  position: absolute;
+  top: 50%;
+  left: 75%;
+  transform: translate(-50%, -50%);
+  width: min(820px, 82vw);
+  max-height: 72vh;
+  opacity: 1;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+.landing-section {
+  position: absolute;
+  left: 8%;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 520px;
+  padding: 16px;
+  z-index: 2;
+}
+
+.landing-title {
+  line-height: 1.25;
+  font-weight: 800;
+  color: #111;
+  margin-bottom: 18px;
+  font-size: clamp(18px, 3.4vw, 28px);
+  white-space: nowrap;
+}
+.landing-desc {
+  color: #6b7280;
+  font-size: 13px;
+  margin-bottom: 20px;
+}
+.landing-actions {
+  display: flex;
+  gap: 10px;
+}
+.btn-primary {
+  height: 40px;
+  width: 300px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid #4e7afe;
+  background: #4e7afe;
+  color: #fff;
+  font-weight: 500;
+  font-size: 12px;
+  cursor: pointer;
+}
+.btn-secondary {
+  height: 40px;
+  width: 120px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid #ddd;
+  background: #fff;
+  color: #333;
+  font-weight: 500;
+  font-size: 12px;
+  cursor: pointer;
+}
+.btn-tertiary {
+  height: 40px;
+  width: 120px;
+  padding: 0 18px;
+  border-radius: 8px;
+  border: 1px solid #ddd;
+  background: #fff;
+  color: #333;
+  font-weight: 500;
+  font-size: 12px;
+  cursor: pointer;
+}

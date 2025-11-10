@@ -27,7 +27,7 @@
   #root {
     height: 100%;
     min-height: 100dvh;
-    overflow-x: hidden; /* 가로 스크롤 방지 */
+    overflow: hidden; /* 가로 스크롤 방지 */
   }
 }
 

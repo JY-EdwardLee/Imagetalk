@@ -20,6 +20,7 @@ from models.project import ProjectMember
 from sqlalchemy import insert, select, update
 import sys
 from pathlib import Path
+from services.classification import classification
 
 # JWT 토큰 검증 함수 (MSA: 독립적인 구현)
 # MSA 구조: 각 서비스는 독립적으로 JWT 토큰을 검증합니다.
@@ -1908,6 +1909,9 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 사용자 상세 정보 조회
         user_detail = await get_user_detail(user_id)
         
+        # 텍스트 분류
+        isSchedule =  await True if classification(content) > 0.9 else False
+
         # 프론트엔드 API 명세서에 맞춘 메시지 데이터 구성
         # 프론트엔드 수신 형식: socket.on("chat_message", (data) => { ... })
         # data에 message_type, content, user_info 포함
@@ -1918,7 +1922,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
             'user_info': user_detail,
             'project_id': project_id,  # 채팅방 목록 업데이트용
             'timestamp': datetime.now().isoformat(),
-            'isSchedule' : False # 채팅 내용이 일정 관련인지 체크
+            'isSchedule': isSchedule
         }
         
         # try:
@@ -2340,13 +2344,34 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
             # 방의 모든 사용자에게 브로드캐스트 (전송자 제외 - skip_sid)
             await socketio_service.send_message(room, final_message, skip_sid=sid)
             
+            # Redis에 마지막 메시지 저장
+            try:
+                from redis_service import get_redis_service
+                redis_service = get_redis_service()
+                
+                # 이미지 메시지 데이터 구성 (마지막 메시지용)
+                last_message_data = {
+                    "user_id": user_id,
+                    "content": saved_file_url,  # 파일명
+                    "message_type": "IMAGE",
+                    "canvas_id": saved_canvas_id,
+                    "message_id": saved_message_id,
+                    "timestamp": datetime.now().isoformat()
+                }
+                
+                await redis_service.set_last_message(project_id, last_message_data)
+                logger.info(f"✅ 이미지 메시지 마지막 메시지 저장 완료: project_id={project_id}")
+            except Exception as redis_error:
+                logger.error(f"❌ 이미지 메시지 마지막 메시지 저장 실패: {redis_error}")
+                # Redis 실패는 치명적이지 않으므로 계속 진행
+            
             # 읽지 않은 메시지 개수 증가 (메시지 전송자 제외한 모든 멤버)
             await increment_unread_count_for_members(project_id, user_id)
             
             logger.info(f"✅ 이미지 메시지 브로드캐스트 완료: message_id={saved_message_id}, canvas_id={saved_canvas_id}")
             
         except Exception as e:
-            logger.error(f"❌ Socket.IO 브로드캐스트 실패: {e}")
+            logger.error(f"❌ Socket.IO 브로드캐스트 실패: {e}")    
             # 브로드캐스트 실패는 치명적이지 않으므로 계속 진행
             
     except Exception as e:
@@ -2399,8 +2424,11 @@ async def save_message_to_redis(project_id: int, user_id: int, content: str, mes
             "timestamp": datetime.now().isoformat()
         }
         
-        # Redis에 저장
+        # 1. 메시지 배열에 추가 (기존 방식)
         await redis_service.add_message_to_cache(project_id, message_data)
+        
+        # 2. 마지막 메시지로도 저장 (신규 추가)
+        await redis_service.set_last_message(project_id, message_data)
         
         logger.info(f"✅ Redis 저장 완료: project_id={project_id}")
         
