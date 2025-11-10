@@ -25,6 +25,9 @@ export default function Home() {
   const chatListOpen = useChatStore((s) => s.chatListOpen);
   const [q, setQ] = useState("");
   const [projectOpen, setProjectOpen] = useState(false);
+  const [channelOpen, setChannelOpen] = useState(true);
+  const [invitedOpen, setInvitedOpen] = useState(true);
+  const [dmOpen, setDmOpen] = useState(true);
 
   // filter by project name or participant names
   const match = (room) => {
@@ -185,7 +188,81 @@ export default function Home() {
                 flex: 1,
               }}
             >
-              <ChatList items={[...projects, ...dms]} />
+              {/* 채널 섹션 */}
+              <div style={{ marginBottom: 12 }}>
+                <button
+                  onClick={() => setChannelOpen((v) => !v)}
+                  style={{
+                    width: "100%",
+                    border: 0,
+                    background: "transparent",
+                    padding: "8px 4px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    cursor: "pointer",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "#111",
+                  }}
+                >
+                  <span style={{ transform: channelOpen ? "rotate(90deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>▶</span>
+                  채널
+                </button>
+                {channelOpen && <ChatList items={projects} />}
+              </div>
+
+              {/* 초대받은 채널 섹션 */}
+              <div style={{ marginBottom: 12 }}>
+                <button
+                  onClick={() => setInvitedOpen((v) => !v)}
+                  style={{
+                    width: "100%",
+                    border: 0,
+                    background: "transparent",
+                    padding: "8px 4px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    cursor: "pointer",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "#111",
+                  }}
+                >
+                  <span style={{ transform: invitedOpen ? "rotate(90deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>▶</span>
+                  초대받은 채널
+                </button>
+                {invitedOpen && (
+                  <div style={{ padding: "12px 8px", fontSize: 11, color: "#999" }}>
+                    초대받은 채널이 없습니다.
+                  </div>
+                )}
+              </div>
+
+              {/* DM 섹션 */}
+              <div style={{ marginBottom: 12 }}>
+                <button
+                  onClick={() => setDmOpen((v) => !v)}
+                  style={{
+                    width: "100%",
+                    border: 0,
+                    background: "transparent",
+                    padding: "8px 4px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    cursor: "pointer",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: "#111",
+                  }}
+                >
+                  <span style={{ transform: dmOpen ? "rotate(90deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>▶</span>
+                  DM
+                </button>
+                {dmOpen && <ChatList items={dms} />}
+              </div>
             </div>
             <button
               onClick={() => setProjectOpen(true)}
