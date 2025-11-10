@@ -410,9 +410,14 @@
           "
         >
           <h1 id="chatRoomTitle">채팅방</h1>
-          <button onclick="closeChatRoom()" style="background: #f44336">
-            닫기
-          </button>
+          <div style="display: flex; gap: 10px;">
+            <button onclick="leaveChatRoom()" style="background: #ff9800; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">
+              나가기
+            </button>
+            <button onclick="closeChatRoom()" style="background: #f44336; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">
+              닫기
+            </button>
+          </div>
         </div>
         <div style="display: none">
           <input type="number" id="projectId1" value="6" />
@@ -986,6 +991,17 @@
               // 일반 그리기 이벤트
               drawReceivedCanvas(data);
             }
+          }
+        });
+
+        // 사용자 나가기 이벤트 수신
+        socket.on("user_left_chat", (data) => {
+          addLog("👋 다른 사용자가 채팅방을 나갔습니다", data);
+          console.log("사용자 나가기 알림:", data);
+          
+          // 현재 열려있는 채팅방이면 목록 새로고침
+          if (currentProjectId == data.project_id) {
+            loadChatRooms();
           }
         });
 
@@ -3462,6 +3478,50 @@
         document.querySelectorAll(".chat-room-item").forEach((item) => {
           item.classList.remove("active");
         });
+      }
+
+      // 채팅방 나가기
+      async function leaveChatRoom() {
+        const projectId = currentProjectId || document.getElementById("projectId1").value;
+        
+        if (!projectId) {
+          alert("채팅방이 선택되지 않았습니다.");
+          return;
+        }
+
+        if (!confirm("정말 이 채팅방에서 나가시겠습니까?")) {
+          return;
+        }
+
+        try {
+          const response = await fetchWithAuth(
+            `${BASE_URL}/api/chat/projects/${projectId}/leave`,
+            {
+              method: "DELETE",
+            }
+          );
+
+          if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.detail || `HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          
+          addLog("✅ 채팅방 나가기 성공", data);
+          alert("채팅방에서 나갔습니다.");
+
+          // 채팅방 닫기
+          closeChatRoom();
+
+          // 채팅방 목록 새로고침
+          await loadChatRooms();
+
+        } catch (error) {
+          addLog("❌ 채팅방 나가기 실패", { error: error.message });
+          alert(`채팅방 나가기 실패: ${error.message}`);
+          console.error("채팅방 나가기 실패:", error);
+        }
       }
 
       // 메시지 히스토리 불러오기

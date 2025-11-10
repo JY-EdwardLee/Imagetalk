@@ -291,7 +291,14 @@ async def leave_chat_room(
             raise HTTPException(status_code=403, detail="그룹채팅방의 소유자는 나갈 수 없습니다. 프로젝트를 삭제하거나 소유권을 양도하세요.")
         
         # 4. ProjectMember에서 제거
-        await db.delete(member)
+        from sqlalchemy import delete
+        delete_member_query = delete(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == current_user_id
+            )
+        )
+        await db.execute(delete_member_query)
         await db.commit()
         
         # 5. 프로젝트 멤버 수 업데이트
