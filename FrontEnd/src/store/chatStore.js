@@ -7,6 +7,10 @@ export const useChatStore = create((set, get) => ({
   messages: {},
   // 보관함 이미지 저장소
   storageImages: [],
+  // 채팅방 리스트 표시 여부
+  chatListOpen: true,
+  toggleChatList: () => set((state) => ({ chatListOpen: !state.chatListOpen })),
+  setChatListOpen: (open) => set({ chatListOpen: open }),
 
   // 프로젝트(채널) 추가. 백엔드 연동 시 제거 예정
   addProjectChat: ({ name, id }) => {

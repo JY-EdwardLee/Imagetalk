@@ -22,6 +22,7 @@ export default function Home() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   const chats = useChatStore((s) => s.chats) || [];
+  const chatListOpen = useChatStore((s) => s.chatListOpen);
   const [q, setQ] = useState("");
   const [projectOpen, setProjectOpen] = useState(false);
 
@@ -128,9 +129,7 @@ export default function Home() {
     [meId, hydrateProjects],
   );
 
-  useEffect(() => {
-    if (projectId) setOpen(true);
-  }, [projectId]);
+  // projectId가 있을 때는 채팅방 리스트 자동 열기 제거 (사용자가 수동 제어)
 
   // 비로그인 상태는 App.jsx에서 처리
 
@@ -140,7 +139,7 @@ export default function Home() {
       {isAuthenticated && <SideNav />}
 
       {/* 채팅방 리스트 영역 (채널 선택 시만 표시) */}
-      {(location.pathname === "/chatlist" || location.pathname.startsWith("/chat")) && !projectId && (
+      {(location.pathname === "/chatlist" || location.pathname.startsWith("/chat")) && !projectId && chatListOpen && (
         <aside
           style={{
             width: 320,

@@ -36,8 +36,7 @@ function AppContent() {
   const hideNavbar =
     location.pathname === "/konva-test" ||
     location.pathname === "/canvas" ||
-    location.pathname.startsWith("/canvas/") ||
-    !isAuthenticated; // 비로그인 시 네비바 숨김
+    location.pathname.startsWith("/canvas/");
 
   // 로그인 관련 페이지가 아닐 때만 소켓 연결 유지
   const isAuthPage =
