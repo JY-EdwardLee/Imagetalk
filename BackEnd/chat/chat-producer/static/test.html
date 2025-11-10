@@ -743,6 +743,12 @@
         originalObjectX: 0, // 이동 전 원본 X 좌표
         originalObjectY: 0, // 이동 전 원본 Y 좌표
         originalPoints: [], // PEN 타입 객체의 원본 points 배열
+        isMovingComment: false, // 말풍선 이동 중인지
+        selectedComment: null, // 이동 중인 말풍선
+        moveCommentStartX: 0, // 말풍선 이동 시작 X 좌표
+        moveCommentStartY: 0, // 말풍선 이동 시작 Y 좌표
+        originalCommentX: 0, // 말풍선 이동 전 원본 X 좌표
+        originalCommentY: 0, // 말풍선 이동 전 원본 Y 좌표
       };
 
       let canvas = null;
@@ -986,6 +992,14 @@
                 new_x: data.new_x,
                 new_y: data.new_y,
                 has_points: data.new_points ? true : false,
+              });
+            } else if (data.action === "comment_move") {
+              // 말풍선 위치 이동 처리
+              updateCommentPosition(data.layer_comment_id, data.new_x, data.new_y);
+              addLog("💬 말풍선 이동 수신 (다른 사용자)", {
+                layer_comment_id: data.layer_comment_id,
+                new_x: data.new_x,
+                new_y: data.new_y,
               });
             } else {
               // 일반 그리기 이벤트
@@ -1784,9 +1798,32 @@
         // 말풍선 클릭 감지 (다른 툴일 때도 말풍선 클릭 가능)
         const clickedComment = findCommentAtPoint(x, y);
         if (clickedComment) {
-          // 말풍선 클릭 시 댓글 모달 표시
-          showCommentModal(clickedComment);
-          return;
+          // 본인이 생성한 말풍선인지 확인 (생성자만 이동 가능)
+          const currentUserId = parseInt(canvasData.userId);
+          const commentCreatorId = clickedComment.creator_id;
+          
+          // 생성자이고, 댓글 모달이 아닌 영역을 클릭한 경우 이동 모드 시작
+          // (X 버튼이나 말풍선 본문 영역 클릭 시 이동)
+          if (commentCreatorId === currentUserId) {
+            // 말풍선 이동 모드 시작
+            canvasData.isMovingComment = true;
+            canvasData.isDrawing = false; // 그리기 모드 비활성화
+            canvasData.isMoving = false; // 객체 이동 모드 비활성화
+            canvasData.selectedComment = clickedComment;
+            canvasData.moveCommentStartX = x;
+            canvasData.moveCommentStartY = y;
+            canvasData.originalCommentX = clickedComment.x;
+            canvasData.originalCommentY = clickedComment.y;
+            
+            console.log(`💬 말풍선 이동 시작: layer_comment_id=${clickedComment.layer_comment_id}, tool=${canvasData.tool}, isMovingComment=${canvasData.isMovingComment}`);
+            e.preventDefault(); // 기본 동작 방지
+            e.stopPropagation(); // 이벤트 전파 방지
+            return false; // false 반환으로 이벤트 차단
+          } else {
+            // 생성자가 아닌 경우 댓글 모달만 표시
+            showCommentModal(clickedComment);
+            return;
+          }
         }
 
         // 객체를 클릭하지 않았을 때만 그리기 시작
@@ -2442,6 +2479,45 @@
         console.log("말풍선 삭제 전송:", layer_comment_id);
       }
 
+      // 말풍선 이동 요청 전송
+      function sendCanvasCommentMove(moveData) {
+        const socket = sockets[1];
+        const projectId = document.getElementById("projectId1").value;
+
+        if (!socket || !socket.connected) {
+          alert("먼저 연결하세요.");
+          return;
+        }
+
+        socket.emit("canvas_comment_move", {
+          room: String(projectId),
+          move_data: moveData,
+        });
+
+        addLog("📤 말풍선 이동 전송:", moveData);
+        console.log("말풍선 이동 전송:", moveData);
+      }
+
+      // 말풍선 위치 업데이트 (다른 사용자의 이동 반영)
+      function updateCommentPosition(layer_comment_id, new_x, new_y) {
+        const comment = canvasData.comments.find(
+          (c) => c.layer_comment_id === layer_comment_id
+        );
+
+        if (comment) {
+          comment.x = new_x;
+          comment.y = new_y;
+          redrawCanvas();
+          console.log(
+            `✅ 말풍선 위치 업데이트: layer_comment_id=${layer_comment_id}, new_x=${new_x}, new_y=${new_y}`
+          );
+        } else {
+          console.warn(
+            `⚠️ 말풍선을 찾을 수 없음: layer_comment_id=${layer_comment_id}`
+          );
+        }
+      }
+
       // 댓글 삭제 이벤트 처리
       function handleCommentThreadDelete(data) {
         console.log("🗑️ 댓글 삭제 수신:", data);
@@ -2899,7 +2975,29 @@
       }
 
       function draw(e) {
-        // 객체 이동 중일 때는 그리기 하지 않음 (가장 먼저 체크)
+        // 말풍선 이동 중일 때는 그리기 하지 않음 (가장 먼저 체크)
+        if (canvasData.isMovingComment && canvasData.selectedComment) {
+          const rect = canvas.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          
+          const offsetX = x - canvasData.moveCommentStartX;
+          const offsetY = y - canvasData.moveCommentStartY;
+          
+          const comment = canvasData.selectedComment;
+          
+          // 말풍선 위치 임시 업데이트 (드래그 중)
+          comment.x = canvasData.originalCommentX + offsetX;
+          comment.y = canvasData.originalCommentY + offsetY;
+          
+          // 캔버스 다시 그리기
+          redrawCanvas();
+          e.preventDefault(); // 기본 동작 방지
+          e.stopPropagation(); // 이벤트 전파 방지
+          return;
+        }
+        
+        // 객체 이동 중일 때는 그리기 하지 않음
         if (canvasData.isMoving && canvasData.selectedObject) {
           const rect = canvas.getBoundingClientRect();
           const x = e.clientX - rect.left;
@@ -2937,7 +3035,7 @@
         }
 
         // 이동 모드가 활성화되어 있으면 그리기 하지 않음
-        if (canvasData.isMoving) {
+        if (canvasData.isMoving || canvasData.isMovingComment) {
           console.log("⚠️ 이동 모드 활성화됨 - 그리기 차단");
           return;
         }
@@ -2966,6 +3064,35 @@
       }
 
       function stopDrawing(e) {
+        // 말풍선 이동 완료
+        if (canvasData.isMovingComment && canvasData.selectedComment) {
+          const rect = canvas.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          
+          const comment = canvasData.selectedComment;
+          const newX = Math.round(comment.x);
+          const newY = Math.round(comment.y);
+          
+          // 서버로 이동 요청 전송
+          sendCanvasCommentMove({
+            canvas_id: canvasData.canvasId,
+            layer_id: canvasData.layerId,
+            layer_comment_id: comment.layer_comment_id,
+            new_x: newX,
+            new_y: newY,
+          });
+          
+          // 이동 상태 초기화
+          canvasData.isMovingComment = false;
+          canvasData.isDrawing = false; // 그리기 모드도 명시적으로 비활성화
+          canvasData.selectedComment = null;
+          canvas.style.cursor = "default";
+          console.log(`✅ 말풍선 이동 완료: newX=${newX}, newY=${newY}`);
+          e.preventDefault(); // 기본 동작 방지
+          return;
+        }
+        
         // 객체 이동 완료
         if (canvasData.isMoving && canvasData.selectedObject) {
           const rect = canvas.getBoundingClientRect();

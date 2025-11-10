@@ -484,6 +484,60 @@ class RedisService:
         except Exception as e:
             logger.error(f"❌ 말풍선 조회 실패: {e}")
             return None
+    
+    async def update_canvas_comment_position(self, canvas_id: int, layer_id: int, layer_comment_id: int, new_x: float, new_y: float) -> bool:
+        """
+        말풍선의 위치를 Redis에서 업데이트
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            layer_comment_id: 말풍선 ID
+            new_x: 새로운 X 좌표
+            new_y: 새로운 Y 좌표
+            
+        Returns:
+            bool: 업데이트 성공 여부
+        """
+        if not self.redis_client:
+            logger.warning(f"⚠️ Redis 클라이언트가 없습니다. canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+            return False
+        try:
+            key = f"canvas:{canvas_id}:layers:{layer_id}:comments"
+            data = await self.redis_client.get(key)
+            comments = json.loads(data) if data else []
+            
+            if not comments:
+                logger.debug(f"🔍 Redis에 말풍선이 없음: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+                return False
+            
+            # layer_comment_id로 말풍선 찾아서 위치 업데이트
+            updated = False
+            for comment in comments:
+                if comment.get('layer_comment_id') == layer_comment_id:
+                    comment['x'] = new_x
+                    comment['y'] = new_y
+                    updated = True
+                    logger.debug(f"🔍 Redis 말풍선 위치 업데이트: layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}")
+                    break
+            
+            if updated:
+                # Redis에 저장 (TTL: 24시간)
+                await self.redis_client.setex(
+                    key,
+                    86400,  # 24시간
+                    json.dumps(comments, ensure_ascii=False, default=str)
+                )
+                logger.info(f"✅ 말풍선 위치 Redis 업데이트: canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}")
+                return True
+            else:
+                logger.debug(f"🔍 Redis에서 말풍선을 찾을 수 없음 (이미 삭제되었거나 ID가 일치하지 않음): canvas_id={canvas_id}, layer_id={layer_id}, layer_comment_id={layer_comment_id}")
+                return False
+        except Exception as e:
+            logger.error(f"❌ 말풍선 위치 Redis 업데이트 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return False
 
     async def add_comment_thread_to_cache(self, canvas_id: int, layer_id: int, layer_comment_id: int, thread: Dict[str, Any]):
         """
