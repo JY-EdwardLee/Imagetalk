@@ -1921,12 +1921,12 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
             'isSchedule' : False # 채팅 내용이 일정 관련인지 체크
         }
         
-        try:
-            is_schedule = await check_schedule_message(content)
-            enhanced_message_data['isSchedule'] = is_schedule
-        except Exception as e:
-            logger.error(f"❌ AI 모델 호출 실패: {e}")
-            pass
+        # try:
+        #     is_schedule = await check_schedule_message(content)
+        #     enhanced_message_data['isSchedule'] = is_schedule
+        # except Exception as e:
+        #     logger.error(f"❌ AI 모델 호출 실패: {e}")
+        #     pass
         
         
         
