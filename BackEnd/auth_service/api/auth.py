@@ -391,13 +391,13 @@ async def verify_access_token(
 ):
     user_id = current_user.user_id
 
-    parsed = urlparse(x_original_uri)
-    path_parts = parsed.path.strip("/").split("/")
+    # parsed = urlparse(x_original_uri)
+    # path_parts = parsed.path.strip("/").split("/")
 
-    if path_parts[:3] == ["api", "query", "users"]:
-        uri_user_id = path_parts[3]
-        if uri_user_id != user_id:
-            raise HTTPException(status_code=403, detail="Access Denied For This User")
+    # if path_parts[:3] == ["api", "query", "users"]:
+    #     uri_user_id = path_parts[3]
+    #     if uri_user_id != user_id:
+    #         raise HTTPException(status_code=403, detail="Access Denied For This User")
 
     response.status_code = 204
     response.headers["User-Id"] = user_id

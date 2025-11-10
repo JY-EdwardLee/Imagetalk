@@ -98,3 +98,4 @@ class CanvasCommentThread(Base):
 
     # 관계 설정
     comment = relationship("CanvasLayerComment", back_populates="threads")
+

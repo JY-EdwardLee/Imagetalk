@@ -1,8 +1,9 @@
+import json
 from dataclasses import Field
 from datetime import datetime
 from typing import List, Optional, Dict
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 from model.friend import FriendStatus
 from model.message import MessageType
@@ -321,7 +322,7 @@ class LayerResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class LayerObjectResponse(BaseModel):
+class LayerObject(BaseModel):
     """레이어 객체 응답 스키마"""
     canvas_layer_object_id: int | None = None
     canvas_layer_id: int | None = None
@@ -338,23 +339,46 @@ class LayerObjectResponse(BaseModel):
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
+    @field_validator("points", mode="before")
+    @classmethod
+    def parse_points(cls, v):
+        if isinstance(v, str):
+            return json.loads(v)
+        return v
+
     model_config = ConfigDict(from_attributes=True)
 
 
-class LayerCommentsResponse(BaseModel):
+class LayerCommentThread(BaseModel):
+    thread_id: int
+    layer_comment_id: int
+    user_id: int
+    content: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LayerComment(BaseModel):
     layer_comment_id: int
     canvas_layer_id: int
     x: float
     y: float
     creator_id: int
     created_at: datetime
+    profile_image: str | None = None
+
+    threads: List[LayerCommentThread] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
+
+
 class LayerWithObjectsANDCommentsResponse(LayerResponse):
-    objects : List[LayerObjectResponse] | None = None
-    comments: List[LayerCommentsResponse] | None = None
+    objects : List[LayerObject] | None = None
+    comments: List[LayerComment] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
