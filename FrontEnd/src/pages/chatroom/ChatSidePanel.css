@@ -51,7 +51,9 @@
   background: #ffffff;
   cursor: pointer;
 }
-.chatpanel__row:hover { background: #f7f7f9; }
+.chatpanel__row:hover {
+  background: #f7f7f9;
+}
 .chatpanel__icon {
   font-size: 20px;
 }
@@ -84,7 +86,9 @@
   padding: 6px 4px;
   border-radius: 8px;
 }
-.participant__item:hover { background: #f6f7fb; }
+.participant__item:hover {
+  background: #f6f7fb;
+}
 .participant__avatar {
   width: 30px;
   height: 30px;
@@ -142,7 +146,9 @@
   cursor: pointer;
   font-size: 12px;
 }
-.chatpanel__leave:hover { background: #fff5f5; }
+.chatpanel__leave:hover {
+  background: #fff5f5;
+}
 
 /* Files section */
 .chatpanel__files {
@@ -175,7 +181,9 @@
   flex: 0 0 auto;
   cursor: pointer;
 }
-.chatpanel__thumb--placeholder { background: #e5e7eb; }
+.chatpanel__thumb--placeholder {
+  background: #e5e7eb;
+}
 .chatpanel__thumb-img {
   width: 100%;
   height: 100%;

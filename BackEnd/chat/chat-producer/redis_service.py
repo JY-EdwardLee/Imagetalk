@@ -178,6 +178,63 @@ class RedisService:
             logger.error(f"❌ 캔버스 객체 Redis 삭제 실패: {e}")
             return False
     
+    async def update_canvas_object_position(self, canvas_id: int, layer_id: int, object_id: int, new_x: int, new_y: int, new_points: list = None) -> bool:
+        """
+        캔버스 객체의 위치를 Redis에서 업데이트
+        
+        Args:
+            canvas_id: 캔버스 ID
+            layer_id: 레이어 ID
+            object_id: 객체 ID (canvas_layer_object_id)
+            new_x: 새로운 X 좌표
+            new_y: 새로운 Y 좌표
+            new_points: PEN 타입인 경우 이동된 points 배열 (선택적)
+            
+        Returns:
+            bool: 업데이트 성공 여부
+        """
+        if not self.redis_client:
+            logger.warning(f"⚠️ Redis 클라이언트가 없습니다. canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+            return False
+        try:
+            key = f"canvas:{canvas_id}:layers:{layer_id}:objects"
+            data = await self.redis_client.get(key)
+            objects = json.loads(data) if data else []
+            
+            if not objects:
+                logger.debug(f"🔍 Redis에 객체가 없음: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                return False
+            
+            # object_id로 객체 찾아서 위치 업데이트
+            updated = False
+            for obj in objects:
+                if obj.get('canvas_layer_object_id') == object_id:
+                    obj['x'] = new_x
+                    obj['y'] = new_y
+                    # PEN 타입인 경우 points 배열도 업데이트
+                    if new_points is not None and obj.get('object_type') == 'PEN':
+                        obj['points'] = new_points
+                        logger.debug(f"🔍 Redis 객체 points 업데이트: object_id={object_id}, points_count={len(new_points)}")
+                    updated = True
+                    logger.debug(f"🔍 Redis 객체 위치 업데이트: object_id={object_id}, new_x={new_x}, new_y={new_y}")
+                    break
+            
+            if updated:
+                # 업데이트된 객체 목록을 Redis에 저장
+                await self.redis_client.setex(
+                    key,
+                    86400,  # 24시간
+                    json.dumps(objects, ensure_ascii=False, default=str)
+                )
+                logger.info(f"✅ 캔버스 객체 위치 Redis 업데이트: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, x={new_x}, y={new_y}")
+                return True
+            else:
+                logger.debug(f"🔍 Redis에서 객체를 찾을 수 없음: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                return False
+        except Exception as e:
+            logger.error(f"❌ 캔버스 객체 위치 Redis 업데이트 실패: {e}")
+            return False
+    
     async def update_canvas_object_id(self, canvas_id: int, layer_id: int, temp_id: str, actual_id: int) -> bool:
         """
         Redis에 저장된 객체의 임시 ID를 실제 canvas_layer_object_id로 업데이트

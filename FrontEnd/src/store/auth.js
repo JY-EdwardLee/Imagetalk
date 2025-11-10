@@ -1,6 +1,6 @@
-import { create } from 'zustand';
-import api, { tokenManager } from '../apis/Baseapi';
-import { useUserStore } from './userStore';
+import { create } from "zustand";
+import api, { tokenManager } from "../apis/Baseapi";
+import { useUserStore } from "./userStore";
 
 export const useAuthStore = create(set => ({
    isAuthenticated: false,
@@ -50,17 +50,17 @@ export const useAuthStore = create(set => ({
          set({ initialized: true, loading: false });
       }
    },
-   logout: () => {
-      try {
-         tokenManager.clearTokens();
-      } catch {
-         void 0;
-      }
-      try {
-         useUserStore.getState().resetAll();
-      } catch {
-         void 0;
-      }
-      set({ isAuthenticated: false, user: null, loginModalOpen: false });
-   },
+  logout: () => {
+    try {
+      tokenManager.clearTokens();
+    } catch {
+      void 0;
+    }
+    try {
+      useUserStore.getState().resetAll();
+    } catch {
+      void 0;
+    }
+    set({ isAuthenticated: false, user: null, loginModalOpen: false });
+  },
 }));
