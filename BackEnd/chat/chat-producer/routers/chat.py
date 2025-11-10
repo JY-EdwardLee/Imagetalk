@@ -31,7 +31,7 @@ from models.project import ProjectMember, MemberRole, Project
 from models.friend import Friend, FriendStatus
 from services.socketio_service import socketio_service
 from services.kafka_service import get_kafka_service
-from schemas.chat_schemas import Message, CreateGroupChatRequest
+from schemas.chat_schemas import Message, CreateGroupChatRequest, InviteMemberRequest
 
 # chat-producer의 dependencies.py를 명시적으로 import (auth_service와 구분)
 # sys.path에 chat_producer_root를 먼저 추가했으므로 chat-producer/dependencies.py가 우선
@@ -463,9 +463,7 @@ async def leave_chat_room(
                 
                 # 8. Socket.IO로 프로젝트 삭제 알림
                 try:
-                    from services.socketio_service import socketio_service
-                    from socketio import AsyncServer
-                    sio = socketio_service.sio
+                    from services.socketio_service import sio
                     
                     await sio.emit('project_deleted', {
                         'project_id': project_id,
@@ -497,9 +495,7 @@ async def leave_chat_room(
         
         # 6. Socket.IO로 다른 사용자들에게 나가기 알림
         try:
-            from services.socketio_service import socketio_service
-            from socketio import AsyncServer
-            sio = socketio_service.sio
+            from services.socketio_service import sio
             
             # 방의 다른 사용자들에게 알림
             await sio.emit('user_left_chat', {
@@ -1197,6 +1193,208 @@ async def create_group_chat(
         import traceback
         logger.error(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"그룹 채팅방 생성 실패: {str(e)}")
+
+
+@router.post("/projects/{project_id}/invite")
+async def invite_member_to_group_chat(
+    project_id: int,
+    request: InviteMemberRequest,
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    그룹 채팅방에 멤버 초대
+    
+    Args:
+        project_id: 프로젝트 ID (채팅방 ID)
+        request: 멤버 초대 요청 (user_email)
+        current_user_id: JWT 토큰에서 추출한 현재 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 초대 결과
+    """
+    try:
+        # 1. 프로젝트 존재 확인
+        project_query = select(Project).where(Project.project_id == project_id)
+        project_result = await db.execute(project_query)
+        project = project_result.scalar_one_or_none()
+        
+        if not project:
+            raise HTTPException(status_code=404, detail="채팅방을 찾을 수 없습니다.")
+        
+        # 2. 그룹 채팅방인지 확인 (1대1 채팅은 초대 불가)
+        if project.is_private:
+            raise HTTPException(status_code=403, detail="1대1 채팅방에는 멤버를 초대할 수 없습니다.")
+        
+        # 3. 현재 사용자가 프로젝트 멤버인지 확인 (소유자 제한 제거 - 모든 멤버가 초대 가능)
+        member_check_query = select(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == current_user_id
+            )
+        )
+        member_check_result = await db.execute(member_check_query)
+        member_check = member_check_result.scalar_one_or_none()
+        
+        if not member_check:
+            raise HTTPException(status_code=403, detail="채팅방의 멤버만 다른 멤버를 초대할 수 있습니다.")
+        
+        # 4. 최대 인원 수 확인
+        MAX_GROUP_MEMBERS = 10
+        current_member_count = project.member_count or 0
+        if current_member_count >= MAX_GROUP_MEMBERS:
+            raise HTTPException(status_code=400, detail=f"그룹 채팅방의 최대 인원 수({MAX_GROUP_MEMBERS}명)에 도달했습니다.")
+        
+        # 5. 이메일로 사용자 조회
+        user_query = select(User).where(User.email == request.user_email)
+        user_result = await db.execute(user_query)
+        invited_user = user_result.scalar_one_or_none()
+        
+        if not invited_user:
+            raise HTTPException(status_code=404, detail=f"이메일 '{request.user_email}'에 해당하는 사용자를 찾을 수 없습니다.")
+        
+        # 6. 이미 멤버인지 확인
+        existing_member_query = select(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == invited_user.user_id
+            )
+        )
+        existing_member_result = await db.execute(existing_member_query)
+        existing_member = existing_member_result.scalar_one_or_none()
+        
+        if existing_member:
+            raise HTTPException(status_code=400, detail="이미 채팅방의 멤버입니다.")
+        
+        # 7. ProjectMember 추가
+        new_member = ProjectMember(
+            user_id=invited_user.user_id,
+            project_id=project_id,
+            role=MemberRole.MEMBER
+        )
+        db.add(new_member)
+        await db.commit()
+        await db.refresh(new_member)
+        
+        # 8. 프로젝트 멤버 수 업데이트
+        new_member_count = current_member_count + 1
+        update_project_query = update(Project).where(
+            Project.project_id == project_id
+        ).values(member_count=new_member_count)
+        await db.execute(update_project_query)
+        await db.commit()
+        
+        logger.info(f"✅ 멤버 초대 완료: project_id={project_id}, user_id={invited_user.user_id}, email={request.user_email}")
+        
+        # 9. 기존 이미지 메시지들의 canvas_id 조회 및 새 멤버 레이어 추가
+        try:
+            from models.canvas import CanvasRoom, CanvasLayer
+            from models.message import MessageType
+            
+            # 프로젝트의 모든 이미지 메시지 조회 (canvas_id가 있는 메시지)
+            image_messages_query = select(MessageModel).where(
+                and_(
+                    MessageModel.project_id == project_id,
+                    MessageModel.message_type == MessageType.IMAGE,
+                    MessageModel.canvas_id.isnot(None)
+                )
+            )
+            image_messages_result = await db.execute(image_messages_query)
+            image_messages = image_messages_result.scalars().all()
+            
+            logger.info(f"🔍 기존 이미지 메시지 조회: {len(image_messages)}개 발견")
+            
+            # 각 이미지 메시지의 canvas_id에 대해 새 멤버 레이어 추가
+            canvas_ids_processed = set()
+            layers_added_count = 0
+            
+            for msg in image_messages:
+                if not msg.canvas_id or msg.canvas_id in canvas_ids_processed:
+                    continue
+                
+                canvas_id = msg.canvas_id
+                canvas_ids_processed.add(canvas_id)
+                
+                # 해당 canvas_id에 이미 새 멤버의 레이어가 있는지 확인
+                existing_layer_query = select(CanvasLayer).where(
+                    and_(
+                        CanvasLayer.canvas_id == canvas_id,
+                        CanvasLayer.user_id == invited_user.user_id
+                    )
+                )
+                existing_layer_result = await db.execute(existing_layer_query)
+                existing_layer = existing_layer_result.scalar_one_or_none()
+                
+                if existing_layer:
+                    logger.debug(f"⏭️ 레이어 이미 존재: canvas_id={canvas_id}, user_id={invited_user.user_id}")
+                    continue
+                
+                # 새 멤버의 레이어 생성
+                layer_name = invited_user.nickname or invited_user.name
+                canvas_layer = CanvasLayer(
+                    canvas_id=int(canvas_id),
+                    user_id=int(invited_user.user_id),
+                    layer_name=layer_name,
+                    is_visible=True,
+                    created_at=datetime.now()
+                )
+                db.add(canvas_layer)
+                layers_added_count += 1
+                logger.info(f"✅ CanvasLayer 생성: canvas_id={canvas_id}, user_id={invited_user.user_id}, layer_name={layer_name}")
+            
+            if layers_added_count > 0:
+                await db.commit()
+                logger.info(f"✅ 기존 이미지 메시지에 레이어 추가 완료: {layers_added_count}개 레이어 생성 (총 {len(canvas_ids_processed)}개 캔버스)")
+            else:
+                logger.info(f"ℹ️ 추가할 레이어 없음: 모든 캔버스에 이미 레이어가 존재하거나 이미지 메시지가 없음")
+                
+        except Exception as e:
+            logger.error(f"❌ 기존 이미지 메시지 레이어 추가 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            # 레이어 추가 실패는 치명적이지 않으므로 계속 진행
+        
+        # 10. Socket.IO로 실시간 알림 브로드캐스트
+        try:
+            from services.socketio_service import sio
+            await sio.emit('user_joined_chat', {
+                'project_id': project_id,
+                'user_id': invited_user.user_id,
+                'user_name': invited_user.name,
+                'user_nickname': invited_user.nickname,
+                'member_count': new_member_count,
+                'invited_by': current_user_id,
+                'timestamp': datetime.now().isoformat()
+            }, room=str(project_id))
+            logger.info(f"✅ Socket.IO 멤버 초대 알림 브로드캐스트: project_id={project_id}, user_id={invited_user.user_id}")
+        except Exception as e:
+            logger.error(f"❌ Socket.IO 알림 브로드캐스트 실패: {e}")
+            # Socket.IO 실패는 치명적이지 않으므로 계속 진행
+        
+        # 11. 응답 데이터 구성
+        return {
+            "status": "success",
+            "project_id": project_id,
+            "invited_user": {
+                "user_id": invited_user.user_id,
+                "name": invited_user.name,
+                "nickname": invited_user.nickname,
+                "email": invited_user.email,
+                "profile_image": invited_user.profile_image
+            },
+            "member_count": new_member_count,
+            "layers_added": layers_added_count,
+            "message": f"'{invited_user.nickname or invited_user.name}'님이 채팅방에 초대되었습니다."
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 멤버 초대 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"멤버 초대 실패: {str(e)}")
 
 
 # ============ 테스트 엔드포인트 (Redis/MySQL 확인용) ============

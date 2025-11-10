@@ -108,3 +108,12 @@ class CreateGroupChatRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100, description="채팅방 이름")
     description: Optional[str] = Field(None, max_length=500, description="채팅방 설명")
     participant_emails: list[str] = Field(..., min_items=1, description="참여할 사용자들의 이메일 리스트")
+
+class InviteMemberRequest(BaseModel):
+    """
+    그룹 채팅방 멤버 초대 요청 스키마
+    
+    Attributes:
+        user_email: 초대할 사용자의 이메일
+    """
+    user_email: str = Field(..., description="초대할 사용자의 이메일")
