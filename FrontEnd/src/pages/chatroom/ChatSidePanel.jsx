@@ -65,17 +65,19 @@ const ChatSidePanel = ({
 
     try {
       // API 호출하여 서버에서 참여자 제거
-      await leaveProject(myUserId, projectId);
+      // JWT 토큰은 쿠키에서 자동으로 전송되므로 userId는 불필요
+      await leaveProject(null, projectId);
 
       // 스토어에서 정리
       removeChat(projectId);
       removeSchedulesByProject(projectId);
 
       onClose?.();
-      navigate("/", { replace: true });
+      navigate("/chatlist", { replace: true });
     } catch (error) {
       console.error("방 나가기 실패:", error);
-      alert("방 나가기에 실패했습니다. 다시 시도해주세요.");
+      const errorMsg = error.response?.data?.message || "방 나가기에 실패했습니다.";
+      alert(errorMsg);
     }
   };
 

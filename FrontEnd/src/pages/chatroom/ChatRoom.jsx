@@ -205,12 +205,12 @@ const ChatRoom = () => {
         : null;
       return otherEntry ? [meEntry, otherEntry] : [meEntry];
     }
-    // Project: use API participants for real-time data, fallback to chat participants
+    // Project: use chatStore participants (updated by socket), fallback to API participants
     const base =
-      apiParticipants.length > 0
-        ? apiParticipants
-        : Array.isArray(chat?.participants)
-          ? chat.participants
+      Array.isArray(chat?.participants) && chat.participants.length > 0
+        ? chat.participants
+        : apiParticipants.length > 0
+          ? apiParticipants
           : [];
     const out = base.map((p) => {
       const uid = Number(p.user_id ?? p.id);

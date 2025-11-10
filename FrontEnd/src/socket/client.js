@@ -224,20 +224,37 @@ export function initSocket(params = {}) {
         const isDM =
           typeof room === "string" && String(room).startsWith("direct_");
         const st = useChatStore.getState();
+        const chatId = isDM ? String(room) : Number(room);
+        
+        // 닉네임 조회 (payload에 있으면 사용, 없으면 참여자 목록에서 찾기)
+        let userName = payload.nickname || payload.user_name || payload.name;
+        if (!userName && payload.user_id) {
+          const chat = st.chats.find(c => c.id === chatId);
+          const participant = chat?.participants?.find(p => p.user_id === payload.user_id);
+          userName = participant?.nickname || participant?.name;
+        }
+        
+        // user_left 이벤트 시 참여자 목록에서 제거
+        if (type === "user_left" && payload.user_id) {
+          st.removeParticipant(chatId, payload.user_id);
+        }
+        
+        // 시스템 메시지 생성
+        const defaultMsg = type === "user_joined" 
+          ? `${userName || "사용자"}님이 입장했습니다.`
+          : `${userName || "사용자"}님이 퇴장했습니다.`;
+        
         const sysMsg = {
           message_id: Date.now(),
-          project_id: isDM ? String(room) : Number(room),
+          project_id: chatId,
           sender_id: null,
-          content:
-            payload.message ||
-            (type === "user_joined"
-              ? "사용자가 입장했습니다."
-              : "사용자가 퇴장했습니다."),
+          content: payload.message || defaultMsg,
           message_type: "SYSTEM",
           canvas_id: null,
           created_at: payload.timestamp,
           updated_at: payload.timestamp,
         };
+        
         if (isDM) {
           st.ensureMessages(String(room));
           st.addMessage(String(room), sysMsg);

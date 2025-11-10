@@ -84,6 +84,21 @@ export const useChatStore = create((set, get) => ({
     set({ chats: next });
   },
 
+  // Remove a participant from a chat
+  removeParticipant: (chatId, userId) => {
+    const { chats } = get();
+    const next = chats.map((c) => {
+      if (c.id === chatId && Array.isArray(c.participants)) {
+        return {
+          ...c,
+          participants: c.participants.filter((p) => p.user_id !== userId),
+        };
+      }
+      return c;
+    });
+    set({ chats: next });
+  },
+
   // Update chat name
   updateChatName: (chatId, name) => {
     const { chats } = get();
