@@ -675,6 +675,16 @@ async def canvas_draw(sid, data):
         # 5. ID를 canvas_data에 포함
         canvas_data['canvas_layer_object_id'] = object_id
         
+        # 5-1. PEN 타입인 경우 x, y를 points[0]으로 설정 (처음 그릴 때 x, y가 null인 경우 방지)
+        if canvas_data.get('object_type') == 'PEN' and canvas_data.get('points'):
+            points = canvas_data.get('points', [])
+            if points and len(points) > 0:
+                first_point = points[0]
+                if not canvas_data.get('x') and not canvas_data.get('y'):
+                    canvas_data['x'] = first_point.get('x') if isinstance(first_point, dict) else getattr(first_point, 'x', None)
+                    canvas_data['y'] = first_point.get('y') if isinstance(first_point, dict) else getattr(first_point, 'y', None)
+                    logger.info(f"📍 PEN 타입 객체 x, y 설정: x={canvas_data.get('x')}, y={canvas_data.get('y')}, points_count={len(points)}")
+        
         # 6. 즉시 브로드캐스트 (ID 포함, 모든 사람에게 - 요청자 포함)
         await socketio_service.send_canvas_update(room, canvas_data, skip_sid=None)
         
@@ -806,6 +816,148 @@ async def canvas_erase(sid, data):
             logger.error(traceback.format_exc())
             await sio.emit('error', {
                 'message': f'객체 삭제 실패: {str(e)}',
+                'timestamp': datetime.now().isoformat()
+            }, room=sid)
+
+@sio.event
+async def canvas_object_move(sid, data):
+    """캔버스 객체 위치 이동 이벤트"""
+    room = data.get('room')
+    move_data = data.get('move_data', {})
+    
+    if room and move_data:
+        try:
+            # 사용자 정보 가져오기
+            user_info = socketio_service.connected_users.get(sid, {})
+            user_id = user_info.get('user_id')
+            
+            if not user_id:
+                logger.warning(f"⚠️ 사용자 ID 없음: sid={sid}, 이동 요청 무시")
+                await sio.emit('error', {
+                    'message': '인증이 필요합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 이동할 객체 정보 추출
+            canvas_id = move_data.get('canvas_id')
+            layer_id = move_data.get('layer_id')
+            object_id = move_data.get('object_id')  # canvas_layer_object_id
+            new_x = move_data.get('new_x')
+            new_y = move_data.get('new_y')
+            new_points = move_data.get('new_points')  # PEN 타입인 경우 이동된 points 배열
+            
+            if not all([canvas_id, layer_id, object_id, new_x is not None, new_y is not None]):
+                logger.warning(f"⚠️ 이동 정보 불완전: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, new_x={new_x}, new_y={new_y}")
+                await sio.emit('error', {
+                    'message': '이동할 객체 정보가 불완전합니다.',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            logger.info(f"📍 캔버스 객체 이동 요청: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, new_x={new_x}, new_y={new_y}, user_id={user_id}, has_points={new_points is not None}")
+            
+            # 보안 검증: 레이어 소유자 확인 (본인 레이어의 객체만 이동 가능)
+            try:
+                from db.database import AsyncSessionLocal
+                from models.canvas import CanvasLayer
+                from sqlalchemy import select
+                
+                async with AsyncSessionLocal() as db:
+                    # 레이어 조회
+                    layer_query = select(CanvasLayer).where(
+                        CanvasLayer.canvas_layer_id == layer_id
+                    )
+                    layer_result = await db.execute(layer_query)
+                    layer = layer_result.scalar_one_or_none()
+                    
+                    if not layer:
+                        logger.warning(f"⚠️ 레이어를 찾을 수 없음: layer_id={layer_id}")
+                        await sio.emit('error', {
+                            'message': '레이어를 찾을 수 없습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    # 본인 레이어인지 확인
+                    if layer.user_id != user_id:
+                        logger.warning(f"⚠️ 권한 없음: 레이어 소유자={layer.user_id}, 요청자={user_id}")
+                        await sio.emit('error', {
+                            'message': '본인이 그린 객체만 이동할 수 있습니다.',
+                            'timestamp': datetime.now().isoformat()
+                        }, room=sid)
+                        return
+                    
+                    logger.info(f"✅ 레이어 소유자 확인 완료: layer_id={layer_id}, owner={layer.user_id}, requester={user_id}")
+                    
+            except Exception as e:
+                logger.error(f"❌ 레이어 소유자 확인 실패: {e}")
+                import traceback
+                logger.error(traceback.format_exc())
+                await sio.emit('error', {
+                    'message': f'이동 권한 확인 실패: {str(e)}',
+                    'timestamp': datetime.now().isoformat()
+                }, room=sid)
+                return
+            
+            # 1. 즉시 브로드캐스트 (실시간성)
+            broadcast_data = {
+                'action': 'object_move',
+                'canvas_id': canvas_id,
+                'layer_id': layer_id,
+                'object_id': object_id,
+                'new_x': new_x,
+                'new_y': new_y
+            }
+            # PEN 타입인 경우 points 배열도 함께 브로드캐스트
+            if new_points:
+                broadcast_data['new_points'] = new_points
+            
+            await socketio_service.send_canvas_update(room, broadcast_data, skip_sid=None)  # 모든 사용자에게 전송 (전송자 포함)
+            
+            # 2. Redis에서 위치 업데이트 (실패해도 계속 진행 - DB 업데이트가 중요)
+            from redis_service import get_redis_service
+            redis_service = get_redis_service()
+            redis_updated = await redis_service.update_canvas_object_position(
+                canvas_id, layer_id, object_id, new_x, new_y, new_points
+            )
+            if not redis_updated:
+                logger.warning(f"⚠️ Redis에서 객체를 찾을 수 없음 (이미 삭제되었거나 아직 저장 안됨): canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                # Redis 업데이트 실패는 무시하고 계속 진행 (MySQL 업데이트가 중요)
+            
+            # 3. Kafka로 전송 (MySQL 업데이트용 - chat-consumer가 처리)
+            from services.kafka_service import get_kafka_service
+            kafka_service = get_kafka_service()
+            
+            kafka_message = {
+                "layer_id": layer_id,
+                "user_id": user_id,
+                "project_id": int(room),
+                "object_id": object_id,
+                "new_x": new_x,
+                "new_y": new_y
+            }
+            # PEN 타입인 경우 points 배열도 함께 전송
+            if new_points:
+                kafka_message["new_points"] = new_points
+            
+            success = kafka_service.send_canvas_event(
+                event_type="canvas_object_moved",
+                canvas_id=str(canvas_id),
+                data=kafka_message
+            )
+            
+            if success:
+                logger.info(f"✅ 캔버스 객체 이동 완료: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, new_x={new_x}, new_y={new_y}, user_id={user_id}")
+            else:
+                logger.warning(f"⚠️ 캔버스 객체 이동 Kafka 전송 실패: canvas_id={canvas_id}, object_id={object_id}")
+            
+        except Exception as e:
+            logger.error(f"❌ 캔버스 객체 이동 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            await sio.emit('error', {
+                'message': f'객체 이동 실패: {str(e)}',
                 'timestamp': datetime.now().isoformat()
             }, room=sid)
 

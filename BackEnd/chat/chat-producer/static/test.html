@@ -731,6 +731,13 @@
         canvasObjects: [], // 모든 캔버스 객체 저장 (hit test용)
         comments: [], // 말풍선 저장
         pendingComments: new Map(), // 전송한 댓글 추적 (중복 방지용)
+        isMoving: false, // 객체 이동 중인지
+        selectedObject: null, // 이동 중인 객체
+        moveStartX: 0, // 이동 시작 X 좌표
+        moveStartY: 0, // 이동 시작 Y 좌표
+        originalObjectX: 0, // 이동 전 원본 X 좌표
+        originalObjectY: 0, // 이동 전 원본 Y 좌표
+        originalPoints: [], // PEN 타입 객체의 원본 points 배열
       };
 
       let canvas = null;
@@ -965,6 +972,15 @@
               removeObjectFromCanvas(data.object_id);
               addLog("🗑️ 객체 삭제 수신 (다른 사용자)", {
                 object_id: data.object_id,
+              });
+            } else if (data.action === "object_move") {
+              // 객체 위치 이동 처리
+              updateObjectPosition(data.object_id, data.new_x, data.new_y, data.new_points);
+              addLog("📍 객체 이동 수신 (다른 사용자)", {
+                object_id: data.object_id,
+                new_x: data.new_x,
+                new_y: data.new_y,
+                has_points: data.new_points ? true : false,
               });
             } else {
               // 일반 그리기 이벤트
@@ -1669,31 +1685,73 @@
       }
 
       function startDrawing(e) {
+        console.log(`🖱️ startDrawing 호출됨: tool=${canvasData.tool}, canvasObjects=${canvasData.canvasObjects.length}개`);
+        
+        // 좌표 계산 먼저
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        
+        console.log(`🖱️ 클릭 좌표: x=${x}, y=${y}`);
+
         // 지우개 모드일 때는 객체 삭제 처리
         if (canvasData.tool === "erase") {
+          console.log(`🗑️ 지우개 모드 - handleErase 호출`);
           handleErase(e);
           return;
         }
 
         // 말풍선 모드일 때는 말풍선 생성
         if (canvasData.tool === "comment") {
+          console.log(`💬 말풍선 모드 - handleCommentCreateClick 호출`);
           handleCommentCreateClick(e);
           return;
         }
 
-        // 말풍선 클릭 감지 (다른 툴일 때도 말풍선 클릭 가능)
-        const rect = canvas.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        const clickedComment = findCommentAtPoint(x, y);
+        // 객체 클릭 감지 (이동 모드) - 가장 먼저 체크 (그리기보다 우선)
+        // pen 도구일 때도 객체 클릭이 우선되어야 함
+        console.log(`🔍 객체 클릭 감지 시작: tool=${canvasData.tool}, canvasObjects=${canvasData.canvasObjects.length}개`);
+        const clickedObject = findObjectAtPoint(x, y);
+        if (clickedObject && clickedObject.canvas_layer_object_id) {
+          console.log(`🎯 객체 클릭 감지됨! objectId=${clickedObject.canvas_layer_object_id}, type=${clickedObject.object_type}`);
+          // 본인이 그린 객체인지 확인 (레이어 소유자 확인)
+          // 여기서는 간단히 객체를 이동 가능하도록 설정
+          // 실제 권한 확인은 서버에서 수행됨
+          canvasData.isMoving = true;
+          canvasData.isDrawing = false; // 그리기 모드 비활성화
+          canvasData.selectedObject = clickedObject;
+          canvasData.moveStartX = x;
+          canvasData.moveStartY = y;
+          canvasData.originalObjectX = clickedObject.x || (clickedObject.points && clickedObject.points[0] ? clickedObject.points[0].x : 0);
+          canvasData.originalObjectY = clickedObject.y || (clickedObject.points && clickedObject.points[0] ? clickedObject.points[0].y : 0);
+          // PEN 타입의 경우 원본 points 배열 저장 (깊은 복사)
+          if (clickedObject.object_type === "PEN" && clickedObject.points) {
+            canvasData.originalPoints = clickedObject.points.map(p => ({ x: p.x, y: p.y }));
+            console.log(`📍 PEN 객체 원본 points 저장: ${canvasData.originalPoints.length}개 점`);
+          } else {
+            canvasData.originalPoints = [];
+          }
+          canvas.style.cursor = "move";
+          console.log(`📍 객체 이동 시작: objectId=${clickedObject.canvas_layer_object_id}, tool=${canvasData.tool}, isMoving=${canvasData.isMoving}, isDrawing=${canvasData.isDrawing}`);
+          e.preventDefault(); // 기본 동작 방지
+          e.stopPropagation(); // 이벤트 전파 방지
+          return false; // false 반환으로 이벤트 차단
+        } else {
+          console.log(`❌ 객체 클릭 감지 실패: clickedObject=${clickedObject ? '있음' : '없음'}, canvas_layer_object_id=${clickedObject?.canvas_layer_object_id || '없음'}`);
+        }
 
+        // 말풍선 클릭 감지 (다른 툴일 때도 말풍선 클릭 가능)
+        const clickedComment = findCommentAtPoint(x, y);
         if (clickedComment) {
           // 말풍선 클릭 시 댓글 모달 표시
           showCommentModal(clickedComment);
           return;
         }
 
+        // 객체를 클릭하지 않았을 때만 그리기 시작
+        console.log(`✏️ 그리기 시작: tool=${canvasData.tool}, x=${x}, y=${y}`);
         canvasData.isDrawing = true;
+        canvasData.isMoving = false; // 이동 모드 비활성화
         canvasData.startX = x;
         canvasData.startY = y;
         canvasData.currentPath = [
@@ -1703,29 +1761,60 @@
 
       // 객체 hit test 함수 (클릭한 위치의 객체 찾기)
       function findObjectAtPoint(x, y) {
+        console.log(`🔍 findObjectAtPoint 호출: x=${x}, y=${y}`);
+        
+        if (canvasData.canvasObjects.length === 0) {
+          console.log(`🔍 Hit Test: 객체가 없습니다.`);
+          return null;
+        }
+
         console.log(
           `🔍 Hit Test 시작: x=${x}, y=${y}, 총 객체 수: ${canvasData.canvasObjects.length}`
         );
+        
+        // 객체 목록 출력 (디버깅용)
+        console.log(`📋 canvasObjects 목록:`, canvasData.canvasObjects.map(obj => ({
+          id: obj.canvas_layer_object_id,
+          type: obj.object_type,
+          points_count: obj.points ? obj.points.length : 0
+        })));
 
         // 뒤에서부터 검사 (나중에 그린 객체가 위에 있음)
         for (let i = canvasData.canvasObjects.length - 1; i >= 0; i--) {
           const obj = canvasData.canvasObjects[i];
+          console.log(`🔍 객체 ${i} 체크: type=${obj.object_type}, id=${obj.canvas_layer_object_id}`);
 
           if (
             obj.object_type === "PEN" &&
             obj.points &&
             obj.points.length > 0
           ) {
-            // PEN: 선과의 거리 체크 (10픽셀 이내로 증가)
+            console.log(`🔍 PEN 객체 체크: points=${obj.points.length}개`);
+            // PEN: 선과의 거리 체크 (30픽셀 이내로 증가 - 더 넓은 클릭 영역)
             for (let j = 0; j < obj.points.length - 1; j++) {
               const p1 = obj.points[j];
               const p2 = obj.points[j + 1];
               const dist = distanceToLineSegment(x, y, p1.x, p1.y, p2.x, p2.y);
-              if (dist <= 10) {
+              console.log(`  선분 ${j}: p1=(${p1.x}, ${p1.y}), p2=(${p2.x}, ${p2.y}), 거리=${dist.toFixed(2)}`);
+              if (dist <= 30) {
                 console.log(
                   `✅ PEN 객체 발견: object_id=${
                     obj.canvas_layer_object_id
-                  }, 거리=${dist.toFixed(2)}`
+                  }, 거리=${dist.toFixed(2)}, 선분 인덱스=${j}/${obj.points.length - 1}`
+                );
+                return obj;
+              }
+            }
+            // PEN 타입: 점과의 거리도 체크 (선분 사이에 없어도 점 근처면 선택)
+            for (let j = 0; j < obj.points.length; j++) {
+              const point = obj.points[j];
+              const dist = Math.sqrt(Math.pow(x - point.x, 2) + Math.pow(y - point.y, 2));
+              console.log(`  점 ${j}: (${point.x}, ${point.y}), 거리=${dist.toFixed(2)}`);
+              if (dist <= 20) {
+                console.log(
+                  `✅ PEN 객체 발견 (점 근처): object_id=${
+                    obj.canvas_layer_object_id
+                  }, 점 인덱스=${j}, 거리=${dist.toFixed(2)}`
                 );
                 return obj;
               }
@@ -1871,6 +1960,56 @@
 
         // 캔버스 다시 그리기
         redrawCanvas();
+      }
+
+      // 객체 위치 업데이트 (서버에서 받은 이동 이벤트 처리)
+      function updateObjectPosition(objectId, newX, newY, newPoints = null) {
+        // canvasObjects에서 객체 찾아서 위치 업데이트
+        const obj = canvasData.canvasObjects.find(
+          (obj) => obj.canvas_layer_object_id === objectId
+        );
+        
+        if (obj) {
+          const oldX = obj.x || (obj.points && obj.points[0] ? obj.points[0].x : 0);
+          const oldY = obj.y || (obj.points && obj.points[0] ? obj.points[0].y : 0);
+          
+          // 위치 업데이트
+          if (obj.object_type === "PEN" && obj.points && obj.points.length > 0) {
+            // PEN 타입: new_points가 있으면 직접 사용, 없으면 offset 계산
+            if (newPoints && newPoints.length > 0) {
+              // 서버에서 받은 points 배열 직접 사용
+              obj.points = newPoints;
+              obj.x = newPoints[0].x;
+              obj.y = newPoints[0].y;
+              console.log(`📍 PEN 객체 points 직접 업데이트: points_count=${newPoints.length}`);
+            } else {
+              // new_points가 없으면 offset 계산 (하위 호환성)
+              const firstPoint = obj.points[0];
+              const offsetX = newX - firstPoint.x;
+              const offsetY = newY - firstPoint.y;
+              obj.points = obj.points.map((point) => ({
+                x: point.x + offsetX,
+                y: point.y + offsetY,
+              }));
+              // x, y도 첫 번째 점 기준으로 업데이트
+              obj.x = obj.points[0].x;
+              obj.y = obj.points[0].y;
+            }
+          } else {
+            // CIRCLE, RECTANGLE 타입: x, y만 업데이트
+            obj.x = newX;
+            obj.y = newY;
+          }
+          
+          console.log(
+            `📍 객체 위치 업데이트: objectId=${objectId}, (${oldX}, ${oldY}) → (${newX}, ${newY})`
+          );
+          
+          // 캔버스 다시 그리기
+          redrawCanvas();
+        } else {
+          console.warn(`⚠️ 이동할 객체를 찾을 수 없음: objectId=${objectId}`);
+        }
       }
 
       // 캔버스 다시 그리기 (배경 이미지 + 모든 객체 + 말풍선)
@@ -2699,8 +2838,73 @@
         });
       }
 
+      // 객체 이동 요청 전송
+      function sendCanvasObjectMove(moveData) {
+        const socket = sockets[1];
+        const projectId = document.getElementById("projectId1").value;
+
+        if (!socket || !socket.connected) {
+          alert("먼저 연결하세요.");
+          return;
+        }
+
+        socket.emit("canvas_object_move", {
+          room: String(projectId),
+          move_data: moveData,
+        });
+
+        addLog("📤 캔버스 객체 이동 전송:", moveData);
+        console.log("캔버스 객체 이동 전송:", moveData);
+      }
+
       function draw(e) {
-        if (!canvasData.isDrawing) return;
+        // 객체 이동 중일 때는 그리기 하지 않음 (가장 먼저 체크)
+        if (canvasData.isMoving && canvasData.selectedObject) {
+          const rect = canvas.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          
+          const offsetX = x - canvasData.moveStartX;
+          const offsetY = y - canvasData.moveStartY;
+          
+          const obj = canvasData.selectedObject;
+          
+          // 객체 위치 임시 업데이트 (드래그 중)
+          if (obj.object_type === "PEN" && canvasData.originalPoints && canvasData.originalPoints.length > 0) {
+            // PEN 타입: 모든 점을 동일한 offset만큼 이동
+            // 원본 points 배열(canvasData.originalPoints)을 기준으로 이동
+            obj.points = canvasData.originalPoints.map((point) => ({
+              x: point.x + offsetX,
+              y: point.y + offsetY,
+            }));
+            // x, y는 첫 번째 점 기준
+            if (obj.points.length > 0) {
+              obj.x = obj.points[0].x;
+              obj.y = obj.points[0].y;
+            }
+          } else {
+            // CIRCLE, RECTANGLE 타입: x, y만 업데이트
+            obj.x = canvasData.originalObjectX + offsetX;
+            obj.y = canvasData.originalObjectY + offsetY;
+          }
+          
+          // 캔버스 다시 그리기
+          redrawCanvas();
+          e.preventDefault(); // 기본 동작 방지
+          e.stopPropagation(); // 이벤트 전파 방지
+          return;
+        }
+
+        // 이동 모드가 활성화되어 있으면 그리기 하지 않음
+        if (canvasData.isMoving) {
+          console.log("⚠️ 이동 모드 활성화됨 - 그리기 차단");
+          return;
+        }
+
+        // 그리기 모드가 아니면 그리기 하지 않음
+        if (!canvasData.isDrawing) {
+          return;
+        }
 
         const rect = canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
@@ -2721,6 +2925,68 @@
       }
 
       function stopDrawing(e) {
+        // 객체 이동 완료
+        if (canvasData.isMoving && canvasData.selectedObject) {
+          const rect = canvas.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          
+          const obj = canvasData.selectedObject;
+          // PEN 타입은 첫 번째 점의 좌표를 사용, 그 외는 x, y 사용
+          let newX, newY;
+          let newPoints = null; // PEN 타입인 경우 이동된 points 배열
+          
+          if (obj.object_type === "PEN") {
+            // PEN 타입: points 배열이 있으면 사용, 없으면 x, y 사용
+            if (obj.points && obj.points.length > 0) {
+              newX = obj.points[0].x;
+              newY = obj.points[0].y;
+              // 이동된 points 배열 전체 전송
+              newPoints = obj.points.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+              console.log(`📍 PEN 객체 이동: points_count=${newPoints.length}, newX=${newX}, newY=${newY}`);
+            } else {
+              // points가 없으면 x, y 사용 (하위 호환성)
+              newX = obj.x || 0;
+              newY = obj.y || 0;
+              console.warn(`⚠️ PEN 객체에 points가 없음: x=${obj.x}, y=${obj.y}`);
+            }
+          } else {
+            newX = obj.x;
+            newY = obj.y;
+          }
+          
+          // 서버로 이동 요청 전송
+          if (obj.canvas_layer_object_id && canvasData.canvasId && canvasData.layerId) {
+            const moveData = {
+              canvas_id: canvasData.canvasId,
+              layer_id: canvasData.layerId,
+              object_id: obj.canvas_layer_object_id,
+              new_x: Math.round(newX),
+              new_y: Math.round(newY),
+            };
+            
+            // PEN 타입인 경우 points 배열도 함께 전송 (반드시 전송)
+            if (obj.object_type === "PEN" && newPoints && newPoints.length > 0) {
+              moveData.new_points = newPoints;
+              console.log(`📤 PEN 객체 이동 전송: points_count=${newPoints.length}`);
+            } else if (obj.object_type === "PEN") {
+              console.warn(`⚠️ PEN 객체인데 points가 없어서 전송하지 않음`);
+            }
+            
+            sendCanvasObjectMove(moveData);
+          }
+          
+          // 이동 모드 종료
+          canvasData.isMoving = false;
+          canvasData.isDrawing = false; // 그리기 모드도 명시적으로 비활성화
+          canvasData.selectedObject = null;
+          canvasData.originalPoints = [];
+          canvas.style.cursor = "default";
+          console.log(`✅ 객체 이동 완료: newX=${newX}, newY=${newY}`);
+          e.preventDefault(); // 기본 동작 방지
+          return;
+        }
+
         if (!canvasData.isDrawing) return;
 
         const rect = canvas.getBoundingClientRect();

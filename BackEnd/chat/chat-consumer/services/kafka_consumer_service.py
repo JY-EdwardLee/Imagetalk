@@ -606,6 +606,10 @@ class KafkaConsumerService:
                 logger.info(f"🗑️ canvas_object_deleted 이벤트 처리 시작")
                 await self._handle_canvas_object_deleted(data)
                 logger.info(f"✅ canvas_object_deleted 이벤트 처리 완료")
+            elif event_type == "canvas_object_moved":
+                logger.info(f"📍 canvas_object_moved 이벤트 처리 시작")
+                await self._handle_canvas_object_moved(data)
+                logger.info(f"✅ canvas_object_moved 이벤트 처리 완료")
             elif event_type == "comment_created":
                 logger.info(f"💬 comment_created 이벤트 처리 시작")
                 await self._handle_comment_created(data)
@@ -709,13 +713,36 @@ class KafkaConsumerService:
                     logger.error(f"❌ 레이어 확인 실패: {layer_check_error}")
                     return
                 
+                # PEN 타입인 경우 x, y를 points[0]으로 설정 (처음 그릴 때 x, y가 null인 경우 방지)
+                x_value = object_data.get("x")
+                y_value = object_data.get("y")
+                points_value = object_data.get("points")
+                
+                if object_data.get("object_type") == "PEN" and points_value:
+                    if not x_value and not y_value:
+                        # points 배열에서 첫 번째 점의 좌표를 x, y로 설정
+                        if isinstance(points_value, str):
+                            import json
+                            points_value = json.loads(points_value)
+                        
+                        if points_value and len(points_value) > 0:
+                            first_point = points_value[0]
+                            if isinstance(first_point, dict):
+                                x_value = first_point.get('x')
+                                y_value = first_point.get('y')
+                            else:
+                                x_value = getattr(first_point, 'x', None)
+                                y_value = getattr(first_point, 'y', None)
+                            
+                            logger.info(f"📍 PEN 타입 객체 x, y 자동 설정: x={x_value}, y={y_value}, points_count={len(points_value)}")
+                
                 canvas_object = CanvasLayerObject(
                     canvas_layer_object_id=int(object_id),  # Redis에서 생성한 ID 명시적 지정
                     canvas_layer_id=int(layer_id),
                     object_type=object_data.get("object_type", "PEN"),
-                    x=object_data.get("x"),
-                    y=object_data.get("y"),
-                    points=object_data.get("points"),
+                    x=x_value,
+                    y=y_value,
+                    points=points_value,
                     fill=object_data.get("fill"),
                     stroke=object_data.get("stroke"),
                     radius=object_data.get("radius"),
@@ -1401,6 +1428,165 @@ class KafkaConsumerService:
                     
         except Exception as e:
             logger.error(f"❌ 캔버스 객체 삭제 이벤트 처리 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+    
+    async def _handle_canvas_object_moved(self, data: Dict[str, Any]):
+        """
+        캔버스 객체 위치 이동 이벤트 처리
+        
+        Args:
+            data: 캔버스 이동 이벤트 데이터 {
+                "event_type": "canvas_object_moved",
+                "canvas_id": int,
+                "data": {
+                    "layer_id": int,
+                    "user_id": int,
+                    "object_id": int,  # canvas_layer_object_id
+                    "new_x": int,
+                    "new_y": int
+                },
+                "timestamp": str
+            }
+        """
+        try:
+            logger.info(f"📍 캔버스 객체 이동 이벤트 처리 시작: {data}")
+            
+            canvas_id = data.get("canvas_id")
+            object_data = data.get("data", {})
+            
+            layer_id = object_data.get("layer_id")
+            user_id = object_data.get("user_id")
+            object_id = object_data.get("object_id")  # canvas_layer_object_id
+            new_x = object_data.get("new_x")
+            new_y = object_data.get("new_y")
+            new_points = object_data.get("new_points")  # PEN 타입인 경우 이동된 points 배열
+            
+            logger.info(f"🔍 이동 데이터 파싱: canvas_id={canvas_id}, layer_id={layer_id}, user_id={user_id}, object_id={object_id}, new_x={new_x}, new_y={new_y}, has_points={new_points is not None}")
+            logger.debug(f"🔍 전체 object_data: {object_data}")
+            
+            try:
+                canvas_id = int(canvas_id) if canvas_id else None
+            except (ValueError, TypeError):
+                canvas_id = None
+            
+            if not all([canvas_id, layer_id, object_id, new_x is not None, new_y is not None]):
+                logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, new_x={new_x}, new_y={new_y}")
+                logger.warning(f"⚠️ 받은 전체 데이터: {data}")
+                return
+            
+            # MySQL에서 CanvasLayerObject 위치 업데이트
+            async with AsyncSessionLocal() as session:
+                try:
+                    from models.canvas import CanvasLayerObject, CanvasLayer
+                    from sqlalchemy import update, select
+                    
+                    # 먼저 레이어 소유자 확인 (보안)
+                    layer_query = select(CanvasLayer).where(
+                        CanvasLayer.canvas_layer_id == int(layer_id)
+                    )
+                    layer_result = await session.execute(layer_query)
+                    layer = layer_result.scalar_one_or_none()
+                    
+                    if not layer:
+                        logger.warning(f"⚠️ 레이어를 찾을 수 없음: layer_id={layer_id}")
+                        return
+                    
+                    # 레이어 소유자와 요청자가 일치하는지 확인
+                    if layer.user_id != int(user_id):
+                        logger.warning(f"⚠️ 이동 권한 없음: 레이어 소유자={layer.user_id}, 요청자={user_id}, layer_id={layer_id}, object_id={object_id}")
+                        return
+                    
+                    # 업데이트 전 객체 존재 확인 (디버깅용)
+                    check_query = select(CanvasLayerObject).where(
+                        CanvasLayerObject.canvas_layer_object_id == int(object_id),
+                        CanvasLayerObject.canvas_layer_id == int(layer_id)
+                    )
+                    check_result = await session.execute(check_query)
+                    existing_object = check_result.scalar_one_or_none()
+                    
+                    if not existing_object:
+                        logger.warning(f"⚠️ 이동할 객체를 찾을 수 없음: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                        logger.warning(f"⚠️ 이미 삭제되었거나 존재하지 않는 객체일 수 있습니다.")
+                        return
+                    
+                    logger.info(f"🔍 이동할 객체 확인: object_id={object_id}, object_type={existing_object.object_type}, layer_id={layer_id}, 현재 위치: x={existing_object.x}, y={existing_object.y}, has_points={existing_object.points is not None}")
+                    
+                    # 객체 위치 업데이트 (PEN 타입인 경우 points도 함께 업데이트)
+                    update_values = {
+                        'x': float(new_x),
+                        'y': float(new_y)
+                    }
+                    
+                    # PEN 타입인 경우 points 배열도 업데이트 (반드시 업데이트)
+                    if existing_object.object_type == 'PEN':
+                        if new_points is not None and len(new_points) > 0:
+                            # SQLAlchemy JSON 컬럼은 Python 리스트를 직접 받아서 자동으로 JSON으로 변환
+                            # json.dumps를 사용하면 이중 인코딩이 발생하므로 직접 리스트 전달
+                            update_values['points'] = new_points
+                            logger.info(f"🔍 PEN 타입 객체 points 업데이트: points_count={len(new_points)}")
+                        else:
+                            logger.warning(f"⚠️ PEN 타입 객체인데 new_points가 없음: object_id={object_id}, new_points={new_points}")
+                            # new_points가 없으면 기존 points를 offset만큼 이동 (하위 호환성)
+                            if existing_object.points:
+                                import json
+                                try:
+                                    # existing_object.points는 이미 JSON이거나 Python 리스트일 수 있음
+                                    if isinstance(existing_object.points, str):
+                                        existing_points = json.loads(existing_object.points)
+                                    else:
+                                        existing_points = existing_object.points
+                                    
+                                    if existing_points and len(existing_points) > 0:
+                                        # 첫 번째 점을 기준으로 offset 계산
+                                        first_point = existing_points[0]
+                                        offset_x = float(new_x) - (first_point.get('x', 0) if isinstance(first_point, dict) else first_point.x if hasattr(first_point, 'x') else 0)
+                                        offset_y = float(new_y) - (first_point.get('y', 0) if isinstance(first_point, dict) else first_point.y if hasattr(first_point, 'y') else 0)
+                                        
+                                        # 모든 점을 offset만큼 이동
+                                        updated_points = []
+                                        for point in existing_points:
+                                            if isinstance(point, dict):
+                                                updated_points.append({
+                                                    'x': point.get('x', 0) + offset_x,
+                                                    'y': point.get('y', 0) + offset_y
+                                                })
+                                            else:
+                                                updated_points.append({
+                                                    'x': (point.x if hasattr(point, 'x') else 0) + offset_x,
+                                                    'y': (point.y if hasattr(point, 'y') else 0) + offset_y
+                                                })
+                                        
+                                        # SQLAlchemy JSON 컬럼은 Python 리스트를 직접 받아서 자동으로 JSON으로 변환
+                                        update_values['points'] = updated_points
+                                        logger.info(f"🔍 PEN 타입 객체 points offset 계산 업데이트: points_count={len(updated_points)}, offset=({offset_x}, {offset_y})")
+                                except Exception as e:
+                                    logger.error(f"❌ 기존 points 파싱 실패: {e}")
+                    
+                    update_stmt = update(CanvasLayerObject).where(
+                        CanvasLayerObject.canvas_layer_object_id == int(object_id),
+                        CanvasLayerObject.canvas_layer_id == int(layer_id)
+                    ).values(**update_values)
+                    
+                    result = await session.execute(update_stmt)
+                    await session.commit()
+                    
+                    updated_count = result.rowcount
+                    
+                    if updated_count > 0:
+                        logger.info(f"✅ 캔버스 객체 MySQL 위치 업데이트 완료: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}, new_x={new_x}, new_y={new_y}, user_id={user_id}, updated_count={updated_count}, has_points={'points' in update_values}")
+                    else:
+                        logger.error(f"❌ 업데이트 쿼리 실행했지만 업데이트된 행이 없음: canvas_id={canvas_id}, layer_id={layer_id}, object_id={object_id}")
+                    
+                except Exception as e:
+                    await session.rollback()
+                    logger.error(f"❌ 캔버스 객체 MySQL 위치 업데이트 실패: {e}")
+                    import traceback
+                    logger.error(traceback.format_exc())
+                    raise
+                    
+        except Exception as e:
+            logger.error(f"❌ 캔버스 객체 이동 이벤트 처리 실패: {e}")
             import traceback
             logger.error(traceback.format_exc())
             self.stats["errors"] += 1
