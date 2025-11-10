@@ -23,7 +23,7 @@ const SideNav = () => {
     <aside
       style={{
         width: 60,
-        background: "#f5f8ffff",
+        background: "#ffffffff",
         borderRight: "1px solid #e2e8f0",
         display: "flex",
         flexDirection: "column",
