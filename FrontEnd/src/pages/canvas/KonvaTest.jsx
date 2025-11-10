@@ -144,7 +144,7 @@ export default function KonvaTest() {
                   if (data.layer_comment_id && data.content) {
                      // 백엔드에서 생성된 layer_comment_id를 그대로 사용
                      const threadId = `comment_${data.layer_comment_id}`;
-                     
+
                      // 이미 같은 layer_comment_id를 가진 말풍선이 있는지 확인 (중복 방지)
                      const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
                      if (!existingThread) {
@@ -153,23 +153,29 @@ export default function KonvaTest() {
                            id: threadId,
                            x: data.x,
                            y: data.y,
-                           comments: [{
-                              id: `thread_${data.thread_id}`,
-                              content: data.content,
-                              author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
-                              timestamp: data.timestamp || new Date().toISOString(),
-                              thread_id: data.thread_id
-                           }],
-                           layer_comment_id: data.layer_comment_id
+                           comments: [
+                              {
+                                 id: `thread_${data.thread_id}`,
+                                 content: data.content,
+                                 author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
+                                 timestamp: data.timestamp || new Date().toISOString(),
+                                 thread_id: data.thread_id,
+                                 creator_id: data.creator_id,
+                                 profile_image: data.profile_image,
+                              },
+                           ],
+                           layer_comment_id: data.layer_comment_id,
+                           creator_id: data.creator_id,
+                           profile_image: data.profile_image,
                         });
-                        
+
                         console.log('✅ 말풍선 생성 완료:', { threadId, layer_comment_id: data.layer_comment_id });
                      } else {
                         console.log('⚠️ 이미 존재하는 말풍선:', { layer_comment_id: data.layer_comment_id });
                      }
                   }
                   break;
-                  
+
                case 'comment_add_thread':
                   // 기존 말풍선에 댓글 추가
                   console.log('💬 댓글 추가 데이터 수신:', data);
@@ -177,22 +183,24 @@ export default function KonvaTest() {
                      // 해당 말풍선 찾아서 댓글 추가
                      const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
                      console.log('🔍 찾은 말풍선:', threads.length, '개');
-                     
+
                      threads.forEach(thread => {
                         const newComment = {
                            id: `thread_${data.thread_id}`,
                            content: data.content,
                            author: data.creator_id === myUserId ? (me?.name || '나') : '상대방',
                            timestamp: data.timestamp || new Date().toISOString(),
-                           thread_id: data.thread_id
+                           thread_id: data.thread_id,
+                           creator_id: data.creator_id,
+                           profile_image: data.profile_image,
                         };
-                        
+
                         addComment(thread.id, newComment);
                         console.log('✅ 댓글 추가 완료:', { threadId: thread.id, commentId: newComment.id });
                      });
                   }
                   break;
-                  
+
                case 'comment_delete':
                   // 말풍선 삭제
                   console.log('🗑️ 말풍선 삭제 데이터 수신:', data);
@@ -203,7 +211,7 @@ export default function KonvaTest() {
                      });
                   }
                   break;
-                  
+
                case 'comment_thread_delete':
                   // 말풍선 내 특정 댓글 삭제
                   console.log('🗑️ 댓글 삭제 데이터 수신:', data);
@@ -266,23 +274,26 @@ export default function KonvaTest() {
             addToHistory(newShapes);
          }
       },
-      [addToHistory, addComment, addCommentThread, commentThreads, deleteComment, deleteCommentThread, me?.name, myUserId], // 말풍선 관련 의존성 추가
+      [
+         addToHistory,
+         addComment,
+         addCommentThread,
+         commentThreads,
+         deleteComment,
+         deleteCommentThread,
+         me?.name,
+         myUserId,
+      ], // 말풍선 관련 의존성 추가
    );
 
-   const { 
-      sendCanvasUpdate, 
+   const {
+      sendCanvasUpdate,
       sendCanvasErase,
       sendCanvasCommentCreate,
       sendCanvasCommentAdd,
       sendCanvasCommentDelete,
-      sendCanvasCommentThreadDelete
-   } = useCanvasSocket(
-      canvasId,
-      myUserId,
-      me?.name,
-      handleCanvasUpdate,
-      currentLayerId,
-   );
+      sendCanvasCommentThreadDelete,
+   } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
 
    // 그리기 완료 상태를 추적
    const [isDrawingComplete, setIsDrawingComplete] = useState(false);
@@ -935,6 +946,21 @@ export default function KonvaTest() {
                            shadowOpacity={0.3}
                            shadowOffsetY={2}
                         />
+                        {/* 프로필 이미지 */}
+                        {thread.profile_image && (
+                           <Group clipFunc={(ctx) => {
+                              ctx.arc(0, -10, 10, 0, Math.PI * 2, false);
+                           }}>
+                              <KonvaImage
+                                 x={-10}
+                                 y={-20}
+                                 width={20}
+                                 height={20}
+                                 src={thread.profile_image}
+                                 listening={false}
+                              />
+                           </Group>
+                        )}
                         {/* 말풍선 꼬리 */}
                         <Path data="M -5 5 L 0 12 L 5 5 Z" fill="#3b82f6" />
                         {/* 댓글 개수 표시 */}
@@ -992,7 +1018,7 @@ export default function KonvaTest() {
                         sendCanvasCommentCreate({
                            x: thread.x,
                            y: thread.y,
-                           content: text
+                           content: text,
                         });
                         // 로컬 상태 업데이트 제거 - 웹소켓 응답으로만 처리
                         setInlineInputThreadId(null);
@@ -1039,11 +1065,18 @@ export default function KonvaTest() {
                      onAddComment={(threadId, content) => {
                         // 웹소켓으로 댓글 추가 전송
                         const thread = commentThreads.find(t => t.id === threadId);
+                        console.log('🔍 댓글 추가 시 찾은 thread:', thread);
+                        console.log('🔍 현재 commentThreads:', commentThreads);
+                        
                         if (thread) {
-                           sendCanvasCommentAdd({
+                           const threadData = {
                               layer_comment_id: thread.layer_comment_id,
-                              content: content
-                           });
+                              content: content,
+                           };
+                           console.log('📤 전송할 threadData:', threadData);
+                           sendCanvasCommentAdd(threadData);
+                        } else {
+                           console.error('❌ thread를 찾을 수 없음:', threadId);
                         }
                         // 로컬 상태 업데이트 제거 - 웹소켓 응답으로만 처리
                         console.log('[COMMENT:add]', { threadId, content });
@@ -1054,7 +1087,7 @@ export default function KonvaTest() {
                         const thread = commentThreads.find(t => t.id === threadId);
                         if (thread) {
                            sendCanvasCommentDelete({
-                              layer_comment_id: thread.layer_comment_id
+                              layer_comment_id: thread.layer_comment_id,
                            });
                         }
                         deleteCommentThread(threadId);
@@ -1068,7 +1101,7 @@ export default function KonvaTest() {
                            if (comment) {
                               sendCanvasCommentThreadDelete({
                                  layer_comment_id: thread.layer_comment_id,
-                                 thread_id: comment.thread_id
+                                 thread_id: comment.thread_id,
                               });
                            }
                         }
