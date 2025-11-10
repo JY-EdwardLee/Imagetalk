@@ -10,10 +10,7 @@ import ProjectCreateModal from "../chatlist/ProjectCreateModal";
 import { useUserStore } from "../../store/userStore";
 import { createProject } from "../../apis/chatApi";
 import AddChatIcon from "../../assets/add_chat.png";
-import ChatIcon from "../../assets/chat.png";
-import FriendIcon from "../../assets/friend.png";
-import CalendarIcon from "../../assets/calendar.png";
-import FileIcon from "../../assets/file.png";
+import SideNav from "../../components/SideNav";
 import FriendPage from "../friend/FriendPage";
 import PlanPage from "../daily/PlanPage";
 import StoragePage from "../storage/StoragePage";
@@ -23,8 +20,6 @@ export default function Home() {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [open, setOpen] = useState(true);
-  const SIDE_NAVBAR_HEIGHT = 60; // sidebar bottom navbar height (px)
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   const chats = useChatStore((s) => s.chats) || [];
@@ -165,32 +160,22 @@ export default function Home() {
 
   return (
     <div style={{ display: "flex", height: "calc(100vh - 49px)" }}>
-      <aside
-        style={{
-          width: open ? 320 : 60,
-          transition: "width 0.25s ease",
-          background: "#f5f8ffff",
-          borderRight: "1px solid #e2e8f0",
-          padding: 12,
-          display: "flex",
-          flexDirection: "column",
-          position: "relative",
-        }}
-      >
-        <button
-          onClick={() => setOpen((v) => !v)}
-          aria-label="toggle"
+      {/* 세로 아이콘 네비게이션 */}
+      <SideNav />
+
+      {/* 채팅방 리스트 영역 (채널 선택 시만 표시) */}
+      {(location.pathname === "/" || location.pathname.startsWith("/chat")) && !projectId && (
+        <aside
           style={{
-            border: 0,
-            background: "transparent",
-            fontSize: 22,
-            cursor: "pointer",
-            marginBottom: 12,
+            width: 320,
+            background: "#f5f8ffff",
+            borderRight: "1px solid #e2e8f0",
+            padding: 12,
+            display: "flex",
+            flexDirection: "column",
+            position: "relative",
           }}
         >
-          ≡
-        </button>
-        {open && (
           <div
             style={{
               color: "#111",
@@ -223,159 +208,41 @@ export default function Home() {
                 overflowY: "auto",
                 paddingRight: 2,
                 flex: 1,
-                paddingBottom: SIDE_NAVBAR_HEIGHT,
               }}
             >
-              {!isAuthenticated ? (
-                <>
-                  <div
-                    style={{
-                      fontWeight: 800,
-                      fontSize: 14,
-                      margin: "10px 8px 6px",
-                    }}
-                  >
-                    채팅{" "}
-                    <span style={{ color: "#6b7280", fontWeight: 600 }}>0</span>
-                  </div>
-                  <div
-                    style={{ padding: "8px 12px", color: "#777", fontSize: 12 }}
-                  >
-                    채팅을 시작하려면{" "}
-                    <button
-                      onClick={() => navigate("/login")}
-                      style={{
-                        border: 0,
-                        background: "transparent",
-                        color: "#4E7AFE",
-                        cursor: "pointer",
-                        padding: 0,
-                      }}
-                    >
-                      로그인
-                    </button>
-                    하세요
-                  </div>
-                </>
-              ) : (
-                <ChatList items={[...projects, ...dms]} />
-              )}
+              <ChatList items={[...projects, ...dms]} />
             </div>
-            {isAuthenticated && (
-              <button
-                onClick={() => setProjectOpen(true)}
-                title="새 채팅 만들기"
-                aria-label="새 채팅 만들기"
-                style={{
-                  position: "absolute",
-                  right: 16,
-                  bottom: SIDE_NAVBAR_HEIGHT + 12,
-                  width: 44,
-                  height: 44,
-                  borderRadius: 12,
-                  border: "1px solid #e2e8f0",
-                  background: "#fff",
-                  boxShadow: "0 6px 24px rgba(0,0,0,0.08)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                }}
-              >
-                <img
-                  src={AddChatIcon}
-                  alt="add chat"
-                  style={{ width: 24, height: 24 }}
-                />
-              </button>
-            )}
-            {/* Sidebar bottom navbar */}
-            <div
+            <button
+              onClick={() => setProjectOpen(true)}
+              title="새 채팅 만들기"
+              aria-label="새 채팅 만들기"
               style={{
                 position: "absolute",
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: SIDE_NAVBAR_HEIGHT,
-                borderTop: "1px solid #e5e7eb",
+                right: 16,
+                bottom: 12,
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                border: "1px solid #e2e8f0",
                 background: "#fff",
+                boxShadow: "0 6px 24px rgba(0,0,0,0.08)",
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "space-around",
-                padding: "0 8px",
-                zIndex: 2,
+                justifyContent: "center",
+                cursor: "pointer",
               }}
             >
-              {[
-                { key: "chat", path: "/", icon: ChatIcon, label: "채팅" },
-                {
-                  key: "friend",
-                  path: "/friend",
-                  icon: FriendIcon,
-                  label: "친구",
-                },
-                {
-                  key: "daily",
-                  path: "/daily",
-                  icon: CalendarIcon,
-                  label: "일정",
-                },
-                {
-                  key: "storage",
-                  path: "/storage",
-                  icon: FileIcon,
-                  label: "서랍",
-                },
-              ].map((it) => {
-                const active =
-                  it.key === "chat"
-                    ? location.pathname === "/" ||
-                      location.pathname.startsWith("/chat")
-                    : location.pathname.startsWith(it.path);
-                return (
-                  <button
-                    key={it.key}
-                    onClick={() =>
-                      it.key === "chat"
-                        ? navigate("/", { state: { openSidebar: true } })
-                        : navigate(it.path)
-                    }
-                    title={it.label}
-                    aria-label={it.label}
-                    style={{
-                      border: 0,
-                      background: "transparent",
-                      cursor: "pointer",
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      gap: 6,
-                      padding: 6,
-                      borderRadius: 10,
-                      color: active ? "#4E7AFE" : "#6b7280",
-                      outline: active
-                        ? "2px solid rgba(78,122,254,0.12)"
-                        : "none",
-                      backgroundColor: active ? "#eef2ff" : "transparent",
-                    }}
-                  >
-                    <img
-                      src={it.icon}
-                      alt=""
-                      style={{
-                        width: 20,
-                        height: 20,
-                        opacity: active ? 1 : 0.9,
-                      }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+              <img
+                src={AddChatIcon}
+                alt="add chat"
+                style={{ width: 24, height: 24 }}
+              />
+            </button>
           </div>
-        )}
-      </aside>
+        </aside>
+      )}
 
+      {/* 메인 콘텐츠 영역 */}
       <main style={{ flex: 1, position: "relative", overflow: "auto" }}>
         {(() => {
           const path = location.pathname || "/";
@@ -383,17 +250,9 @@ export default function Home() {
           if (path.startsWith("/friend")) return <FriendPage />;
           if (path.startsWith("/daily")) return <PlanPage />;
           if (path.startsWith("/storage")) return <StoragePage />;
+          // 채널 홈 (채팅방 선택 안 됨)
           return (
             <>
-              <section
-                style={{
-                  maxWidth: 920,
-                  margin: "64px auto",
-                  padding: "0 24px",
-                  position: "relative",
-                  zIndex: 1,
-                }}
-              ></section>
               <img
                 src={Intro}
                 alt=""
@@ -431,7 +290,6 @@ export default function Home() {
                 <span>과 함께 </span>
                 <span style={{ color: "#4E7AFE" }}>어디서든 피드백</span>
                 <span>을 시작해보세요.</span>
-                <h3></h3>
               </div>
             </>
           );
