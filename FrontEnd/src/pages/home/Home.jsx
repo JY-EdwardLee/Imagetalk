@@ -209,7 +209,15 @@ export default function Home() {
                   <span style={{ transform: channelOpen ? "rotate(90deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>▶</span>
                   채널
                 </button>
-                {channelOpen && <ChatList items={projects} />}
+                {channelOpen && (
+                  projects.length > 0 ? (
+                    <ChatList items={projects} />
+                  ) : (
+                    <div style={{ padding: "12px 8px", fontSize: 11, color: "#999" }}>
+                      참여하고 있는 채널이 없습니다.
+                    </div>
+                  )
+                )}
               </div>
 
               {/* 초대받은 채널 섹션 */}
@@ -261,7 +269,15 @@ export default function Home() {
                   <span style={{ transform: dmOpen ? "rotate(90deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>▶</span>
                   DM
                 </button>
-                {dmOpen && <ChatList items={dms} />}
+                {dmOpen && (
+                  dms.length > 0 ? (
+                    <ChatList items={dms} />
+                  ) : (
+                    <div style={{ padding: "12px 8px", fontSize: 11, color: "#999" }}>
+                      참여하고 있는 DM이 없습니다.
+                    </div>
+                  )
+                )}
               </div>
             </div>
             <button
