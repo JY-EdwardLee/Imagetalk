@@ -135,9 +135,9 @@ export default function Home() {
   // 비로그인 상태는 App.jsx에서 처리
 
   return (
-    <div style={{ display: "flex", height: "calc(100vh - 49px)" }}>
-      {/* 세로 아이콘 네비게이션 */}
-      <SideNav />
+    <div style={{ display: "flex", height: isAuthenticated ? "calc(100vh - 49px)" : "100vh" }}>
+      {/* 세로 아이콘 네비게이션 (로그인 시에만) */}
+      {isAuthenticated && <SideNav />}
 
       {/* 채팅방 리스트 영역 (채널 선택 시만 표시) */}
       {(location.pathname === "/chatlist" || location.pathname.startsWith("/chat")) && !projectId && (
