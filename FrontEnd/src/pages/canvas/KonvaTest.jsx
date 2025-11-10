@@ -839,75 +839,80 @@ export default function KonvaTest() {
                   {(Array.isArray(shapes) ? shapes : []).map(s => {
                      const isSelected = s.id === selectedId;
                      // 레이어가 보이지 않으면 렌더링하지 않음
-                     if (s.layerId && !isLayerVisible(s.layerId)) {
-                        return null;
-                     }
 
                      if (s.type === 'line') {
-                        return (
-                           <Line
-                              key={s.id}
-                              id={s.id}
-                              points={s.points}
-                              stroke={s.stroke}
-                              strokeWidth={s.strokeWidth}
-                              tension={s.tension}
-                              lineCap={s.lineCap}
-                              lineJoin={s.lineJoin}
-                              globalCompositeOperation={s.globalCompositeOperation}
-                              strokeScaleEnabled={false} // ★ NEW: 확대 시 선두께 고정
-                              onClick={() => {
-                                 if (tool === 'select') setSelectedId(s.id);
-                                 if (tool === 'eraser') {
-                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
-                                    if (s.layerId === currentLayerId) {
-                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                       addToHistory(newShapes);
+                       const pts = Array.isArray(s.points)
+                          ? s.points
+                              .map(n => (Number.isFinite(n) ? Number(n) : 0))
+                          : [];
+                       const sw = Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1;
+                       return (
+                          <Line
+                             key={s.id}
+                             id={s.id}
+                             points={pts}
+                             stroke={s.stroke || '#000'}
+                             strokeWidth={sw}
+                             tension={Number.isFinite(s.tension) ? Number(s.tension) : 0}
+                             lineCap={s.lineCap || 'round'}
+                             lineJoin={s.lineJoin || 'round'}
+                             globalCompositeOperation={s.globalCompositeOperation || 'source-over'}
+                             strokeScaleEnabled={false} // ★ NEW: 확대 시 선두께 고정
+                             onClick={() => {
+                                if (tool === 'select') setSelectedId(s.id);
+                                if (tool === 'eraser') {
+                                   // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                   if (s.layerId === currentLayerId) {
+                                      const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                      addToHistory(newShapes);
 
-                                       // 백엔드에 지우개 삭제 이벤트 전송
-                                       sendCanvasErase({ objectIds: [s.id] });
+                                      // 백엔드에 지우개 삭제 이벤트 전송
+                                      sendCanvasErase({ objectIds: [s.id] });
 
-                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
-                                    } else {
-                                       console.log('[ERASER:blocked]', {
-                                          id: s.id,
-                                          shapeLayerId: s.layerId,
-                                          currentLayerId,
-                                          reason: 'Layer ID mismatch',
-                                       });
-                                    }
-                                 }
-                              }}
-                              onTap={() => {
-                                 if (tool === 'select') setSelectedId(s.id);
-                                 if (tool === 'eraser') {
-                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
-                                    if (s.layerId === currentLayerId) {
-                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
-                                       addToHistory(newShapes);
+                                      console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                   } else {
+                                      console.log('[ERASER:blocked]', {
+                                         id: s.id,
+                                         shapeLayerId: s.layerId,
+                                         currentLayerId,
+                                         reason: 'Layer ID mismatch',
+                                      });
+                                   }
+                                }
+                             }}
+                             onTap={() => {
+                                if (tool === 'select') setSelectedId(s.id);
+                                if (tool === 'eraser') {
+                                   // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                   if (s.layerId === currentLayerId) {
+                                      const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                      addToHistory(newShapes);
 
-                                       // 백엔드에 지우개 삭제 이벤트 전송
-                                       sendCanvasErase({ objectIds: [s.id] });
+                                      // 백엔드에 지우개 삭제 이벤트 전송
+                                      sendCanvasErase({ objectIds: [s.id] });
 
-                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
-                                    } else {
-                                       console.log('[ERASER:blocked]', {
-                                          id: s.id,
-                                          shapeLayerId: s.layerId,
-                                          currentLayerId,
-                                          reason: 'Layer ID mismatch',
-                                       });
-                                    }
-                                 }
-                              }}
-                              draggable={tool === 'select' && isSelected && !!s.object_id}
-                              opacity={isSelected ? 0.7 : 1}
-                              hitStrokeWidth={20}
-                           />
-                        );
-                     }
+                                      console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                   } else {
+                                      console.log('[ERASER:blocked]', {
+                                         id: s.id,
+                                         shapeLayerId: s.layerId,
+                                         currentLayerId,
+                                         reason: 'Layer ID mismatch',
+                                      });
+                                   }
+                                }
+                             }}
+                             draggable={tool === 'select' && isSelected && !!s.object_id}
+                             opacity={isSelected ? 0.7 : 1}
+                             hitStrokeWidth={20}
+                          />
+                       );
+                    }
                      if (s.type === 'rect') {
                         const norm = normalizeRect(s);
+                        const w = Number.isFinite(norm.width) ? Math.abs(Number(norm.width)) : 0;
+                        const h = Number.isFinite(norm.height) ? Math.abs(Number(norm.height)) : 0;
+                        const sw = Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1;
                         return (
                            <Rect
                               key={s.id}
