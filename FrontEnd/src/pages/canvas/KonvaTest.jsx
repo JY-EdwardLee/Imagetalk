@@ -178,7 +178,7 @@ export default function KonvaTest() {
                                  {
                                     id: `thread_${data.thread_id}`,
                                     content: data.content,
-                                    author: data.creator_id === myUserId ? me?.name || '나' : '상대방',
+                                    author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                                     timestamp: data.timestamp || new Date().toISOString(),
                                     thread_id: data.thread_id,
                                     creator_id: data.creator_id,
@@ -212,7 +212,7 @@ export default function KonvaTest() {
                                  {
                                     id: `thread_${data.thread_id}`,
                                     content: data.content,
-                                    author: data.creator_id === myUserId ? me?.name || '나' : '상대방',
+                                    author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                                     timestamp: data.timestamp || new Date().toISOString(),
                                     thread_id: data.thread_id,
                                     creator_id: data.creator_id,
@@ -243,7 +243,7 @@ export default function KonvaTest() {
                         const newComment = {
                            id: `thread_${data.thread_id}`,
                            content: data.content,
-                           author: data.creator_id === myUserId ? me?.name || '나' : '상대방',
+                           author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
                            timestamp: data.timestamp || new Date().toISOString(),
                            thread_id: data.thread_id,
                            creator_id: data.creator_id,
