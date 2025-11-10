@@ -100,3 +100,21 @@ export async function getFriends(userId) {
    const { data } = await totalGetApi.user.getUserWithFriends(uid);
    return data;
 }
+
+export async function leaveProject(userId, projectId) {
+   const uid = Number(userId);
+   const pid = Number(projectId);
+   if (!Number.isFinite(uid) || !Number.isFinite(pid)) throw new Error('leaveProject requires valid user id and project id');
+   try {
+      const { data } = await api.delete(`/chat/projects/${pid}/members/${uid}`);
+      return data;
+   } catch (error) {
+      // 404 에러일 경우 다른 엔드포인트 시도
+      if (error.response?.status === 404) {
+         console.log('Trying alternative endpoint for leave project');
+         const { data } = await api.post(`/chat/projects/${pid}/leave`, null, { params: { user_id: uid } });
+         return data;
+      }
+      throw error;
+   }
+}
