@@ -263,6 +263,12 @@ export const useCanvasSocket = (
 
     // 캔버스 업데이트 이벤트 수신
     const handleCanvasUpdate = (data) => {
+      // 배열 스냅샷 payload는 에코 필터 없이 즉시 통과
+      if (Array.isArray(data)) {
+        if (onCanvasUpdateRef.current) onCanvasUpdateRef.current(data);
+        return;
+      }
+
       // 댓글/객체 액션 또는 생성 payload는 즉시 반영 (시간 필터링 제외)
       const isCommentAction = !!(data?.action && data.action.includes('comment'));
       const isObjectAction = !!(data?.action && (data.action.includes('object') || data.action.includes('erase') || data.action.includes('delete') || data.action.includes('move') || data.action.includes('create')));
