@@ -196,4 +196,13 @@ export const useScheduleStore = create((set, get) => ({
     set({ schedules: next });
     persistSchedules(next);
   },
+
+  // 특정 프로젝트의 모든 스케줄 삭제
+  removeSchedulesByProject: (projectId) => {
+    const { schedules } = get();
+    const pid = Number(projectId);
+    const next = schedules.filter((s) => s.project_id == null || Number(s.project_id) !== pid);
+    set({ schedules: next });
+    persistSchedules(next);
+  },
 }));

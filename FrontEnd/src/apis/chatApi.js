@@ -100,3 +100,11 @@ export async function getFriends(userId) {
    const { data } = await totalGetApi.user.getUserWithFriends(uid);
    return data;
 }
+
+export async function leaveProject(userId, projectId) {
+   const uid = Number(userId);
+   const pid = Number(projectId);
+   if (!Number.isFinite(uid) || !Number.isFinite(pid)) throw new Error('leaveProject requires valid user id and project id');
+   const { data } = await api.delete(`/chat/projects/${pid}/members/${uid}`);
+   return data;
+}

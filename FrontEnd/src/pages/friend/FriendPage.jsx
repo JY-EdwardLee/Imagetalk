@@ -303,6 +303,17 @@ const FriendPage = () => {
          }
          const result = await ensureDirectChat(meId, friendId);
          if (result?.project_id) {
+            // 1:1 채팅방 제목을 상대방 이름으로 설정
+            const friendName = user?.nickname || user?.name || `친구 #${friendId}`;
+            const dmChat = ensureDMChat(friendName, result.project_id);
+            
+            // 참여자 정보 설정 (나와 상대방)
+            const participants = [
+               { user_id: meId, name: '나', isMe: true },
+               { user_id: friendId, name: friendName, isOwner: false }
+            ];
+            setChatParticipants(result.project_id, participants);
+            
             navigate(`/chat/${result.project_id}`);
             setDetailUser(null); // 모달 닫기
          } else {

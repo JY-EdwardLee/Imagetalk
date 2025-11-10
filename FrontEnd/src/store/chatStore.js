@@ -239,6 +239,44 @@ export const useChatStore = create((set, get) => ({
       for (const c of chats) {
          byId.set(Number(c.id), c);
       }
+
+      // 시간 포맷팅 함수
+      const formatLastTime = ts => {
+         const d = new Date(ts);
+         const now = new Date();
+         const ymd = x => `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
+         const todayKey = ymd(now);
+         const yesterday = new Date(now);
+         yesterday.setDate(now.getDate() - 1);
+         const yKey = ymd(yesterday);
+         const key = ymd(d);
+         if (key === todayKey) {
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mm = String(d.getMinutes()).padStart(2, '0');
+            return `${hh}:${mm}`;
+         }
+         if (key === yKey) return '어제';
+         const mm = String(d.getMonth() + 1).padStart(2, '0');
+         const dd = String(d.getDate()).padStart(2, '0');
+         return `${d.getFullYear()}.${mm}.${dd}`;
+      };
+
+      const getMessageTimestampMs = m => {
+         const raw = m?.created_at ?? m?.createdAt ?? m?.timestamp ?? m?.ts ?? m?.updated_at ?? m?.updatedAt;
+         if (raw == null) return 0;
+         if (typeof raw === 'number') {
+            return raw > 1e12 ? raw : raw * 1000;
+         }
+         if (typeof raw === 'string') {
+            let t = Date.parse(raw);
+            if (isNaN(t)) {
+               t = Date.parse(raw.replace(' ', 'T'));
+            }
+            return isNaN(t) ? 0 : t;
+         }
+         return 0;
+      };
+
       const updated = projects.map(p => {
          const pid = Number(p?.project_id);
          const exist = byId.get(pid);
@@ -266,13 +304,17 @@ export const useChatStore = create((set, get) => ({
                  }))
                : participants;
 
+         // 백엔드에서 받은 시간 정보 우선 사용
+         const backendLastTs = getMessageTimestampMs(p);
+         const backendLastTime = backendLastTs > 0 ? formatLastTime(backendLastTs) : '';
+         
          return {
             id: pid,
             type: isPrivate ? 'dm' : 'project', // is_private 기반으로 type 결정
             name: p?.name || p?.project_name || `프로젝트 #${pid}`,
             lastMessage: p?.has_image ? '이미지' : (p?.last_message ?? exist?.lastMessage ?? ''),
-            lastTime: exist?.lastTime || '',
-            lastTs: exist?.lastTs || 0,
+            lastTime: backendLastTime || exist?.lastTime || '',
+            lastTs: backendLastTs > 0 ? backendLastTs : (exist?.lastTs || 0),
             unread: Number(p?.unread_count) || 0,
             participants: participantsWithImages,
             profile_images: p?.profile_images || [], // profile_images 필드 추가
