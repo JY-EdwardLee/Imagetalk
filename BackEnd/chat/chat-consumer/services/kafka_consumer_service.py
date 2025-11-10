@@ -72,6 +72,9 @@ class KafkaConsumerService:
         """
         self.consumer = None
         self.running = False
+        # 고유 인스턴스 ID 생성 (로그 추적용)
+        import uuid
+        self.instance_id = str(uuid.uuid4())[:8]
         self.stats = {
             "total_processed": 0,
             "chat_messages": 0,
@@ -81,6 +84,8 @@ class KafkaConsumerService:
             "last_processed": None
         }
         self._processed_message_ids = set()  # 처리된 message_id 추적 (중복 처리 방지)
+        self._processed_message_keys = {}  # 처리된 메시지 키 추적 (중복 처리 방지): {(user_id, project_id, content): timestamp}
+        self._consecutive_errors = 0  # 연속 오류 카운트
     
     def _json_deserializer(self, message):
         """
@@ -106,6 +111,11 @@ class KafkaConsumerService:
         
         Consumer를 시작하고 메시지 처리를 시작합니다.
         """
+        # 이미 실행 중이면 중복 실행 방지
+        if self.running:
+            logger.warning("⚠️ Kafka Consumer가 이미 실행 중입니다. 중복 실행을 방지합니다.")
+            return
+        
         try:
             # Kafka Consumer 생성
             self.consumer = KafkaConsumer(
@@ -122,11 +132,11 @@ class KafkaConsumerService:
                 heartbeat_interval_ms=KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS
             )
             
-            self.running = True
             logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
             logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}")
-            logger.info(f"📡 Consumer Group ID: {KAFKA_CONSUMER_GROUP_ID} (새 그룹 - 과거 메시지 무시)")
+            logger.info(f"📡 Consumer Group ID: {KAFKA_CONSUMER_GROUP_ID}")
             logger.info(f"📡 Client ID: {KAFKA_CONSUMER_CLIENT_ID}")
+            logger.info(f"📡 Instance ID: {self.instance_id}")
             logger.info(f"📡 Auto Offset Reset: {KAFKA_CONSUMER_AUTO_OFFSET_RESET} (최신 메시지만 수신)")
             
             # Consumer 그룹 조인 트리거 (poll을 호출해야 그룹 조인이 시작됨)
@@ -226,6 +236,27 @@ class KafkaConsumerService:
                 else:
                     logger.warning(f"⚠️ canvas-events 파티션이 할당되지 않았습니다!")
             
+            # Consumer offset을 최신으로 설정 (과거 메시지 무시)
+            try:
+                if assigned_partitions:
+                    logger.info("📡 Consumer offset을 최신으로 설정 중...")
+                    for tp in assigned_partitions:
+                        try:
+                            # 파티션의 최신 offset 조회
+                            end_offsets = self.consumer.end_offsets([tp])
+                            end_pos = end_offsets.get(tp, -1)
+                            if end_pos > 0:
+                                # 최신 offset으로 이동
+                                self.consumer.seek(tp, end_pos)
+                                logger.info(f"✅ {tp.topic}[{tp.partition}] offset을 {end_pos}로 설정 (최신 메시지부터 수신)")
+                        except Exception as e:
+                            logger.warning(f"⚠️ {tp} offset 설정 실패: {e}")
+            except Exception as e:
+                logger.warning(f"⚠️ Consumer offset 설정 실패 (계속 진행): {e}")
+            
+            # 메시지 처리 루프 시작 전에 running 플래그 설정
+            self.running = True
+            logger.info("🔄 메시지 처리 루프 시작 준비 완료")
             # 메시지 처리 루프 시작
             await self._process_messages()
             
@@ -243,14 +274,15 @@ class KafkaConsumerService:
         try:
             logger.info("🔄 메시지 처리 루프 시작")
             poll_count = 0
+            self._consecutive_errors = 0  # 루프 시작 시 연속 오류 카운트 초기화
             while self.running:
                 try:
                     # 메시지 폴링 (5초 타임아웃)
                     message_batch = self.consumer.poll(timeout_ms=5000)
                     poll_count += 1
                     
-                    # 5번마다 상태 로그 출력 (25초마다)
-                    if poll_count % 5 == 0:
+                    # 50번마다 상태 로그 출력 (5초마다, 메시지가 없을 때만)
+                    if poll_count % 50 == 0 and not message_batch:
                         # 할당된 파티션과 현재 offset 상태 확인
                         assigned = self.consumer.assignment()
                         if assigned:
@@ -263,27 +295,37 @@ class KafkaConsumerService:
                                     offset_info.append(f"{tp.topic}[{tp.partition}]: pos={pos}, end={end_pos}")
                                 except:
                                     offset_info.append(f"{tp.topic}[{tp.partition}]: N/A")
-                            logger.info(f"🔄 폴링 중... (poll_count={poll_count}, message_batch={bool(message_batch)}, offsets={offset_info})")
+                            logger.debug(f"🔄 폴링 중... (poll_count={poll_count}, offsets={offset_info})")
                         else:
-                            logger.info(f"🔄 폴링 중... (poll_count={poll_count}, message_batch={bool(message_batch)}, 파티션 미할당)")
+                            logger.debug(f"🔄 폴링 중... (poll_count={poll_count}, 파티션 미할당)")
                     
                     if message_batch:
-                        logger.info(f"✅ 메시지 배치 수신: {len(message_batch)}개 파티션")
+                        logger.info(f"✅ [instance_id={self.instance_id}] 메시지 배치 수신: {len(message_batch)}개 파티션")
                         # 처리한 offset을 추적하여 중복 처리 방지
                         processed_offsets = set()
+                        total_messages = 0
                         for topic_partition, messages in message_batch.items():
-                            logger.info(f"📦 파티션 {topic_partition.topic}[{topic_partition.partition}]에서 {len(messages)}개 메시지 수신")
-                            for message in messages:
+                            total_messages += len(messages)
+                            logger.info(f"📦 [instance_id={self.instance_id}] 파티션 {topic_partition.topic}[{topic_partition.partition}]에서 {len(messages)}개 메시지 수신")
+                            for idx, message in enumerate(messages):
                                 # 중복 처리 방지: 같은 offset을 이미 처리했는지 확인
                                 message_key = (topic_partition.topic, topic_partition.partition, message.offset)
                                 if message_key in processed_offsets:
-                                    logger.warning(f"⚠️ 중복 메시지 감지: topic={topic_partition.topic}, partition={topic_partition.partition}, offset={message.offset} (건너뜀)")
+                                    logger.warning(f"⚠️ [instance_id={self.instance_id}] [배치 내 중복] topic={topic_partition.topic}, partition={topic_partition.partition}, offset={message.offset} (건너뜀)")
                                     continue
                                 
                                 processed_offsets.add(message_key)
-                                logger.info(f"📨 메시지 처리 시작: topic={topic_partition.topic}, partition={topic_partition.partition}, offset={message.offset}")
+                                logger.info(f"📨 [instance_id={self.instance_id}] [배치 처리 {idx+1}/{len(messages)}] topic={topic_partition.topic}, partition={topic_partition.partition}, offset={message.offset}")
                                 await self._handle_message(topic_partition.topic, message)
-                                logger.info(f"✅ 메시지 처리 완료: topic={topic_partition.topic}, offset={message.offset}")
+                                logger.info(f"✅ [instance_id={self.instance_id}] [배치 처리 완료 {idx+1}/{len(messages)}] topic={topic_partition.topic}, offset={message.offset}")
+                        
+                        logger.info(f"✅ [instance_id={self.instance_id}] 총 {total_messages}개 메시지 처리 완료 (중복 제외: {total_messages - len(processed_offsets)}개)")
+                        # 메시지 처리 성공 시 연속 오류 카운트 초기화
+                        self._consecutive_errors = 0
+                    else:
+                        # 메시지가 없을 때는 로그를 최소화 (5번마다만 출력)
+                        if poll_count % 50 == 0:  # 5초마다 (0.1초 * 50)
+                            logger.debug(f"🔄 메시지 대기 중... (poll_count={poll_count})")
                     
                     # 짧은 대기 (CPU 사용률 조절)
                     await asyncio.sleep(0.1)
@@ -291,12 +333,21 @@ class KafkaConsumerService:
                 except Exception as e:
                     logger.error(f"❌ 메시지 폴링 중 오류: {e}")
                     self.stats["errors"] += 1
+                    self._consecutive_errors += 1
+                    # 연속 오류가 10번 발생하면 루프 종료
+                    if self._consecutive_errors >= 10:
+                        logger.error(f"❌ 연속 오류가 {self._consecutive_errors}번 발생하여 메시지 처리 루프를 종료합니다.")
+                        self.running = False
+                        break
                     await asyncio.sleep(1)  # 오류 후 1초 대기
                     
         except Exception as e:
             logger.error(f"❌ 메시지 처리 루프 오류: {e}")
             self.stats["errors"] += 1
+            import traceback
+            logger.error(traceback.format_exc())
         finally:
+            self.running = False
             logger.info("🛑 메시지 처리 루프 종료")
     
     async def _handle_message(self, topic: str, message):
@@ -316,26 +367,36 @@ class KafkaConsumerService:
             
             timestamp = datetime.now()
             
-            logger.info(f"📨 메시지 수신: topic={topic}, partition={message.partition}, offset={message.offset}")
+            # 고유한 메시지 식별자 생성 (중복 호출 추적용)
+            message_id = f"{topic}:{message.partition}:{message.offset}"
+            logger.info(f"📨 [_handle_message 시작] message_id={message_id}, topic={topic}, partition={message.partition}, offset={message.offset}")
             logger.info(f"📨 메시지 내용: {data}")
             logger.debug(f"📨 메시지 키: {message.key}, 메시지 타임스탬프: {message.timestamp}")
             
-            # ⚠️ 이미지 메시지 조기 필터링 (KAFKA_TOPIC_CHAT인 경우)
+            # ⚠️ 메시지 타입별 조기 필터링 (KAFKA_TOPIC_CHAT인 경우)
             if topic == KAFKA_TOPIC_CHAT:
                 metadata = (data or {}).get("metadata") or {}
                 message_type = metadata.get("message_type") or data.get("message_type") or "TEXT"
                 
+                # IMAGE 메시지는 chat-producer에서 직접 저장하므로 무시
                 if message_type == "IMAGE":
                     logger.warning(f"🚫 이미지 메시지 조기 차단 (Kafka 수신 레벨): topic={topic}, message_type={message_type}")
-                    logger.warning(f"🚫 이 메시지는 _handle_chat_message로 전달되지 않습니다. chat-producer에서 이미 처리되었습니다.")
+                    logger.warning(f"🚫 이 메시지는 _handle_chat_message로 전달되지 않습니다. chat-producer에서 이미 직접 저장되었습니다.")
                     logger.warning(f"🚫 메시지 내용: {str(data)[:200]}...")
                     # 통계는 업데이트하지 않고 바로 리턴
                     return
+                
+                # TEXT 메시지는 chat-consumer에서 처리
+                # if message_type == "TEXT":
+                #     logger.info(f"📝 텍스트 메시지 처리: topic={topic}, message_type={message_type}")
+                #     # TEXT 메시지 처리 로직은 _handle_chat_message에서 처리
             
             # 토픽별 메시지 처리
             if topic == KAFKA_TOPIC_CHAT:
-                logger.info(f"✅ chat-messages 토픽으로 라우팅")
+                logger.info(f"✅ chat-messages 토픽으로 라우팅: message_id={message_id}")
+                logger.info(f"🔄 [_handle_chat_message 호출 전] message_id={message_id}")
                 await self._handle_chat_message(data)
+                logger.info(f"✅ [_handle_chat_message 호출 완료] message_id={message_id}")
                 self.stats["chat_messages"] += 1
             elif topic == KAFKA_TOPIC_USER_EVENTS:
                 logger.info(f"✅ user-events 토픽으로 라우팅")
@@ -357,11 +418,13 @@ class KafkaConsumerService:
             self.stats["total_processed"] += 1
             self.stats["last_processed"] = timestamp.isoformat()
             
-            logger.info(f"✅ 메시지 처리 완료: {topic}")
+            logger.info(f"✅ [_handle_message 완료] message_id={message_id}, topic={topic}")
             
         except Exception as e:
-            logger.error(f"❌ 메시지 처리 실패: {e}")
+            logger.error(f"❌ [_handle_message 실패] message_id={message_id}, error={e}")
             self.stats["errors"] += 1
+            import traceback
+            logger.error(traceback.format_exc())
     
     async def _handle_chat_message(self, data: Dict[str, Any]):
         """
@@ -377,29 +440,82 @@ class KafkaConsumerService:
             data: 메시지 데이터 (이미지인 경우 media_id, file_url 포함)
         """
         try:
-            logger.info(f"📨 채팅 메시지 처리: {data}")
+            user_id = data.get("user_id")
+            project_id = data.get("room_id") or data.get("project_id")
+            content = data.get("content", "").strip()
+            # 고유한 처리 ID 생성 (중복 호출 추적용)
+            import uuid
+            process_id = str(uuid.uuid4())[:8]
+            logger.info(f"📨 [_handle_chat_message 시작] process_id={process_id}, user_id={user_id}, project_id={project_id}, content={content[:30]}...")
             
             metadata = (data or {}).get("metadata") or {}
             message_type = metadata.get("message_type") or data.get("message_type") or "TEXT"
             
-            logger.info(f"🔍 메시지 타입 확인: message_type={message_type}, metadata={metadata}")
+            logger.info(f"🔍 [process_id={process_id}] 메시지 타입 확인: message_type={message_type}, metadata={metadata}")
             
-            # ⚠️ 이미지 메시지는 chat-producer의 handle_image_message에서 직접 처리되므로
-            # chat-consumer에서는 완전히 무시하여 중복 저장 방지
+            # ⚠️ 메시지 타입별 처리 경로:
+            # - TEXT: chat-producer에서 브로드캐스트 + Redis 저장 → Kafka 전송 → chat-consumer에서 MySQL 저장
+            # - IMAGE: chat-producer에서 직접 MySQL 저장 (Kafka를 거치지 않음)
             if message_type == "IMAGE":
                 logger.warning(f"🚫 이미지 메시지 무시 (chat-producer에서 이미 처리됨): message_type={message_type}, content={data.get('content', '')[:50]}...")
-                logger.warning(f"🚫 이 메시지는 저장되지 않습니다. 중복 저장을 방지하기 위해 완전히 무시합니다.")
+                logger.warning(f"🚫 이 메시지는 저장되지 않습니다. chat-producer에서 이미 직접 저장되었습니다.")
                 return  # Message도 저장하지 않고 완전히 무시
+            
+            # TEXT 메시지는 chat-consumer에서 처리
+            # ⚠️ 주의: TEXT 메시지는 Kafka를 통해 전송되므로 여기서 처리합니다.
+            if message_type == "TEXT":
+                logger.info(f"📝 [process_id={process_id}] 텍스트 메시지 처리 시작: message_type={message_type}")
+                # TEXT 메시지는 _save_message_to_mysql에서 처리
+            
+            # 중복 메시지 체크 (같은 user_id, project_id, content 조합 - timestamp 제외)
+            # user_id, project_id, content는 위에서 이미 추출됨
+            # ⚠️ 중요: 여러 consumer 인스턴스가 실행되면 인스턴스별로 독립적으로 체크되므로
+            #          DB 레벨 중복 체크가 더 중요합니다. 여기서는 추가 안전장치로만 사용합니다.
+            
+            if user_id and project_id and content:
+                # timestamp를 제외하고 user_id, project_id, content만으로 중복 체크
+                # (timestamp는 매번 다를 수 있으므로 제외)
+                message_key = (str(user_id), str(project_id), content)
+                
+                # 3초 내에 같은 메시지가 처리되었는지 확인
+                from datetime import datetime
+                now = datetime.now()
+                
+                # 즉시 기록 (경쟁 조건 방지) - DB 저장 전에 먼저 체크
+                if message_key in self._processed_message_keys:
+                    last_processed_time = self._processed_message_keys[message_key]
+                    time_diff = (now - last_processed_time).total_seconds()
+                    
+                    if time_diff < 10.0:  # 10초 내에 같은 메시지가 처리되었으면 무시 (DB 체크 시간과 동일)
+                        logger.warning(f"⚠️ [process_id={process_id}] 인스턴스 레벨 중복 메시지 처리 방지: user_id={user_id}, project_id={project_id}, content={content[:30]}..., {time_diff:.2f}초 전에 처리됨")
+                        return
+                
+                # 처리 시간 기록 (체크 전에 기록하여 경쟁 조건 방지)
+                # ⚠️ DB 저장 전에 먼저 기록하여 동시 요청 시 경쟁 조건 방지
+                self._processed_message_keys[message_key] = now
+                logger.info(f"🔒 [process_id={process_id}] 메시지 키 기록: message_key={message_key}, timestamp={now}")
+                
+                # 15초 후 자동으로 제거 (메모리 정리) - DB 체크 시간보다 길게
+                import asyncio
+                async def cleanup():
+                    await asyncio.sleep(15)
+                    if message_key in self._processed_message_keys:
+                        del self._processed_message_keys[message_key]
+                        logger.debug(f"🧹 메시지 키 정리: message_key={message_key}")
+                asyncio.create_task(cleanup())
             
             # 텍스트 메시지만 처리
             # 1. MySQL에 메시지 저장
+            logger.info(f"💾 [process_id={process_id}] _save_message_to_mysql 호출 전")
             message_id = await self._save_message_to_mysql(data)
+            logger.info(f"💾 [process_id={process_id}] _save_message_to_mysql 호출 완료: message_id={message_id}")
             
             if not message_id:
-                logger.warning("⚠️ 메시지 저장 실패 - 처리 중단")
+                logger.warning(f"⚠️ [process_id={process_id}] 메시지 저장 실패 - 처리 중단")
                 return
             
             # 2. Reply topic으로 완료 이벤트 발행
+            logger.info(f"📤 [process_id={process_id}] _publish_chat_reply 호출 전")
             await self._publish_chat_reply(
                 project_id=data.get("room_id") or data.get("project_id"),
                 user_id=data.get("user_id"),
@@ -407,12 +523,16 @@ class KafkaConsumerService:
                 canvas_id=None,
                 file_url=None
             )
+            logger.info(f"📤 [process_id={process_id}] _publish_chat_reply 호출 완료")
             
             self.stats["chat_messages"] += 1
+            logger.info(f"✅ [_handle_chat_message 완료] process_id={process_id}, message_id={message_id}")
             
         except Exception as e:
-            logger.error(f"❌ 채팅 메시지 처리 실패: {e}")
+            logger.error(f"❌ [_handle_chat_message 실패] process_id={process_id if 'process_id' in locals() else 'unknown'}, error={e}")
             self.stats["errors"] += 1
+            import traceback
+            logger.error(traceback.format_exc())
     
     async def _save_message_to_mysql(self, data: Dict[str, Any]):
         """
@@ -429,12 +549,84 @@ class KafkaConsumerService:
             
             if not all([user_id, project_id, content]):
                 logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: {data}")
-                return
+                return None
+            
+            import uuid
+            save_id = str(uuid.uuid4())[:8]
+            logger.info(f"💾 [DB 저장 시작] save_id={save_id}, user_id={user_id}, project_id={project_id}, content={content[:30]}...")
             
             async with AsyncSessionLocal() as session:
                 try:
+                    # ⚡ 최적화: message_id로 먼저 중복 체크 (캔버스 이벤트와 동일한 방식)
+                    # message_id는 Redis에서 생성된 고유 ID로, 여러 consumer 인스턴스 간 중복 방지에 효과적
+                    message_id = metadata.get("message_id")
+                    if message_id:
+                        from sqlalchemy import select
+                        # MessageModel은 파일 상단에서 이미 import됨 (Message as MessageModel)
+                        
+                        # message_id로 중복 체크 (가장 빠르고 확실한 방법)
+                        try:
+                            id_check = select(MessageModel).where(
+                                MessageModel.message_id == int(message_id)
+                            )
+                            id_result = await session.execute(id_check)
+                            existing_by_id = id_result.scalar_one_or_none()
+                            if existing_by_id:
+                                logger.debug(f"⏭️ [save_id={save_id}] message_id로 중복 메시지 감지: message_id={message_id} (건너뜀)")
+                                return existing_by_id.message_id
+                        except Exception as id_check_error:
+                            logger.debug(f"⚠️ [save_id={save_id}] message_id 체크 실패 (계속 진행): {id_check_error}")
+                    
+                    # message_id가 없거나 체크 실패 시 기존 방식 사용 (하위 호환성)
+                    # DB 레벨 중복 체크: 최근 10초 내에 같은 메시지가 저장되었는지 확인
+                    from sqlalchemy import select, and_, func
+                    from datetime import datetime, timedelta
+                    
+                    check_time = datetime.now() - timedelta(seconds=10)
+                    logger.info(f"💾 [save_id={save_id}] 중복 체크 시작: check_time={check_time}")
+                    
+                    # 동시성 제어를 위해 FOR UPDATE 락 사용 (같은 project_id, sender_id, content 조합에 대해)
+                    # ⚠️ 중요: 여러 consumer 인스턴스가 동시에 같은 메시지를 처리할 수 있으므로
+                    #          FOR UPDATE 락으로 동시 접근을 제어합니다.
+                    duplicate_check = select(MessageModel).where(
+                        and_(
+                            MessageModel.project_id == int(project_id),
+                            MessageModel.sender_id == int(user_id),
+                            MessageModel.content == content,
+                            MessageModel.message_type == (metadata.get("message_type") or "TEXT"),
+                            MessageModel.created_at >= check_time
+                        )
+                    ).with_for_update(nowait=False).limit(1)  # nowait=False로 변경하여 락 대기
+                    
+                    try:
+                        result = await session.execute(duplicate_check)
+                        existing_message = result.scalar_one_or_none()
+                    except Exception as lock_error:
+                        # 락 획득 실패 시 잠시 대기 후 재시도 (최대 3번)
+                        logger.warning(f"⚠️ [save_id={save_id}] 락 획득 실패, 재시도: {lock_error}")
+                        import asyncio
+                        for retry in range(3):
+                            await asyncio.sleep(0.2 * (retry + 1))  # 점진적 대기
+                            try:
+                                result = await session.execute(duplicate_check)
+                                existing_message = result.scalar_one_or_none()
+                                break
+                            except Exception as retry_error:
+                                if retry == 2:  # 마지막 재시도
+                                    logger.error(f"❌ [save_id={save_id}] 락 획득 최종 실패: {retry_error}")
+                                    raise
+                                continue
+                    
+                    if existing_message:
+                        logger.warning(f"⚠️ [save_id={save_id}] DB 레벨 중복 메시지 감지: project_id={project_id}, sender_id={user_id}, content={content[:30]}..., message_id={existing_message.message_id} (건너뜀)")
+                        return existing_message.message_id
+                    
+                    logger.info(f"💾 [save_id={save_id}] 중복 없음, 메시지 생성 시작")
+                    
                     # MessageModel 생성 (messages 테이블)
+                    # message_id는 Redis에서 생성된 ID를 사용 (AUTO_INCREMENT 대신)
                     message = MessageModel(
+                        message_id=int(message_id) if message_id else None,  # Redis에서 생성된 ID 사용
                         project_id=int(project_id),
                         sender_id=int(user_id),
                         content=content,
@@ -444,20 +636,35 @@ class KafkaConsumerService:
                         is_updated=False
                     )
                     
+                    logger.info(f"💾 [save_id={save_id}] MessageModel 객체 생성 완료: message_id={message.message_id}, session.add 호출 전")
                     # DB에 저장
                     session.add(message)
-                    await session.commit()
-                    await session.refresh(message)
+                    logger.info(f"💾 [save_id={save_id}] session.add 완료, flush 호출 전")
                     
-                    logger.info(f"✅ 메시지 저장 완료: project_id={project_id}, sender_id={user_id}, message_id={message.message_id}")
+                    await session.flush()  # flush로 ID 확인 (AUTO_INCREMENT가 아닌 경우 이미 설정됨)
+                    logger.info(f"💾 [save_id={save_id}] flush 완료: message_id={message.message_id}")
+                    
+                    logger.info(f"💾 [save_id={save_id}] commit 호출 전")
+                    await session.commit()
+                    logger.info(f"💾 [save_id={save_id}] commit 완료")
+                    
+                    await session.refresh(message)
+                    logger.info(f"💾 [save_id={save_id}] refresh 완료")
+                    
+                    logger.info(f"✅ [DB 저장 완료] save_id={save_id}, project_id={project_id}, sender_id={user_id}, message_id={message.message_id}")
                     return message.message_id
                 except Exception as e:
                     await session.rollback()
-                    logger.error(f"❌ DB 저장 실패: {e}")
+                    logger.error(f"❌ [DB 저장 실패] save_id={save_id if 'save_id' in locals() else 'unknown'}, error={e}")
+                    import traceback
+                    logger.error(traceback.format_exc())
                     raise
                     
         except Exception as e:
-            logger.error(f"❌ MySQL 메시지 저장 실패: {e}")
+            logger.error(f"❌ [MySQL 메시지 저장 실패] save_id={save_id if 'save_id' in locals() else 'unknown'}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return None
     
     # 소비자에서의 Redis 캐시 업데이트 로직은 제거되었습니다 (프로듀서 전담)
     

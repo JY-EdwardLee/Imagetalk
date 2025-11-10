@@ -18,7 +18,7 @@ class Message(Base):
     """메시지 모델"""
     __tablename__ = "messages"
     
-    message_id = Column(BigInteger, primary_key=True, autoincrement=True)
+    message_id = Column(BigInteger, primary_key=True, autoincrement=False)  # Redis에서 생성한 ID 사용
     project_id = Column(BigInteger, nullable=False)
     sender_id = Column(BigInteger, nullable=False)
     content = Column(Text, nullable=True)
