@@ -151,6 +151,7 @@ export default function KonvaTest() {
    const handleCanvasUpdate = useCallback(
       (data) => {
          console.log('🎨 KonvaTest handleCanvasUpdate 호출됨:', data);
+         console.log('🔍 handleCanvasUpdate 진입 직전 shapes 개수:', shapesRef.current.length, shapesRef.current);
 
          // 배열 페이로드(배치 동기화) 지원
          if (Array.isArray(data)) {
