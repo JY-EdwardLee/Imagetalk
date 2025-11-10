@@ -35,16 +35,49 @@ export default function Home() {
     if (!q) return true;
     const term = q.trim().toLowerCase();
     if (!term) return true;
+    
+    // 채팅방 제목 검색
     if (String(room.name || "").toLowerCase().includes(term)) return true;
+    
+    // 참여자 검색 - 더 강력한 검색 로직
     const parts = Array.isArray(room.participants) ? room.participants : [];
+    
+    // 디버깅을 위한 로그 (실제 운영에서는 제거 가능)
+    console.log(`Searching for "${term}" in room "${room.name}" with ${parts.length} participants`);
+    
     for (const p of parts) {
-      const nm = String(p?.nickname || p?.name || "").toLowerCase();
-      if (nm && nm.includes(term)) return true;
+      // 닉네임, 이름, 이메일 등 다양한 필드에서 검색
+      const searchFields = [
+        p?.nickname || '',
+        p?.name || '',
+        p?.email || '',
+        String(p?.user_id || '') // 사용자 ID로도 검색 가능
+      ];
+      
+      for (const field of searchFields) {
+        if (field && field.toLowerCase().includes(term)) {
+          console.log(`Found match: ${field} in room ${room.name}`);
+          return true;
+        }
+      }
     }
+    
     return false;
   };
 
-  const sortByLast = (arr) => [...arr].sort((a, b) => (b?.lastTs || 0) - (a?.lastTs || 0));
+  const sortByLast = (arr) => [...arr].sort((a, b) => {
+    const aTs = a?.lastTs || 0;
+    const bTs = b?.lastTs || 0;
+    
+    // 둘 다 대화 내용이 없으면 원래 순서 유지
+    if (aTs === 0 && bTs === 0) return 0;
+    // a만 대화 내용이 없으면 a를 뒤로
+    if (aTs === 0) return 1;
+    // b만 대화 내용이 없으면 b를 뒤로
+    if (bTs === 0) return -1;
+    // 둘 다 대화 내용이 있으면 최신 순으로 정렬
+    return bTs - aTs;
+  });
   const projects = sortByLast(chats.filter((c) => !c.is_private && match(c)));
   const dms = sortByLast(chats.filter((c) => c.is_private && match(c)));
 
