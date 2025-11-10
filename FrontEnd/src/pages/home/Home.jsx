@@ -139,7 +139,7 @@ export default function Home() {
       {isAuthenticated && <SideNav />}
 
       {/* 채팅방 리스트 영역 (채널 선택 시만 표시) */}
-      {(location.pathname === "/chatlist" || location.pathname.startsWith("/chat")) && !projectId && chatListOpen && (
+      {(location.pathname === "/chatlist" || location.pathname.startsWith("/chat")) && chatListOpen && (
         <aside
           style={{
             width: 320,
