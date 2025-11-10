@@ -271,8 +271,8 @@ export const useChatStore = create((set, get) => ({
       };
 
       const getMessageTimestampMs = m => {
-         // 백엔드 응답의 다양한 시간 필드 확인
-         const raw = m?.last_message_time || m?.updated_at || m?.created_at || m?.createdAt || m?.timestamp || m?.ts || m?.updated_at || m?.updatedAt || m?.message_id;
+         // 백엔드 응답의 다양한 시간 필드 확인 - timestamp 필드 우선
+         const raw = m?.timestamp || m?.last_message_time || m?.updated_at || m?.created_at || m?.createdAt || m?.ts || m?.updated_at || m?.updatedAt || m?.message_id;
          if (raw == null) return 0;
          if (typeof raw === 'number') {
             return raw > 1e12 ? raw : raw * 1000;
@@ -318,14 +318,15 @@ export const useChatStore = create((set, get) => ({
          const backendLastTs = getMessageTimestampMs(p);
          const backendLastTime = backendLastTs > 0 ? formatLastTime(backendLastTs) : '';
          
-         // 디버깅 로그
-         console.log(`Project ${p?.name || p?.project_name}: backendTs=${backendLastTs}, backendTime="${backendLastTime}"`);
-         console.log(`Raw project data:`, p);
+         // 1:1 채팅방(DM)의 경우 기존 이름 유지, 그룹 채팅방은 백엔드 이름 사용
+         const chatName = isPrivate && exist?.name 
+            ? exist.name  // DM이고 기존 이름이 있으면 유지
+            : (p?.name || p?.project_name || `프로젝트 #${pid}`);  // 그 외에는 백엔드 이름 사용
          
          return {
             id: pid,
             type: isPrivate ? 'dm' : 'project', // is_private 기반으로 type 결정
-            name: p?.name || p?.project_name || `프로젝트 #${pid}`,
+            name: chatName,
             lastMessage: p?.has_image ? '이미지' : (p?.last_message ?? exist?.lastMessage ?? ''),
             lastTime: backendLastTime || exist?.lastTime || '',
             lastTs: backendLastTs > 0 ? backendLastTs : (exist?.lastTs || 0),

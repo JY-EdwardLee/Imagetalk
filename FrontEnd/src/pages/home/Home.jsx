@@ -69,9 +69,6 @@ export default function Home() {
     const aTs = a?.lastTs || 0;
     const bTs = b?.lastTs || 0;
     
-    // 디버깅 로그
-    console.log(`Sorting: ${a.name} (ts: ${aTs}) vs ${b.name} (ts: ${bTs})`);
-    
     // 둘 다 대화 내용이 없으면 원래 순서 유지
     if (aTs === 0 && bTs === 0) return 0;
     // a만 대화 내용이 없으면 a를 뒤로
