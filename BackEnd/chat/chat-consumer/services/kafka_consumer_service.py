@@ -833,6 +833,10 @@ class KafkaConsumerService:
                 logger.info(f"🗑️ comment_thread_deleted 이벤트 처리 시작")
                 await self._handle_comment_thread_deleted(data)
                 logger.info(f"✅ comment_thread_deleted 이벤트 처리 완료")
+            elif event_type == "canvas_comment_moved":
+                logger.info(f"💬 canvas_comment_moved 이벤트 처리 시작")
+                await self._handle_canvas_comment_moved(data)
+                logger.info(f"✅ canvas_comment_moved 이벤트 처리 완료")
             else:
                 logger.warning(f"⚠️ 지원하지 않는 캔버스 이벤트 타입: {event_type}")
                 return
@@ -1532,6 +1536,71 @@ class KafkaConsumerService:
                 import traceback
                 logger.error(traceback.format_exc())
                 logger.error(f"❌ 예상치 못한 에러 발생. 삭제를 건너뜁니다.")
+                return
+    
+    async def _handle_canvas_comment_moved(self, data: Dict[str, Any]):
+        """
+        말풍선 위치 이동 이벤트 처리 (MySQL 업데이트)
+        """
+        logger.info(f"📥 _handle_canvas_comment_moved 호출")
+        logger.info(f"🔍 받은 전체 데이터: {data}")
+        
+        comment_data = data.get("data", {})
+        logger.info(f"🔍 comment_data: {comment_data}")
+        
+        layer_comment_id = comment_data.get("layer_comment_id")
+        new_x = comment_data.get("new_x")
+        new_y = comment_data.get("new_y")
+        
+        logger.info(f"🔍 데이터 파싱: layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}")
+        
+        if not all([layer_comment_id, new_x is not None, new_y is not None]):
+            logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}")
+            logger.warning(f"⚠️ 받은 전체 데이터: {data}")
+            logger.warning(f"⚠️ comment_data 내용: {comment_data}")
+            return
+        
+        logger.info(f"✅ 필수 데이터 검증 완료: layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}")
+        
+        async with AsyncSessionLocal() as session:
+            try:
+                from models.canvas import CanvasLayerComment
+                from sqlalchemy import select, update
+                
+                # 말풍선 존재 확인
+                comment_check = select(CanvasLayerComment).where(
+                    CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                )
+                comment_result = await session.execute(comment_check)
+                comment = comment_result.scalar_one_or_none()
+                
+                if not comment:
+                    logger.warning(f"⚠️ 이동할 말풍선이 존재하지 않음: layer_comment_id={layer_comment_id} (이미 삭제되었거나 없음)")
+                    # 이미 삭제되었으면 성공으로 처리
+                    await session.commit()
+                    return
+                
+                # 말풍선 위치 업데이트
+                update_query = update(CanvasLayerComment).where(
+                    CanvasLayerComment.layer_comment_id == int(layer_comment_id)
+                ).values(
+                    x=float(new_x),
+                    y=float(new_y)
+                )
+                
+                await session.execute(update_query)
+                await session.commit()
+                
+                logger.info(f"✅ 말풍선 위치 MySQL 업데이트 완료: layer_comment_id={layer_comment_id}, new_x={new_x}, new_y={new_y}")
+                
+            except Exception as e:
+                await session.rollback()
+                error_msg = str(e)
+                logger.error(f"❌ 말풍선 위치 MySQL 업데이트 실패: {error_msg}")
+                
+                import traceback
+                logger.error(traceback.format_exc())
+                logger.error(f"❌ 예상치 못한 에러 발생. 업데이트를 건너뜁니다.")
                 return
     
     async def _handle_canvas_object_deleted(self, data: Dict[str, Any]):
