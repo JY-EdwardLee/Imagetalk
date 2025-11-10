@@ -70,36 +70,39 @@ export const useCanvasData = (
           console.log("✅ 내 레이어 ID 설정:", myLayerId);
         }
 
-        // 초기 말풍선(댓글) 데이터 매핑: query_service 응답 내 포함 시 반영
+        // 초기 말풍선(댓글) 데이터 매핑: layers[].comments[].threads[] 구조 대응
         try {
-          const commentContainers =
-            canvasData.layer_comments || canvasData.comments || canvasData.threads || [];
-          if (Array.isArray(commentContainers) && typeof addCommentThread === 'function') {
-            commentContainers.forEach((item) => {
-              if (!item) return;
-              const layer_comment_id = item.layer_comment_id || item.id;
-              const thread = {
-                id: `comment_${layer_comment_id}`,
-                x: Number(item.x) || 0,
-                y: Number(item.y) || 0,
-                layer_comment_id,
-                creator_id: item.creator_id,
-                profile_image: item.profile_image,
-                comments: Array.isArray(item.comments)
-                  ? item.comments.map((c) => ({
-                      id: `thread_${c.thread_id || Date.now()}`,
-                      content: c.content ?? c.text ?? '',
-                      author: c.nickname || c.author,
-                      timestamp: c.timestamp || c.created_at || new Date().toISOString(),
-                      thread_id: c.thread_id,
-                      creator_id: c.creator_id,
-                      profile_image: c.profile_image,
-                    }))
-                  : [],
-              };
-              addCommentThread(thread);
+          if (Array.isArray(canvasData.layers) && typeof addCommentThread === 'function') {
+            let total = 0;
+            canvasData.layers.forEach((layer) => {
+              const comments = Array.isArray(layer.comments) ? layer.comments : [];
+              comments.forEach((item) => {
+                if (!item) return;
+                const layer_comment_id = item.layer_comment_id || item.id;
+                const thread = {
+                  id: `comment_${layer_comment_id}`,
+                  x: Number(item.x) || 0,
+                  y: Number(item.y) || 0,
+                  layer_comment_id,
+                  creator_id: item.creator_id,
+                  profile_image: item.profile_image,
+                  comments: Array.isArray(item.threads)
+                    ? item.threads.map((c) => ({
+                        id: `thread_${c.thread_id || Date.now()}`,
+                        content: c.content ?? c.text ?? '',
+                        author: c.nickname || c.author || String(c.user_id ?? ''),
+                        timestamp: c.timestamp || c.created_at || new Date().toISOString(),
+                        thread_id: c.thread_id,
+                        creator_id: c.user_id ?? c.creator_id,
+                        profile_image: c.profile_image,
+                      }))
+                    : [],
+                };
+                addCommentThread(thread);
+                total += 1;
+              });
             });
-            console.log('✅ 초기 말풍선 매핑 완료:', commentContainers.length);
+            if (total) console.log('✅ 초기 말풍선 매핑 완료 (개수):', total);
           }
         } catch (e) {
           console.warn('⚠️ 초기 말풍선 매핑 중 경고:', e);

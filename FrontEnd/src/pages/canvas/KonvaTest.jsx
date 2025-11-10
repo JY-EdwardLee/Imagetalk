@@ -152,6 +152,12 @@ export default function KonvaTest() {
       data => {
          console.log('🎨 KonvaTest handleCanvasUpdate 호출됨:', data);
 
+         // 배열 페이로드(배치 동기화) 지원: 각 항목을 동일 로직으로 처리
+         if (Array.isArray(data)) {
+            data.forEach(item => handleCanvasUpdate(item));
+            return;
+         }
+
          // 말풍선 관련 데이터 처리
          if (data && data.action) {
             switch (data.action) {
