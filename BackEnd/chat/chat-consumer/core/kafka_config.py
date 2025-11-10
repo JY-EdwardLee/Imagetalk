@@ -47,12 +47,21 @@ KAFKA_TOPIC_CANVAS = 'canvas-events'
 USE_MOCK_KAFKA = False  # False로 설정하면 실제 Kafka 사용
 
 # Kafka Consumer 설정
-# Consumer Group ID를 변경하여 새로운 그룹으로 시작 (모든 파티션 할당 보장)
-# 타임스탬프 기반으로 매번 새로운 그룹 생성 (과거 메시지 완전히 무시)
-from datetime import datetime
-_timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-KAFKA_CONSUMER_GROUP_ID = f'chat_consumer_group_{_timestamp}'  # 타임스탬프 기반 고유 그룹 ID
-KAFKA_CONSUMER_CLIENT_ID = 'chat_consumer'
+# Consumer Group ID를 고정값으로 설정 (중복 실행 방지)
+# ⚠️ 주의: 같은 그룹 ID를 사용하면 여러 consumer 인스턴스가 같은 메시지를 나눠서 처리합니다
+# ⚠️ Uvicorn reload 시 여러 프로세스가 실행되면 각각 consumer를 시작할 수 있으므로
+#     고유한 Client ID를 사용하여 구분합니다
+import os
+import socket
+import time
+
+# 고유한 Client ID 생성 (호스트명 + 프로세스 ID + 타임스탬프)
+hostname = socket.gethostname()
+pid = os.getpid()
+timestamp = int(time.time() * 1000) % 100000  # 마지막 5자리
+KAFKA_CONSUMER_CLIENT_ID = f'chat_consumer_{hostname}_{pid}_{timestamp}'
+
+KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group'  # 고정 그룹 ID (같은 그룹 내에서 파티션 분산)
 # 'latest': 새로운 메시지만 받음 (과거 메시지 무시)
 # 'earliest': 가장 오래된 메시지부터 모두 받음 (처리하지 않은 메시지 복구용)
 KAFKA_CONSUMER_AUTO_OFFSET_RESET = 'latest'  # 새로운 메시지만 받도록 변경

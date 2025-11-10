@@ -409,6 +409,34 @@ async def send_message(sid, data):
         # 메시지 타입 확인
         message_type = message_data.get('message_type', 'TEXT')
         
+        # 텍스트 메시지인 경우 중복 방지 체크
+        if message_type == 'TEXT':
+            content = message_data.get('content', '').strip()
+            if content:
+                # 중복 요청 체크: 같은 sid에서 같은 room과 content를 3초 내에 보냈는지 확인
+                request_key = (sid, str(room), content)
+                now = datetime.now()
+                
+                # 경쟁 조건 방지: 체크와 기록을 원자적으로 수행
+                if request_key in _pending_message_requests:
+                    last_sent_time = _pending_message_requests[request_key]
+                    time_diff = (now - last_sent_time).total_seconds()
+                    
+                    if time_diff < 3.0:  # 3초 내에 같은 메시지가 전송되었으면 무시
+                        logger.warning(f"⚠️ 중복 메시지 전송 방지: sid={sid}, room={room}, content={content[:30]}..., {time_diff:.2f}초 전에 전송됨")
+                        return
+                
+                # 전송 시간 기록 (중복 체크 후 즉시 기록)
+                _pending_message_requests[request_key] = now
+                
+                # 5초 후 자동으로 제거 (메모리 정리)
+                import asyncio
+                async def cleanup():
+                    await asyncio.sleep(5)
+                    if request_key in _pending_message_requests:
+                        del _pending_message_requests[request_key]
+                asyncio.create_task(cleanup())
+        
         if message_type == 'IMAGE':
             # 이미지 메시지 처리
             await handle_image_message(sid, room, message_data)
@@ -532,6 +560,63 @@ async def generate_canvas_comment_id(canvas_id: int, layer_id: int) -> int:
         
     except Exception as e:
         logger.error(f"❌ 말풍선 ID 생성 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # 실패 시 UUID 사용
+        import uuid
+        return int(uuid.uuid4().hex[:8], 16)
+
+async def generate_message_id() -> int:
+    """
+    Redis atomic increment로 즉시 메시지 ID 생성 (MySQL 저장 전)
+    
+    Returns:
+        int: 생성된 메시지 ID (message_id)
+    """
+    try:
+        from redis_service import get_redis_service
+        redis_service = get_redis_service()
+        
+        if not redis_service or not redis_service.redis_client:
+            logger.warning("⚠️ Redis가 없어서 UUID 사용")
+            import uuid
+            # UUID를 숫자로 변환 (간단히 앞 8자리만 사용)
+            return int(uuid.uuid4().hex[:8], 16)
+        
+        # Redis 키 생성: 전역적으로 유니크한 메시지 ID 생성
+        # message_id는 PRIMARY KEY이므로 전역적으로 유니크해야 함
+        key = f"message:global:next_message_id"
+        
+        # Atomic increment (원자적으로 증가)
+        next_id = await redis_service.redis_client.incr(key)
+        
+        # 처음 실행 시 MySQL 전역 최대값과 동기화
+        if next_id == 1:
+            try:
+                from db.database import AsyncSessionLocal
+                from models.message import Message
+                from sqlalchemy import select, func
+                
+                async with AsyncSessionLocal() as db:
+                    # 전역 최대 ID 조회
+                    query = select(func.max(Message.message_id))
+                    result = await db.execute(query)
+                    max_id = result.scalar()
+                    
+                    if max_id:
+                        # MySQL 최대값으로 Redis 초기화
+                        await redis_service.redis_client.set(key, max_id)
+                        # 다시 증가
+                        next_id = await redis_service.redis_client.incr(key)
+                        logger.info(f"✅ Redis 메시지 ID 생성기 초기화: 전역 max_id={max_id}, next_id={next_id}")
+            except Exception as e:
+                logger.warning(f"⚠️ MySQL 최대값 조회 실패 (무시하고 계속): {e}")
+        
+        logger.debug(f"🔍 메시지 ID 생성: message_id={next_id}")
+        return next_id
+        
+    except Exception as e:
+        logger.error(f"❌ 메시지 ID 생성 실패: {e}")
         import traceback
         logger.error(traceback.format_exc())
         # 실패 시 UUID 사용
@@ -1120,6 +1205,9 @@ async def canvas_comment_create(sid, data):
 
 # 중복 댓글 전송 방지를 위한 딕셔너리 (sid별로 관리)
 _pending_comment_requests = {}  # {(sid, layer_comment_id, content): timestamp}
+
+# 중복 메시지 전송 방지를 위한 딕셔너리 (sid별로 관리)
+_pending_message_requests = {}  # {(sid, room, content): timestamp}
 
 @sio.event
 async def canvas_comment_add(sid, data):
@@ -1876,6 +1964,10 @@ async def send_comment_to_kafka(sid: str, room: str, comment_data: Dict, event_t
 
 async def handle_text_message(sid: str, room: str, message_data: Dict):
     """텍스트 메시지 처리 (Redis + MySQL 저장)"""
+    import uuid
+    handle_id = str(uuid.uuid4())[:8]
+    logger.info(f"📝 [handle_text_message 시작] handle_id={handle_id}, sid={sid}, room={room}")
+    
     try:
         # 사용자 정보 가져오기
         user_info = socketio_service.connected_users.get(sid, {})
@@ -1883,7 +1975,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         
         # JWT 인증 검증
         if not user_id:
-            logger.error(f"❌ 사용자 ID 없음 (JWT 인증 실패): {sid}")
+            logger.error(f"❌ [handle_id={handle_id}] 사용자 ID 없음 (JWT 인증 실패): {sid}")
             await sio.emit('error', {
                 'message': '인증이 필요합니다. JWT 토큰을 확인해주세요.',
                 'timestamp': datetime.now().isoformat()
@@ -1892,7 +1984,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         
         # 인증 상태 확인
         if not user_info.get('authenticated', False):
-            logger.warning(f"⚠️ 인증되지 않은 사용자: sid={sid}, user_id={user_id}")
+            logger.warning(f"⚠️ [handle_id={handle_id}] 인증되지 않은 사용자: sid={sid}, user_id={user_id}")
             await sio.emit('error', {
                 'message': '인증이 필요합니다.',
                 'timestamp': datetime.now().isoformat()
@@ -1901,17 +1993,29 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         
         # 보안: 토큰의 user_id가 실제 메시지를 보낼 사용자와 일치하는지 확인
         # (이미 join_room에서 검증했지만, 추가 보안)
-        logger.info(f"🔒 메시지 전송 보안 검증: user_id={user_id}, sid={sid}")
+        logger.info(f"🔒 [handle_id={handle_id}] 메시지 전송 보안 검증: user_id={user_id}, sid={sid}")
         
         project_id = int(room)
         content = message_data.get('content')
+        logger.info(f"📝 [handle_id={handle_id}] 메시지 데이터 추출: project_id={project_id}, content={content[:30]}...")
         
         # 사용자 상세 정보 조회
         user_detail = await get_user_detail(user_id)
         
         # 텍스트 분류
-        isSchedule =  await True if classification(content) > 0.9 else False
-
+        try:
+            classification_result = classification(content)
+            # numpy array를 Python float로 변환
+            if hasattr(classification_result, 'item'):
+                prob = classification_result.item()
+            elif isinstance(classification_result, (list, tuple)):
+                prob = float(classification_result[0]) if classification_result else 0.0
+            else:
+                prob = float(classification_result)
+            isSchedule = bool(prob > 0.9)
+        except Exception as e:
+            logger.warning(f"⚠️ [handle_id={handle_id}] 텍스트 분류 실패: {e}, 기본값 False 사용")
+            isSchedule = False
         # 프론트엔드 API 명세서에 맞춘 메시지 데이터 구성
         # 프론트엔드 수신 형식: socket.on("chat_message", (data) => { ... })
         # data에 message_type, content, user_info 포함
@@ -1935,21 +2039,40 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         
         
         # 1. 즉시 브로드캐스트 (실시간성)
+        logger.info(f"📤 [handle_id={handle_id}] 브로드캐스트 시작")
         await socketio_service.send_message(room, enhanced_message_data, skip_sid=sid)
+        logger.info(f"📤 [handle_id={handle_id}] 브로드캐스트 완료")
         
-        # 2. Redis에 먼저 저장 (빠른 응답을 위해)
+        # 2. Redis에서 message_id 생성 (MySQL 저장 전, 중복 저장 방지용)
+        logger.info(f"🆔 [handle_id={handle_id}] message_id 생성 시작")
+        message_id = await generate_message_id()
+        logger.info(f"🆔 [handle_id={handle_id}] message_id 생성 완료: message_id={message_id}")
+        
+        # 3. Redis에 먼저 저장 (빠른 응답을 위해, message_id 포함)
+        logger.info(f"💾 [handle_id={handle_id}] Redis 저장 시작: message_id={message_id}")
         await save_message_to_redis(project_id, user_id, content, MessageType.TEXT)
+        logger.info(f"💾 [handle_id={handle_id}] Redis 저장 완료")
         
-        # 3. 읽지 않은 메시지 개수 증가 (메시지 전송자 제외한 모든 멤버)
+        # 4. 읽지 않은 메시지 개수 증가 (메시지 전송자 제외한 모든 멤버)
+        logger.info(f"📊 [handle_id={handle_id}] 읽지 않은 메시지 개수 증가 시작")
         await increment_unread_count_for_members(project_id, user_id)
+        logger.info(f"📊 [handle_id={handle_id}] 읽지 않은 메시지 개수 증가 완료")
         
-        # 4. Kafka로 전송 (chat-consumer가 MySQL에 저장)
-        await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT)
+        # 5. Kafka로 전송 (chat-consumer에서 MySQL 저장, message_id 포함)
+        logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 시작: user_id={user_id}, project_id={project_id}, message_id={message_id}, content={content[:30]}...")
+        try:
+            await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT, extra={"message_id": message_id})
+            logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 완료")
+        except Exception as kafka_error:
+            logger.error(f"❌ [handle_id={handle_id}] Kafka 전송 실패: {kafka_error}")
+            # Kafka 전송 실패는 치명적이지 않으므로 계속 진행 (이미 브로드캐스트와 Redis 저장은 완료됨)
         
-        logger.info(f"✅ 텍스트 메시지 처리 완료: user_id={user_id}, project_id={project_id}")
+        logger.info(f"✅ [handle_text_message 완료] handle_id={handle_id}, user_id={user_id}, project_id={project_id}, content={content[:30]}...")
         
     except Exception as e:
-        logger.error(f"❌ 텍스트 메시지 처리 실패: {e}")
+        logger.error(f"❌ [handle_text_message 실패] handle_id={handle_id if 'handle_id' in locals() else 'unknown'}, error={e}")
+        import traceback
+        logger.error(traceback.format_exc())
         await sio.emit('error', {
             'message': f'메시지 처리 오류: {str(e)}',
             'timestamp': datetime.now().isoformat()
@@ -1961,8 +2084,9 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
     
     플로우:
     1. media-producer 직접 호출 (동기) → media_id, file_url 받음
-    2. 직접 MySQL 저장 (Message, MediaFile, CanvasRoom, CanvasLayer)
-    3. Socket.IO로 프론트에 즉시 브로드캐스트
+    2. Redis에서 message_id 생성 (MySQL 저장 전, 중복 저장 방지용)
+    3. 직접 MySQL 저장 (Message, MediaFile, CanvasRoom, CanvasLayer)
+    4. Socket.IO로 프론트에 즉시 브로드캐스트
     """
     try:
         # 사용자 정보 가져오기
@@ -2050,7 +2174,12 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
             }, room=sid)
             return
         
-        # 2. 직접 MySQL 저장 (Message, MediaFile, CanvasRoom, CanvasLayer)
+        # 2. Redis에서 message_id 생성 (MySQL 저장 전, 중복 저장 방지용)
+        logger.info(f"🆔 이미지 메시지 message_id 생성 시작")
+        message_id = await generate_message_id()
+        logger.info(f"🆔 이미지 메시지 message_id 생성 완료: message_id={message_id}")
+        
+        # 3. 직접 MySQL 저장 (Message, MediaFile, CanvasRoom, CanvasLayer)
         saved_message_id = None
         saved_canvas_id = None
         saved_file_url = file_url
@@ -2058,8 +2187,9 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
         try:
             async with AsyncSessionLocal() as db:
                 try:
-                    # 2-1. Message 저장 (canvas_id는 나중에 업데이트)
+                    # 3-1. Message 저장 (Redis에서 생성한 message_id 사용, canvas_id는 나중에 업데이트)
                     message = Message(
+                        message_id=message_id,  # Redis에서 생성한 ID 사용
                         project_id=project_id,
                         sender_id=user_id,
                         content=file_url,
@@ -2069,33 +2199,21 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                         is_updated=False
                     )
                     db.add(message)
-                    await db.flush()  # DB에 먼저 flush하여 ID 할당받기
+                    await db.flush()  # flush로 ID 확인
                     
                     # flush 후 message_id 확인
-                    message_id = message.message_id
-                    logger.info(f"🔍 Message flush 후 message_id: {message_id} (type: {type(message_id)})")
+                    logger.info(f"🔍 Message flush 후 message_id: {message.message_id} (type: {type(message.message_id)})")
                     
-                    if not message_id or message_id == 0:
-                        # flush 후에도 ID가 없으면 commit 후 다시 확인
-                        await db.commit()
-                        await db.refresh(message)
-                        message_id = message.message_id
-                        logger.info(f"🔍 Message commit 후 message_id: {message_id} (type: {type(message_id)})")
-                        
-                        if not message_id or message_id == 0:
-                            raise ValueError(f"Message 저장 실패: message_id가 유효하지 않음 ({message_id})")
-                    else:
-                        # ID가 있으면 commit만
-                        await db.commit()
-                        await db.refresh(message)
-                        # refresh 후 다시 확인하여 확실히 함
-                        if message.message_id and message.message_id != message_id:
-                            logger.warning(f"⚠️ Message ID 불일치: flush={message_id}, refresh={message.message_id}")
-                            message_id = message.message_id
+                    if message.message_id != message_id:
+                        logger.warning(f"⚠️ Message ID 불일치: 설정한 값={message_id}, 실제 값={message.message_id}")
                     
-                    logger.info(f"✅ Message 저장 완료: 최종 message_id={message_id} (type: {type(message_id)})")
+                    await db.commit()
+                    await db.refresh(message)
                     
-                    # 2-2. MediaFile 저장 (message_id 확실히 검증 후 저장)
+                    logger.info(f"✅ Message 저장 완료: 최종 message_id={message.message_id} (type: {type(message.message_id)})")
+                    message_id = message.message_id  # 최종 확인된 ID 사용
+                    
+                    # 3-2. MediaFile 저장 (message_id 확실히 검증 후 저장)
                     # message_id가 유효한지 다시 한 번 확인
                     if not message_id or message_id == 0:
                         raise ValueError(f"MediaFile 저장 전 message_id 검증 실패: message_id={message_id}")
@@ -2160,7 +2278,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                     
                     logger.info(f"✅ MediaFile 저장 완료: id={media_file.id}, message_id={media_file.message_id}")
                     
-                    # 2-3. CanvasRoom 생성 (file_url 포함) - 중복 체크
+                    # 3-3. CanvasRoom 생성 (file_url 포함) - 중복 체크
                     # 같은 media_id로 이미 CanvasRoom이 있는지 확인
                     existing_canvas_query = select(CanvasRoom).where(
                         CanvasRoom.media_id == media_file.id
@@ -2190,7 +2308,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                     
                     logger.info(f"✅ CanvasRoom 생성 완료: canvas_id={canvas_id}, media_id={media_file.id}")
                     
-                    # 2-4. 프로젝트 멤버 조회 (채팅방의 모든 유저)
+                    # 3-4. 프로젝트 멤버 조회 (채팅방의 모든 유저)
                     logger.info(f"🔍 프로젝트 멤버 조회 시작: project_id={project_id}")
                     members_query = select(ProjectMember).where(
                         ProjectMember.project_id == project_id
@@ -2208,7 +2326,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                     member_ids = [m.user_id for m in members]
                     logger.info(f"🔍 멤버 user_id 목록: {member_ids}")
                     
-                    # 2-5. 각 멤버별로 CanvasLayer 생성 (채팅방의 모든 유저마다 하나씩)
+                    # 3-5. 각 멤버별로 CanvasLayer 생성 (채팅방의 모든 유저마다 하나씩)
                     layers_to_add = []
                     for idx, member in enumerate(members):
                         try:
@@ -2278,7 +2396,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                     else:
                         logger.warning(f"⚠️ CanvasLayer가 생성되지 않음: layers_to_add가 비어있음 (project_id={project_id})")
                     
-                    # 2-6. Message의 canvas_id 업데이트
+                    # 3-6. Message의 canvas_id 업데이트
                     update_stmt = update(Message).where(
                         Message.message_id == message_id
                     ).values(canvas_id=canvas_id)
@@ -2382,9 +2500,39 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
         }, room=sid)
 
 async def save_message_to_mysql(user_id: int, project_id: int, content: str, message_type: MessageType):
-    """MySQL에 메시지 저장"""
+    """MySQL에 메시지 저장 (중복 체크 포함)"""
+    import uuid
+    save_id = str(uuid.uuid4())[:8]
+    logger.info(f"💾 [save_message_to_mysql 시작] save_id={save_id}, user_id={user_id}, project_id={project_id}, content={content[:30]}...")
+    
     try:
         async with AsyncSessionLocal() as db:
+            # 중복 체크: 최근 10초 내에 같은 메시지가 저장되었는지 확인
+            from sqlalchemy import select, and_
+            from datetime import datetime, timedelta
+            
+            check_time = datetime.now() - timedelta(seconds=10)
+            logger.info(f"💾 [save_id={save_id}] 중복 체크 시작: check_time={check_time}")
+            
+            duplicate_check = select(Message).where(
+                and_(
+                    Message.project_id == project_id,
+                    Message.sender_id == user_id,
+                    Message.content == content,
+                    Message.message_type == message_type,
+                    Message.created_at >= check_time
+                )
+            ).limit(1)
+            
+            result = await db.execute(duplicate_check)
+            existing_message = result.scalar_one_or_none()
+            
+            if existing_message:
+                logger.warning(f"⚠️ [save_id={save_id}] 중복 메시지 감지: project_id={project_id}, sender_id={user_id}, content={content[:30]}..., message_id={existing_message.message_id} (건너뜀)")
+                return existing_message.message_id
+            
+            logger.info(f"💾 [save_id={save_id}] 중복 없음, 메시지 생성 시작")
+            
             # 메시지 생성
             message = Message(
                 project_id=project_id,
@@ -2397,15 +2545,23 @@ async def save_message_to_mysql(user_id: int, project_id: int, content: str, mes
                 is_updated=False
             )
             
+            logger.info(f"💾 [save_id={save_id}] Message 객체 생성 완료, session.add 호출 전")
             db.add(message)
-            await db.commit()
-            await db.refresh(message)
+            logger.info(f"💾 [save_id={save_id}] session.add 완료, commit 호출 전")
             
-            logger.info(f"✅ MySQL 저장 완료: message_id={message.message_id}")
+            await db.commit()
+            logger.info(f"💾 [save_id={save_id}] commit 완료")
+            
+            await db.refresh(message)
+            logger.info(f"💾 [save_id={save_id}] refresh 완료")
+            
+            logger.info(f"✅ [save_message_to_mysql 완료] save_id={save_id}, message_id={message.message_id}")
             return message.message_id
             
     except Exception as e:
-        logger.error(f"❌ MySQL 저장 실패: {e}")
+        logger.error(f"❌ [save_message_to_mysql 실패] save_id={save_id if 'save_id' in locals() else 'unknown'}, error={e}")
+        import traceback
+        logger.error(traceback.format_exc())
         raise
 
 async def save_message_to_redis(project_id: int, user_id: int, content: str, message_type: MessageType):
@@ -2638,8 +2794,13 @@ async def increment_unread_count_for_members(project_id: int, sender_user_id: in
 
 async def send_message_to_kafka(user_id: int, project_id: int, content: str, message_type: MessageType, extra: Optional[Dict] = None):
     """Kafka로 메시지 전송 (다른 서비스와 동기화)"""
+    import uuid
+    kafka_send_id = str(uuid.uuid4())[:8]
+    logger.info(f"📤 [Kafka 전송 시작] send_id={kafka_send_id}, user_id={user_id}, project_id={project_id}, content={content[:30]}...")
+    
     try:
         kafka_service = get_kafka_service()
+        logger.info(f"📤 [send_id={kafka_send_id}] KafkaService 인스턴스 획득 완료")
         
         # Kafka로 메시지 전송
         metadata = {
@@ -2647,17 +2808,22 @@ async def send_message_to_kafka(user_id: int, project_id: int, content: str, mes
         }
         if extra:
             metadata.update(extra)
-        kafka_service.send_chat_message(
+        
+        logger.info(f"📤 [send_id={kafka_send_id}] send_chat_message 호출 전")
+        result = kafka_service.send_chat_message(
             user_id=str(user_id),
             room_id=str(project_id),
             content=content,
             metadata=metadata
         )
+        logger.info(f"📤 [send_id={kafka_send_id}] send_chat_message 호출 완료: result={result}")
         
-        logger.info(f"✅ Kafka 전송 완료: user_id={user_id}, project_id={project_id}")
+        logger.info(f"✅ [Kafka 전송 완료] send_id={kafka_send_id}, user_id={user_id}, project_id={project_id}")
         
     except Exception as e:
-        logger.error(f"❌ Kafka 전송 실패: {e}")
+        logger.error(f"❌ [Kafka 전송 실패] send_id={kafka_send_id}, error={e}")
+        import traceback
+        logger.error(traceback.format_exc())
         # Kafka 실패는 치명적이지 않으므로 계속 진행
 
 @sio.event

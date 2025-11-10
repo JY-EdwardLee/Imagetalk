@@ -1027,6 +1027,9 @@
         }
       }
 
+      // 중복 메시지 전송 방지를 위한 Map
+      const pendingMessages = new Map(); // {(userNum, projectId, content): timestamp}
+
       function sendTextMessage(userNum) {
         const socket = sockets[userNum];
         const projectId = document.getElementById(`projectId${userNum}`).value;
@@ -1039,6 +1042,28 @@
         }
 
         if (!content) return;
+
+        // 중복 방지 체크
+        const messageKey = `${userNum}_${projectId}_${content}`;
+        const now = Date.now();
+        
+        if (pendingMessages.has(messageKey)) {
+          const lastSentTime = pendingMessages.get(messageKey);
+          const timeDiff = now - lastSentTime;
+          
+          if (timeDiff < 3000) { // 3초 내에 같은 메시지가 전송되었으면 무시
+            console.warn(`⚠️ 중복 메시지 전송 방지: ${timeDiff}ms 전에 전송됨`);
+            return;
+          }
+        }
+
+        // 전송 시간 기록
+        pendingMessages.set(messageKey, now);
+        
+        // 5초 후 자동으로 제거 (메모리 정리)
+        setTimeout(() => {
+          pendingMessages.delete(messageKey);
+        }, 5000);
 
         socket.emit("send_message", {
           room: String(projectId),

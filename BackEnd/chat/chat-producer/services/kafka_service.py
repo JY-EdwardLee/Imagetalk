@@ -86,8 +86,13 @@ class KafkaService:
         Raises:
             HTTPException: 전송 실패 시
         """
+        import uuid
+        kafka_internal_id = str(uuid.uuid4())[:8]
+        logger.info(f"📨 [KafkaService.send_chat_message 시작] internal_id={kafka_internal_id}, user_id={user_id}, room_id={room_id}, content={content[:30]}...")
+        
         try:
             # 메시지 데이터 구성
+            # message_id는 metadata에 포함되어 전달됨 (Redis에서 생성된 ID)
             message_data = {
                 "user_id": user_id,
                 "room_id": room_id,
@@ -96,22 +101,26 @@ class KafkaService:
                 "metadata": metadata or {}
             }
             
+            logger.info(f"📨 [internal_id={kafka_internal_id}] producer.send 호출 전")
             # Kafka로 메시지 전송
             future = self.producer.send(
                 KAFKA_TOPIC_CHAT,
                 key=room_id,  # 파티션 키로 room_id 사용
                 value=message_data
             )
+            logger.info(f"📨 [internal_id={kafka_internal_id}] producer.send 호출 완료, future.get 대기 중...")
             
             # 전송 완료 대기
             record_metadata = future.get(timeout=10)
             
-            logger.info(f"📨 채팅 메시지 전송 성공: topic={KAFKA_TOPIC_CHAT}, user_id={user_id}, room_id={room_id}, partition={record_metadata.partition}, offset={record_metadata.offset}")
-            logger.info(f"📨 메시지 내용: {message_data}")
+            logger.info(f"📨 [KafkaService.send_chat_message 성공] internal_id={kafka_internal_id}, topic={KAFKA_TOPIC_CHAT}, user_id={user_id}, room_id={room_id}, partition={record_metadata.partition}, offset={record_metadata.offset}")
+            logger.info(f"📨 [internal_id={kafka_internal_id}] 메시지 내용: {message_data}")
             return True
             
         except Exception as e:
-            # logger.error(f"❌ 채팅 메시지 전송 실패: {e}")
+            logger.error(f"❌ [KafkaService.send_chat_message 실패] internal_id={kafka_internal_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
             raise HTTPException(status_code=500, detail=f"채팅 메시지 전송 실패: {str(e)}")
     
     def send_user_event(self, event_type: str, user_id: str, room_id: str, message: str) -> bool:
