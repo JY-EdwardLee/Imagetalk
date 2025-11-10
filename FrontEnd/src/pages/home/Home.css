@@ -2,6 +2,7 @@
   position: relative;
   height: calc(100vh - 49px);
   background: #fff;
+  overflow: hidden; /* 넘치는 요소 숨김 */
 }
 
 /* Blurred background blobs (left side) */
