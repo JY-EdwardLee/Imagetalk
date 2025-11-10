@@ -247,6 +247,121 @@ async def get_user_projects(
         logger.error(f"❌ 프로젝트 목록 조회 실패: {e}")
         raise HTTPException(status_code=500, detail=f"프로젝트 목록 조회 실패: {str(e)}")
 
+@router.delete("/projects/{project_id}/leave")
+async def leave_chat_room(
+    project_id: int,
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    채팅방 나가기 (개인채팅/그룹채팅)
+    
+    Args:
+        project_id: 프로젝트 ID (채팅방 ID)
+        current_user_id: JWT 토큰에서 추출한 현재 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 나가기 결과
+    """
+    try:
+        # 1. 프로젝트 존재 확인
+        project_query = select(Project).where(Project.project_id == project_id)
+        project_result = await db.execute(project_query)
+        project = project_result.scalar_one_or_none()
+        
+        if not project:
+            raise HTTPException(status_code=404, detail="채팅방을 찾을 수 없습니다.")
+        
+        # 2. 사용자가 해당 프로젝트의 멤버인지 확인
+        member_query = select(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == current_user_id
+            )
+        )
+        member_result = await db.execute(member_query)
+        member = member_result.scalar_one_or_none()
+        
+        if not member:
+            raise HTTPException(status_code=403, detail="해당 채팅방의 멤버가 아닙니다.")
+        
+        # 3. 프로젝트 소유자는 나갈 수 없음 (그룹채팅의 경우)
+        if project.owner_id == current_user_id and not project.is_private:
+            raise HTTPException(status_code=403, detail="그룹채팅방의 소유자는 나갈 수 없습니다. 프로젝트를 삭제하거나 소유권을 양도하세요.")
+        
+        # 4. ProjectMember에서 제거
+        from sqlalchemy import delete
+        delete_member_query = delete(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == current_user_id
+            )
+        )
+        await db.execute(delete_member_query)
+        await db.commit()
+        
+        # 5. 프로젝트 멤버 수 업데이트
+        remaining_members_query = select(ProjectMember).where(
+            ProjectMember.project_id == project_id
+        )
+        remaining_members_result = await db.execute(remaining_members_query)
+        remaining_members = remaining_members_result.scalars().all()
+        new_member_count = len(remaining_members)
+        
+        # 프로젝트 멤버 수 업데이트
+        update_project_query = update(Project).where(
+            Project.project_id == project_id
+        ).values(member_count=new_member_count)
+        await db.execute(update_project_query)
+        await db.commit()
+        
+        # 6. Socket.IO로 다른 사용자들에게 나가기 알림
+        try:
+            from services.socketio_service import socketio_service
+            from socketio import AsyncServer
+            sio = socketio_service.sio
+            
+            # 방의 다른 사용자들에게 알림
+            await sio.emit('user_left_chat', {
+                'project_id': project_id,
+                'user_id': current_user_id,
+                'member_count': new_member_count,
+                'timestamp': datetime.now().isoformat()
+            }, room=str(project_id))
+            
+            # 사용자가 속한 Socket.IO 방에서도 제거
+            user_sid = None
+            for sid, user_info in socketio_service.connected_users.items():
+                if user_info.get('user_id') == current_user_id:
+                    user_sid = sid
+                    break
+            
+            if user_sid:
+                await socketio_service.leave_room(user_sid, str(project_id))
+            
+            logger.info(f"✅ 사용자 {current_user_id}가 채팅방 {project_id}에서 나감 (멤버 수: {new_member_count})")
+        except Exception as socket_error:
+            logger.warning(f"⚠️ Socket.IO 알림 실패 (무시하고 계속 진행): {socket_error}")
+        
+        return {
+            "status": "success",
+            "message": "채팅방에서 나갔습니다.",
+            "project_id": project_id,
+            "user_id": current_user_id,
+            "member_count": new_member_count,
+            "timestamp": datetime.now().isoformat()
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 채팅방 나가기 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=f"채팅방 나가기 실패: {str(e)}")
+
 @router.get("/projects/{project_id}/users")
 async def get_project_users(
     project_id: int,
