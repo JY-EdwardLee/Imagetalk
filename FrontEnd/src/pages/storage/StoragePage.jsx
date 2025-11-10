@@ -20,7 +20,9 @@ const StoragePage = () => {
   // If route has pid, that takes precedence; otherwise use multi-selected list
   const effectivePids = useMemo(() => {
     if (pid != null) return [Number(pid)];
-    const unique = Array.from(new Set((selectedPids || []).map(Number).filter(Number.isFinite)));
+    const unique = Array.from(
+      new Set((selectedPids || []).map(Number).filter(Number.isFinite)),
+    );
     return unique;
   }, [pid, selectedPids]);
 
@@ -32,7 +34,9 @@ const StoragePage = () => {
     }
 
     if (topTab === "MINE") {
-      base = base.filter((img) => Number(img.sender_id) === Number(me?.user_id));
+      base = base.filter(
+        (img) => Number(img.sender_id) === Number(me?.user_id),
+      );
     } else if (topTab === "BOOKMARK") {
       base = base.filter((img) => img.bookmarked === true);
     }
@@ -130,7 +134,8 @@ const StoragePage = () => {
                   setSelectedPids((prev) => {
                     const idNum = Number(c.id);
                     const set = new Set(prev.map(Number));
-                    if (set.has(idNum)) set.delete(idNum); else set.add(idNum);
+                    if (set.has(idNum)) set.delete(idNum);
+                    else set.add(idNum);
                     return Array.from(set);
                   });
                 }}

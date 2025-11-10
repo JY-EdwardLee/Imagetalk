@@ -33,13 +33,17 @@ from db.database import Base as ChatBase
 from schedule.schedule_consumer.models import *
 from schedule.schedule_consumer.db.database import Base as ScheduleBase
 
+# ============== bookmark_service ==============
+# bookmark 서비스의 모델들을 먼저 import하여 Base.metadata에 등록
+from bookmark_service.src.model import Bookmark
+from bookmark_service.src.model import Base as BookmarkBase
 
 # 모든 서비스의 metadata 병합
 from sqlalchemy import MetaData
 combined_metadata = MetaData()
 
 # 모든 Base 클래스들을 리스트로 관리
-service_bases = [MediaBase, AuthBase, ChatBase, ScheduleBase]
+service_bases = [MediaBase, AuthBase, ChatBase, ScheduleBase, BookmarkBase]
 
 # 반복문으로 깔끔하게 처리
 for base in service_bases:

@@ -1,15 +1,19 @@
 // Canvas API 모듈 - 백엔드 API와 동기화
-import api from './Baseapi';
-import totalGetApi from './totalGetApi';
+import api from "./Baseapi";
+import totalGetApi from "./totalGetApi";
 
 // 캔버스 방 생성 (chat-producer 사용)
 export async function createCanvasRoom({ mediaId, projectId, userId }) {
-  const response = await api.post('/canvas/create', { 
-    media_id: mediaId, 
-    project_id: projectId 
-  }, { 
-    params: { user_id: userId } 
-  });
+  const response = await api.post(
+    "/canvas/create",
+    {
+      media_id: mediaId,
+      project_id: projectId,
+    },
+    {
+      params: { user_id: userId },
+    },
+  );
   return response.data;
 }
 
@@ -44,7 +48,7 @@ export async function getCanvasAllData(canvasId) {
 // 레이어 표시/숨김 토글 (chat-producer 사용)
 export async function toggleLayerVisibility(layerId, isVisible) {
   const response = await api.put(`/canvas/layers/${layerId}/toggle`, {
-    is_visible: isVisible
+    is_visible: isVisible,
   });
   return response.data;
 }
@@ -57,7 +61,10 @@ export async function getLayerObjects(layerId) {
 
 // 레이어 객체 생성 (chat-producer 사용)
 export async function createLayerObject(layerId, objectData) {
-  const response = await api.post(`/canvas/layers/${layerId}/objects`, objectData);
+  const response = await api.post(
+    `/canvas/layers/${layerId}/objects`,
+    objectData,
+  );
   return response.data;
 }
 

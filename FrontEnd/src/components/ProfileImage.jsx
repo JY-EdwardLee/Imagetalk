@@ -24,7 +24,13 @@ const ProfileImage = ({ name = "", size = 40, src = "" }) => {
           className="profile-image__img"
           src={src}
           alt={name}
-          style={{ ...style, width: style.width, height: style.height, objectFit: "cover", objectPosition: "center" }}
+          style={{
+            ...style,
+            width: style.width,
+            height: style.height,
+            objectFit: "cover",
+            objectPosition: "center",
+          }}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
         />

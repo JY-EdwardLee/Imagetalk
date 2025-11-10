@@ -11,7 +11,11 @@ const FriendList = ({ items = [], onClickItem = () => {} }) => {
           className="friend-list__item"
           onClick={() => onClickItem(f)}
         >
-          <ProfileImage name={f.nickname || f.name} src={f.profile_image} size={32} />
+          <ProfileImage
+            name={f.nickname || f.name}
+            src={f.profile_image}
+            size={32}
+          />
           <span className="friend-list__name">{f.nickname || f.name}</span>
         </button>
       ))}

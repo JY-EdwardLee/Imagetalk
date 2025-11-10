@@ -1,5 +1,9 @@
 import { create } from "zustand";
-import { createSchedule as apiCreate, updateSchedule as apiUpdate, deleteSchedule as apiDelete } from "../apis/scheduleApi";
+import {
+  createSchedule as apiCreate,
+  updateSchedule as apiUpdate,
+  deleteSchedule as apiDelete,
+} from "../apis/scheduleApi";
 
 const STORAGE_KEY = "schedules";
 const LEGACY_KEY = "plans";
@@ -78,7 +82,9 @@ export const useScheduleStore = create((set, get) => ({
     const { schedules } = get();
     if (projectId == null) return schedules;
     const pid = Number(projectId);
-    return schedules.filter((s) => s.project_id == null || Number(s.project_id) === pid);
+    return schedules.filter(
+      (s) => s.project_id == null || Number(s.project_id) === pid,
+    );
   },
 
   // 로컬 추가 (API 성공 후 호출 권장)
@@ -95,7 +101,9 @@ export const useScheduleStore = create((set, get) => ({
   // 로컬 수정
   updateScheduleLocal: (id, patch) => {
     const { schedules } = get();
-    const next = schedules.map((s) => (s.id === id ? { ...s, ...patch, id: s.id } : s));
+    const next = schedules.map((s) =>
+      s.id === id ? { ...s, ...patch, id: s.id } : s,
+    );
     set({ schedules: next });
     persistSchedules(next);
   },
@@ -112,26 +120,29 @@ export const useScheduleStore = create((set, get) => ({
   createScheduleRemote: async (req) => {
     const created = await apiCreate(req);
     const toYmd = (iso) => ymd(iso);
-    const item = created && typeof created === 'object' ? {
-      id: created.id ?? Date.now(),
-      schedule_id: created.id,
-      name: created.name ?? req.name,
-      description: created.description ?? req.description,
-      color: created.color ?? req.color,
-      user_id: created.user_id ?? req.user_id,
-      project_id: created.project_id ?? req.project_id ?? null,
-      start: toYmd(created.start_date ?? req.start_date),
-      end: toYmd(created.end_date ?? req.end_date),
-    } : {
-      id: Date.now(),
-      name: req.name,
-      description: req.description,
-      color: req.color,
-      user_id: req.user_id,
-      project_id: req.project_id ?? null,
-      start: toYmd(req.start_date),
-      end: toYmd(req.end_date),
-    };
+    const item =
+      created && typeof created === "object"
+        ? {
+            id: created.id ?? Date.now(),
+            schedule_id: created.id,
+            name: created.name ?? req.name,
+            description: created.description ?? req.description,
+            color: created.color ?? req.color,
+            user_id: created.user_id ?? req.user_id,
+            project_id: created.project_id ?? req.project_id ?? null,
+            start: toYmd(created.start_date ?? req.start_date),
+            end: toYmd(created.end_date ?? req.end_date),
+          }
+        : {
+            id: Date.now(),
+            name: req.name,
+            description: req.description,
+            color: req.color,
+            user_id: req.user_id,
+            project_id: req.project_id ?? null,
+            start: toYmd(req.start_date),
+            end: toYmd(req.end_date),
+          };
     const { schedules } = get();
     const next = [...schedules, item];
     set({ schedules: next });
@@ -151,7 +162,9 @@ export const useScheduleStore = create((set, get) => ({
     };
     const targetId = localId ?? backendId;
     const { schedules } = get();
-    const next = schedules.map((s) => (s.id === targetId || s.schedule_id === backendId) ? { ...s, ...patch } : s);
+    const next = schedules.map((s) =>
+      s.id === targetId || s.schedule_id === backendId ? { ...s, ...patch } : s,
+    );
     set({ schedules: next });
     persistSchedules(next);
   },
@@ -160,7 +173,9 @@ export const useScheduleStore = create((set, get) => ({
   deleteScheduleRemote: async (backendId, localId) => {
     await apiDelete(backendId);
     const { schedules } = get();
-    const next = schedules.filter((s) => s.id !== localId && s.schedule_id !== backendId);
+    const next = schedules.filter(
+      (s) => s.id !== localId && s.schedule_id !== backendId,
+    );
     set({ schedules: next });
     persistSchedules(next);
   },
@@ -190,9 +205,23 @@ export const useScheduleStore = create((set, get) => ({
     const { schedules } = get();
     // 동일 schedule_id는 덮어쓰기
     const base = schedules.filter(
-      (p) => !mapped.some((m) => m.schedule_id != null && m.schedule_id === p.schedule_id),
+      (p) =>
+        !mapped.some(
+          (m) => m.schedule_id != null && m.schedule_id === p.schedule_id,
+        ),
     );
     const next = [...base, ...mapped];
+    set({ schedules: next });
+    persistSchedules(next);
+  },
+
+  // 특정 프로젝트의 모든 스케줄 삭제
+  removeSchedulesByProject: (projectId) => {
+    const { schedules } = get();
+    const pid = Number(projectId);
+    const next = schedules.filter(
+      (s) => s.project_id == null || Number(s.project_id) !== pid,
+    );
     set({ schedules: next });
     persistSchedules(next);
   },

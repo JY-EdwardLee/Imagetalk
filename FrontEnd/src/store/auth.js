@@ -1,6 +1,6 @@
-import { create } from 'zustand';
-import api, { tokenManager } from '../apis/Baseapi';
-import { useUserStore } from './userStore';
+import { create } from "zustand";
+import api, { tokenManager } from "../apis/Baseapi";
+import { useUserStore } from "./userStore";
 
 export const useAuthStore = create(set => ({
    isAuthenticated: false,
@@ -16,11 +16,11 @@ export const useAuthStore = create(set => ({
    setError: e => set({ error: e }),
    setRedirectPath: p => set({ redirectPath: p || '/' }),
    setLoginModalOpen: v => set({ loginModalOpen: !!v }),
-   login: (userData) => {
-      set({ 
-         isAuthenticated: true, 
+   login: userData => {
+      set({
+         isAuthenticated: true,
          user: userData,
-         loginModalOpen: false 
+         loginModalOpen: false,
       });
       // userStore에도 사용자 정보 동기화
       useUserStore.getState().setMeFull(userData);
@@ -31,15 +31,10 @@ export const useAuthStore = create(set => ({
          await api.post('/auth/refresh', {});
          let user = null;
          try {
-            const me1 = await api.get('/auth/me');
-            user = me1?.data || null;
+            const me2 = await api.get('/auth/users/me');
+            user = me2?.data || null;
          } catch {
-            try {
-               const me2 = await api.get('/auth/users/me');
-               user = me2?.data || null;
-            } catch {
             // 두 번째 사용자 정보 조회 실패 시 무시
-         }
          }
          if (user) {
             set({ user });
@@ -55,17 +50,17 @@ export const useAuthStore = create(set => ({
          set({ initialized: true, loading: false });
       }
    },
-   logout: () => {
-      try {
-         tokenManager.clearTokens();
-      } catch {
-         void 0;
-      }
-      try {
-         useUserStore.getState().resetAll();
-      } catch {
-         void 0;
-      }
-      set({ isAuthenticated: false, user: null, loginModalOpen: false });
-   },
+  logout: () => {
+    try {
+      tokenManager.clearTokens();
+    } catch {
+      void 0;
+    }
+    try {
+      useUserStore.getState().resetAll();
+    } catch {
+      void 0;
+    }
+    set({ isAuthenticated: false, user: null, loginModalOpen: false });
+  },
 }));
