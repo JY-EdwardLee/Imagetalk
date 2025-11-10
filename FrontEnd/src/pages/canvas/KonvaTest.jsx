@@ -329,11 +329,14 @@ export default function KonvaTest() {
                object_id: data.canvas_layer_object_id || data.object_id,
                layerId: typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id,
             };
+            console.log('➕➕ setShapes(append) 호출 직전 shapesRef.current:', shapesRef.current);
             setShapes(prev => {
+               console.log('➕➕ setShapes(append) 내부 prev:', prev);
                const next = [...prev, newShape];
-               console.log('🗂️ setShapes(append) 실행 후 shapes 개수:', next.length);
+               console.log(' setShapes(append) 실행 후 shapes 개수:', next.length);
                return next;
             });
+            console.log('➕➕ setShapes(append) 호출 직후 shapesRef.current:', shapesRef.current);
             console.log('➕ 새 도형 append 완료:', newShape.id);
             return;
          }
