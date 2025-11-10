@@ -430,34 +430,26 @@ export function emitCanvasCommentAdd(room, threadData, ack) {
   );
 }
 
-export function emitCanvasCommentDelete(room, commentData, ack) {
+export function emitCanvasCommentDelete(room, commentData) {
   if (!socket?.connected) {
     console.warn("Socket not connected for canvas comment delete");
     return;
   }
-  socket.emit(
-    "canvas_comment_delete",
-    {
-      room,
-      comment_data: commentData,
-    },
-    typeof ack === "function" ? ack : undefined,
-  );
+  socket.emit("canvas_comment_delete", {
+    room,
+    comment_data: commentData,
+  });
 }
 
-export function emitCanvasCommentThreadDelete(room, threadData, ack) {
+export function emitCanvasCommentThreadDelete(room, threadData) {
   if (!socket?.connected) {
     console.warn("Socket not connected for canvas comment thread delete");
     return;
   }
-  socket.emit(
-    "canvas_comment_thread_delete",
-    {
-      room,
-      thread_data: threadData,
-    },
-    typeof ack === "function" ? ack : undefined,
-  );
+  socket.emit("canvas_comment_thread_delete", {
+    room,
+    thread_data: threadData,
+  });
 }
 
 export function getSocket() {
