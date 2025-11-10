@@ -7,6 +7,8 @@ import {
   emitCanvasCommentAdd,
   emitCanvasCommentDelete,
   emitCanvasCommentThreadDelete,
+  emitCanvasObjectMove,
+  emitCanvasCommentMove,
 } from "../socket/client";
 
 export const useCanvasSocket = (
@@ -71,7 +73,7 @@ export const useCanvasSocket = (
       };
 
       console.log(
-        "🔍 전송되는 레이어 ID:",
+        "전송되는 레이어 ID:",
         currentLayerId,
         "→",
         canvasData.layer_id,
@@ -110,7 +112,7 @@ export const useCanvasSocket = (
         object_id: objectId, // 단일 객체 ID (숫자)
       };
 
-      console.log("🗑️ 지우개 데이터 전송:", {
+      console.log("지우개 데이터 전송:", {
         originalId: canvasLayerObjectId,
         convertedId: objectId,
         data,
@@ -136,11 +138,11 @@ export const useCanvasSocket = (
         request_id,
       };
 
-      console.log("💬 말풍선 생성 데이터 전송:", data);
+      console.log("말풍선 생성 데이터 전송:", data);
       return new Promise((resolve) => {
         try {
           emitCanvasCommentCreate(String(canvasId), data, (ack) => {
-            console.log("✅ 말풍선 생성 ACK 수신:", ack);
+            console.log("말풍선 생성 ACK 수신:", ack);
             resolve(ack || null);
           });
         } catch (e) {
@@ -164,11 +166,11 @@ export const useCanvasSocket = (
         request_id,
       };
 
-      console.log("💬 댓글 추가 데이터 전송:", data);
+      console.log("댓글 추가 데이터 전송:", data);
       return new Promise((resolve) => {
         try {
           emitCanvasCommentAdd(String(canvasId), data, (ack) => {
-            console.log("✅ 댓글 추가 ACK 수신:", ack);
+            console.log("댓글 추가 ACK 수신:", ack);
             resolve(ack || null);
           });
         } catch (e) {
@@ -178,6 +180,41 @@ export const useCanvasSocket = (
       });
     },
     [canvasId],
+  );
+
+  // 캔버스 객체 이동 전송
+  const sendCanvasObjectMove = useCallback(
+    (move) => {
+      if (!canvasId || !move) return;
+      const data = {
+        canvas_id: parseInt(canvasId),
+        layer_id: currentLayerId || 1,
+        object_id: move.object_id,
+        new_x: move.new_x,
+        new_y: move.new_y,
+        new_points: move.new_points || null,
+      };
+      console.log("객체 이동 전송:", data);
+      emitCanvasObjectMove(String(canvasId), data);
+    },
+    [canvasId, currentLayerId],
+  );
+
+  // 캔버스 말풍선 이동 전송
+  const sendCanvasCommentMove = useCallback(
+    (move) => {
+      if (!canvasId || !move) return;
+      const data = {
+        canvas_id: parseInt(canvasId),
+        layer_id: currentLayerId || 1,
+        layer_comment_id: move.layer_comment_id,
+        new_x: move.new_x,
+        new_y: move.new_y,
+      };
+      console.log("말풍선 이동 전송:", data);
+      emitCanvasCommentMove(String(canvasId), data);
+    },
+    [canvasId, currentLayerId],
   );
 
   // 말풍선 삭제 함수
@@ -226,13 +263,24 @@ export const useCanvasSocket = (
 
     // 캔버스 업데이트 이벤트 수신
     const handleCanvasUpdate = (data) => {
-      // 자신이 보낸 메시지는 무시 (타임스탬프 기반 필터링)
-      const currentTime = Date.now();
-      const timeDiff = currentTime - lastSentTimeRef.current;
+      // 댓글 관련 액션은 즉시 반영 (시간 필터링 제외)
+      const isCommentAction = data?.action && (
+        data.action.includes('comment') || 
+        data.action.includes('delete') ||
+        data.action.includes('create')
+      );
+      // 서버에서 확정된 ID가 포함된 경우(객체 생성/동기화 포함)는 필터링 제외
+      const hasServerIds = !!(data && (data.canvas_layer_object_id || data.object_id));
+      
+      if (!isCommentAction && !hasServerIds) {
+        // 자신이 보낸 메시지는 무시 (타임스탬프 기반 필터링)
+        const currentTime = Date.now();
+        const timeDiff = currentTime - lastSentTimeRef.current;
 
-      // 100ms 이내에 수신된 데이터는 자신이 보낸 데이터로 간주
-      if (timeDiff < 100) {
-        return;
+        // 100ms 이내에 수신된 데이터는 자신이 보낸 데이터로 간주
+        if (timeDiff < 100) {
+          return;
+        }
       }
 
       // 외부에서 전달받은 핸들러 호출
@@ -267,5 +315,7 @@ export const useCanvasSocket = (
     sendCanvasCommentAdd,
     sendCanvasCommentDelete,
     sendCanvasCommentThreadDelete,
+    sendCanvasObjectMove,
+    sendCanvasCommentMove,
   };
 };

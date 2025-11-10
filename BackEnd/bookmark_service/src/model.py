@@ -3,7 +3,7 @@ import enum
 from sqlalchemy.orm import declarative_base, Mapped, mapped_column, relationship
 from sqlalchemy import Integer, String, Column, DateTime, ForeignKey, func, BigInteger, Enum, Boolean
 
-from .request import BookmarkCreateRequest
+from request import BookmarkCreateRequest
 
 Base = declarative_base()
 

@@ -495,3 +495,27 @@ export function emitCanvasCommentThreadDelete(room, threadData) {
 export function getSocket() {
   return socket;
 }
+
+// 캔버스 객체 이동
+export function emitCanvasObjectMove(room, moveData) {
+  if (!socket?.connected) {
+    console.warn("Socket not connected for canvas object move");
+    return;
+  }
+  socket.emit("canvas_object_move", {
+    room,
+    move_data: moveData,
+  });
+}
+
+// 캔버스 말풍선 이동
+export function emitCanvasCommentMove(room, moveData) {
+  if (!socket?.connected) {
+    console.warn("Socket not connected for canvas comment move");
+    return;
+  }
+  socket.emit("canvas_comment_move", {
+    room,
+    move_data: moveData,
+  });
+}
