@@ -367,16 +367,31 @@ export default function KonvaTest() {
    }, [isDrawingComplete, shapes, sendCanvasUpdate]);
 
    useEffect(() => {
-      if (tool === 'select' && selectedId && transformerRef.current) {
-         const stage = stageRef.current;
-         if (!stage) return;
-         const selectedNode = stage.findOne('#' + selectedId);
-         if (selectedNode) {
-            transformerRef.current.nodes([selectedNode]);
-            transformerRef.current.getLayer().batchDraw();
-         }
-      }
-   }, [selectedId, tool, shapes]);
+     const transformer = transformerRef.current;
+     if (!transformer) return;
+     const stage = stageRef.current;
+     if (!stage) {
+        transformer.nodes([]);
+        return;
+     }
+     // 선택 모드가 아니면 Transformer 비활성화
+     if (tool !== 'select') {
+        transformer.nodes([]);
+        return;
+     }
+     // 선택된 노드가 없으면 Transformer 비활성화
+     if (!selectedId) {
+        transformer.nodes([]);
+        return;
+     }
+     const selectedNode = stage.findOne('#' + selectedId);
+     if (selectedNode) {
+        transformer.nodes([selectedNode]);
+        transformer.getLayer().batchDraw();
+     } else {
+        transformer.nodes([]);
+     }
+  }, [selectedId, tool, shapes]);
 
    const handleWheel = e => {
       e.evt.preventDefault();
@@ -596,23 +611,25 @@ export default function KonvaTest() {
    };
 
    const handleMouseUp = () => {
-      if (tool === 'hand' && isPanning) {
-         setIsPanning(false);
-         return;
-      }
+     if (tool === 'hand' && isPanning) {
+        setIsPanning(false);
+        return;
+     }
 
       if (!isDrawing) return;
-      if (!isDrawing) return;
-      // 서버-주도: 최종 도형만 만들어 전송하고 로컬 shapes에는 추가하지 않음
-      if (draftShape) {
-         const finalized = { ...draftShape };
-         setDraftShape(null);
-         console.log('[DRAW:end]', { tool, finalized });
-         // 최신 shape만 담은 배열로 전송
-         sendCanvasUpdate([finalized]);
-      }
-      setIsDrawing(false);
-   };
+     if (!isDrawing) return;
+     // 서버-주도: 최종 도형만 만들어 전송하고 로컬 shapes에는 추가하지 않음
+     if (draftShape) {
+        const finalized = { ...draftShape };
+        setDraftShape(null);
+        console.log('[DRAW:end]', { tool, finalized });
+        // 최신 shape만 담은 배열로 전송
+        sendCanvasUpdate([finalized]);
+     }
+     setIsDrawing(false);
+     // 드로잉 종료 시 선택 상태 초기화
+     if (selectedId) setSelectedId(null);
+  };
 
    if (isLoading) {
       return (
