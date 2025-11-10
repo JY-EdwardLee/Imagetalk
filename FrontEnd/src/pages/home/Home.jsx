@@ -143,7 +143,7 @@ export default function Home() {
         <aside
           style={{
             width: 320,
-            background: "#f5f8ffff",
+            background: "#ffffffff",
             borderRight: "1px solid #e2e8f0",
             padding: 12,
             display: "flex",

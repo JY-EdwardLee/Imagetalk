@@ -1,11 +1,12 @@
 // 각각 채팅
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import ProjectImage from "./ProjectImage";
 import { useUserStore } from "../../store/userStore";
 import { useChatStore } from "../../store/chatStore";
 import "./ChatList.css";
 
 const ChatList = ({ items = [] }) => {
+  const { projectId } = useParams();
   const myUserId = useUserStore((s) => s.me?.user_id);
   const profiles = useUserStore((s) => s.profiles);
   const friends = useUserStore((s) => s.friends);
@@ -29,13 +30,20 @@ const ChatList = ({ items = [] }) => {
   };
   return (
     <div className="chat-list">
-      {items.map((it) => (
+      {items.map((it) => {
+        const isActive = projectId && String(it.id) === String(projectId);
+        return (
         <Link
           key={it.id}
           to={`/chat/${it.id}`}
           state={{ title: it.name, type: it.type, projectId: it.id }}
           className="chat-list__row"
-          style={{ textDecoration: "none", color: "inherit" }}
+          style={{
+            textDecoration: "none",
+            color: "inherit",
+            background: isActive ? "#f5f8ff" : "transparent",
+            borderRadius: 8,
+          }}
         >
           {(() => {
             // 1) 우선순위: 아이템에 이미 실린 participants 사용
@@ -138,7 +146,8 @@ const ChatList = ({ items = [] }) => {
             {it.lastTime ? it.lastTime : null}
           </div>
         </Link>
-      ))}
+        );
+      })}
     </div>
   );
 };
