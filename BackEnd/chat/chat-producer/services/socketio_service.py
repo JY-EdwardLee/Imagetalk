@@ -1910,7 +1910,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         user_detail = await get_user_detail(user_id)
         
         # 텍스트 분류
-        await isSchedule =  True if classification(content) > 0.9 else False
+        isSchedule =  await True if classification(content) > 0.9 else False
 
         # 프론트엔드 API 명세서에 맞춘 메시지 데이터 구성
         # 프론트엔드 수신 형식: socket.on("chat_message", (data) => { ... })
