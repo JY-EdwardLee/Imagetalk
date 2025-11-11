@@ -146,7 +146,7 @@ def get_user_schedules_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserSchedulesResponse:
-    user: User | None = user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = user_repo.get_user_schedules_by_user_id(user_id=user_id)
     if user:
         return UserSchedulesResponse.model_validate(user)
     raise HTTPException(status_code=404, detail="User Not Found")
