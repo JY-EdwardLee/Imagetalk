@@ -252,19 +252,19 @@ export default function KonvaTest() {
                break;
             }
             case 'comment_delete': {
-               if (data.layer_comment_id) {
+               if (data.layer_comment_id && data.thread_id && data.comment_id) {
                   const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => deleteCommentThread(thread.id));
+                  threads.forEach(thread => {
+                     const comment = thread.comments.find(c => c.id === data.comment_id);
+                     if (comment) deleteComment(thread.id, comment.id);
+                  });
                }
                break;
             }
             case 'comment_thread_delete': {
-               if (data.layer_comment_id && data.thread_id) {
+               if (data.layer_comment_id) {
                   const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => {
-                     const comment = thread.comments.find(c => c.thread_id === data.thread_id);
-                     if (comment) deleteComment(thread.id, comment.id);
-                  });
+                  threads.forEach(thread => deleteCommentThread(thread.id));
                }
                break;
             }
@@ -366,6 +366,7 @@ export default function KonvaTest() {
       sendCanvasCommentCreate,
       sendCanvasCommentAdd,
       sendCanvasCommentDelete,
+      sendCanvasCommentThreadDelete,
       sendCanvasCommentMove,
       sendCanvasObjectMove,
    } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
@@ -826,7 +827,7 @@ export default function KonvaTest() {
                                     }
                                  }
                               }}
-                              draggable={tool === 'select' && isSelected && !!s.object_id}
+                              draggable={false}
                               opacity={isSelected ? 0.7 : 1}
                               hitStrokeWidth={20}
                            />
@@ -1188,10 +1189,15 @@ export default function KonvaTest() {
                               layer_comment_id: thread.layer_comment_id,
                            });
                         }
-                        deleteCommentThread(threadId);
                      }}
                      onDeleteComment={(threadId, commentId) => {
-                        deleteComment(threadId, commentId);
+                        const thread = commentThreads.find(t => t.id === threadId);
+                        if (thread) {
+                           sendCanvasCommentThreadDelete({
+                              layer_comment_id: thread.layer_comment_id,
+                              thread_id: commentId,
+                           });
+                        }
                      }}
                      onUpdateComment={(threadId, commentId, newText) => {
                         updateComment(threadId, commentId, newText);
