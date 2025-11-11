@@ -39,7 +39,6 @@ const ChatRoom = () => {
   const isDirectId =
     typeof projectId === "string" && projectId.startsWith("direct_");
   const pid = isDirectId ? null : Number(projectId);
-  const headerTitle = location.state?.title || (pid ? `프로젝트 #${pid}` : "");
   const storageImages = useChatStore((s) => s.storageImages);
 
   // State for real-time participants from API
@@ -106,6 +105,8 @@ const ChatRoom = () => {
       : String(pid);
     return s.chats.find((c) => String(c.id) === targetId);
   });
+  const headerTitle =
+    location.state?.title || chat?.name || (pid ? `프로젝트 #${pid}` : "");
   // Robust DM detection: route-based OR chat metadata
   const isDMRoom = useMemo(() => {
     const byRoute = isDirectId || isDM;

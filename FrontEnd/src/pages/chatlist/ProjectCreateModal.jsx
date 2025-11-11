@@ -119,7 +119,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
       });
       // 성공 시 project_id로 이동
       if (result?.project_id) {
-        navigate(`/chat/${result.project_id}`);
+        navigate(`/chat/${result.project_id}`, { state: { title: name.trim() } });
       }
       onClose();
     } catch (e) {
