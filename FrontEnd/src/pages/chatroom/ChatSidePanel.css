@@ -83,9 +83,9 @@
   margin-bottom: 12px;
 }
 .chatpanel__invite-btn {
-  background: #3b82f6;
-  color: white;
-  border: none;
+  background: #ffffff;
+  color: #677cf5;
+  border: 1px solid #eaeaea;
   border-radius: 6px;
   padding: 6px 12px;
   font-size: 12px;
@@ -94,7 +94,8 @@
   transition: background-color 0.2s;
 }
 .chatpanel__invite-btn:hover {
-  background: #2563eb;
+  background: #677cf5;
+  color: #ffffff;
 }
 .participant__list {
   list-style: none;

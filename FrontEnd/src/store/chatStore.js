@@ -87,7 +87,7 @@ export const useChatStore = create((set, get) => ({
     set({ chats: next });
   },
 
-  // Remove a participant from a chat
+  // 참가자 제거
   removeParticipant: (chatId, userId) => {
     const { chats } = get();
     const next = chats.map((c) => {
@@ -102,7 +102,7 @@ export const useChatStore = create((set, get) => ({
     set({ chats: next });
   },
 
-  // Update chat name
+  // 채팅방 이름 수정
   updateChatName: (chatId, name) => {
     const { chats } = get();
     const next = chats.map((c) => (c.id === chatId ? { ...c, name } : c));
@@ -126,7 +126,7 @@ export const useChatStore = create((set, get) => ({
       set({ messages: next });
     }
     // 이미 메시지 배열이 존재하면 초기화하지 않고 그대로 반환
-    return messages[pid] || [];
+    return get().messages[pid] || [];
   },
 
   addMessage: (projectId, msg) => {
@@ -180,7 +180,9 @@ export const useChatStore = create((set, get) => ({
       }
       return Date.now();
     };
+
     const baseTs = getMessageTimestampMs(msg);
+
     const formatLastTime = (ts) => {
       const d = new Date(ts);
       const now = new Date();
@@ -201,6 +203,7 @@ export const useChatStore = create((set, get) => ({
       const dd = String(d.getDate()).padStart(2, "0");
       return `${d.getFullYear()}.${mm}.${dd}`;
     };
+
     const updatedChats = chats.map((c) =>
       String(c.id) === pid
         ? {
@@ -220,16 +223,28 @@ export const useChatStore = create((set, get) => ({
     const isMember = chats.some((c) => String(c.id) === pid);
     if (msg.message_type === "IMAGE" && isMember) {
       const imageSrc = msg.file_url || msg.content;
-      const fallbackId = msg.message_id ?? Date.now();
-      const imgItem = {
-        id: fallbackId,
-        project_id: Number(projectId),
-        dataUrl: imageSrc,
-        file_url: msg.file_url ?? null,
-        created_at: msg.created_at,
-        sender_id: msg.sender_id,
-      };
-      nextStorage = [...storageImages, imgItem];
+      const stableId = msg.message_id ?? null;
+      // 중복 방지: 동일 프로젝트에서 같은 message_id 또는 같은 file_url/dataUrl 이 이미 있으면 추가하지 않음
+      const exists = storageImages.some((it) => {
+        const sameProject = String(it.project_id) === String(projectId);
+        if (!sameProject) return false;
+        if (stableId != null && it.id === stableId) return true;
+        if (msg.file_url && it.file_url && it.file_url === msg.file_url)
+          return true;
+        if (!msg.file_url && it.dataUrl && it.dataUrl === imageSrc) return true;
+        return false;
+      });
+      if (!exists) {
+        const imgItem = {
+          id: stableId ?? Date.now(),
+          project_id: Number(projectId),
+          dataUrl: imageSrc,
+          file_url: msg.file_url ?? null,
+          created_at: msg.created_at,
+          sender_id: msg.sender_id,
+        };
+        nextStorage = [...storageImages, imgItem];
+      }
     }
 
     set({
@@ -355,7 +370,7 @@ export const useChatStore = create((set, get) => ({
               nickname: m?.user?.nickname,
               name: m?.user?.name,
             });
-            
+
             return {
               user_id: m.user?.user_id,
               role: m.role,
@@ -365,7 +380,7 @@ export const useChatStore = create((set, get) => ({
             };
           })
         : exist?.participants || [];
-      
+
       // 디버깅: 참여자 목록 확인
       if (participants.length === 0) {
         console.warn(`[chatStore] No participants for project ${pid}:`, {
@@ -401,8 +416,8 @@ export const useChatStore = create((set, get) => ({
         type: isPrivate ? "dm" : "project", // is_private 기반으로 type 결정
         name: chatName,
         lastMessage: p?.has_image
-          ? "이미지"
-          : (p?.last_message ?? exist?.lastMessage ?? ""),
+          ? "이미지를 보냈습니다."
+          : p?.last_message ?? exist?.lastMessage ?? "",
         lastTime: backendLastTime || exist?.lastTime || "",
         lastTs: backendLastTs > 0 ? backendLastTs : exist?.lastTs || 0,
         unread: Number(p?.unread_count) || 0,
@@ -415,6 +430,7 @@ export const useChatStore = create((set, get) => ({
         created_at: p?.created_at || p?.joined_at || "",
       };
     });
+
     // Keep chats that are not represented in the new response (e.g., local temp rooms)
     const incomingIds = new Set(updated.map((c) => Number(c.id)));
     const leftovers = chats.filter((c) => !incomingIds.has(Number(c.id)));
