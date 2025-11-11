@@ -27,8 +27,8 @@ class Message(Base):
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
-    user = relationship("User", backref="messages", lazy="selectin", uselist=False)
-    media = relationship("MediaFile", backref="messages", lazy="selectin", uselist=False)
+    user = relationship("User", backref="messages", lazy="select", uselist=False)
+    media = relationship("MediaFile", backref="messages", lazy="select", uselist=False)
 
 
 class MessageMention(Base):

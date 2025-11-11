@@ -39,7 +39,7 @@ class User(Base):
         "Friend",
         foreign_keys="[Friend.requester_id]",
         backref=backref("requester", lazy="selectin"),
-        lazy="selectin",
+        lazy="select",
         cascade="all, delete-orphan"
     )
 
@@ -48,7 +48,7 @@ class User(Base):
         "Friend",
         foreign_keys="[Friend.receiver_id]",
         backref=backref("receiver", lazy="selectin"),
-        lazy="selectin",
+        lazy="select",
         cascade="all, delete-orphan"
     )
 
@@ -86,7 +86,7 @@ class User(Base):
     project_memberships = relationship(
         "ProjectMember",
         backref=backref("user", lazy="selectin"),
-        lazy="selectin",  # 또는 "joined"
+        lazy="select",  # 또는 "joined"
         cascade="all, delete-orphan"
     )
 
@@ -94,14 +94,14 @@ class User(Base):
         "ProjectInvite",
         foreign_keys="[ProjectInvite.receiver_id]",
         backref="receiver",
-        lazy="selectin",
+        lazy="select",
     )
 
     invites_requested = relationship(
         "ProjectInvite",
         foreign_keys="[ProjectInvite.sender_id]",
         backref="sender",
-        lazy="selectin",
+        lazy="select",
     )
 
     @property
@@ -112,6 +112,9 @@ class User(Base):
     schedules = relationship(
         "Schedule",
         backref="user",
-        lazy="selectin",
+        lazy="select",
     )
+
+    layer_comment = relationship("CanvasLayerComment", back_populates="user")
+
 

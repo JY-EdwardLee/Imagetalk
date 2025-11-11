@@ -1,5 +1,6 @@
 import json
 import time
+from datetime import datetime
 
 from fastapi import HTTPException, APIRouter, Depends
 
@@ -64,6 +65,7 @@ def get_user_friends_handler(
 def get_user_projects_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
+        project_repo: ProjectRepository = Depends(ProjectRepository),
         message_repo: MessageRepository = Depends(MessageRepository),
         is_private: bool | None = None,
 ) -> UserProjectsResponse:
@@ -74,7 +76,7 @@ def get_user_projects_handler(
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
 
-    projects = user.projects
+    projects = project_repo.get_projects_by_user_id(user_id=user_id)
 
     if is_private is not None:
         projects = [p for p in projects if p.is_private == is_private]
@@ -85,20 +87,23 @@ def get_user_projects_handler(
         last_message = None
         has_image: bool | None = None
         content:str | None = None
+        last_message_created_at = None
         if raw:
             last_message = json.loads(raw)
             has_image = last_message["message_type"] != "TEXT"
             content = last_message["content"]
+            last_message_created_at = datetime.fromisoformat(last_message["timestamp"])
         else:
             last_message = message_repo.get_last_message_by_message_project_id(p.project_id)
             if last_message:
                 has_image = last_message and last_message.message_type == MessageType.IMAGE
                 content = last_message.content
+                last_message_created_at = last_message.created_at
 
         project_name = p.name
         profile_images = [pm.user.profile_image for pm in p.project_members]
         if p.is_private:
-            project_name = next((pm.user.name for pm in p.project_members if pm.user.name != user.name), user.name)
+            project_name = next((pm.user.nickname for pm in p.project_members if pm.user.nickname != user.nickname), user.nickname)
             profile_images = [pm.user.profile_image for pm in p.project_members if pm.user.profile_image != user.profile_image]
 
 
@@ -116,6 +121,7 @@ def get_user_projects_handler(
             "owner_id": p.owner_id,
             "member_count": len(p.project_members),
             "last_message": content,
+            "last_message_created_at": last_message_created_at,
             "has_image": True if has_image else False,
             "unread_count": unread_count,
             "joined_at": next(

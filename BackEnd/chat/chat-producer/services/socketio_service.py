@@ -2303,6 +2303,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         except Exception as e:
             logger.warning(f"⚠️ [handle_id={handle_id}] 텍스트 분류 실패: {e}, 기본값 False 사용")
             isSchedule = False
+            logger.info(f"🤖 [handle_id={handle_id}] AI 모델 분류 실패로 기본값 사용: isSchedule={isSchedule}")
         # 프론트엔드 API 명세서에 맞춘 메시지 데이터 구성
         # 프론트엔드 수신 형식: socket.on("chat_message", (data) => { ... })
         # data에 message_type, content, user_info 포함
@@ -2347,10 +2348,11 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         
         # 5. Kafka로 전송 (chat-consumer에서 MySQL 저장, message_id 포함)
         logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 시작: user_id={user_id}, project_id={project_id}, message_id={message_id}, content={content[:30]}...")
+        logger.info(f"📨 [handle_id={handle_id}] ⭐ isSchedule 값 확인: isSchedule={isSchedule}, type={type(isSchedule)}, bool(isSchedule)={bool(isSchedule)}")
         logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 metadata: message_id={message_id}, isSchedule={isSchedule}, type={type(isSchedule)}")
         try:
             await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT, extra={"message_id": message_id, "isSchedule": isSchedule})
-            logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 완료")
+            logger.info(f"📨 [handle_id={handle_id}] ✅ Kafka 전송 완료 (isSchedule={isSchedule} 포함)")
         except Exception as kafka_error:
             logger.error(f"❌ [handle_id={handle_id}] Kafka 전송 실패: {kafka_error}")
             # Kafka 전송 실패는 치명적이지 않으므로 계속 진행 (이미 브로드캐스트와 Redis 저장은 완료됨)
@@ -3098,6 +3100,8 @@ async def send_message_to_kafka(user_id: int, project_id: int, content: str, mes
         if extra:
             metadata.update(extra)
         
+        logger.info(f"📤 [send_id={kafka_send_id}] ⭐ metadata 구성 완료: {metadata}")
+        logger.info(f"📤 [send_id={kafka_send_id}] ⭐ isSchedule 확인: raw={metadata.get('isSchedule')}, type={type(metadata.get('isSchedule'))}, bool={bool(metadata.get('isSchedule', False))}")
         logger.info(f"📤 [send_id={kafka_send_id}] send_chat_message 호출 전")
         result = kafka_service.send_chat_message(
             user_id=str(user_id),

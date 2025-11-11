@@ -65,6 +65,7 @@ class ProjectSummaryResponse(BaseModel):
     owner_id: int
     member_count: int
     last_message : str | None = None
+    last_message_created_at: datetime | None = None
     has_image : bool
     unread_count : int | None = None
     joined_at: datetime
@@ -287,6 +288,7 @@ class MessageResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     canvas_id: int | None = None
+    is_schedule: bool | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -368,6 +370,7 @@ class LayerComment(BaseModel):
     creator_id: int
     created_at: datetime
     profile_image: str | None = None
+    nickname: str | None = None
 
     threads: List[LayerCommentThread] | None = None
 
