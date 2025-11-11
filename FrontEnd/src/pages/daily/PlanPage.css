@@ -7,6 +7,25 @@
   grid-template-columns: 7fr 3fr; /* widen calendar, narrow list */
   column-gap: 24px;
 }
+
+/* Only project daily page should be its own scroll container */
+.plan-page--project {
+  height: 100dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.plan-page__top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 4px 0 8px;
+}
+.plan-page__title {
+  font-weight: 700;
+  font-size: 16px;
+  color: #111827;
+}
 .plan-page__grid {
   /* let children participate in parent grid without extra wrapper */
   display: contents;
@@ -15,6 +34,12 @@
   border-right: 1px solid #eee;
   padding-right: 10px;
   grid-column: 1;
+  /* 페이지 단위 스크롤을 위해 내부 스크롤 제거 */
+  align-self: stretch;
+  height: auto;
+  overflow: visible;
+  /* 캘린더 레이아웃 흔들림 방지: 가장 큰 달(6주) 기준 최소 높이 확보 */
+  min-height: 760px;
 }
 .plan-page__right {
   padding-left: 10px;
@@ -24,7 +49,12 @@
 /* center tabs relative to calendar column (left column) */
 .plan-tab {
   grid-column: 1;
-  justify-content: center;
+  justify-content: flex-start;
+}
+
+/* 캘린더 자체 높이 안정화 (달에 따라 주 수가 달라도 높이 유지) */
+.react-calendar {
+  min-height: 740px;
 }
 
 /* react-calendar 바지/범위 표시 */

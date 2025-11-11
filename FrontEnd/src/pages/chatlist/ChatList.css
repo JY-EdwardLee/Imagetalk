@@ -12,8 +12,15 @@
   border: none;
 }
 
+/* Prevent avatar block from shrinking */
+.chat-list__row > :first-child {
+  flex: 0 0 auto;
+}
+
 .chat-list__spacer {
   width: 12px;
+  /* Keep a stable gap between avatar and text */
+  flex: 0 0 12px;
 }
 
 .chat-list__text {
@@ -22,6 +29,8 @@
   gap: 0px;
   /* Allow text column to shrink so last message can ellipsize properly */
   min-width: 0;
+  /* Take remaining space while preserving fixed gaps */
+  flex: 1 1 auto;
 }
 
 .chat-list__title {
