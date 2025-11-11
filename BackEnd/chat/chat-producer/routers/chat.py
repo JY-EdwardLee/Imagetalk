@@ -31,7 +31,7 @@ from models.project import ProjectMember, MemberRole, Project
 from models.friend import Friend, FriendStatus
 from services.socketio_service import socketio_service
 from services.kafka_service import get_kafka_service
-from schemas.chat_schemas import Message, CreateGroupChatRequest, InviteMemberRequest
+from schemas.chat_schemas import Message, CreateGroupChatRequest, InviteMemberRequest, TransferOwnershipRequest
 
 # chat-producer의 dependencies.py를 명시적으로 import (auth_service와 구분)
 # sys.path에 chat_producer_root를 먼저 추가했으므로 chat-producer/dependencies.py가 우선
@@ -286,11 +286,21 @@ async def leave_chat_room(
         if not member:
             raise HTTPException(status_code=403, detail="해당 채팅방의 멤버가 아닙니다.")
         
-        # 3. 프로젝트 소유자는 나갈 수 없음 (그룹채팅의 경우)
-        if project.owner_id == current_user_id and not project.is_private:
-            raise HTTPException(status_code=403, detail="그룹채팅방의 소유자는 나갈 수 없습니다. 프로젝트를 삭제하거나 소유권을 양도하세요.")
+        # 3. 현재 멤버 수 확인
+        current_members_query = select(ProjectMember).where(
+            ProjectMember.project_id == project_id
+        )
+        current_members_result = await db.execute(current_members_query)
+        current_members = current_members_result.scalars().all()
+        current_member_count = len(current_members)
         
-        # 4. ProjectMember에서 제거
+        # 4. 프로젝트 소유자는 나갈 수 없음 (그룹채팅의 경우, 단 혼자 남았을 때는 예외)
+        if project.owner_id == current_user_id and not project.is_private:
+            # 방장이 혼자 남았을 때는 나갈 수 있음
+            if current_member_count > 1:
+                raise HTTPException(status_code=403, detail="그룹채팅방의 소유자는 나갈 수 없습니다. 프로젝트를 삭제하거나 소유권을 양도하세요.")
+        
+        # 5. ProjectMember에서 제거
         from sqlalchemy import delete
         delete_member_query = delete(ProjectMember).where(
             and_(
@@ -301,7 +311,7 @@ async def leave_chat_room(
         await db.execute(delete_member_query)
         await db.commit()
         
-        # 5. 프로젝트 멤버 수 업데이트
+        # 6. 프로젝트 멤버 수 업데이트
         remaining_members_query = select(ProjectMember).where(
             ProjectMember.project_id == project_id
         )
@@ -316,9 +326,9 @@ async def leave_chat_room(
         await db.execute(update_project_query)
         await db.commit()
         
-        # 5-1. 멤버 수가 0이 되면 프로젝트 삭제 (1대1 채팅만)
-        if new_member_count == 0 and project.is_private == True:
-            logger.info(f"🗑️ 1대1 채팅방 삭제 시작: project_id={project_id} (멤버 수 0)")
+        # 7. 멤버 수가 0이 되면 프로젝트 삭제 (1대1 채팅 및 그룹 채팅 모두)
+        if new_member_count == 0:
+            logger.info(f"🗑️ 채팅방 삭제 시작: project_id={project_id} (멤버 수 0, is_private={project.is_private})")
             
             try:
                 # 프로젝트 관련 데이터 삭제
@@ -353,7 +363,7 @@ async def leave_chat_room(
                 # 2. CanvasRoom 및 관련 데이터 삭제 (수동 삭제 - MySQL에 FOREIGN KEY CASCADE가 없으므로)
                 from models.canvas import CanvasLayer, CanvasLayerObject, CanvasLayerComment, CanvasCommentThread
                 
-                # 2-1. 프로젝트의 모든 CanvasRoom 조회
+                # 2-1. 프로젝트의 모든 CanvasRoom 조회 (Redis 삭제를 위해 먼저 조회)
                 canvas_rooms_query = select(CanvasRoom).where(
                     CanvasRoom.project_id == project_id
                 )
@@ -444,18 +454,29 @@ async def leave_chat_room(
                     from redis_service import get_redis_service
                     redis_service = get_redis_service()
                     
-                    # 마지막 메시지 삭제
-                    last_message_key = f"last_message:{project_id}"
                     if redis_service.redis_client:
+                        # 마지막 메시지 삭제
+                        last_message_key = f"last_message:{project_id}"
                         await redis_service.redis_client.delete(last_message_key)
-                    
-                    # 메시지 배열 삭제
-                    messages_key = f"chat:messages:{project_id}"
-                    if redis_service.redis_client:
+                        
+                        # 메시지 배열 삭제
+                        messages_key = f"chat:messages:{project_id}"
                         await redis_service.redis_client.delete(messages_key)
-                    
-                    # 읽지 않은 메시지 카운트 삭제 (모든 사용자)
-                    # 패턴 매칭으로 삭제하기 어려우므로 TTL에 맡김
+                        
+                        # 캔버스 관련 Redis 데이터 삭제
+                        # 프로젝트의 모든 canvas_id에 대한 캔버스 데이터 삭제
+                        if canvas_ids:
+                            for canvas_id in canvas_ids:
+                                # 캔버스 레이어별 댓글 및 객체 데이터 삭제
+                                canvas_pattern = f"canvas:{canvas_id}:*"
+                                # Redis KEYS 명령으로 패턴 매칭 (주의: 프로덕션에서는 SCAN 사용 권장)
+                                keys = await redis_service.redis_client.keys(canvas_pattern)
+                                if keys:
+                                    await redis_service.redis_client.delete(*keys)
+                                    logger.info(f"✅ 캔버스 Redis 데이터 삭제: canvas_id={canvas_id}, keys_count={len(keys)}")
+                        
+                        # 읽지 않은 메시지 카운트 삭제 (모든 사용자)
+                        # 패턴 매칭으로 삭제하기 어려우므로 TTL에 맡김
                     
                     logger.info(f"✅ Redis 데이터 삭제 완료: project_id={project_id}")
                 except Exception as redis_error:
@@ -1395,6 +1416,307 @@ async def invite_member_to_group_chat(
         import traceback
         logger.error(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"멤버 초대 실패: {str(e)}")
+
+
+@router.post("/projects/{project_id}/transfer-ownership")
+async def transfer_ownership(
+    project_id: int,
+    request: TransferOwnershipRequest,
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    그룹 채팅방 방장 권한 위임
+    
+    Args:
+        project_id: 프로젝트 ID (채팅방 ID)
+        request: 권한 위임 요청 (new_owner_id)
+        current_user_id: JWT 토큰에서 추출한 현재 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 권한 위임 결과
+    """
+    try:
+        # 1. 프로젝트 존재 확인
+        project_query = select(Project).where(Project.project_id == project_id)
+        project_result = await db.execute(project_query)
+        project = project_result.scalar_one_or_none()
+        
+        if not project:
+            raise HTTPException(status_code=404, detail="채팅방을 찾을 수 없습니다.")
+        
+        # 2. 그룹 채팅방인지 확인 (1대1 채팅은 권한 위임 불가)
+        if project.is_private:
+            raise HTTPException(status_code=403, detail="1대1 채팅방에서는 방장 권한을 위임할 수 없습니다.")
+        
+        # 3. 현재 사용자가 방장인지 확인
+        if project.owner_id != current_user_id:
+            raise HTTPException(status_code=403, detail="방장만 권한을 위임할 수 있습니다.")
+        
+        # 4. 새로운 방장이 현재 방장과 다른지 확인
+        if request.new_owner_id == current_user_id:
+            raise HTTPException(status_code=400, detail="자기 자신에게는 권한을 위임할 수 없습니다.")
+        
+        # 5. 새로운 방장이 프로젝트 멤버인지 확인
+        new_owner_member_query = select(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == request.new_owner_id
+            )
+        )
+        new_owner_member_result = await db.execute(new_owner_member_query)
+        new_owner_member = new_owner_member_result.scalar_one_or_none()
+        
+        if not new_owner_member:
+            raise HTTPException(status_code=404, detail="새로운 방장이 될 사용자가 채팅방의 멤버가 아닙니다.")
+        
+        # 6. 새로운 방장 사용자 정보 조회
+        new_owner_user_query = select(User).where(User.user_id == request.new_owner_id)
+        new_owner_user_result = await db.execute(new_owner_user_query)
+        new_owner_user = new_owner_user_result.scalar_one_or_none()
+        
+        if not new_owner_user:
+            raise HTTPException(status_code=404, detail="새로운 방장이 될 사용자를 찾을 수 없습니다.")
+        
+        # 7. 기존 방장의 ProjectMember 조회
+        current_owner_member_query = select(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == current_user_id
+            )
+        )
+        current_owner_member_result = await db.execute(current_owner_member_query)
+        current_owner_member = current_owner_member_result.scalar_one_or_none()
+        
+        # 8. Project.owner_id 업데이트
+        await db.execute(
+            update(Project)
+            .where(Project.project_id == project_id)
+            .values(owner_id=request.new_owner_id)
+        )
+        
+        # 9. 기존 방장의 role을 MEMBER로 변경
+        if current_owner_member:
+            await db.execute(
+                update(ProjectMember)
+                .where(
+                    and_(
+                        ProjectMember.project_id == project_id,
+                        ProjectMember.user_id == current_user_id
+                    )
+                )
+                .values(role=MemberRole.MEMBER)
+            )
+        
+        # 10. 새로운 방장의 role을 OWNER로 변경
+        await db.execute(
+            update(ProjectMember)
+            .where(
+                and_(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.user_id == request.new_owner_id
+                )
+            )
+            .values(role=MemberRole.OWNER)
+        )
+        
+        await db.commit()
+        
+        logger.info(f"✅ 방장 권한 위임 완료: project_id={project_id}, 기존 방장={current_user_id}, 새로운 방장={request.new_owner_id}")
+        
+        # 11. Socket.IO로 실시간 알림 브로드캐스트
+        try:
+            from services.socketio_service import sio
+            
+            # 현재 방장 정보 조회
+            current_owner_user_query = select(User).where(User.user_id == current_user_id)
+            current_owner_user_result = await db.execute(current_owner_user_query)
+            current_owner_user = current_owner_user_result.scalar_one_or_none()
+            
+            await sio.emit('ownership_transferred', {
+                'project_id': project_id,
+                'previous_owner_id': current_user_id,
+                'previous_owner_name': current_owner_user.name if current_owner_user else None,
+                'previous_owner_nickname': current_owner_user.nickname if current_owner_user else None,
+                'new_owner_id': request.new_owner_id,
+                'new_owner_name': new_owner_user.name,
+                'new_owner_nickname': new_owner_user.nickname,
+                'timestamp': datetime.now().isoformat()
+            }, room=str(project_id))
+            logger.info(f"✅ Socket.IO 방장 권한 위임 알림 브로드캐스트: project_id={project_id}")
+        except Exception as e:
+            logger.error(f"❌ Socket.IO 알림 브로드캐스트 실패: {e}")
+            # Socket.IO 실패는 치명적이지 않으므로 계속 진행
+        
+        # 12. 응답 데이터 구성
+        return {
+            "status": "success",
+            "project_id": project_id,
+            "previous_owner": {
+                "user_id": current_user_id,
+                "name": current_owner_user.name if current_owner_user else None,
+                "nickname": current_owner_user.nickname if current_owner_user else None
+            },
+            "new_owner": {
+                "user_id": request.new_owner_id,
+                "name": new_owner_user.name,
+                "nickname": new_owner_user.nickname,
+                "email": new_owner_user.email,
+                "profile_image": new_owner_user.profile_image
+            },
+            "message": f"방장 권한이 '{new_owner_user.nickname or new_owner_user.name}'님에게 위임되었습니다."
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 방장 권한 위임 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"방장 권한 위임 실패: {str(e)}")
+
+
+@router.delete("/projects/{project_id}/members/{user_id}")
+async def kick_member(
+    project_id: int,
+    user_id: int,
+    current_user_id: int = Depends(get_current_user_id),  # JWT 인증
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    그룹 채팅방에서 멤버 강퇴 (방장만 가능)
+    
+    Args:
+        project_id: 프로젝트 ID (채팅방 ID)
+        user_id: 강퇴할 사용자 ID
+        current_user_id: JWT 토큰에서 추출한 현재 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 강퇴 결과
+    """
+    try:
+        # 1. 프로젝트 존재 확인
+        project_query = select(Project).where(Project.project_id == project_id)
+        project_result = await db.execute(project_query)
+        project = project_result.scalar_one_or_none()
+        
+        if not project:
+            raise HTTPException(status_code=404, detail="채팅방을 찾을 수 없습니다.")
+        
+        # 2. 그룹 채팅방인지 확인 (1대1 채팅은 강퇴 불가)
+        if project.is_private:
+            raise HTTPException(status_code=403, detail="1대1 채팅방에서는 멤버를 강퇴할 수 없습니다.")
+        
+        # 3. 현재 사용자가 방장인지 확인
+        if project.owner_id != current_user_id:
+            raise HTTPException(status_code=403, detail="방장만 멤버를 강퇴할 수 있습니다.")
+        
+        # 4. 자기 자신은 강퇴 불가
+        if user_id == current_user_id:
+            raise HTTPException(status_code=400, detail="자기 자신은 강퇴할 수 없습니다.")
+        
+        # 5. 강퇴 대상이 프로젝트 멤버인지 확인
+        target_member_query = select(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == user_id
+            )
+        )
+        target_member_result = await db.execute(target_member_query)
+        target_member = target_member_result.scalar_one_or_none()
+        
+        if not target_member:
+            raise HTTPException(status_code=404, detail="강퇴할 사용자가 채팅방의 멤버가 아닙니다.")
+        
+        # 6. 강퇴 대상 사용자 정보 조회
+        target_user_query = select(User).where(User.user_id == user_id)
+        target_user_result = await db.execute(target_user_query)
+        target_user = target_user_result.scalar_one_or_none()
+        
+        if not target_user:
+            raise HTTPException(status_code=404, detail="강퇴할 사용자를 찾을 수 없습니다.")
+        
+        # 7. ProjectMember에서 제거
+        from sqlalchemy import delete
+        delete_member_query = delete(ProjectMember).where(
+            and_(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == user_id
+            )
+        )
+        await db.execute(delete_member_query)
+        await db.commit()
+        
+        # 8. 프로젝트 멤버 수 업데이트
+        remaining_members_query = select(ProjectMember).where(
+            ProjectMember.project_id == project_id
+        )
+        remaining_members_result = await db.execute(remaining_members_query)
+        remaining_members = remaining_members_result.scalars().all()
+        new_member_count = len(remaining_members)
+        
+        # 프로젝트 멤버 수 업데이트
+        update_project_query = update(Project).where(
+            Project.project_id == project_id
+        ).values(member_count=new_member_count)
+        await db.execute(update_project_query)
+        await db.commit()
+        
+        logger.info(f"✅ 멤버 강퇴 완료: project_id={project_id}, 강퇴된 사용자={user_id}, 남은 멤버 수={new_member_count}")
+        
+        # 9. Socket.IO로 실시간 알림 브로드캐스트
+        try:
+            from services.socketio_service import sio
+            
+            # 방장 정보 조회
+            owner_user_query = select(User).where(User.user_id == current_user_id)
+            owner_user_result = await db.execute(owner_user_query)
+            owner_user = owner_user_result.scalar_one_or_none()
+            
+            await sio.emit('member_kicked', {
+                'project_id': project_id,
+                'kicked_user_id': user_id,
+                'kicked_user_name': target_user.name,
+                'kicked_user_nickname': target_user.nickname,
+                'kicked_by_id': current_user_id,
+                'kicked_by_name': owner_user.name if owner_user else None,
+                'kicked_by_nickname': owner_user.nickname if owner_user else None,
+                'member_count': new_member_count,
+                'timestamp': datetime.now().isoformat()
+            }, room=str(project_id))
+            logger.info(f"✅ Socket.IO 멤버 강퇴 알림 브로드캐스트: project_id={project_id}, user_id={user_id}")
+        except Exception as e:
+            logger.error(f"❌ Socket.IO 알림 브로드캐스트 실패: {e}")
+            # Socket.IO 실패는 치명적이지 않으므로 계속 진행
+        
+        # 10. 응답 데이터 구성
+        return {
+            "status": "success",
+            "project_id": project_id,
+            "kicked_user": {
+                "user_id": user_id,
+                "name": target_user.name,
+                "nickname": target_user.nickname,
+                "email": target_user.email
+            },
+            "kicked_by": {
+                "user_id": current_user_id,
+                "name": owner_user.name if owner_user else None,
+                "nickname": owner_user.nickname if owner_user else None
+            },
+            "member_count": new_member_count,
+            "message": f"'{target_user.nickname or target_user.name}'님이 채팅방에서 강퇴되었습니다."
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 멤버 강퇴 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"멤버 강퇴 실패: {str(e)}")
 
 
 # ============ 테스트 엔드포인트 (Redis/MySQL 확인용) ============

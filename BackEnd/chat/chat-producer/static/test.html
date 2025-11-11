@@ -441,6 +441,29 @@
             💡 그룹 채팅방의 모든 멤버가 다른 멤버를 초대할 수 있습니다.
           </small>
         </div>
+        
+        <!-- 방장 권한 위임 UI (그룹 채팅방이고 방장일 때만 표시) -->
+        <div id="transferOwnershipSection" style="display: none; margin-bottom: 15px; padding: 15px; background: #fff3e0; border-radius: 8px; border: 1px solid #ff9800;">
+          <h3 style="margin-bottom: 10px; font-size: 16px; color: #e65100;">👑 방장 권한 위임</h3>
+          <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px;">
+            <select
+              id="newOwnerSelect"
+              style="flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;"
+            >
+              <option value="">새로운 방장 선택...</option>
+            </select>
+            <button
+              onclick="transferOwnership()"
+              style="background: #ff9800; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-size: 14px;"
+            >
+              위임
+            </button>
+          </div>
+          <small style="display: block; margin-top: 5px; color: #666; font-size: 12px;">
+            ⚠️ 방장 권한을 위임하면 더 이상 방장 권한을 가지지 않습니다.
+          </small>
+        </div>
+        
         <div style="display: none">
           <input type="number" id="projectId1" value="6" />
         </div>
@@ -1052,6 +1075,29 @@
         });
 
         // 멤버 초대 이벤트 수신
+        socket.on("ownership_transferred", (data) => {
+          addLog("👑 방장 권한 위임 알림", data);
+          const messagesDiv = document.getElementById("messages1");
+          const messageDiv = document.createElement("div");
+          messageDiv.className = "message system-message";
+          messageDiv.innerHTML = `
+            <div style="text-align: center; color: #ff9800; font-size: 14px; padding: 8px; background: #fff3e0; border-radius: 4px; margin: 10px 0;">
+              👑 방장 권한이 ${data.new_owner_nickname || data.new_owner_name || "사용자"}님에게 위임되었습니다.
+            </div>
+          `;
+          messagesDiv.appendChild(messageDiv);
+          messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+          // 현재 사용자가 방장이 아니게 되었으면 UI 숨김
+          const currentUserId = parseInt(document.getElementById("userId1").value);
+          if (data.new_owner_id !== currentUserId) {
+            document.getElementById("transferOwnershipSection").style.display = "none";
+          }
+
+          // 채팅방 목록 새로고침
+          loadChatRooms();
+        });
+
         socket.on("user_joined_chat", (data) => {
           addLog("👋 새 멤버가 채팅방에 초대되었습니다", data);
           console.log("멤버 초대 알림:", data);
@@ -3910,6 +3956,37 @@
           inviteSection.style.display = "none";
         }
 
+        // 방장 권한 위임 UI 표시/숨김 (그룹 채팅방이고 방장인 경우만)
+        const transferSection = document.getElementById("transferOwnershipSection");
+        const kickSection = document.getElementById("kickMemberSection");
+        const currentUserId = parseInt(document.getElementById("userId1").value);
+        const isOwner = projectInfo && !projectInfo.is_private && parseInt(projectInfo.owner_id) === currentUserId;
+        
+        // 디버깅: projectInfo 확인
+        console.log("🔍 openChatRoom - projectInfo:", projectInfo);
+        console.log("🔍 openChatRoom - currentUserId:", currentUserId, "type:", typeof currentUserId);
+        console.log("🔍 openChatRoom - owner_id:", projectInfo?.owner_id, "type:", typeof projectInfo?.owner_id);
+        console.log("🔍 openChatRoom - is_private:", projectInfo?.is_private);
+        console.log("🔍 openChatRoom - isOwner:", isOwner);
+        
+        if (isOwner) {
+          // 그룹 채팅방이고 현재 사용자가 방장인 경우
+          console.log("✅ 방장 권한 위임 UI 표시");
+          transferSection.style.display = "block";
+          kickSection.style.display = "block";
+          // 멤버 목록 로드하여 select에 채우기
+          await loadMembersForTransfer(projectId);
+          await loadMembersForKick(projectId);
+        } else {
+          console.log("❌ 방장 권한 위임 UI 숨김", {
+            hasProjectInfo: !!projectInfo,
+            isPrivate: projectInfo?.is_private,
+            ownerMatch: parseInt(projectInfo?.owner_id) === currentUserId
+          });
+          transferSection.style.display = "none";
+          kickSection.style.display = "none";
+        }
+
         // 채팅방 패널 표시
         document.getElementById("chatPanel").style.display = "flex";
 
@@ -4019,6 +4096,115 @@
           addLog("❌ 멤버 초대 실패", { error: error.message });
           alert(`멤버 초대 실패: ${error.message}`);
           console.error("멤버 초대 실패:", error);
+        }
+      }
+
+      // 멤버 목록 로드 (방장 권한 위임용)
+      async function loadMembersForTransfer(projectId) {
+        try {
+          const response = await fetchWithAuth(
+            `${BASE_URL}/api/chat/projects/${projectId}/members`
+          );
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          const select = document.getElementById("newOwnerSelect");
+          const currentUserId = parseInt(document.getElementById("userId1").value);
+
+          // 기존 옵션 제거 (첫 번째 옵션 제외)
+          select.innerHTML = '<option value="">새로운 방장 선택...</option>';
+
+          // 멤버 목록 추가 (현재 방장 제외)
+          if (data.members && Array.isArray(data.members)) {
+            data.members.forEach((member) => {
+              if (member.user_id !== currentUserId) {
+                const option = document.createElement("option");
+                option.value = member.user_id;
+                option.textContent = `${member.user_info?.nickname || member.user_info?.name || `사용자 ${member.user_id}`} (${member.user_info?.email || ""})`;
+                select.appendChild(option);
+              }
+            });
+          }
+        } catch (error) {
+          console.error("멤버 목록 로드 실패:", error);
+          addLog("❌ 멤버 목록 로드 실패", { error: error.message });
+        }
+      }
+
+      // 방장 권한 위임
+      async function transferOwnership() {
+        const projectId = currentProjectId || document.getElementById("projectId1").value;
+        const select = document.getElementById("newOwnerSelect");
+        const newOwnerId = parseInt(select.value);
+
+        if (!projectId) {
+          alert("채팅방을 선택해주세요.");
+          return;
+        }
+
+        if (!newOwnerId) {
+          alert("새로운 방장을 선택해주세요.");
+          select.focus();
+          return;
+        }
+
+        if (!confirm("정말로 방장 권한을 위임하시겠습니까? 이 작업은 되돌릴 수 없습니다.")) {
+          return;
+        }
+
+        try {
+          addLog("👑 방장 권한 위임 요청 중...", { project_id: projectId, new_owner_id: newOwnerId });
+
+          const response = await fetchWithAuth(
+            `${BASE_URL}/api/chat/projects/${projectId}/transfer-ownership`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                new_owner_id: newOwnerId,
+              }),
+            }
+          );
+
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ detail: "알 수 없는 오류" }));
+            throw new Error(errorData.detail || `HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          addLog("✅ 방장 권한 위임 성공", data);
+          alert(data.message || "방장 권한이 성공적으로 위임되었습니다.");
+
+          // select 초기화
+          select.value = "";
+
+          // 채팅방 목록 새로고침
+          await loadChatRooms();
+
+          // 시스템 메시지로 표시
+          const messagesDiv = document.getElementById("messages1");
+          const messageDiv = document.createElement("div");
+          messageDiv.className = "message system-message";
+          messageDiv.innerHTML = `
+            <div style="text-align: center; color: #ff9800; font-size: 14px; padding: 8px; background: #fff3e0; border-radius: 4px; margin: 10px 0;">
+              👑 방장 권한이 ${data.new_owner?.nickname || data.new_owner?.name || "사용자"}님에게 위임되었습니다.
+            </div>
+          `;
+          messagesDiv.appendChild(messageDiv);
+          messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+          // 방장 권한 위임 UI 숨김 (더 이상 방장이 아니므로)
+          document.getElementById("transferOwnershipSection").style.display = "none";
+
+        } catch (error) {
+          addLog("❌ 방장 권한 위임 실패", { error: error.message });
+          alert(`방장 권한 위임 실패: ${error.message}`);
+          console.error("방장 권한 위임 실패:", error);
         }
       }
 

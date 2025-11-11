@@ -117,3 +117,12 @@ class InviteMemberRequest(BaseModel):
         user_email: 초대할 사용자의 이메일
     """
     user_email: str = Field(..., description="초대할 사용자의 이메일")
+
+class TransferOwnershipRequest(BaseModel):
+    """
+    방장 권한 위임 요청 스키마
+    
+    Attributes:
+        new_owner_id: 새로운 방장이 될 사용자 ID
+    """
+    new_owner_id: int = Field(..., description="새로운 방장이 될 사용자 ID")
