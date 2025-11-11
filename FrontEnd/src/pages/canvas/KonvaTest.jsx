@@ -100,7 +100,6 @@ export default function KonvaTest() {
    const addCommentThread = useDrawingStore(state => state.addCommentThread);
    const addComment = useDrawingStore(state => state.addComment);
    const deleteCommentThread = useDrawingStore(state => state.deleteCommentThread);
-   const deleteComment = useDrawingStore(state => state.deleteComment);
    const updateComment = useDrawingStore(state => state.updateComment);
    const setActiveThreadId = useDrawingStore(state => state.setActiveThreadId);
    const setInlineInputThreadId = useDrawingStore(state => state.setInlineInputThreadId);
@@ -252,12 +251,9 @@ export default function KonvaTest() {
                break;
             }
             case 'comment_delete': {
-               if (data.layer_comment_id && data.thread_id && data.comment_id) {
+               if (data.layer_comment_id) {
                   const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => {
-                     const comment = thread.comments.find(c => c.id === data.comment_id);
-                     if (comment) deleteComment(thread.id, comment.id);
-                  });
+                  threads.forEach(thread => deleteCommentThread(thread.id));
                }
                break;
             }
@@ -1193,10 +1189,13 @@ export default function KonvaTest() {
                      onDeleteComment={(threadId, commentId) => {
                         const thread = commentThreads.find(t => t.id === threadId);
                         if (thread) {
-                           sendCanvasCommentThreadDelete({
-                              layer_comment_id: thread.layer_comment_id,
-                              thread_id: commentId,
-                           });
+                           const comment = thread.comments.find(c => c.id === commentId);
+                           if (comment && comment.thread_id) {
+                              sendCanvasCommentThreadDelete({
+                                 layer_comment_id: thread.layer_comment_id,
+                                 thread_id: comment.thread_id,
+                              });
+                           }
                         }
                      }}
                      onUpdateComment={(threadId, commentId, newText) => {
