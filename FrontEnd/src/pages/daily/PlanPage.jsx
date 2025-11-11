@@ -9,6 +9,7 @@ import { useScheduleStore } from "../../store/scheduleStore";
 import { useUserStore } from "../../store/userStore";
 import "./PlanPage.css";
 import { getSchedule } from "../../apis/scheduleApi";
+import { listMyChats } from "../../apis/chatApi";
 
 const fmt = (d) => {
   try {
@@ -22,16 +23,17 @@ const fmt = (d) => {
 };
 
 const PlanPage = () => {
-  const [activeTab, setActiveTab] = useState("mine"); // mine | channel | all (UI만 유지)
-  const [value, setValue] = useState(new Date());
   const { projectId } = useParams();
   const pid = projectId ? Number(projectId) : null;
+  const [activeTab, setActiveTab] = useState(pid ? "channel" : "mine"); // mine | channel | all (UI만 유지)
+  const [value, setValue] = useState(new Date());
   const navigate = useNavigate();
   const chat = useChatStore((s) =>
     pid ? s.chats.find((c) => c.id === pid) : null,
   );
   const me = useUserStore((s) => s.me);
   const myUserId = me?.user_id;
+  const hydrateProjects = useChatStore((s) => s.hydrateProjects);
   const mergeFromApi = useScheduleStore((s) => s.mergeFromApi);
   const participants = useMemo(() => {
     if (!pid) return [];
@@ -109,6 +111,21 @@ const PlanPage = () => {
       }
     })();
   }, [myUserId, mergeFromApi]);
+
+  // 프로젝트 일정 페이지를 직접 새로고침했을 때 방 메타(제목)가 비어있는 경우 채팅 목록을 불러와 스토어를 보강
+  useEffect(() => {
+    const uid = Number(myUserId);
+    if (!pid || !Number.isInteger(uid)) return;
+    if (chat?.name) return; // 이미 제목 있으면 패스
+    (async () => {
+      try {
+        const data = await listMyChats(uid);
+        hydrateProjects?.(data);
+      } catch (e) {
+        console.debug("listMyChats in PlanPage failed", e);
+      }
+    })();
+  }, [pid, myUserId, chat?.name, hydrateProjects]);
 
   // 캘린더 타일에 연속 막대 표시 (최대 3개 스택)
   const tileContent = ({ date, view }) => {
@@ -222,9 +239,9 @@ const PlanPage = () => {
   const tileClassName = () => null;
 
   return (
-    <div className="plan-page">
-      {pid && (
-        <div style={{ padding: 12 }}>
+    <div className={`plan-page ${pid ? "plan-page--project" : ""}`}>
+      <div className="plan-page__top">
+        {pid && (
           <button
             onClick={() => navigate(-1)}
             aria-label="뒤로가기"
@@ -250,9 +267,16 @@ const PlanPage = () => {
               <line x1="9" y1="12" x2="21" y2="12"></line>
             </svg>
           </button>
-        </div>
-      )}
-      <PlanTab activeTab={activeTab} onChangeTab={setActiveTab} />
+        )}
+        {pid && (
+          <div className="plan-page__title">
+            {(chat?.name || `프로젝트 #${pid}`)} 방의 일정
+          </div>
+        )}
+        {!pid && (
+          <PlanTab activeTab={activeTab} onChangeTab={setActiveTab} />
+        )}
+      </div>
       <div className="plan-page__grid">
         <div className="plan-page__left">
           <RcCalendar
