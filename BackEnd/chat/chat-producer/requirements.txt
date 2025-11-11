@@ -249,8 +249,6 @@ rsa==4.9.1
     # via
     #   backend
     #   python-jose
-scikit-learn==1.7.2
-    # via backend
 scipy==1.16.3
     # via scikit-learn
 sentry-sdk==2.42.1
