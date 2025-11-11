@@ -102,8 +102,9 @@ class KafkaService:
             }
             
             logger.info(f"📨 [internal_id={kafka_internal_id}] producer.send 호출 전")
-            logger.info(f"📨 [internal_id={kafka_internal_id}] 전송할 메시지 전체 구조: {json.dumps(message_data, ensure_ascii=False, indent=2)}")
-            logger.info(f"📨 [internal_id={kafka_internal_id}] metadata 상세: {json.dumps(metadata or {}, ensure_ascii=False, indent=2)}")
+            logger.info(f"📨 [internal_id={kafka_internal_id}] ⭐ 전송할 메시지 전체 구조: {json.dumps(message_data, ensure_ascii=False, indent=2)}")
+            logger.info(f"📨 [internal_id={kafka_internal_id}] ⭐ metadata 상세: {json.dumps(metadata or {}, ensure_ascii=False, indent=2)}")
+            logger.info(f"📨 [internal_id={kafka_internal_id}] ⭐ metadata.isSchedule: {metadata.get('isSchedule') if metadata else 'NO_METADATA'}, type={type(metadata.get('isSchedule')) if metadata else 'NO_METADATA'}")
             # Kafka로 메시지 전송
             future = self.producer.send(
                 KAFKA_TOPIC_CHAT,

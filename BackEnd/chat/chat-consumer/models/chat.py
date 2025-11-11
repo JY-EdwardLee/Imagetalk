@@ -5,7 +5,7 @@
 채팅방과 채팅 메시지에 대한 데이터베이스 모델을 정의합니다.
 """
 
-from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from db.database import Base
@@ -53,6 +53,7 @@ class ChatMessage(Base):
     room_id = Column(Integer, ForeignKey("chat_rooms.id"), nullable=False, index=True)
     user_id = Column(Integer, nullable=False, index=True)
     message = Column(Text, nullable=False)
+    is_schedule = Column(Boolean, default=False)  # AI 모델로 판단한 일정 메시지 여부
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     # 관계 설정

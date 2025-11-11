@@ -172,12 +172,15 @@ class KafkaConsumerService:
                 # poll을 여러 번 호출하여 그룹 조인 완료 보장 (Windows 호환성을 위해 예외 처리 강화)
                 for i in range(3):
                     try:
+                        logger.info(f"🔄 초기 poll 시도 {i+1}/3...")
                         self.consumer.poll(timeout_ms=1000)
+                        logger.info(f"✅ 초기 poll {i+1}/3 완료")
                         time.sleep(0.5)
                     except Exception as poll_error:
                         logger.warning(f"⚠️ 초기 poll 실패 (시도 {i+1}/3): {poll_error}")
                         if i < 2:  # 마지막 시도가 아니면 대기
                             time.sleep(1)
+                logger.info("✅ 초기 poll 완료")
             except Exception as e:
                 logger.warning(f"⚠️ 초기 poll 실패 (무시하고 계속 진행): {e}")
                 import traceback
@@ -185,6 +188,7 @@ class KafkaConsumerService:
             
             # Consumer가 파티션 할당을 받을 때까지 대기 (재시도 방식)
             logger.info("⏳ 파티션 할당 대기 중...")
+            logger.info(f"🔍 현재 할당된 파티션 확인: {self.consumer.assignment()}")
             
             # 최대 30초 동안 파티션 할당 대기 (1초마다 체크)
             max_wait = 30
@@ -246,7 +250,6 @@ class KafkaConsumerService:
                     if assigned_partitions:
                         break
                 else:
-                    wait_count += 1
                     if wait_count % 5 == 0:  # 5초마다 로그
                         logger.info(f"⏳ 파티션 할당 대기 중... ({wait_count}/{max_wait}초)")
                 time.sleep(1)
@@ -257,6 +260,7 @@ class KafkaConsumerService:
                 logger.error(f"⚠️ Kafka 그룹 조인 상태를 확인하세요.")
                 logger.warning(f"⚠️ 계속 진행하지만, 메시지를 받지 못할 수 있습니다.")
             else:
+                logger.info(f"✅ 파티션 할당 완료: {len(assigned_partitions)}개 파티션")
                 # canvas-events 토픽의 모든 파티션이 할당되었는지 확인
                 canvas_partitions = [tp for tp in assigned_partitions if tp.topic == KAFKA_TOPIC_CANVAS]
                 if canvas_partitions:
@@ -504,7 +508,9 @@ class KafkaConsumerService:
             message_type = metadata.get("message_type") or data.get("message_type") or "TEXT"
             
             logger.info(f"🔍 [process_id={process_id}] 메시지 타입 확인: message_type={message_type}, metadata={metadata}")
-            logger.info(f"🔍 [process_id={process_id}] isSchedule 확인: isSchedule={metadata.get('isSchedule', 'NOT_FOUND')}, type={type(metadata.get('isSchedule'))}")
+            logger.info(f"🔍 [process_id={process_id}] ⭐ isSchedule 확인: isSchedule={metadata.get('isSchedule', 'NOT_FOUND')}, type={type(metadata.get('isSchedule'))}, bool={bool(metadata.get('isSchedule', False))}")
+            logger.info(f"🔍 [process_id={process_id}] ⭐ metadata 전체 키: {list(metadata.keys())}")
+            logger.info(f"🔍 [process_id={process_id}] ⭐ metadata 전체 값: {json.dumps(metadata, ensure_ascii=False, indent=2, default=str)}")
             
             # ⚠️ 메시지 타입별 처리 경로:
             # - TEXT: chat-producer에서 브로드캐스트 + Redis 저장 → Kafka 전송 → chat-consumer에서 MySQL 저장
@@ -595,17 +601,21 @@ class KafkaConsumerService:
             data: 메시지 데이터
         """
         try:
+            import uuid
+            save_id = str(uuid.uuid4())[:8]
+            
             user_id = data.get("user_id")
             project_id = data.get("room_id") or data.get("project_id")
             content = data.get("content")
             metadata = (data or {}).get("metadata") or {}
             
+            logger.info(f"💾 [save_id={save_id}] ⭐ _save_message_to_mysql 시작 - metadata: {json.dumps(metadata, ensure_ascii=False, indent=2, default=str)}")
+            logger.info(f"💾 [save_id={save_id}] ⭐ _save_message_to_mysql 시작 - metadata.isSchedule: raw={metadata.get('isSchedule', 'NOT_FOUND')}, type={type(metadata.get('isSchedule'))}, bool={bool(metadata.get('isSchedule', False))}")
+            
             if not all([user_id, project_id, content]):
                 logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: {data}")
                 return None
             
-            import uuid
-            save_id = str(uuid.uuid4())[:8]
             logger.info(f"💾 [DB 저장 시작] save_id={save_id}, user_id={user_id}, project_id={project_id}, content={content[:30]}...")
             
             async with AsyncSessionLocal() as session:
@@ -678,8 +688,9 @@ class KafkaConsumerService:
                     
                     # MessageModel 생성 (messages 테이블)
                     # message_id는 Redis에서 생성된 ID를 사용 (AUTO_INCREMENT 대신)
-                    is_schedule = metadata.get("isSchedule", False)  # AI 모델로 판단한 일정 메시지 여부
-                    logger.info(f"💾 [save_id={save_id}] isSchedule 추출: raw={metadata.get('isSchedule')}, converted={bool(is_schedule)}, type={type(metadata.get('isSchedule'))}")
+                    is_schedule_raw = metadata.get("isSchedule", False)  # AI 모델로 판단한 일정 메시지 여부
+                    is_schedule = bool(is_schedule_raw)
+                    logger.info(f"💾 [save_id={save_id}] ⭐ isSchedule 추출: raw={is_schedule_raw}, type={type(is_schedule_raw)}, converted={is_schedule}, bool(is_schedule)={bool(is_schedule)}")
                     message = MessageModel(
                         message_id=int(message_id) if message_id else None,  # Redis에서 생성된 ID 사용
                         project_id=int(project_id),
@@ -689,24 +700,39 @@ class KafkaConsumerService:
                         canvas_id=None,  # 이미지인 경우 나중에 업데이트
                         is_deleted=False,
                         is_updated=False,
-                        is_schedule=bool(is_schedule)  # AI 모델로 판단한 일정 메시지 여부
+                        is_schedule=is_schedule  # AI 모델로 판단한 일정 메시지 여부
                     )
-                    logger.info(f"💾 [save_id={save_id}] MessageModel 생성 완료: is_schedule={message.is_schedule}")
+                    logger.info(f"💾 [save_id={save_id}] ⭐ MessageModel 생성 완료: message.is_schedule={message.is_schedule}, type={type(message.is_schedule)}")
                     
-                    logger.info(f"💾 [save_id={save_id}] MessageModel 객체 생성 완료: message_id={message.message_id}, session.add 호출 전")
+                    logger.info(f"💾 [save_id={save_id}] MessageModel 객체 생성 완료: message_id={message.message_id}, is_schedule={message.is_schedule}, session.add 호출 전")
                     # DB에 저장
                     session.add(message)
-                    logger.info(f"💾 [save_id={save_id}] session.add 완료, flush 호출 전")
+                    logger.info(f"💾 [save_id={save_id}] session.add 완료 (is_schedule={message.is_schedule}), flush 호출 전")
                     
                     await session.flush()  # flush로 ID 확인 (AUTO_INCREMENT가 아닌 경우 이미 설정됨)
-                    logger.info(f"💾 [save_id={save_id}] flush 완료: message_id={message.message_id}")
+                    logger.info(f"💾 [save_id={save_id}] flush 완료: message_id={message.message_id}, is_schedule={message.is_schedule}")
                     
-                    logger.info(f"💾 [save_id={save_id}] commit 호출 전")
+                    logger.info(f"💾 [save_id={save_id}] commit 호출 전 (is_schedule={message.is_schedule})")
                     await session.commit()
-                    logger.info(f"💾 [save_id={save_id}] commit 완료")
+                    logger.info(f"💾 [save_id={save_id}] ⭐ commit 완료: message_id={message.message_id}, is_schedule={message.is_schedule}")
                     
                     await session.refresh(message)
-                    logger.info(f"💾 [save_id={save_id}] refresh 완료")
+                    logger.info(f"💾 [save_id={save_id}] ⭐ refresh 완료: message.is_schedule={message.is_schedule}")
+                    
+                    # DB 저장 확인: 새 세션에서 실제로 저장된 값 확인
+                    try:
+                        from db.database import AsyncSessionLocal as NewAsyncSessionLocal
+                        async with NewAsyncSessionLocal() as verify_session:
+                            from sqlalchemy import select
+                            verify_query = select(MessageModel).where(MessageModel.message_id == message.message_id)
+                            verify_result = await verify_session.execute(verify_query)
+                            verified_message = verify_result.scalar_one_or_none()
+                            if verified_message:
+                                logger.info(f"💾 [save_id={save_id}] ⭐ DB 저장 확인 (새 세션): message_id={verified_message.message_id}, is_schedule={verified_message.is_schedule}, type={type(verified_message.is_schedule)}")
+                            else:
+                                logger.warning(f"💾 [save_id={save_id}] ⚠️ DB 저장 확인 실패: message_id={message.message_id}를 찾을 수 없음")
+                    except Exception as verify_error:
+                        logger.warning(f"💾 [save_id={save_id}] ⚠️ DB 저장 확인 중 오류: {verify_error}")
                     
                     logger.info(f"✅ [DB 저장 완료] save_id={save_id}, project_id={project_id}, sender_id={user_id}, message_id={message.message_id}")
                     return message.message_id
