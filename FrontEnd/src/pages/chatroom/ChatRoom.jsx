@@ -959,6 +959,7 @@ const ChatRoom = () => {
           participants={participants}
           onClose={() => setMenuOpen(false)}
           projectId={Number(projectId)}
+          isDirectMessage={isDirectId}
         />
       </div>
 
