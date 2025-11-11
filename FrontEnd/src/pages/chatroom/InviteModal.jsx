@@ -3,6 +3,7 @@ import { useUserStore } from "../../store/userStore";
 import { useAuthStore } from "../../store/auth";
 import ProfileImage from "../../components/ProfileImage";
 import "./InviteModal.css";
+import { getFriendList } from "../../apis/friendApi";
 
 const InviteModal = ({ 
   open, 
@@ -27,21 +28,88 @@ const InviteModal = ({
       setEmailInput("");
       setSelectedFriends([]);
       setError("");
+      // Ensure friends are loaded into the store (so user doesn't have to visit FriendPage first)
+      (async () => {
+        try {
+          if (!Array.isArray(storeFriends) || storeFriends.length === 0) {
+            const myId = authUserId || storeMeId || Number(localStorage.getItem("user_me_id"));
+            if (!myId) return;
+            const res = await getFriendList(myId);
+            const raw = Array.isArray(res?.friends) ? res.friends : [];
+            const list = raw
+              .map((item) => {
+                const u = item?.user || item?.friend || item?.profile || item?.user_info;
+                if (u) return u;
+                if (item && (item.user_id || item.email || item.name || item.nickname)) {
+                  return {
+                    user_id: item.user_id ?? item.id,
+                    email: item.email,
+                    name: item.name,
+                    nickname: item.nickname ?? item.name,
+                    profile_image: item.profile_image ?? item.avatarUrl,
+                  };
+                }
+                return null;
+              })
+              .filter(Boolean);
+            try {
+              useUserStore.getState().setFriends(list);
+              // Optionally cache profiles for quick lookup
+              list.forEach((f) => useUserStore.getState().cacheProfile?.(f));
+            } catch {
+              /* ignore store errors */
+            }
+          }
+        } catch (e) {
+          console.warn("[InviteModal] 친구 목록 자동 로드 실패", e);
+        }
+      })();
     }
   }, [open, storeFriends]);
 
   const availableSlots = Math.max(0, 10 - (Array.isArray(currentMembers) ? currentMembers.length : 0));
 
+  const memberEmails = useMemo(() => {
+    try {
+      return new Set(
+        (Array.isArray(currentMembers) ? currentMembers : [])
+          .map((m) => (m.email || m.user_email || "").toLowerCase())
+          .filter(Boolean),
+      );
+    } catch {
+      return new Set();
+    }
+  }, [currentMembers]);
+
+  const memberIds = useMemo(() => {
+    try {
+      return new Set(
+        (Array.isArray(currentMembers) ? currentMembers : [])
+          .map((m) => Number(m.user_id ?? m.id))
+          .filter((v) => Number.isFinite(v)),
+      );
+    } catch {
+      return new Set();
+    }
+  }, [currentMembers]);
+
   const filteredFriends = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = Array.isArray(storeFriends) ? storeFriends : [];
     if (!Array.isArray(list)) return [];
-    if (!q) return list;
-    return list.filter((f) =>
+    const base = list.filter((f) => {
+      const fid = Number(f.user_id ?? f.id);
+      const fem = (f.email || "").toLowerCase();
+      if (memberIds.has(fid)) return false;
+      if (fem && memberEmails.has(fem)) return false;
+      return true;
+    });
+    if (!q) return base;
+    return base.filter((f) =>
       (f.nickname || f.name || "").toLowerCase().includes(q) ||
       (f.email || "").toLowerCase().includes(q)
     );
-  }, [storeFriends, query]);
+  }, [storeFriends, query, memberIds, memberEmails]);
 
   const isAlreadyMember = (email) => {
     return currentMembers.some(member => 

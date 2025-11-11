@@ -1,9 +1,11 @@
 // 채팅 생성 모달 (2단계)
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useUserStore } from "../../store/userStore";
+import { useAuthStore } from "../../store/auth";
 import ProfileImage from "../../components/ProfileImage";
 import "./ProjectCreateModal.css";
+import { getFriendList } from "../../apis/friendApi";
 
 const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const navigate = useNavigate();
@@ -13,6 +15,9 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
 
   // 초대 단계 상태
   const friends = useUserStore((s) => s.friends);
+  const setFriends = useUserStore((s) => s.setFriends);
+  const meIdStore = useUserStore((s) => s.me?.user_id);
+  const meIdAuth = useAuthStore((s) => s.user?.user_id);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState([]); // user_id[]
   const [emailInput, setEmailInput] = useState("");
@@ -28,6 +33,38 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
         (f.email || "").toLowerCase().includes(q),
     );
   }, [friends, query]);
+
+  useEffect(() => {
+    if (step !== 2) return;
+    if (Array.isArray(friends) && friends.length > 0) return;
+    (async () => {
+      try {
+        const uid = meIdAuth || meIdStore || Number(localStorage.getItem("user_me_id"));
+        if (!uid) return;
+        const res = await getFriendList(uid);
+        const raw = Array.isArray(res?.friends) ? res.friends : [];
+        const list = raw
+          .map((item) => {
+            const u = item?.user || item?.friend || item?.profile || item?.user_info;
+            if (u) return u;
+            if (item && (item.user_id || item.email || item.name || item.nickname)) {
+              return {
+                user_id: item.user_id ?? item.id,
+                email: item.email,
+                name: item.name,
+                nickname: item.nickname ?? item.name,
+                profile_image: item.profile_image ?? item.avatarUrl,
+              };
+            }
+            return null;
+          })
+          .filter(Boolean);
+        setFriends(list);
+      } catch {
+        /* noop */
+      }
+    })();
+  }, [step, friends, meIdAuth, meIdStore, setFriends]);
 
   const toggleSelect = (uid) => {
     setSelected((prev) =>
