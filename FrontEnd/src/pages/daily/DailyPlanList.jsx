@@ -42,7 +42,7 @@ const DailyPlanList = ({
     startTime,
     endDate,
     endTime,
-    assigned_to,
+    attendees,  // assigned_to에서 attendees로 변경
     description,
     color,
   }) => {
@@ -71,8 +71,8 @@ const DailyPlanList = ({
       description: description || "",
       color: color || undefined,
       project_id: projectId ?? null,
-      assigned_to: Array.isArray(assigned_to)
-        ? assigned_to
+      attendees: Array.isArray(attendees)
+        ? attendees
         : effectiveMyUserId
           ? [effectiveMyUserId]
           : undefined,
@@ -82,7 +82,7 @@ const DailyPlanList = ({
     if (!Number.isInteger(payload.user_id)) {
       console.error("create validation failed: invalid user_id", {
         effectiveMyUserId,
-        assigned_to,
+        attendees,
         selectedUserId,
         projectId,
       });
@@ -106,6 +106,7 @@ const DailyPlanList = ({
         end_date: toIso(end, endTime || startTime),
         color: payload.color || "#de6969",
         user_id: selectedUserId,
+        attendees: payload.attendees || [], // 담당자 정보를 attendees 배열로 추가
       };
       if (projectId) req.project_id = projectId;
       if (!Number.isInteger(req.user_id)) {

@@ -5,9 +5,6 @@ import {
   deleteSchedule as apiDelete,
 } from "../apis/scheduleApi";
 
-const STORAGE_KEY = "schedules";
-const LEGACY_KEY = "plans";
-
 const ymd = (d) => {
   try {
     if (!d) return "";
@@ -22,60 +19,9 @@ const ymd = (d) => {
   }
 };
 
-const loadLegacyPlans = () => {
-  try {
-    const raw = localStorage.getItem(LEGACY_KEY);
-    if (!raw) return [];
-    const arr = JSON.parse(raw);
-    if (!Array.isArray(arr)) return [];
-    return arr.map((p) => ({
-      id: p?.schedule_id ?? p?.id ?? Date.now(),
-      schedule_id: p?.schedule_id,
-      name: p?.name ?? p?.title ?? "",
-      description: p?.description ?? p?.memo ?? "",
-      color: p?.color ?? "#4184f7",
-      user_id: p?.user_id ?? null,
-      project_id: p?.project_id ?? null,
-      start: p?.start ?? ymd(p?.start_date),
-      end: p?.end ?? ymd(p?.end_date ?? p?.start_date),
-      time: p?.time,
-      assigned_to: Array.isArray(p?.assigned_to) ? p.assigned_to : undefined,
-    }));
-  } catch {
-    return [];
-  }
-};
-
-const loadSchedules = () => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) || [];
-  } catch {
-    /* ignore */
-  }
-  // try migrate from legacy 'plans'
-  const migrated = loadLegacyPlans();
-  if (migrated.length) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
-      // optional: do not delete legacy immediately to be safe
-    } catch {
-      /* ignore */
-    }
-  }
-  return migrated;
-};
-
-const persistSchedules = (items) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  } catch {
-    /* ignore */
-  }
-};
 
 export const useScheduleStore = create((set, get) => ({
-  schedules: loadSchedules(),
+  schedules: [],
 
   // 읽기 편의 셀렉터
   getByProject: (projectId) => {
@@ -87,43 +33,45 @@ export const useScheduleStore = create((set, get) => ({
     );
   },
 
-  // 로컬 추가 (API 성공 후 호출 권장)
+  // 추가 (API 성공 후 호출 권장)
   addSchedule: (item) => {
     const { schedules } = get();
-    const id = item?.schedule_id ?? item?.id ?? Date.now();
+    // 고유한 ID 생성을 위해 기존 최대 ID + 1 사용
+    const maxId = schedules.length > 0 ? Math.max(...schedules.map(s => s.id)) : 0;
+    const id = item?.schedule_id ?? item?.id ?? maxId + 1;
     const nextItem = { id, ...item };
     const next = [...schedules, nextItem];
     set({ schedules: next });
-    persistSchedules(next);
     return nextItem;
   },
 
-  // 로컬 수정
+  // 수정
   updateScheduleLocal: (id, patch) => {
     const { schedules } = get();
     const next = schedules.map((s) =>
       s.id === id ? { ...s, ...patch, id: s.id } : s,
     );
     set({ schedules: next });
-    persistSchedules(next);
   },
 
-  // 로컬 삭제
+  // 삭제
   removeScheduleLocal: (id) => {
     const { schedules } = get();
     const next = schedules.filter((s) => s.id !== id);
     set({ schedules: next });
-    persistSchedules(next);
   },
 
   // 원격 생성 후 로컬 반영
   createScheduleRemote: async (req) => {
     const created = await apiCreate(req);
     const toYmd = (iso) => ymd(iso);
+    const { schedules } = get();
+    const maxId = schedules.length > 0 ? Math.max(...schedules.map(s => s.id)) : 0;
+    
     const item =
       created && typeof created === "object"
         ? {
-            id: created.id ?? Date.now(),
+            id: created.id ?? maxId + 1,
             schedule_id: created.id,
             name: created.name ?? req.name,
             description: created.description ?? req.description,
@@ -132,9 +80,10 @@ export const useScheduleStore = create((set, get) => ({
             project_id: created.project_id ?? req.project_id ?? null,
             start: toYmd(created.start_date ?? req.start_date),
             end: toYmd(created.end_date ?? req.end_date),
+            assigned_to: req.attendees || [], // attendees를 assigned_to로 저장
           }
         : {
-            id: Date.now(),
+            id: maxId + 1,
             name: req.name,
             description: req.description,
             color: req.color,
@@ -142,11 +91,10 @@ export const useScheduleStore = create((set, get) => ({
             project_id: req.project_id ?? null,
             start: toYmd(req.start_date),
             end: toYmd(req.end_date),
+            assigned_to: req.attendees || [], // attendees를 assigned_to로 저장
           };
-    const { schedules } = get();
     const next = [...schedules, item];
     set({ schedules: next });
-    persistSchedules(next);
     return item;
   },
 
@@ -166,7 +114,6 @@ export const useScheduleStore = create((set, get) => ({
       s.id === targetId || s.schedule_id === backendId ? { ...s, ...patch } : s,
     );
     set({ schedules: next });
-    persistSchedules(next);
   },
 
   // 원격 삭제 후 로컬 반영
@@ -177,20 +124,20 @@ export const useScheduleStore = create((set, get) => ({
       (s) => s.id !== localId && s.schedule_id !== backendId,
     );
     set({ schedules: next });
-    persistSchedules(next);
   },
 
-  // 백엔드 응답 병합
+  // 백엔드 응답으로 데이터 교체
   mergeFromApi: (list) => {
     const incoming = Array.isArray(list) ? list : [];
+    
     const mapped = incoming
       .filter((s) => s && typeof s === "object")
       .map((s) => {
-        const sid = Number(s.id);
+        const sid = Number(s.schedule_id); // schedule_id를 기본 ID로 사용
         const uid = s.user_id != null ? Number(s.user_id) : null;
         const pid = s.project_id != null ? Number(s.project_id) : null;
         return {
-          id: Number.isFinite(sid) ? sid : Date.now(), // 키 용도
+          id: Number.isFinite(sid) ? sid : Date.now(), // schedule_id를 key로 사용
           schedule_id: Number.isFinite(sid) ? sid : undefined,
           name: s.name || "",
           description: s.description || "",
@@ -202,17 +149,8 @@ export const useScheduleStore = create((set, get) => ({
         };
       });
 
-    const { schedules } = get();
-    // 동일 schedule_id는 덮어쓰기
-    const base = schedules.filter(
-      (p) =>
-        !mapped.some(
-          (m) => m.schedule_id != null && m.schedule_id === p.schedule_id,
-        ),
-    );
-    const next = [...base, ...mapped];
-    set({ schedules: next });
-    persistSchedules(next);
+    // API 데이터로 완전히 교체
+    set({ schedules: mapped });
   },
 
   // 특정 프로젝트의 모든 스케줄 삭제
@@ -223,6 +161,5 @@ export const useScheduleStore = create((set, get) => ({
       (s) => s.project_id == null || Number(s.project_id) !== pid,
     );
     set({ schedules: next });
-    persistSchedules(next);
   },
 }));
