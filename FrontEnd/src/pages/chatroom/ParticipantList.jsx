@@ -12,14 +12,29 @@ const ParticipantList = ({
   const me = useUserStore((s) => s.me);
   const profiles = useUserStore((s) => s.profiles);
 
-  // 방장인지 확인하는 함수
+  // 유추 가능한 모든 단서를 활용해 방장 식별
+  const derivedOwnerId = (() => {
+    if (ownerId) return ownerId;
+    const flagOwner = participants.find(
+      (p) => p?.isOwner || p?.is_owner || (typeof p?.role === "string" && p.role.toLowerCase() === "owner") || p?.role === "OWNER" || p?.member_role === "OWNER",
+    );
+    if (flagOwner) return flagOwner.user_id ?? flagOwner.id;
+    const commonOwnerId = participants.find((p) => Number.isFinite(Number(p?.owner_id)))?.owner_id;
+    if (Number.isFinite(Number(commonOwnerId))) return Number(commonOwnerId);
+    return undefined;
+  })();
+
+  // 방장인지 확인
   const isOwner = (participant) => {
     const pid = participant.id || participant.user_id;
+    const roleStr = typeof participant.role === "string" ? participant.role.toLowerCase() : "";
     return (
-      pid === ownerId ||
-      participant.isOwner ||
-      participant.role === "owner" ||
-      participant.is_owner
+      (Number.isFinite(Number(derivedOwnerId)) && Number(pid) === Number(derivedOwnerId)) ||
+      participant.isOwner === true ||
+      participant.is_owner === true ||
+      roleStr === "owner" ||
+      participant.role === "OWNER" ||
+      participant.member_role === "OWNER"
     );
   };
 
@@ -53,11 +68,6 @@ const ParticipantList = ({
               {!isDirectMessage && userIsOwner && (
                 <span className="participant__crown" title="방장">
                   👑
-                </span>
-              )}
-              {!isDirectMessage && (
-                <span className="participant__role" style={{ marginLeft: 6, fontSize: 11, color: "#666" }}>
-                  {userIsOwner ? "OWNER" : "MEMBER"}
                 </span>
               )}
             </div>
