@@ -15,6 +15,15 @@ class UserRepository:
     def get_user_by_id(self, user_id: int) -> User:
         return self.session.scalar(select(User).where(User.user_id == user_id))
 
+    def get_user_medias_by_user_id(self, user_id: int) -> User:
+        stmt = (
+            select(User)
+            .where(User.user_id == user_id)
+            .options(selectinload(User.medias))
+        )
+        result = self.session.execute(stmt)
+        return result.scalars().unique().first()
+
     def get_user_schedules_by_user_id(self, user_id: int) -> User:
         stmt = (
             select(User)

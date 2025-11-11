@@ -22,5 +22,5 @@ class MediaFile(Base):
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
 
     canvas = relationship("CanvasRoom", backref="media_file", lazy="select")
-
+    uploader = relationship("User", back_populates="medias", lazy="select")
 

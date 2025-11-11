@@ -16,5 +16,8 @@ async def ai(
 ):
 
     payload = transform_meeting_transcript(messageRequest.dialogue, messageRequest.project_id, messageRequest.user_id)
-    await make_schedule(payload)
-    return ResponseMessage(message="일정 생성을 위한 LLM 처리가 완료되었습니다.")
+    result = await make_schedule(payload)
+    if result:
+        return ResponseMessage(message="일정 생성이 완료되었습니다.")
+    else:
+        return ResponseMessage(message="일정 생성에 실패했습니다.")

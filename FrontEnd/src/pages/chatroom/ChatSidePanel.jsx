@@ -10,15 +10,14 @@ import "./ChatSidePanel.css";
 const ChatSidePanel = ({
   open,
   onClose,
-  title,
   projectId,
   participants = [],
   myUserId,
   isDirectMessage = false,
+  projectImages = [], // 프로젝트별 이미지 데이터 prop 추가
 }) => {
   const navigate = useNavigate();
   const removeChat = useChatStore((s) => s.removeChat);
-  const storageImages = useChatStore((s) => s.storageImages);
   const removeSchedulesByProject = useScheduleStore(
     (s) => s.removeSchedulesByProject,
   );
@@ -31,7 +30,9 @@ const ChatSidePanel = ({
       const metaOwner =
         chat?.owner_id ?? chat?.ownerId ?? chat?.created_by ?? chat?.creator_id;
       if (Number.isFinite(Number(metaOwner))) return Number(metaOwner);
-    } catch {}
+    } catch {
+      // ignore errors when finding owner from chat metadata
+    }
 
     // 2) 참여자 플래그 기반으로 식별
     const owner = participants.find(
@@ -140,7 +141,7 @@ const ChatSidePanel = ({
             </button>
           </div>
           <div className="chatpanel__thumbs">
-            {[...(storageImages || [])]
+            {[...(projectImages || [])]
               .filter((img) => Number(img.project_id) === Number(projectId))
               .sort((a, b) => {
                 const ta = new Date(a.created_at || 0).getTime();
@@ -156,7 +157,7 @@ const ChatSidePanel = ({
                 >
                   <img
                     className="chatpanel__thumb-img"
-                    src={img.file_url || img.dataUrl}
+                    src={img.dataUrl || img.file_url}
                     alt="thumb"
                   />
                 </div>

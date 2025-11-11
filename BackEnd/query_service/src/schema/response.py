@@ -387,7 +387,7 @@ class LayerWithObjectsANDCommentsResponse(LayerResponse):
 
 
 class CanvasRoomWithLayersResponse(BaseModel):
-    canvas_id: int
+    canvas_id: int | None = None
     file_url: str | None = None
     layers: List[LayerWithObjectsANDCommentsResponse] | None = None
 

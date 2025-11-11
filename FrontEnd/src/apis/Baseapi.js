@@ -3,6 +3,12 @@ import axios from "axios";
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "https://dev.ssafy-playcon.co.kr/api";
 
+const PAPAGO_SECRET_KEY =
+  import.meta.env.VITE_PAPAGO_SECRET_KEY || "";
+
+const PAPAGO_CLIENT_ID =
+  import.meta.env.VITE_PAPAGO_CLIENT_ID || "";
+
 // Axios 인스턴스 생성 (chat-producer용)
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -19,6 +25,16 @@ const queryApi = axios.create({
     "Content-Type": "application/json",
   },
   withCredentials: true,
+});
+
+// Papago API
+const papagoApi = axios.create({
+  baseURL: `https://papago.apigw.ntruss.com/nmt/v1/translation`,
+  headers: {
+    "Content-Type": "application/json",
+    "x-ncp-apigw-api-key-id": PAPAGO_CLIENT_ID,
+    "x-ncp-apigw-api-key": PAPAGO_SECRET_KEY,
+  },
 });
 
 // 토큰 관리 유틸리티 - 추후 https로 구현시 localstorage대신 cookie사용
@@ -163,4 +179,4 @@ export const handleApiError = (error) => {
 };
 
 export default api;
-export { queryApi };
+export { queryApi, papagoApi };

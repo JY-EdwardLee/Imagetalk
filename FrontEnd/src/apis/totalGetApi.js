@@ -150,8 +150,13 @@ export const projectApi = {
     queryApi.get(`/projects/${projectId}/members`),
 
   // 프로젝트 + 메시지 목록 조회
-  getProjectMessages: (projectId) =>
-    queryApi.get(`/projects/${projectId}/messages`),
+  getProjectMessages: (projectId, cursorCreatedAt = null, cursorMessageId = null) => {
+    let url = `/projects/${projectId}/messages?limit=20`;
+    if (cursorCreatedAt && cursorMessageId) {
+      url += `&cursor_created_at=${cursorCreatedAt}&cursor_message_id=${cursorMessageId}`;
+    }
+    return queryApi.get(url);
+  },
 
   // 프로젝트 + 스케줄 목록 조회
   getProjectSchedules: (projectId) =>

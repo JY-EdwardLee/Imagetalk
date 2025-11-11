@@ -2,26 +2,26 @@
  * 일정 관련 API 모듈
  */
 
-import api from "./Baseapi";
+import api from './Baseapi';
 
 // 일정 생성 API
-export const createSchedule = async (schedule) => {
-  const path = "/schedule/producer/message/";
-  try {
-    console.debug("createSchedule: request", { path, payload: schedule });
-    const res = await api.post(path, schedule);
-    console.debug("createSchedule: success", { path, data: res.data });
-    return res.data;
-  } catch (err) {
-    console.error("createSchedule: error", {
-      path,
-      name: err?.name,
-      message: err?.message,
-      status: err?.response?.status,
-      data: err?.response?.data,
-    });
-    throw err;
-  }
+export const createSchedule = async schedule => {
+   const path = '/schedule/producer/message/';
+   try {
+      console.debug('createSchedule: request', { path, payload: schedule });
+      const res = await api.post(path, schedule);
+      console.debug('createSchedule: success', { path, data: res.data });
+      return res.data;
+   } catch (err) {
+      console.error('createSchedule: error', {
+         path,
+         name: err?.name,
+         message: err?.message,
+         status: err?.response?.status,
+         data: err?.response?.data,
+      });
+      throw err;
+   }
 };
 
 // 일정 수정 API

@@ -36,11 +36,11 @@ class Project(Base):
         back_populates="project",
     )
     project_members = relationship("ProjectMember", back_populates="project", lazy="select")
-    messages = relationship("Message", backref="project",
+    messages = relationship("Message", back_populates="project",
                             order_by="Message.created_at.asc()",
                             lazy="select")
 
-    project_invites = relationship("ProjectInvite", backref="project", lazy="select")
+    project_invites = relationship("ProjectInvite", back_populates="project", lazy="select")
 
 
 class ProjectMember(Base):
@@ -71,3 +71,5 @@ class ProjectInvite(Base):
     receiver_id = Column(BigInteger, ForeignKey('users.user_id'), nullable=False)
     status = Column(SQLEnum(InviteStatus), default=InviteStatus.PENDING)
     created_at = Column(DateTime, server_default=func.now())
+
+    project = relationship("Project", back_populates="project_invites", lazy="select")
