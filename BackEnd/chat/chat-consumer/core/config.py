@@ -110,18 +110,18 @@ async def lifespan(app: FastAPI):
         # Kafka Consumer 시작
         try:
             from services.kafka_consumer_service import get_chat_consumer
+            import asyncio
             consumer = get_chat_consumer()
             
             # 이미 실행 중이면 중복 실행 방지
             if consumer.running:
                 logger.warning("⚠️ Kafka Consumer가 이미 실행 중입니다. 중복 실행을 방지합니다.")
             else:
-            import asyncio
-            logger.info("🚀 Kafka Consumer 태스크 생성 중...")
-            task = asyncio.create_task(consumer.start_consumer())
-            logger.info(f"✅ Kafka Consumer 태스크 생성 완료: {task}")
-            # 태스크가 시작될 때까지 잠시 대기
-            await asyncio.sleep(0.1)
+                logger.info("🚀 Kafka Consumer 태스크 생성 중...")
+                task = asyncio.create_task(consumer.start_consumer())
+                logger.info(f"✅ Kafka Consumer 태스크 생성 완료: {task}")
+                # 태스크가 시작될 때까지 잠시 대기
+                await asyncio.sleep(0.1)
         except Exception as e:
             logger.error(f"❌ Kafka Consumer 시작 실패: {e}")
             import traceback
