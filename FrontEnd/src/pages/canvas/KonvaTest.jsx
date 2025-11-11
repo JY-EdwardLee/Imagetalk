@@ -322,6 +322,7 @@ export default function KonvaTest() {
             console.error('❌ shapesRef.current가 배열이 아님! append 중단:', shapesRef.current);
             return;
          }
+         console.log('➕➕ setShapes(append) 호출 시작');
          setShapes(prev => {
             console.log('➕➕ setShapes(append) 내부 prev:', prev);
             if (!Array.isArray(prev)) {
