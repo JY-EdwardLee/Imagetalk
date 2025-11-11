@@ -4,6 +4,8 @@ import PlanPage from './pages/daily/PlanPage';
 import FriendPage from './pages/friend/FriendPage';
 import Navbar from './components/Navbar';
 import StoragePage from './pages/storage/StoragePage';
+import UserStoragePage from './pages/storage/UserStoragePage';
+import ProjectStoragePage from './pages/storage/ProjectStoragePage';
 import ChatImagePage from './pages/chatroom/ChatImagePage';
 import Home from './pages/home/Home.jsx';
 import LandingPage from './pages/landing/LandingPage.jsx';
@@ -116,7 +118,7 @@ function AppContent() {
                   path="/chat/:projectId/storage"
                   element={
                      <RequireAuth>
-                        <StoragePage />
+                        <ProjectStoragePage />
                      </RequireAuth>
                   }
                />
