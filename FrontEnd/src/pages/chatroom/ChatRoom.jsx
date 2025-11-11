@@ -1,22 +1,23 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState, useMemo, useRef, useCallback, useContext } from 'react';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useChatStore } from '../../store/chatStore';
+import { useUserStore } from '../../store/userStore';
 import useDrawingStore from '../../store/drawingStore';
+import { useAuthStore } from '../../store/auth';
+import { ToastContext } from '../../contexts/ToastContext';
+import { formatDateKey, formatDateLabel, buildImageUrl, isDataUrl } from '../../utils/chatUtils';
+import { getProjectStorageData } from '../../apis/storageApi';
 import ChatBubble from './ChatBubble';
 import ChatBubbleAI from './ChatBubbleAI';
 import ChatField from './ChatField';
 import ChatSidePanel from './ChatSidePanel';
 import AIModal from './AIModal';
 import './ChatRoom.css';
-import { useUserStore } from '../../store/userStore';
-import { useAuthStore } from '../../store/auth';
-import { useToast } from '../../hooks/useToast';
 import ProjectImage from '../chatlist/ProjectImage';
 
 // use global socket singleton
 import { getSocket } from '../../socket/client';
 // auth headers not required in test stage
-import { isDataUrl, buildImageUrl, formatDateKey, formatDateLabel } from '../../utils/chatUtils';
 import {
    getMessages as apiGetMessages,
    getMembers as apiGetMembers,
@@ -32,16 +33,42 @@ const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || SOCKET_URL;
 const EMPTY_MESSAGES = [];
 
 const ChatRoom = () => {
+   const { showToast } = useContext(ToastContext);
    const { projectId } = useParams();
    const location = useLocation();
    const navigate = useNavigate();
-   const { showToast } = useToast();
    const isDirectId = typeof projectId === 'string' && projectId.startsWith('direct_');
    const pid = isDirectId ? null : Number(projectId);
-   const storageImages = useChatStore(s => s.storageImages);
 
    // State for real-time participants from API
    const [apiParticipants, setApiParticipants] = useState([]);
+
+   // State for project images from API
+   const [projectImages, setProjectImages] = useState([]);
+
+   // User data
+   const meId = useUserStore(s => s.me?.user_id);
+   const profiles = useUserStore(s => s.profiles);
+   const friends = useUserStore(s => s.friends);
+   const myUserId = useMemo(() => meId ?? 1, [meId]);
+
+   // Fetch project images from API
+   useEffect(() => {
+      if (pid && !isDirectId && myUserId) {
+         const fetchProjectImages = async () => {
+            try {
+               const data = await getProjectStorageData(pid, myUserId);
+               setProjectImages(data.items || []);
+            } catch (e) {
+               console.warn('[fetch project images error]', e);
+               setProjectImages([]);
+            }
+         };
+         fetchProjectImages();
+      } else {
+         setProjectImages([]);
+      }
+   }, [pid, isDirectId, myUserId]);
 
    // Fetch participants from API for project chats
    useEffect(() => {
@@ -126,11 +153,6 @@ const ChatRoom = () => {
          /* ignore */
       }
    }, []);
-
-   const meId = useUserStore(s => s.me?.user_id);
-   const profiles = useUserStore(s => s.profiles);
-   const friends = useUserStore(s => s.friends);
-   const myUserId = useMemo(() => meId ?? 1, [meId]);
 
    const resolveById = useCallback(
       uidRaw => {
@@ -334,9 +356,9 @@ const ChatRoom = () => {
    const renderItems = useMemo(() => {
       const items = [];
       let lastDay = null;
-      // Build a map for quick lookup of stored images by message_id
+      // Build a map for quick lookup of stored images by message_id (using project API)
       const imgMap = new Map();
-      for (const it of Array.isArray(storageImages) ? storageImages : []) {
+      for (const it of Array.isArray(projectImages) ? projectImages : []) {
          if (it && it.id != null) imgMap.set(Number(it.id), it);
       }
       for (const m of messages) {
@@ -359,7 +381,7 @@ const ChatRoom = () => {
                const targetTs = Date.parse(m?.created_at || m?.updated_at || '') || 0;
                let best = null;
                let bestDiff = Infinity;
-               for (const it of Array.isArray(storageImages) ? storageImages : []) {
+               for (const it of Array.isArray(projectImages) ? projectImages : []) {
                   if (Number(it.project_id) !== Number(pid)) continue;
                   const ts = Date.parse(it.created_at || '') || 0;
                   const diff = Math.abs(ts - targetTs);
@@ -381,7 +403,7 @@ const ChatRoom = () => {
          items.push({ type: 'msg', key: m.message_id, msg });
       }
       return items;
-   }, [messages, storageImages, pid]);
+   }, [messages, projectImages, pid]);
 
    // Scroll to bottom on mount and whenever messages are loaded
    useEffect(() => {
@@ -494,8 +516,17 @@ const ChatRoom = () => {
                state.clearMessages(pid);
                normalized.forEach(m => state.addMessage(pid, m));
             } catch (e) {
-               console.warn('[init messages http error]', e);
-               showToast('채팅 불러오기에 실패했습니다.');
+               console.error('[init messages http error]', e);
+               console.error('Error details:', {
+                  message: e?.message,
+                  status: e?.response?.status,
+                  statusText: e?.response?.statusText,
+                  data: e?.response?.data,
+                  config: e?.config,
+               });
+               // 임시로 에러만 표시하고 계속 진행
+               showToast('채팅 기록을 불러올 수 없습니다. 새로운 메시지부터 표시됩니다.');
+               // 에러가 발생해도 채팅방은 계속 사용할 수 있도록 함
             }
             try {
                const data2 = await apiGetMembers(pid);
@@ -824,19 +855,54 @@ const ChatRoom = () => {
          setAiLoading(false);
 
          // 요청 토스트 표시
-         showToast('일정 생성 요청', 2000);
+         showToast('일정 생성 요청', 1500);
 
-         // AI 일정 생성 요청 (백그라운드에서 처리)
-         createScheduleAI(payload).catch(e => {
-            console.warn('[schedule_ai error]', e);
-         });
-         
+         // AI 일정 생성 요청 및 응답 처리
+         const response = await createScheduleAI(payload);
+
+         // 서버 응답 메시지에 따라 토스트 메시지 결정
+         let toastMessage = 'AI 일정 생성이 완료되었습니다.';
+
+         if (response?.message) {
+            const serverMessage = response.message.toLowerCase();
+
+            if (
+               serverMessage.includes('요청 실패') ||
+               serverMessage.includes('실패') ||
+               serverMessage.includes('error')
+            ) {
+               toastMessage = '일정 추가 요청이 실패하였습니다.';
+            } else if (
+               serverMessage.includes('llm 처리가 완료') ||
+               serverMessage.includes('완료') ||
+               serverMessage.includes('complete')
+            ) {
+               toastMessage = '일정 생성이 완료되었습니다.';
+            } else {
+               // 기타 응답 메시지는 그대로 사용
+               toastMessage = response.message;
+            }
+         }
+
+         showToast(toastMessage, 3000);
       } catch (e) {
          console.warn('[schedule_ai error]', e);
          // 에러 발생 시에도 모달은 닫고 에러 메시지 토스트 표시
          setAiOpen(false);
          setAiLoading(false);
-         showToast('일정 생성 요청에 실패했습니다.', 2000);
+
+         // 에러 응답 메시지 확인
+         let errorMessage = 'AI 일정 생성에 실패했습니다.';
+         const errorResponse = e?.response?.data?.message || e?.message;
+
+         if (errorResponse) {
+            const serverError = errorResponse.toLowerCase();
+            if (serverError.includes('요청 실패') || serverError.includes('실패') || serverError.includes('error')) {
+               errorMessage = '일정 추가 요청이 실패하였습니다.';
+            }
+         }
+
+         showToast(errorMessage, 3000);
       }
    };
 
@@ -849,52 +915,67 @@ const ChatRoom = () => {
       if (m && m[1]) ext = m[1];
       const fileName = `image.${ext}`;
 
-      try {
-         // 이미지 전송 전 소켓 연결 상태 확인
-         if (!socketRef.current?.connected) {
-            showToast('연결이 끊겼습니다. 잠시 후 다시 시도해주세요.');
-            return;
-         }
+      // 파일 크기 확인 (Base64 디코딩된 크기)
+      const fileSizeBytes = Math.round(base64.length * 0.75); // Base64 to bytes
+      const fileSizeMB = fileSizeBytes / (1024 * 1024);
 
-         if (isDM) {
-            if (!dmProjectId) {
-               showToast('연결 중…');
+      // 10MB 이상이면 전송하지 않음
+      if (fileSizeMB > 10) {
+         showToast('이미지 파일이 너무 큽니다. 10MB 이하의 이미지를 사용해주세요.');
+         return;
+      }
+
+      const sendImageData = () => {
+         try {
+            // 이미지 전송 전 소켓 연결 상태 확인
+            if (!socketRef.current?.connected) {
+               showToast('연결이 끊겼습니다. 잠시 후 다시 시도해주세요.');
                return;
             }
-            const room = String(dmProjectId);
-            socketRef.current.emit('send_message', {
-               room,
-               message_data: {
-                  user_id: Number(myUserId),
-                  message_type: 'IMAGE',
-                  content: `${header},${base64}`,
-                  file_name: fileName,
-                  file_extension: ext,
-                  timestamp: new Date().toISOString(),
-               },
-            });
-         } else {
-            socketRef.current.emit('send_message', {
-               room: String(roomKey || pid),
-               message_data: {
-                  user_id: Number(myUserId),
-                  message_type: 'IMAGE',
-                  content: `${header},${base64}`,
-                  file_name: fileName,
-                  file_extension: ext,
-                  timestamp: new Date().toISOString(),
-               },
-            });
+
+            // 전송 시작 토스트
+            showToast('이미지 전송 중...');
+
+            const messageData = {
+               user_id: Number(myUserId),
+               message_type: 'IMAGE',
+               content: `${header},${base64}`,
+               file_name: fileName,
+               file_extension: ext,
+               timestamp: new Date().toISOString(),
+            };
+
+            if (isDM) {
+               if (!dmProjectId) {
+                  showToast('연결 중…');
+                  return;
+               }
+               const room = String(dmProjectId);
+               socketRef.current.emit('send_message', {
+                  room,
+                  message_data: messageData,
+               });
+            } else {
+               socketRef.current.emit('send_message', {
+                  room: String(roomKey || pid),
+                  message_data: messageData,
+               });
+            }
+         } catch (e) {
+            console.warn('[send image error]', e);
+            showToast('이미지 전송에 실패했습니다. 다시 시도해주세요.');
+            setTimeout(sendImageData, 1000); // 1초 후 재시도
          }
-      } catch (e) {
-         console.warn('[send image error]', e);
-      }
+      };
+
+      // 즉시 전송 시도
+      sendImageData();
 
       // Optimistic add for IMAGE
       try {
          const now = new Date().toISOString();
          useChatStore.getState().addMessage(roomKey || pid, {
-            message_id: Date.now(),
+            message_id: `temp_${Date.now()}`, // 임시 ID로 표시하여 보관함에서 제외되도록 함
             project_id: roomKey || pid,
             sender_id: myUserId,
             content: dataUrl,
@@ -908,8 +989,7 @@ const ChatRoom = () => {
          console.warn('[optimistic image add error]', e);
       }
       // Scroll after image send as well
-      scrollToBottom();
-      setTimeout(scrollToBottom, 0);
+      setTimeout(() => scrollToBottom(), 100);
    };
 
    if (isDM && !dmRoom) {
@@ -957,12 +1037,12 @@ const ChatRoom = () => {
             </button>
             <ChatSidePanel
                open={menuOpen}
-               title={headerTitle}
                myUserId={myUserId}
                participants={participants}
                onClose={() => setMenuOpen(false)}
                projectId={isDMRoom ? dmProjectId : pid}
                isDirectMessage={isDMRoom}
+               projectImages={projectImages}
             />
          </div>
 
