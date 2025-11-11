@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { getFriends } from "../../apis/chatApi";
+import { useUserStore } from "../../store/userStore";
 import "./InviteModal.css";
 
 const InviteModal = ({ 
@@ -9,6 +10,9 @@ const InviteModal = ({
   currentMembers = [], 
   onInviteSuccess 
 }) => {
+  const storeFriends = useUserStore((s) => s.friends);
+  const myUserId = useUserStore((s) => s.me?.user_id);
+  
   const [friends, setFriends] = useState([]);
   const [emailInput, setEmailInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -22,31 +26,29 @@ const InviteModal = ({
       setSelectedFriends(new Set());
       setError("");
     }
-  }, [open]);
+  }, [open, storeFriends]);
 
   const fetchFriends = async () => {
     try {
-      // Get current user ID from store or localStorage
-      const userId = localStorage.getItem("userId") || sessionStorage.getItem("userId");
-      if (!userId) return;
-      
-      const response = await getFriends(userId);
-      console.log("Friends API response:", response); // Debug log
-      
-      // Handle different possible response structures
-      let friendsList = [];
-      if (response?.friends && Array.isArray(response.friends)) {
-        friendsList = response.friends;
-      } else if (response?.data?.friends && Array.isArray(response.data.friends)) {
-        friendsList = response.data.friends;
-      } else if (Array.isArray(response)) {
-        friendsList = response;
-      } else if (response?.data && Array.isArray(response.data)) {
-        friendsList = response.data;
+      // First try to use friends from store
+      if (storeFriends && storeFriends.length > 0) {
+        const activeFriends = storeFriends.filter(f => !f.is_deleted);
+        setFriends(activeFriends);
+        console.log("[InviteModal] Using friends from store:", activeFriends);
+        return;
       }
       
-      console.log("Processed friends list:", friendsList); // Debug log
+      // Fallback: fetch from API
+      const userId = myUserId || localStorage.getItem("userId") || sessionStorage.getItem("userId");
+      if (!userId) {
+        console.warn("[InviteModal] No user ID found");
+        return;
+      }
+      
+      const response = await getFriends(userId);
+      const friendsList = response.friends || response || [];
       setFriends(friendsList);
+      console.log("[InviteModal] Fetched friends from API:", friendsList);
     } catch (error) {
       console.error("친구 목록 조회 실패:", error);
       setError("친구 목록을 불러올 수 없습니다.");
@@ -71,15 +73,16 @@ const InviteModal = ({
       return;
     }
 
+    const friendId = friend.user_id || friend.id;
     const newSelected = new Set(selectedFriends);
-    if (newSelected.has(friend.id)) {
-      newSelected.delete(friend.id);
+    if (newSelected.has(friendId)) {
+      newSelected.delete(friendId);
     } else {
       if (currentMembers.length + newSelected.size + 1 > 10) {
         setError("채팅방은 최대 10명까지 참여할 수 있습니다.");
         return;
       }
-      newSelected.add(friend.id);
+      newSelected.add(friendId);
     }
     
     setSelectedFriends(newSelected);
@@ -144,7 +147,7 @@ const InviteModal = ({
       
       // 선택된 친구들 순차적으로 초대
       for (const friendId of selectedFriends) {
-        const friend = friends.find(f => f.id === friendId);
+        const friend = friends.find(f => (f.user_id || f.id) === friendId);
         if (friend) {
           await inviteUserToProject(projectId, friend.email);
         }
@@ -181,12 +184,13 @@ const InviteModal = ({
                 <p className="invite-modal__empty">초대 가능한 친구가 없습니다.</p>
               ) : (
                 friends.map((friend) => {
+                  const friendId = friend.user_id || friend.id;
                   const isMember = isAlreadyMember(friend.email);
-                  const isSelected = selectedFriends.has(friend.id);
+                  const isSelected = selectedFriends.has(friendId);
                   
                   return (
                     <div
-                      key={friend.id}
+                      key={friendId}
                       className={`invite-modal__friend ${
                         isMember ? "invite-modal__friend--disabled" : ""
                       } ${isSelected ? "invite-modal__friend--selected" : ""}`}
@@ -199,7 +203,7 @@ const InviteModal = ({
                       />
                       <div className="invite-modal__friend-info">
                         <div className="invite-modal__friend-name">
-                          {friend.name || friend.nickname}
+                          {friend.nickname || friend.name}
                         </div>
                         <div className="invite-modal__friend-email">
                           {friend.email}
