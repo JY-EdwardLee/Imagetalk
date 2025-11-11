@@ -418,6 +418,11 @@ class KafkaConsumerService:
             message_id = f"{topic}:{message.partition}:{message.offset}"
             logger.info(f"📨 [_handle_message 시작] message_id={message_id}, topic={topic}, partition={message.partition}, offset={message.offset}")
             logger.info(f"📨 메시지 내용: {data}")
+            if topic == KAFKA_TOPIC_CHAT and isinstance(data, dict):
+                logger.info(f"📨 [수신 메시지 상세] 전체 구조: {json.dumps(data, ensure_ascii=False, indent=2, default=str)}")
+                metadata = data.get("metadata", {})
+                logger.info(f"📨 [수신 메시지 상세] metadata: {json.dumps(metadata, ensure_ascii=False, indent=2, default=str)}")
+                logger.info(f"📨 [수신 메시지 상세] metadata.isSchedule: {metadata.get('isSchedule', 'NOT_FOUND')}, type={type(metadata.get('isSchedule'))}")
             logger.debug(f"📨 메시지 키: {message.key}, 메시지 타임스탬프: {message.timestamp}")
             
             # ⚠️ 메시지 타입별 조기 필터링 (KAFKA_TOPIC_CHAT인 경우)
@@ -499,6 +504,7 @@ class KafkaConsumerService:
             message_type = metadata.get("message_type") or data.get("message_type") or "TEXT"
             
             logger.info(f"🔍 [process_id={process_id}] 메시지 타입 확인: message_type={message_type}, metadata={metadata}")
+            logger.info(f"🔍 [process_id={process_id}] isSchedule 확인: isSchedule={metadata.get('isSchedule', 'NOT_FOUND')}, type={type(metadata.get('isSchedule'))}")
             
             # ⚠️ 메시지 타입별 처리 경로:
             # - TEXT: chat-producer에서 브로드캐스트 + Redis 저장 → Kafka 전송 → chat-consumer에서 MySQL 저장
@@ -673,6 +679,7 @@ class KafkaConsumerService:
                     # MessageModel 생성 (messages 테이블)
                     # message_id는 Redis에서 생성된 ID를 사용 (AUTO_INCREMENT 대신)
                     is_schedule = metadata.get("isSchedule", False)  # AI 모델로 판단한 일정 메시지 여부
+                    logger.info(f"💾 [save_id={save_id}] isSchedule 추출: raw={metadata.get('isSchedule')}, converted={bool(is_schedule)}, type={type(metadata.get('isSchedule'))}")
                     message = MessageModel(
                         message_id=int(message_id) if message_id else None,  # Redis에서 생성된 ID 사용
                         project_id=int(project_id),
@@ -684,6 +691,7 @@ class KafkaConsumerService:
                         is_updated=False,
                         is_schedule=bool(is_schedule)  # AI 모델로 판단한 일정 메시지 여부
                     )
+                    logger.info(f"💾 [save_id={save_id}] MessageModel 생성 완료: is_schedule={message.is_schedule}")
                     
                     logger.info(f"💾 [save_id={save_id}] MessageModel 객체 생성 완료: message_id={message.message_id}, session.add 호출 전")
                     # DB에 저장
