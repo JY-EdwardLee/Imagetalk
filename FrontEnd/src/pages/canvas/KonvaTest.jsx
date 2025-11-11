@@ -360,7 +360,7 @@ export default function KonvaTest() {
          });
          return;
       }
-   }, []);
+   });
 
    const handleCanvasUpdate = useCallback((data) => {
       if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
