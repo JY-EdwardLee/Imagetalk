@@ -209,20 +209,153 @@ export const useChatStore = create((set, get) => ({
               msg.message_type === "IMAGE"
                 ? "이미지를 보냈습니다."
                 : msg.content,
-            lastTime: formatLastTime(baseTs),
-            lastTs: baseTs,
-          }
-        : c,
-    );
 
-    // 보관함: 이미지 메시지면 저장 (내가 속한 채팅방만)
-    let nextStorage = storageImages;
-    const isMember = chats.some((c) => String(c.id) === pid);
-    if (msg.message_type === "IMAGE" && isMember) {
-      const imageSrc = msg.file_url || msg.content;
-      const fallbackId = msg.message_id ?? Date.now();
+// Remove a participant from a chat
+removeParticipant: (chatId, userId) => {
+  const { chats } = get();
+  const next = chats.map((c) => {
+    if (c.id === chatId && Array.isArray(c.participants)) {
+      return {
+        ...c,
+        participants: c.participants.filter((p) => p.user_id !== userId),
+      };
+    }
+    return c;
+  });
+  set({ chats: next });
+},
+
+// Update chat name
+updateChatName: (chatId, name) => {
+  const { chats } = get();
+  const next = chats.map((c) => (c.id === chatId ? { ...c, name } : c));
+  set({ chats: next });
+},
+
+// 메시지 관련 액션들
+clearMessages: (projectId) => {
+  const pid = String(projectId);
+  const { messages } = get();
+  const nextMessages = { ...messages };
+  delete nextMessages[pid];
+  set({ messages: nextMessages });
+},
+
+ensureMessages: (projectId) => {
+  const pid = String(projectId);
+  const { messages } = get();
+  if (!messages[pid]) {
+    const next = { ...messages, [pid]: [] };
+    set({ messages: next });
+  }
+  // 이미 메시지 배열이 존재하면 초기화하지 않고 그대로 반환
+  return messages[pid] || [];
+},
+
+addMessage: (projectId, msg) => {
+  const pid = String(projectId);
+  const { messages, chats, storageImages } = get();
+  const list = messages[pid] || [];
+
+  // 중복 메시지 체크 (message_id로 확인) - 더 강력한 체크
+  const existingMessage = list.find(
+    (m) =>
+      m.message_id === msg.message_id ||
+      (m.sender_id === msg.sender_id &&
+        m.content === msg.content &&
+        m.created_at === msg.created_at),
+  );
+  if (existingMessage) {
+    return; // 이미 존재하는 메시지는 추가하지 않음
+  }
+
+  // 메시지 개수 제한 (최근 100개만 유지)
+  const MAX_MESSAGES = 100;
+  let updatedList = [...list, msg];
+  if (updatedList.length > MAX_MESSAGES) {
+    updatedList = updatedList.slice(-MAX_MESSAGES);
+  }
+
+  const nextMessages = { ...messages, [pid]: updatedList };
+
+  // 채팅 목록의 lastMessage, lastTs 업데이트
+  const getMessageTimestampMs = (m) => {
+    const raw =
+      m?.created_at ??
+      m?.createdAt ??
+      m?.timestamp ??
+      m?.ts ??
+      m?.updated_at ??
+      m?.updatedAt ??
+      m?.message_id;
+    if (raw == null) return Date.now();
+    if (typeof raw === "number") {
+      // seconds vs ms
+      return raw > 1e12 ? raw : raw * 1000;
+    }
+    if (typeof raw === "string") {
+      let t = Date.parse(raw);
+      if (isNaN(t)) {
+        // try common format without 'T'
+        t = Date.parse(raw.replace(" ", "T"));
+      }
+      return isNaN(t) ? Date.now() : t;
+    }
+    return Date.now();
+  };
+  const baseTs = getMessageTimestampMs(msg);
+  const formatLastTime = (ts) => {
+    const d = new Date(ts);
+    const now = new Date();
+    const ymd = (x) =>
+      `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
+    const todayKey = ymd(now);
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const yKey = ymd(yesterday);
+    const key = ymd(d);
+    if (key === todayKey) {
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+    if (key === yKey) return "어제";
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}.${mm}.${dd}`;
+  };
+  const updatedChats = chats.map((c) =>
+    String(c.id) === pid
+      ? {
+          ...c,
+          lastMessage:
+            msg.message_type === "IMAGE"
+              ? "이미지를 보냈습니다."
+              : msg.content,
+          lastTime: formatLastTime(baseTs),
+          lastTs: baseTs,
+        }
+      : c,
+  );
+
+  // 보관함: 이미지 메시지면 저장 (내가 속한 채팅방만)
+  let nextStorage = storageImages;
+  const isMember = chats.some((c) => String(c.id) === pid);
+  if (msg.message_type === "IMAGE" && isMember) {
+    const imageSrc = msg.file_url || msg.content;
+    const stableId = msg.message_id ?? null;
+    // 중복 방지: 동일 프로젝트에서 같은 message_id 또는 같은 file_url/dataUrl 이 이미 있으면 추가하지 않음
+    const exists = storageImages.some((it) => {
+      const sameProject = String(it.project_id) === String(projectId);
+      if (!sameProject) return false;
+      if (stableId != null && it.id === stableId) return true;
+      if (msg.file_url && it.file_url && it.file_url === msg.file_url) return true;
+      if (!msg.file_url && it.dataUrl && it.dataUrl === imageSrc) return true;
+      return false;
+    });
+    if (!exists) {
       const imgItem = {
-        id: fallbackId,
+        id: stableId ?? Date.now(),
         project_id: Number(projectId),
         dataUrl: imageSrc,
         file_url: msg.file_url ?? null,
@@ -231,11 +364,14 @@ export const useChatStore = create((set, get) => ({
       };
       nextStorage = [...storageImages, imgItem];
     }
+  }
 
-    set({
-      messages: nextMessages,
-      chats: updatedChats,
-      storageImages: nextStorage,
+  set({
+    messages: nextMessages,
+    chats: updatedChats,
+    storageImages: nextStorage,
+  });
+},
     });
   },
 
