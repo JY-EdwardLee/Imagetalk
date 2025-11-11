@@ -4,6 +4,7 @@ import { useChatStore } from "../../store/chatStore";
 import { useScheduleStore } from "../../store/scheduleStore";
 import { leaveProject } from "../../apis/chatApi";
 import ParticipantList from "./ParticipantList";
+import InviteModal from "./InviteModal";
 import "./ChatSidePanel.css";
 
 const ChatSidePanel = ({
@@ -13,6 +14,7 @@ const ChatSidePanel = ({
   projectId,
   participants = [],
   myUserId,
+  isDirectMessage = false,
 }) => {
   const navigate = useNavigate();
   const removeChat = useChatStore((s) => s.removeChat);
@@ -39,6 +41,9 @@ const ChatSidePanel = ({
 
   // Context menu state for participant actions
   const [ctxMenu, setCtxMenu] = useState(null); // {x,y,user}
+  
+  // Invite modal state
+  const [showInviteModal, setShowInviteModal] = useState(false);
 
   const handleParticipantContext = (e, user) => {
     e.preventDefault();
@@ -55,6 +60,12 @@ const ChatSidePanel = ({
     // TODO: hook to API
     alert(`${user.name}님 강퇴`);
     setCtxMenu(null);
+  };
+
+  const handleInviteSuccess = () => {
+    // Show success message and let the parent component handle refresh
+    // This could be enhanced with proper state management
+    alert("사용자가 성공적으로 초대되었습니다.");
   };
 
   const handleLeave = async () => {
@@ -135,7 +146,18 @@ const ChatSidePanel = ({
         </div>
 
         <div className="chatpanel__section">
-          <div className="chatpanel__section-title">대화 상대</div>
+          <div className="chatpanel__section-header">
+            <div className="chatpanel__section-title">대화 상대</div>
+            {!isDirectMessage && projectId && Number.isFinite(projectId) && (
+              <button
+                className="chatpanel__invite-btn"
+                onClick={() => setShowInviteModal(true)}
+                aria-label="invite users"
+              >
+                초대하기
+              </button>
+            )}
+          </div>
           <ParticipantList
             participants={participants}
             onContextMenu={handleParticipantContext}
@@ -169,6 +191,14 @@ const ChatSidePanel = ({
             </button>
           </div>
         )}
+        
+        <InviteModal
+          open={showInviteModal}
+          onClose={() => setShowInviteModal(false)}
+          projectId={projectId}
+          currentMembers={participants}
+          onInviteSuccess={handleInviteSuccess}
+        />
       </aside>
     </>
   );

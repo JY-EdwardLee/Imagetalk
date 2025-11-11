@@ -7,6 +7,7 @@ import ChatField from "./ChatField";
 import ChatSidePanel from "./ChatSidePanel";
 import "./ChatRoom.css";
 import { useUserStore } from "../../store/userStore";
+import { useAuthStore } from "../../store/auth";
 import ProjectImage from "../chatlist/ProjectImage";
 
 // use global socket singleton
@@ -106,6 +107,12 @@ const ChatRoom = () => {
       : String(pid);
     return s.chats.find((c) => String(c.id) === targetId);
   });
+  // Robust DM detection: route-based OR chat metadata
+  const isDMRoom = useMemo(() => {
+    const byRoute = isDirectId || isDM;
+    const byMeta = !!(chat?.is_private || String(chat?.chat_type) === "direct");
+    return byRoute || byMeta;
+  }, [isDirectId, isDM, chat?.is_private, chat?.chat_type]);
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -204,12 +211,16 @@ const ChatRoom = () => {
           }
           return resolveById(ids[0]);
         })();
+      // Get my profile from authStore (has full user data)
+      const myProfile = useAuthStore.getState().user;
+      const myProfileCache = useUserStore.getState().profiles[myUserId];
       const meEntry = {
         id: Number(myUserId),
-        name: "나",
+        name: myProfile?.nickname || myProfile?.name || myProfileCache?.nickname || "나",
+        nickname: myProfile?.nickname || myProfile?.name || myProfileCache?.nickname || "나",
         isOwner: true,
-        avatarUrl: "",
-        profile_image: "",
+        avatarUrl: myProfile?.profile_image || myProfileCache?.profile_image || "",
+        profile_image: myProfile?.profile_image || myProfileCache?.profile_image || "",
       };
       const otherEntry = other
         ? {
@@ -245,6 +256,7 @@ const ChatRoom = () => {
       return {
         id: uid,
         name: nm,
+        nickname: nm,
         isOwner: String(p.role || "") === "OWNER",
         avatarUrl: img,
         profile_image: img,
@@ -252,12 +264,16 @@ const ChatRoom = () => {
     });
     const hasMe = out.some((u) => Number(u.id) === Number(myUserId));
     if (!hasMe) {
+      // Get my profile from authStore (has full user data)
+      const myProfile = useAuthStore.getState().user;
+      const myProfileCache = useUserStore.getState().profiles[myUserId];
       out.unshift({
         id: Number(myUserId),
-        name: "나",
+        name: myProfile?.nickname || myProfile?.name || myProfileCache?.nickname || "나",
+        nickname: myProfile?.nickname || myProfile?.name || myProfileCache?.nickname || "나",
         isOwner: true,
-        avatarUrl: "",
-        profile_image: "",
+        avatarUrl: myProfile?.profile_image || myProfileCache?.profile_image || "",
+        profile_image: myProfile?.profile_image || myProfileCache?.profile_image || "",
       });
     }
     return out;
@@ -1032,7 +1048,8 @@ const ChatRoom = () => {
           myUserId={myUserId}
           participants={participants}
           onClose={() => setMenuOpen(false)}
-          projectId={Number(projectId)}
+          projectId={pid}
+          isDirectMessage={isDMRoom}
         />
       </div>
 

@@ -29,9 +29,15 @@ const Navbar = () => {
       style={{
         display: "flex",
         gap: "12px",
-        padding: "18px 23px",
-        borderBottom: "1px solid #eee",
+        padding: "13px 23px",
+        borderBottom: "1px solid #c3c1c13d",
         alignItems: "center",
+        background: "rgba(255, 255, 255, 0.8)",
+        backdropFilter: "blur(12px)",
+        WebkitBackdropFilter: "blur(12px)",
+        position: "sticky",
+        top: 0,
+        zIndex: 10,
       }}
     >
       <button
