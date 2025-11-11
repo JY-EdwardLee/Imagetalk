@@ -252,19 +252,19 @@ export default function KonvaTest() {
                break;
             }
             case 'comment_delete': {
-               if (data.layer_comment_id) {
+               if (data.layer_comment_id && data.thread_id && data.comment_id) {
                   const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => deleteCommentThread(thread.id));
+                  threads.forEach(thread => {
+                     const comment = thread.comments.find(c => c.id === data.comment_id);
+                     if (comment) deleteComment(thread.id, comment.id);
+                  });
                }
                break;
             }
             case 'comment_thread_delete': {
-               if (data.layer_comment_id && data.thread_id) {
+               if (data.layer_comment_id) {
                   const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => {
-                     const comment = thread.comments.find(c => c.thread_id === data.thread_id);
-                     if (comment) deleteComment(thread.id, comment.id);
-                  });
+                  threads.forEach(thread => deleteCommentThread(thread.id));
                }
                break;
             }
