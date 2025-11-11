@@ -31,7 +31,7 @@ def get_project_members_handler(
         project_id: int,
         project_repo: ProjectRepository = Depends(ProjectRepository),
 ) -> ProjectWithMembersResponse:
-    project: Project = project_repo.get_project_by_project_id(project_id)
+    project: Project = project_repo.get_project_members_by_project_id(project_id)
     if project:
         return ProjectWithMembersResponse.model_validate(project)
     raise HTTPException(status_code=404, detail="Project Not Found")

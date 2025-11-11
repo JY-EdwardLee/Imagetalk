@@ -221,14 +221,13 @@ def get_user_medias_handler(
         media_repo: MediaRepository = Depends(MediaRepository),
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserWithMediaFileResponse:
-    user = user_repo.get_user_by_id(user_id=user_id)
+    user = user_repo.get_user_medias_by_user_id(user_id=user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
 
-    medias = media_repo.get_medias_by_user_id(user_id=user_id)
     return UserWithMediaFileResponse.model_validate({
         "user_id": user_id,
-        "medias": medias,
+        "medias": user.medias,
     })
 
 

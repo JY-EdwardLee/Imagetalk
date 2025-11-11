@@ -120,6 +120,8 @@ class User(Base):
         lazy="select",
     )
 
+    medias = relationship("MediaFile", back_populates="uploader", lazy="select")
+
     attendees = relationship("ScheduleAttendee", back_populates="user")
 
     layer_comment = relationship("CanvasLayerComment", back_populates="user")
