@@ -360,14 +360,21 @@ export default function KonvaTest() {
          });
          return;
       }
+   };
+
+   // stabilize inner updater via ref (assign directly to avoid deps churn)
+   const handleCanvasUpdateInnerRef = useRef(handleCanvasUpdateInner);
+   handleCanvasUpdateInnerRef.current = handleCanvasUpdateInner;
 
    const handleCanvasUpdate = useCallback((data) => {
       if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
       updateTimeoutRef.current = setTimeout(() => {
          updateCallCount.current += 1;
-         handleCanvasUpdateInner(data, updateCallCount.current);
+         if (handleCanvasUpdateInnerRef.current) {
+            handleCanvasUpdateInnerRef.current(data, updateCallCount.current);
+         }
       }, 200);
-   }, [handleCanvasUpdateInner]);
+   }, []);
 
    const {
       sendCanvasUpdate,
