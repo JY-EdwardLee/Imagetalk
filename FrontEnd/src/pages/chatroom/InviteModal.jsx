@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useUserStore } from "../../store/userStore";
 import { useAuthStore } from "../../store/auth";
+import { useChatStore } from "../../store/chatStore";
 import ProfileImage from "../../components/ProfileImage";
 import "./InviteModal.css";
 import { getFriendList } from "../../apis/friendApi";
@@ -22,6 +23,7 @@ const InviteModal = ({
   const [error, setError] = useState("");
   const [selectedFriends, setSelectedFriends] = useState([]); // user_id[]
   const [participantEmails, setParticipantEmails] = useState([]); // string[]
+  const addMessage = useChatStore((s) => s.addMessage);
 
   useEffect(() => {
     if (open) {
@@ -200,6 +202,24 @@ const InviteModal = ({
     try {
       const { inviteUserToProject } = await import("../../apis/chatApi");
       await inviteUserToProject(projectId, email);
+      // 시스템 메시지: 초대한 사람 -> 초대받은 사람
+      try {
+        const me = useUserStore.getState().me || {};
+        const authUser = useAuthStore.getState().user || {};
+        const inviterName = me.nickname || me.name || authUser.nickname || authUser.name || "사용자";
+        const inviteeLabel = email;
+        const now = new Date().toISOString();
+        addMessage(projectId, {
+          message_id: Date.now(),
+          project_id: Number(projectId),
+          sender_id: null,
+          content: `${inviterName}님이 ${inviteeLabel}님을 초대했습니다.`,
+          message_type: "SYSTEM",
+          canvas_id: null,
+          created_at: now,
+          updated_at: now,
+        });
+      } catch (_) {}
       setEmailInput("");
       onInviteSuccess?.();
       onClose?.();
@@ -233,8 +253,28 @@ const InviteModal = ({
         .map((uid) => list.find((f) => (f.user_id || f.id) === uid)?.email)
         .filter(Boolean);
       const allEmails = [...selectedEmails, ...participantEmails];
+      // 초대 실행 및 시스템 메시지 생성
+      const me = useUserStore.getState().me || {};
+      const authUser = useAuthStore.getState().user || {};
+      const inviterName = me.nickname || me.name || authUser.nickname || authUser.name || "사용자";
       for (const em of allEmails) {
         await inviteUserToProject(projectId, em);
+        // 초대받은 사용자 이름/닉네임 찾기 (없으면 이메일 표시)
+        const f = list.find((x) => (x.email || "").toLowerCase() === (em || "").toLowerCase());
+        const inviteeLabel = f?.nickname || f?.name || em;
+        const now = new Date().toISOString();
+        try {
+          addMessage(projectId, {
+            message_id: Date.now() + Math.floor(Math.random() * 1000),
+            project_id: Number(projectId),
+            sender_id: null,
+            content: `${inviterName}님이 ${inviteeLabel}님을 초대했습니다.`,
+            message_type: "SYSTEM",
+            canvas_id: null,
+            created_at: now,
+            updated_at: now,
+          });
+        } catch (_) {}
       }
 
       setSelectedFriends([]);
