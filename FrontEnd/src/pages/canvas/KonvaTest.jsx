@@ -87,7 +87,14 @@ export default function KonvaTest() {
    const setTool = useDrawingStore(state => state.setTool);
    const setStrokeColor = useDrawingStore(state => state.setStrokeColor);
    const setIsDrawing = useDrawingStore(state => state.setIsDrawing);
-   const setShapes = useDrawingStore(state => state.setShapes);
+   const rawSetShapes = useDrawingStore(state => state.setShapes);
+   const setShapes = useCallback((value) => {
+      console.log('🔥 setShapes 호출됨:', typeof value, value);
+      if (typeof value === 'function') {
+         console.error('🚨 setShapes에 함수가 전달되었습니다! 호출 스택:', new Error().stack);
+      }
+      rawSetShapes(value);
+   }, [rawSetShapes]);
    const setDraftShape = useDrawingStore(state => state.setDraftShape);
    const addToHistory = useDrawingStore(state => state.addToHistory);
    const undo = useDrawingStore(state => state.undo);
