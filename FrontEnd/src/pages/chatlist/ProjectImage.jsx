@@ -147,7 +147,7 @@ const ProjectImage = ({
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "#f6f6f6",
+            background: "#ffffffff",
           }}
         >
           <ProfileImage
@@ -163,6 +163,7 @@ const ProjectImage = ({
             width: "100%",
             height: "100%",
             borderRadius: 8,
+            border: "1px solid rgb(243 243 243)",
             overflow: "hidden",
             position: "relative",
           };
@@ -187,9 +188,9 @@ const ProjectImage = ({
                     height: sz,
                     borderRadius: Math.max(10, Math.round(sz * 0.22)),
                     overflow: "hidden",
-                    border: "2px solid #fff",
+                    border: "1px solid #fff",
                     boxSizing: "border-box",
-                    background: "#f2f2f2",
+                    background: "#ffffffff",
                   }}
                 >
                   <ProfileImage
@@ -253,9 +254,9 @@ const ProjectImage = ({
                       height: px,
                       borderRadius: Math.max(10, Math.round(px * 0.22)),
                       overflow: "hidden",
-                      border: "2px solid #fff",
+                      border: "1px solid #fff",
                       boxSizing: "border-box",
-                      background: "#f2f2f2",
+                      background: "#ffffffff",
                     }}
                   >
                     <ProfileImage
@@ -299,13 +300,13 @@ const ProjectImage = ({
                   <div key={idx} style={cellStyle}>
                     <div
                       style={{
-                        width: "90%",
-                        height: "90%",
-                        borderRadius: 12,
+                        width: "100%",
+                        height: "100%",
+                        borderRadius: 15,
+                        border: "1px solid #fff",
                         overflow: "hidden",
-                        border: "2px solid #fff",
                         boxSizing: "border-box",
-                        background: "#f2f2f2",
+                        background: "#ffffffff",
                       }}
                     >
                       <ProfileImage

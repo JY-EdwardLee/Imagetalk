@@ -138,3 +138,23 @@ export async function leaveProject(userId, projectId) {
     throw error;
   }
 }
+
+export async function inviteUserToProject(projectId, userEmail) {
+  const pid = Number(projectId);
+  if (!Number.isFinite(pid))
+    throw new Error("inviteUserToProject requires valid project id");
+  
+  if (!userEmail || typeof userEmail !== 'string')
+    throw new Error("inviteUserToProject requires valid user email");
+
+  try {
+    const response = await api.post(`/chat/projects/${pid}/invite`, {
+      user_email: userEmail
+    });
+    console.log("사용자 초대 성공:", response.data);
+    return response.data;
+  } catch (error) {
+    console.error("사용자 초대 실패:", error.response?.data || error.message);
+    throw error;
+  }
+}
