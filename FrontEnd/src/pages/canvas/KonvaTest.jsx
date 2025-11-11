@@ -176,11 +176,8 @@ export default function KonvaTest() {
          ) {
             const oid = data.object_id ?? data.canvas_layer_object_id;
             if (oid != null) {
-               setShapes(prev => {
-                  const next = prev.filter(sh => sh.object_id !== oid);
-                  console.log('🗂️ setShapes(filter) 실행 후 shapes 개수:', next.length);
-                  return next;
-               });
+               const nextShapes = shapesRef.current.filter(sh => sh.object_id !== oid);
+               setShapes(nextShapes);
                console.log('🗑️ 객체 삭제 브로드캐스트 반영:', { object_id: oid });
                return;
             }
@@ -330,16 +327,8 @@ export default function KonvaTest() {
             return;
          }
          console.log('➕➕ setShapes(append) 호출 시작');
-         setShapes(prev => {
-            console.log('➕➕ setShapes(append) 내부 prev:', prev);
-            if (!Array.isArray(prev)) {
-               console.error('❌ setShapes 내부 prev가 배열이 아님! 복구 시도:', prev);
-               return [];
-            }
-            const next = [...prev, newShape];
-            console.log(' setShapes(append) 실행 후 shapes 개수:', next.length);
-            return next;
-         });
+         const nextShapes = [...shapesRef.current, newShape];
+         setShapes(nextShapes);
          console.log('➕➕ setShapes(append) 호출 직후 shapesRef.current:', shapesRef.current);
          console.log('➕ 새 도형 append 완료:', newShape.id);
          return;
@@ -348,24 +337,21 @@ export default function KonvaTest() {
       // 객체 이동
       if (data && data.action === 'object_move' && typeof data.object_id !== 'undefined') {
          const { object_id, new_x, new_y, new_points } = data;
-         setShapes(prev => {
-            const next = prev.map(sh =>
-               sh.object_id === object_id
-                  ? {
-                       ...sh,
-                       x: typeof new_x === 'number' ? new_x : sh.x,
-                       y: typeof new_y === 'number' ? new_y : sh.y,
-                       points: Array.isArray(new_points)
-                          ? (new_points.length > 0 && typeof new_points[0] === 'object'
-                               ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
-                               : new_points.map(Number))
-                          : sh.points,
-                    }
-                  : sh
-            );
-            console.log('🗂️ setShapes(object_move) 실행 후 shapes 개수:', next.length);
-            return next;
-         });
+         const nextShapes = shapesRef.current.map(sh =>
+            sh.object_id === object_id
+               ? {
+                    ...sh,
+                    x: typeof new_x === 'number' ? new_x : sh.x,
+                    y: typeof new_y === 'number' ? new_y : sh.y,
+                    points: Array.isArray(new_points)
+                       ? (new_points.length > 0 && typeof new_points[0] === 'object'
+                            ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                            : new_points.map(Number))
+                       : sh.points,
+                 }
+               : sh
+         );
+         setShapes(nextShapes);
          return;
       }
    };
