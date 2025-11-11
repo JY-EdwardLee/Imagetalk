@@ -35,7 +35,7 @@ def transform_meeting_transcript(meeting_transcript, project_id, user_id):
 
     return payload
 
-def make_schedule(payload):
+async def make_schedule(payload):
     """
     MCP 서버를 통한 일정 생성
     """
@@ -60,7 +60,8 @@ def make_schedule(payload):
         print(f"요청 실패: {e}")
         result = None
 
-    if result:
-        print("응답:", result)
-    else:
-        print("요청 처리 실패")
+    # 테스트용 로그
+    # if result:
+    #     print("응답:", result)
+    # else:
+    #     print("요청 처리 실패")
