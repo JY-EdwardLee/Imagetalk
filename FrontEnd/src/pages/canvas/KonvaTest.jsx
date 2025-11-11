@@ -258,9 +258,16 @@ export default function KonvaTest() {
                break;
             }
             case 'comment_thread_delete': {
-               if (data.layer_comment_id) {
+               if (data.layer_comment_id && data.thread_id) {
                   const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => deleteCommentThread(thread.id));
+                  threads.forEach(thread => {
+                     const comment = thread.comments.find(c => c.thread_id === data.thread_id);
+                     if (comment) {
+                        // 개별 댓글 삭제 함수가 필요하므로 다시 import
+                        const deleteComment = useDrawingStore.getState().deleteComment;
+                        deleteComment(thread.id, comment.id);
+                     }
+                  });
                }
                break;
             }
