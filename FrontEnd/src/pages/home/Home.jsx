@@ -46,7 +46,7 @@ export default function Home() {
         } catch {}
       });
     } catch {}
-  }, [chatListOpen, chatListScrollTop, projects.length, dms.length]);
+  }, [chatListOpen, chatListScrollTop, chats.length]);
 
   // filter by project name or participant names
   const match = (room) => {
