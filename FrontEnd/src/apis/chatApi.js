@@ -138,3 +138,22 @@ export async function leaveProject(userId, projectId) {
     throw error;
   }
 }
+
+// AI 일정 생성 API
+// POST /ai/schedule_ai with payload { project_id, user_id, dialogue: [{ sender_id, content, created_at }] }
+export async function createScheduleAI(payload) {
+  if (!payload || typeof payload !== "object") {
+    throw new Error("createScheduleAI requires payload object");
+  }
+  const { project_id, user_id, dialogue } = payload;
+  const pid = Number(project_id);
+  const uid = Number(user_id);
+  if (!Number.isFinite(pid) || !Number.isFinite(uid)) {
+    throw new Error("createScheduleAI requires numeric project_id and user_id");
+  }
+  if (!Array.isArray(dialogue)) {
+    throw new Error("createScheduleAI requires dialogue array");
+  }
+  const res = await api.post("/ai/schedule_ai", payload);
+  return res.data;
+}
