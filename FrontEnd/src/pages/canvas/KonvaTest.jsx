@@ -157,7 +157,6 @@ export default function KonvaTest() {
 
    // handleCanvasUpdate 호출 횟수 추적
    const updateCallCount = useRef(0);
-   const updateTimeoutRef = useRef(null);
    const handleCanvasUpdateInner = (data, callId) => {
       console.log(`🎨 [${callId}] KonvaTest handleCanvasUpdate 호출됨:`, data);
       console.log(`🔍 [${callId}] handleCanvasUpdate 진입 직전 shapes 개수:`, shapesRef.current.length, shapesRef.current);
@@ -361,14 +360,18 @@ export default function KonvaTest() {
    handleCanvasUpdateInnerRef.current = handleCanvasUpdateInner;
 
    const handleCanvasUpdate = useCallback((data) => {
-      if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
-      updateTimeoutRef.current = setTimeout(() => {
-         updateCallCount.current += 1;
-         if (handleCanvasUpdateInnerRef.current) {
-            handleCanvasUpdateInnerRef.current(data, updateCallCount.current);
-         }
-      }, 200);
+      updateCallCount.current += 1;
+      if (handleCanvasUpdateInnerRef.current) {
+         handleCanvasUpdateInnerRef.current(data, updateCallCount.current);
+      }
    }, []);
+
+   // 초기 댓글 패널 닫기
+   useEffect(() => {
+      if (activeThreadId) {
+         setActiveThreadId(null);
+      }
+   }, [activeThreadId, setActiveThreadId]);
 
    const {
       sendCanvasUpdate,
@@ -1016,6 +1019,7 @@ export default function KonvaTest() {
                   {tool === 'select' && selectedId && (
                      <Transformer
                         ref={transformerRef}
+                        resizeEnabled={false}
                         rotateEnabled={false}
                         boundBoxFunc={(oldBox, newBox) => {
                            if (newBox.width < 5 || newBox.height < 5) {
