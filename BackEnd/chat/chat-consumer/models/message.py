@@ -27,6 +27,7 @@ class Message(Base):
     reply_to = Column(BigInteger, nullable=True)
     is_deleted = Column(Boolean, default=False)
     is_updated = Column(Boolean, default=False)
+    is_schedule = Column(Boolean, default=False)  # AI 모델로 판단한 일정 메시지 여부
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 

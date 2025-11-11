@@ -41,6 +41,7 @@ class Message(BaseModel):
     content: str = Field(..., min_length=1, max_length=1000, description="메시지 내용")
     message_type: str = Field(default="TEXT", description="메시지 타입 (TEXT, IMAGE, NOTICE)")
     reply_to: Optional[int] = Field(None, description="답장 대상 메시지 ID")
+    isSchedule: Optional[bool] = Field(False, description="AI 모델로 판단한 일정 메시지 여부")
     timestamp: str = Field(default_factory=lambda: datetime.now().isoformat(), description="메시지 생성 시간")
 
 class SocketIOMessage(BaseModel):
