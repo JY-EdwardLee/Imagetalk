@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
-import { getFriends } from "../../apis/chatApi";
+import { useState, useEffect, useMemo } from "react";
 import { useUserStore } from "../../store/userStore";
+import { useAuthStore } from "../../store/auth";
+import ProfileImage from "../../components/ProfileImage";
 import "./InviteModal.css";
 
 const InviteModal = ({ 
@@ -11,65 +12,36 @@ const InviteModal = ({
   onInviteSuccess 
 }) => {
   const storeFriends = useUserStore((s) => s.friends);
-  const myUserId = useUserStore((s) => s.me?.user_id);
+  const storeMeId = useUserStore((s) => s.me?.user_id);
+  const authUserId = useAuthStore((s) => s.user?.user_id);
   
-  const [friends, setFriends] = useState([]);
+  const [query, setQuery] = useState("");
   const [emailInput, setEmailInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [selectedFriends, setSelectedFriends] = useState(new Set());
+  const [selectedFriends, setSelectedFriends] = useState([]); // user_id[]
+  const [participantEmails, setParticipantEmails] = useState([]); // string[]
 
   useEffect(() => {
     if (open) {
-      fetchFriends();
       setEmailInput("");
-      setSelectedFriends(new Set());
+      setSelectedFriends([]);
       setError("");
     }
   }, [open, storeFriends]);
 
-  const fetchFriends = async () => {
-    try {
-      // First try to use friends from store
-      if (storeFriends && storeFriends.length > 0) {
-        const activeFriends = storeFriends.filter(f => !f.is_deleted);
-        setFriends(activeFriends);
-        console.log("[InviteModal] Using friends from store:", activeFriends);
-        return;
-      }
-      
-      // Fallback: fetch from API
-      const userId = myUserId || localStorage.getItem("userId") || sessionStorage.getItem("userId");
-      if (!userId) {
-        console.warn("[InviteModal] No user ID found");
-        setFriends([]);
-        return;
-      }
-      
-      const response = await getFriends(userId);
-      console.log("[InviteModal] API response:", response);
-      
-      // Handle different response structures
-      let friendsList = [];
-      if (Array.isArray(response)) {
-        friendsList = response;
-      } else if (response?.friends && Array.isArray(response.friends)) {
-        friendsList = response.friends;
-      } else if (response?.data?.friends && Array.isArray(response.data.friends)) {
-        friendsList = response.data.friends;
-      }
-      
-      setFriends(friendsList);
-      console.log("[InviteModal] Fetched friends from API:", friendsList);
-    } catch (error) {
-      console.error("친구 목록 조회 실패:", error);
-      setFriends([]);
-      // Don't show error if it's just empty friends list
-      if (error.response?.status !== 404) {
-        setError("친구 목록을 불러올 수 없습니다.");
-      }
-    }
-  };
+  const availableSlots = Math.max(0, 10 - (Array.isArray(currentMembers) ? currentMembers.length : 0));
+
+  const filteredFriends = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = Array.isArray(storeFriends) ? storeFriends : [];
+    if (!Array.isArray(list)) return [];
+    if (!q) return list;
+    return list.filter((f) =>
+      (f.nickname || f.name || "").toLowerCase().includes(q) ||
+      (f.email || "").toLowerCase().includes(q)
+    );
+  }, [storeFriends, query]);
 
   const isAlreadyMember = (email) => {
     return currentMembers.some(member => 
@@ -77,10 +49,10 @@ const InviteModal = ({
     );
   };
 
-  const wouldExceedLimit = () => {
-    const totalAfterInvite = currentMembers.length + selectedFriends.size + 
-      (emailInput.trim() ? 1 : 0);
-    return totalAfterInvite > 10;
+  const wouldExceedLimit = (extraCount = 0) => {
+    const selecting = Array.isArray(selectedFriends) ? selectedFriends.length : 0;
+    const emails = participantEmails.length;
+    return selecting + emails + extraCount > availableSlots;
   };
 
   const handleFriendToggle = (friend) => {
@@ -88,21 +60,48 @@ const InviteModal = ({
       setError("이미 참여 중인 사용자입니다.");
       return;
     }
-
     const friendId = friend.user_id || friend.id;
-    const newSelected = new Set(selectedFriends);
-    if (newSelected.has(friendId)) {
-      newSelected.delete(friendId);
-    } else {
-      if (currentMembers.length + newSelected.size + 1 > 10) {
-        setError("채팅방은 최대 10명까지 참여할 수 있습니다.");
-        return;
-      }
-      newSelected.add(friendId);
+    const isSelected = selectedFriends.includes(friendId);
+    if (isSelected) {
+      setSelectedFriends(selectedFriends.filter((id) => id !== friendId));
+      setError("");
+      return;
     }
-    
-    setSelectedFriends(newSelected);
+    if (wouldExceedLimit(1)) {
+      setError("채팅방은 최대 10명까지 참여할 수 있습니다.");
+      return;
+    }
+    setSelectedFriends([...selectedFriends, friendId]);
     setError("");
+  };
+
+  const addEmail = () => {
+    const v = emailInput.trim();
+    if (!v) return;
+    const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!re.test(v)) {
+      setError("올바른 이메일 형식이 아닙니다.");
+      return;
+    }
+    if (storeFriends.some?.((f) => (f.email || "").toLowerCase() === v.toLowerCase())) {
+      setError("친구 목록에 이미 있는 이메일입니다.");
+      return;
+    }
+    if (participantEmails.includes(v)) {
+      setError("이미 추가된 이메일입니다.");
+      return;
+    }
+    if (wouldExceedLimit(1)) {
+      setError("채팅방은 최대 10명까지 참여할 수 있습니다.");
+      return;
+    }
+    setParticipantEmails((prev) => [...prev, v]);
+    setEmailInput("");
+    setError("");
+  };
+
+  const removeEmail = (v) => {
+    setParticipantEmails((prev) => prev.filter((x) => x !== v));
   };
 
   const handleEmailInvite = async () => {
@@ -122,7 +121,7 @@ const InviteModal = ({
       return;
     }
 
-    if (wouldExceedLimit()) {
+    if (wouldExceedLimit(1)) {
       setError("채팅방은 최대 10명까지 참여할 수 있습니다.");
       return;
     }
@@ -145,12 +144,12 @@ const InviteModal = ({
   };
 
   const handleFriendInvite = async () => {
-    if (selectedFriends.size === 0) {
+    if (!selectedFriends || selectedFriends.length === 0) {
       setError("초대할 친구를 선택해주세요.");
       return;
     }
 
-    if (wouldExceedLimit()) {
+    if (wouldExceedLimit(0)) {
       setError("채팅방은 최대 10명까지 참여할 수 있습니다.");
       return;
     }
@@ -160,16 +159,18 @@ const InviteModal = ({
 
     try {
       const { inviteUserToProject } = await import("../../apis/chatApi");
-      
-      // 선택된 친구들 순차적으로 초대
-      for (const friendId of selectedFriends) {
-        const friend = friends.find(f => (f.user_id || f.id) === friendId);
-        if (friend) {
-          await inviteUserToProject(projectId, friend.email);
-        }
+      // 선택된 친구들 이메일 수집 후 순차 초대
+      const list = Array.isArray(storeFriends) ? storeFriends : [];
+      const selectedEmails = selectedFriends
+        .map((uid) => list.find((f) => (f.user_id || f.id) === uid)?.email)
+        .filter(Boolean);
+      const allEmails = [...selectedEmails, ...participantEmails];
+      for (const em of allEmails) {
+        await inviteUserToProject(projectId, em);
       }
 
-      setSelectedFriends(new Set());
+      setSelectedFriends([]);
+      setParticipantEmails([]);
       onInviteSuccess?.();
       onClose?.();
     } catch (error) {
@@ -194,55 +195,58 @@ const InviteModal = ({
 
         <div className="invite-modal__content">
           <div className="invite-modal__section">
-            <h4>친구 목록</h4>
-            <div className="invite-modal__friends">
-              {friends.length === 0 ? (
-                <p className="invite-modal__empty">초대 가능한 친구가 없습니다.</p>
-              ) : (
-                friends.map((friend) => {
-                  const friendId = friend.user_id || friend.id;
-                  const isMember = isAlreadyMember(friend.email);
-                  const isSelected = selectedFriends.has(friendId);
-                  
+            <h4>친구 선택</h4>
+            <input
+              className="invite-modal__email-input"
+              placeholder="이름/이메일 검색"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <div className="invite-modal__friends" style={{ padding: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+                {filteredFriends.map((f) => {
+                  const uid = f.user_id || f.id;
+                  const sel = selectedFriends.includes(uid);
+                  const isMember = isAlreadyMember(f.email);
                   return (
-                    <div
-                      key={friendId}
-                      className={`invite-modal__friend ${
-                        isMember ? "invite-modal__friend--disabled" : ""
-                      } ${isSelected ? "invite-modal__friend--selected" : ""}`}
-                      onClick={() => !isMember && handleFriendToggle(friend)}
+                    <button
+                      type="button"
+                      key={uid}
+                      onClick={() => !isMember && handleFriendToggle(f)}
+                      className="invite-modal__friend-chip"
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        padding: 8,
+                        borderRadius: 10,
+                        border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
+                        background: isMember ? "#f3f4f6" : sel ? "#EEF2FF" : "#fff",
+                        cursor: isMember ? "not-allowed" : "pointer",
+                      }}
                     >
-                      <img
-                        src={friend.profile_image || "/default-avatar.png"}
-                        alt={friend.name || friend.nickname}
-                        className="invite-modal__friend-avatar"
-                      />
-                      <div className="invite-modal__friend-info">
-                        <div className="invite-modal__friend-name">
-                          {friend.nickname || friend.name}
+                      <ProfileImage name={f.nickname || f.name} src={f.profile_image || ""} size={28} />
+                      <div style={{ textAlign: "left", overflow: "hidden" }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                          {f.nickname || f.name}
                         </div>
-                        <div className="invite-modal__friend-email">
-                          {friend.email}
+                        <div style={{ fontSize: 11, color: "#777", whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                          {f.email || ""}
                         </div>
                       </div>
-                      {isMember && (
-                        <span className="invite-modal__friend-badge">참여중</span>
-                      )}
-                      {isSelected && !isMember && (
-                        <span className="invite-modal__friend-check">✓</span>
-                      )}
-                    </div>
+                    </button>
                   );
-                })
-              )}
+                })}
+                {filteredFriends.length === 0 && (
+                  <div style={{ fontSize: 12, gridColumn: "1 / -1", textAlign: "center", color: "#888", padding: 16 }}>
+                    친구가 없습니다
+                  </div>
+                )}
+              </div>
             </div>
-            {selectedFriends.size > 0 && (
-              <button
-                className="invite-modal__invite-btn"
-                onClick={handleFriendInvite}
-                disabled={loading}
-              >
-                {loading ? "초대 중..." : `선택된 친구 ${selectedFriends.size}명 초대`}
+            {selectedFriends.length > 0 && (
+              <button className="invite-modal__invite-btn" onClick={handleFriendInvite} disabled={loading}>
+                {loading ? "초대 중..." : `선택된 친구 ${selectedFriends.length}명 초대`}
               </button>
             )}
           </div>
@@ -259,15 +263,24 @@ const InviteModal = ({
                 onChange={(e) => setEmailInput(e.target.value)}
                 className="invite-modal__email-input"
                 disabled={loading}
+                onKeyDown={(e) => e.key === "Enter" && addEmail()}
               />
-              <button
-                className="invite-modal__invite-btn"
-                onClick={handleEmailInvite}
-                disabled={loading}
-              >
-                {loading ? "초대 중..." : "초대"}
+              <button className="invite-modal__invite-btn" onClick={addEmail} disabled={loading}>
+                추가
               </button>
             </div>
+            {participantEmails.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <div className="invite-modal__friends" style={{ padding: 8 }}>
+                  {participantEmails.map((em) => (
+                    <span key={em} className="invite-chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, background: "#EEF2FF", border: "1px solid #d3dbf8", margin: 4 }}>
+                      {em}
+                      <button className="chip-x" onClick={() => removeEmail(em)} style={{ border: 0, background: "transparent", cursor: "pointer" }}>✕</button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {error && (
@@ -278,6 +291,7 @@ const InviteModal = ({
 
           <div className="invite-modal__info">
             <p>• 현재 참여자: {currentMembers.length}/10명</p>
+            <p>• 남은 초대 가능 인원: {availableSlots}명</p>
             <p>• DM 채팅방에는 초대할 수 없습니다</p>
           </div>
         </div>

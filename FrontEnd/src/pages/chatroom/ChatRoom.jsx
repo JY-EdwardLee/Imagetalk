@@ -106,6 +106,12 @@ const ChatRoom = () => {
       : String(pid);
     return s.chats.find((c) => String(c.id) === targetId);
   });
+  // Robust DM detection: route-based OR chat metadata
+  const isDMRoom = useMemo(() => {
+    const byRoute = isDirectId || isDM;
+    const byMeta = !!(chat?.is_private || String(chat?.chat_type) === "direct");
+    return byRoute || byMeta;
+  }, [isDirectId, isDM, chat?.is_private, chat?.chat_type]);
   const [input, setInput] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -969,7 +975,7 @@ const ChatRoom = () => {
           participants={participants}
           onClose={() => setMenuOpen(false)}
           projectId={pid}
-          isDirectMessage={isDirectId}
+          isDirectMessage={isDMRoom}
         />
       </div>
 
