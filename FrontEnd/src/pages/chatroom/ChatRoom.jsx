@@ -25,6 +25,7 @@ import {
   ensureDirectChat as apiEnsureDirectChat,
   listMyProjects as apiListMyProjects,
   createCanvas as apiCreateCanvas,
+  createScheduleAI,
 } from "../../apis/chatApi";
 
 const SOCKET_URL = "https://dev.ssafy-playcon.co.kr/";
@@ -118,6 +119,12 @@ const ChatRoom = () => {
   const [messagesLoaded, setMessagesLoaded] = useState(false);
   const socketRef = useRef(null);
   const bodyRef = useRef(null);
+  // AI 모달 상태
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [aiMessages, setAiMessages] = useState([]);
+  const [aiSelected, setAiSelected] = useState(() => new Set());
   // (no pending queue needed when using project-based DM)
 
   const scrollToBottom = useCallback(() => {
@@ -842,6 +849,73 @@ const ChatRoom = () => {
     setTimeout(scrollToBottom, 0);
   };
 
+  // AI 모달: 열기 및 메시지 재조회
+  const openAiModal = async () => {
+    try {
+      setAiError(null);
+      const project = isDM ? Number(dmProjectId) : Number(pid);
+      if (!Number.isFinite(project)) {
+        showToast("방 정보가 준비되지 않았습니다.");
+        return;
+      }
+      setAiOpen(true);
+      setAiLoading(true);
+      const data = await apiGetMessages(project);
+      const list = Array.isArray(data?.messages) ? data.messages : [];
+      setAiMessages(list);
+      setAiSelected(new Set());
+    } catch (e) {
+      console.warn("[ai modal load messages error]", e);
+      setAiError("메시지 불러오기에 실패했습니다.");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  // AI 모달: 메시지 선택 토글
+  const toggleSelectMsg = (mid) => {
+    setAiSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(mid)) next.delete(mid);
+      else next.add(mid);
+      return next;
+    });
+  };
+
+  // AI 모달: 선택 메시지 전송
+  const submitAiSchedule = async () => {
+    try {
+      const project = isDM ? Number(dmProjectId) : Number(pid);
+      if (!Number.isFinite(project)) {
+        showToast("방 정보가 준비되지 않았습니다.");
+        return;
+      }
+      const selectedInOrder = aiMessages.filter((m) => aiSelected.has(m.message_id));
+      if (selectedInOrder.length === 0) {
+        showToast("메시지를 선택해주세요.");
+        return;
+      }
+      const payload = {
+        project_id: Number(project),
+        user_id: Number(myUserId),
+        dialogue: selectedInOrder.map((m) => ({
+          sender_id: Number(m.sender_id),
+          content: String(m.content ?? ""),
+          created_at: String(m.created_at ?? m.updated_at ?? new Date().toISOString()),
+        })),
+      };
+      setAiLoading(true);
+      await createScheduleAI(payload);
+      showToast("AI 일정 생성 요청을 보냈습니다.");
+      setAiOpen(false);
+    } catch (e) {
+      console.warn("[schedule_ai error]", e);
+      setAiError("요청에 실패했습니다. 잠시 후 다시 시도해주세요.");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   const handleSendImage = (dataUrl) => {
     if (!dataUrl || !socketRef.current) return;
     // dataUrl format: data:image/{ext};base64,{base64}
@@ -1019,6 +1093,7 @@ const ChatRoom = () => {
           onChange={setInput}
           onSend={handleSend}
           onSendImage={handleSendImage}
+          onOpenAi={openAiModal}
           placeholder="메시지를 입력하세요."
         />
       </div>
@@ -1056,7 +1131,7 @@ const ChatRoom = () => {
             position: "fixed",
             left: 0,
             right: 0,
-            bottom: 72, // lift above input area
+            bottom: 72,
             margin: "0 auto",
             maxWidth: 480,
             background: "rgba(0,0,0,0.8)",
@@ -1065,10 +1140,116 @@ const ChatRoom = () => {
             borderRadius: 8,
             textAlign: "center",
             zIndex: 2000,
-            pointerEvents: "none", // do not block clicks
+            pointerEvents: "none",
           }}
         >
           {toast}
+        </div>
+      )}
+
+      {aiOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.35)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 2100,
+          }}
+          onClick={() => !aiLoading && setAiOpen(false)}
+        >
+          <div
+            style={{
+              width: "min(720px, 92vw)",
+              maxHeight: "80vh",
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 12px 40px rgba(0,0,0,0.25)",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ padding: 16, borderBottom: "1px solid #eee" }}>
+              <div style={{ fontWeight: 700 }}>AI 일정 생성</div>
+              <div style={{ fontSize: 12, color: "#666", marginTop: 4 }}>
+                대화에서 일정 관련 메시지를 선택해 전송하세요.
+              </div>
+            </div>
+            <div style={{ padding: 12, overflow: "auto" }}>
+              {aiLoading ? (
+                <div style={{ padding: 24, textAlign: "center" }}>불러오는 중…</div>
+              ) : aiError ? (
+                <div style={{ padding: 24, color: "#d00", textAlign: "center" }}>{aiError}</div>
+              ) : aiMessages.length === 0 ? (
+                <div style={{ padding: 24, textAlign: "center" }}>메시지가 없습니다.</div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {aiMessages.map((m) => {
+                    const checked = aiSelected.has(m.message_id);
+                    const ts = m.created_at || m.updated_at;
+                    return (
+                      <label
+                        key={m.message_id}
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          alignItems: "flex-start",
+                          border: checked ? "1px solid #4f46e5" : "1px solid #eee",
+                          borderRadius: 8,
+                          padding: 10,
+                          background: checked ? "#f5f7ff" : "#fff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSelectMsg(m.message_id)}
+                          style={{ marginTop: 2 }}
+                        />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: 12, color: "#666" }}>
+                            보낸이 #{m.sender_id} · {ts}
+                          </div>
+                          <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                            {String(m.content ?? "")}
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <div
+              style={{
+                padding: 12,
+                borderTop: "1px solid #eee",
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 8,
+              }}
+            >
+              <button
+                onClick={() => setAiOpen(false)}
+                disabled={aiLoading}
+                style={{ padding: "8px 12px", borderRadius: 8, border: "1px solid #ddd", background: "#fff" }}
+              >
+                취소
+              </button>
+              <button
+                onClick={submitAiSchedule}
+                disabled={aiLoading}
+                style={{ padding: "8px 12px", borderRadius: 8, border: "none", background: "#4f46e5", color: "#fff" }}
+              >
+                {aiLoading ? "전송 중…" : "선택 전송"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
