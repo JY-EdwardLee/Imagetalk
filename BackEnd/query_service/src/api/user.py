@@ -71,12 +71,12 @@ def get_user_projects_handler(
 ) -> UserProjectsResponse:
     start = time.time()
 
-    user: User | None = user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = user_repo.get_user_projects_by_user_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
 
-    projects = project_repo.get_projects_by_user_id(user_id=user_id)
+    projects = user.projects
 
     if is_private is not None:
         projects = [p for p in projects if p.is_private == is_private]

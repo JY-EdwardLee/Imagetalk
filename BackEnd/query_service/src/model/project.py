@@ -31,7 +31,7 @@ class Project(Base):
     created_at = Column(DateTime, server_default=func.now())
     member_count = Column(Integer, nullable=False, default=0)
 
-    project_members = relationship("ProjectMember", backref=backref("project", lazy="select"), lazy="select")
+    project_members = relationship("ProjectMember", back_populates="project", lazy="select")
     messages = relationship("Message", backref="project",
                             order_by="Message.created_at.asc()",
                             lazy="select")
@@ -49,7 +49,8 @@ class ProjectMember(Base):
     role = Column(SQLEnum(MemberRole), default=MemberRole.MEMBER)
     joined_at = Column(DateTime, server_default=func.now())
 
-
+    project = relationship("Project", back_populates="project_members", lazy="select")
+    user = relationship("User", back_populates="project_memberships", lazy="select")
 
     __table_args__ = (
         UniqueConstraint('project_id', 'user_id', name='unique_project_user'),

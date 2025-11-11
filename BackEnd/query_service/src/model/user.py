@@ -85,7 +85,7 @@ class User(Base):
 
     project_memberships = relationship(
         "ProjectMember",
-        backref=backref("user", lazy="selectin"),
+        back_populates="user",
         lazy="select",  # 또는 "joined"
         cascade="all, delete-orphan"
     )
@@ -104,9 +104,14 @@ class User(Base):
         lazy="select",
     )
 
-    @property
-    def projects(self) -> List[Project]:
-        return [pm.project for pm in self.project_memberships if pm.project is not None]
+    projects = relationship(
+        "Project",
+        secondary="project_members",  # 중간 테이블
+        primaryjoin="User.user_id == ProjectMember.user_id",
+        secondaryjoin="ProjectMember.project_id == Project.project_id",
+        viewonly=True,
+        lazy="selectin"
+    )
 
 
     schedules = relationship(
