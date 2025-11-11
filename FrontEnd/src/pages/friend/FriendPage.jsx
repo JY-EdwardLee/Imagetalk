@@ -364,7 +364,7 @@ const FriendPage = () => {
         ];
         setChatParticipants(result.project_id, participants);
 
-        navigate(`/chat/${result.project_id}`);
+        navigate(`/chat/${result.project_id}`, { state: { title: friendName } });
         setDetailUser(null); // 모달 닫기
       } else {
         window.alert("1:1 채팅방 생성에 실패했어요.");
