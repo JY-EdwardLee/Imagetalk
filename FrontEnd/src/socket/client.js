@@ -477,7 +477,7 @@ export function emitCanvasCommentDelete(room, commentData) {
   }
   socket.emit("canvas_comment_delete", {
     room,
-    comment_data: commentData,
+    delete_data: commentData,
   });
 }
 
@@ -488,7 +488,7 @@ export function emitCanvasCommentThreadDelete(room, threadData) {
   }
   socket.emit("canvas_comment_thread_delete", {
     room,
-    thread_data: threadData,
+    delete_data: threadData,
   });
 }
 
