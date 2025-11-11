@@ -45,6 +45,16 @@ async def get_project_member(
         return e
 
 @mcp.tool
+async def get_today() -> str:
+    """
+    오늘의 날짜를 반환합니다.
+    
+    Returns:
+        오늘의 날짜 (ISO 8601 형식: YYYY-MM-DD)
+    """
+    return datetime.now().strftime("%Y-%m-%d")
+
+@mcp.tool
 async def create_schedule(
     user_id: int,
     name: str,
