@@ -7,6 +7,7 @@ const ParticipantList = ({
   onContextMenu = () => {},
   ownerId,
   myUserId,
+  isDirectMessage = false,
 }) => {
   const me = useUserStore((s) => s.me);
   const profiles = useUserStore((s) => s.profiles);
@@ -49,9 +50,14 @@ const ParticipantList = ({
             </div>
             <div className="participant__name">
               {displayName}
-              {userIsOwner && (
+              {!isDirectMessage && userIsOwner && (
                 <span className="participant__crown" title="방장">
                   👑
+                </span>
+              )}
+              {!isDirectMessage && (
+                <span className="participant__role" style={{ marginLeft: 6, fontSize: 11, color: "#666" }}>
+                  {userIsOwner ? "OWNER" : "MEMBER"}
                 </span>
               )}
             </div>

@@ -1049,7 +1049,7 @@ const ChatRoom = () => {
           myUserId={myUserId}
           participants={participants}
           onClose={() => setMenuOpen(false)}
-          projectId={pid}
+          projectId={isDMRoom ? dmProjectId : pid}
           isDirectMessage={isDMRoom}
         />
       </div>

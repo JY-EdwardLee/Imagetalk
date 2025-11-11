@@ -107,10 +107,10 @@ export function initSocket(params = {}) {
       st.removeParticipant(chatId, payload.user_id);
     }
     
-    // 시스템 메시지 생성
-    const defaultMsg = type === "user_joined" 
+    // 시스템 메시지 생성 (퇴장 문구를 요구사항에 맞게 조정)
+    const defaultMsg = type === "user_joined"
       ? `${userName || "사용자"}님이 입장했습니다.`
-      : `${userName || "사용자"}님이 퇴장했습니다.`;
+      : `${userName || "사용자"}님이 나가셨습니다.`;
     
     const sysMsg = {
       message_id: Date.now(),
@@ -125,6 +125,11 @@ export function initSocket(params = {}) {
     
     console.log(`[Socket] Adding system message:`, sysMsg); // 디버깅
     
+    // DM 방에는 퇴장 시스템 메시지를 표시하지 않음 (요구사항)
+    if (type === "user_left" && isDM) {
+      return;
+    }
+
     if (isDM) {
       st.ensureMessages(String(room));
       st.addMessage(String(room), sysMsg);

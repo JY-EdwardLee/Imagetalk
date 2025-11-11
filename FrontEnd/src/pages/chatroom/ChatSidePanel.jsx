@@ -38,6 +38,7 @@ const ChatSidePanel = ({
   const panelRef = useRef(null);
 
   const goStorage = () => navigate(`/chat/${projectId}/storage`);
+  const goDaily = () => navigate(`/chat/${projectId}/daily`);
 
   // Context menu state for participant actions
   const [ctxMenu, setCtxMenu] = useState(null); // {x,y,user}
@@ -145,6 +146,21 @@ const ChatSidePanel = ({
           </div>
         </div>
 
+        {projectId && Number.isFinite(projectId) && (
+          <div className="chatpanel__section">
+            <div className="chatpanel__section-header">
+              <div className="chatpanel__section-title">일정</div>
+              <button
+                className="chatpanel__files-more"
+                onClick={goDaily}
+                aria-label="open daily"
+              >
+                ›
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="chatpanel__section">
           <div className="chatpanel__section-header">
             <div className="chatpanel__section-title">대화 상대</div>
@@ -162,6 +178,7 @@ const ChatSidePanel = ({
             participants={participants}
             onContextMenu={handleParticipantContext}
             ownerId={ownerId}
+            isDirectMessage={isDirectMessage}
             myUserId={myUserId}
           />
         </div>
