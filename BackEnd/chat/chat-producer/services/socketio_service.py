@@ -2289,6 +2289,8 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 텍스트 분류
         try:
             classification_result = classification(content)
+            prob = classification_result[0]
+            result = classification_result[1]
             # numpy array를 Python float로 변환
             if hasattr(classification_result, 'item'):
                 prob = classification_result.item()
@@ -2296,7 +2298,8 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
                 prob = float(classification_result[0]) if classification_result else 0.0
             else:
                 prob = float(classification_result)
-            isSchedule = bool(prob > 0.9)
+            #isSchedule = bool(prob > 0.9)
+            isSchedule = bool(result == 1)
         except Exception as e:
             logger.warning(f"⚠️ [handle_id={handle_id}] 텍스트 분류 실패: {e}, 기본값 False 사용")
             isSchedule = False
