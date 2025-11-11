@@ -2334,7 +2334,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         
         # 3. Redis에 먼저 저장 (빠른 응답을 위해, message_id 포함)
         logger.info(f"💾 [handle_id={handle_id}] Redis 저장 시작: message_id={message_id}")
-        await save_message_to_redis(project_id, user_id, content, MessageType.TEXT)
+        await save_message_to_redis(project_id, user_id, content, MessageType.TEXT, isSchedule=isSchedule)
         logger.info(f"💾 [handle_id={handle_id}] Redis 저장 완료")
         
         # 4. 읽지 않은 메시지 개수 증가 (메시지 전송자 제외한 모든 멤버)
@@ -2344,6 +2344,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         
         # 5. Kafka로 전송 (chat-consumer에서 MySQL 저장, message_id 포함)
         logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 시작: user_id={user_id}, project_id={project_id}, message_id={message_id}, content={content[:30]}...")
+        logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 metadata: message_id={message_id}, isSchedule={isSchedule}, type={type(isSchedule)}")
         try:
             await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT, extra={"message_id": message_id, "isSchedule": isSchedule})
             logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 완료")
@@ -2848,7 +2849,7 @@ async def save_message_to_mysql(user_id: int, project_id: int, content: str, mes
         logger.error(traceback.format_exc())
         raise
 
-async def save_message_to_redis(project_id: int, user_id: int, content: str, message_type: MessageType):
+async def save_message_to_redis(project_id: int, user_id: int, content: str, message_type: MessageType, isSchedule: bool = False):
     """Redis에 최근 메시지 저장 (캐싱)"""
     try:
         # Redis 서비스 사용
@@ -2861,7 +2862,8 @@ async def save_message_to_redis(project_id: int, user_id: int, content: str, mes
             "user_id": user_id,
             "content": content,
             "message_type": message_type.value,
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
+            "isSchedule": isSchedule  # AI 모델로 판단한 일정 메시지 여부
         }
         
         # 1. 메시지 배열에 추가 (기존 방식)
