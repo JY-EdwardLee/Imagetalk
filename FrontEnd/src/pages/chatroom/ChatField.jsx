@@ -3,7 +3,7 @@ import './ChatField.css';
 import IconAttach from '../../assets/image.png';
 import IconSend from '../../assets/send.png';
 import IconPlus from '../../assets/plus.png';
-import IconAI from '../../assets/ai.png';
+import IconAI from '../../assets/ai_bot.png';
 
 // 채팅 보내는 필드
 const ChatField = ({
