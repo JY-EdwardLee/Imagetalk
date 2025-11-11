@@ -66,13 +66,20 @@ async def login(
         expired_at=get_refresh_token_expiration()
     )
     
+    email_login_secure = (
+        settings.EMAIL_LOGIN_COOKIE_SECURE
+        if settings.EMAIL_LOGIN_COOKIE_SECURE is not None
+        else not settings.DEBUG
+    )
+    email_login_samesite = settings.EMAIL_LOGIN_COOKIE_SAMESITE or "lax"
+
     # HttpOnly Cookie에 Access Token 저장
     response.set_cookie(
         key="access_token",
         value=access_token,
         httponly=True,           # JavaScript 접근 차단 (XSS 방어)
-        secure=not settings.DEBUG,  # HTTPS에서만 전송 (production)
-        samesite="lax",          # CSRF 방어
+        secure=email_login_secure,  # 환경에 따른 HTTPS 전송 제한
+        samesite=email_login_samesite,          # CSRF 방어
         max_age=86400,           # 24시간 (초 단위)
         path="/"                 # 모든 경로에서 사용
     )
@@ -82,8 +89,8 @@ async def login(
         key="refresh_token",
         value=refresh_token,
         httponly=True,
-        secure=not settings.DEBUG,
-        samesite="lax",
+        secure=email_login_secure,
+        samesite=email_login_samesite,
         max_age=604800,          # 7일 (초 단위)
         path="/"
     )
