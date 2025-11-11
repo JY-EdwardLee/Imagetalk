@@ -148,7 +148,7 @@ const ChatSidePanel = ({
         <div className="chatpanel__section">
           <div className="chatpanel__section-header">
             <div className="chatpanel__section-title">대화 상대</div>
-            {!isDirectMessage && projectId && (
+            {!isDirectMessage && projectId && Number.isFinite(projectId) && (
               <button
                 className="chatpanel__invite-btn"
                 onClick={() => setShowInviteModal(true)}

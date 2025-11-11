@@ -42,16 +42,32 @@ const InviteModal = ({
       const userId = myUserId || localStorage.getItem("userId") || sessionStorage.getItem("userId");
       if (!userId) {
         console.warn("[InviteModal] No user ID found");
+        setFriends([]);
         return;
       }
       
       const response = await getFriends(userId);
-      const friendsList = response.friends || response || [];
+      console.log("[InviteModal] API response:", response);
+      
+      // Handle different response structures
+      let friendsList = [];
+      if (Array.isArray(response)) {
+        friendsList = response;
+      } else if (response?.friends && Array.isArray(response.friends)) {
+        friendsList = response.friends;
+      } else if (response?.data?.friends && Array.isArray(response.data.friends)) {
+        friendsList = response.data.friends;
+      }
+      
       setFriends(friendsList);
       console.log("[InviteModal] Fetched friends from API:", friendsList);
     } catch (error) {
       console.error("친구 목록 조회 실패:", error);
-      setError("친구 목록을 불러올 수 없습니다.");
+      setFriends([]);
+      // Don't show error if it's just empty friends list
+      if (error.response?.status !== 404) {
+        setError("친구 목록을 불러올 수 없습니다.");
+      }
     }
   };
 

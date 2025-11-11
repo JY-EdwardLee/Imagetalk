@@ -968,7 +968,7 @@ const ChatRoom = () => {
           myUserId={myUserId}
           participants={participants}
           onClose={() => setMenuOpen(false)}
-          projectId={Number(projectId)}
+          projectId={pid}
           isDirectMessage={isDirectId}
         />
       </div>
