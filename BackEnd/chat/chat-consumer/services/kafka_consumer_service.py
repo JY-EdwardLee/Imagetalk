@@ -672,6 +672,7 @@ class KafkaConsumerService:
                     
                     # MessageModel 생성 (messages 테이블)
                     # message_id는 Redis에서 생성된 ID를 사용 (AUTO_INCREMENT 대신)
+                    is_schedule = metadata.get("isSchedule", False)  # AI 모델로 판단한 일정 메시지 여부
                     message = MessageModel(
                         message_id=int(message_id) if message_id else None,  # Redis에서 생성된 ID 사용
                         project_id=int(project_id),
@@ -680,7 +681,8 @@ class KafkaConsumerService:
                         message_type=(metadata.get("message_type") or "TEXT"),
                         canvas_id=None,  # 이미지인 경우 나중에 업데이트
                         is_deleted=False,
-                        is_updated=False
+                        is_updated=False,
+                        is_schedule=bool(is_schedule)  # AI 모델로 판단한 일정 메시지 여부
                     )
                     
                     logger.info(f"💾 [save_id={save_id}] MessageModel 객체 생성 완료: message_id={message.message_id}, session.add 호출 전")

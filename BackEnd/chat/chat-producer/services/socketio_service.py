@@ -2289,6 +2289,8 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 텍스트 분류
         try:
             classification_result = classification(content)
+            prob = classification_result[0]
+            result = classification_result[1]
             # numpy array를 Python float로 변환
             if hasattr(classification_result, 'item'):
                 prob = classification_result.item()
@@ -2296,7 +2298,8 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
                 prob = float(classification_result[0]) if classification_result else 0.0
             else:
                 prob = float(classification_result)
-            isSchedule = bool(prob > 0.9)
+            #isSchedule = bool(prob > 0.9)
+            isSchedule = bool(result == 1)
         except Exception as e:
             logger.warning(f"⚠️ [handle_id={handle_id}] 텍스트 분류 실패: {e}, 기본값 False 사용")
             isSchedule = False
@@ -2345,7 +2348,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
         # 5. Kafka로 전송 (chat-consumer에서 MySQL 저장, message_id 포함)
         logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 시작: user_id={user_id}, project_id={project_id}, message_id={message_id}, content={content[:30]}...")
         try:
-            await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT, extra={"message_id": message_id})
+            await send_message_to_kafka(user_id, project_id, content, MessageType.TEXT, extra={"message_id": message_id, "isSchedule": isSchedule})
             logger.info(f"📨 [handle_id={handle_id}] Kafka 전송 완료")
         except Exception as kafka_error:
             logger.error(f"❌ [handle_id={handle_id}] Kafka 전송 실패: {kafka_error}")
