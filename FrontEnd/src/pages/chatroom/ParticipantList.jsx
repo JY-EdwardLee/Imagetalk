@@ -30,12 +30,11 @@ const ParticipantList = ({
 
         // 1:1 채팅방에서도 본인의 실제 닉네임과 프로필 표시
         const displayName =
-          u.nickname ||
-          u.name ||
-          (isMe && (me?.nickname || me?.name)) ||
-          "알 수 없음";
+          isMe ? (me?.nickname || me?.name || "나") :
+          (u.nickname || u.name || "알 수 없음");
         const imgSrc =
-          u.profile_image || u.avatarUrl || (isMe && me?.profile_image) || "";
+          isMe ? (me?.profile_image || "") :
+          (u.profile_image || u.avatarUrl || "");
         const userIsOwner = isOwner(u);
 
         return (

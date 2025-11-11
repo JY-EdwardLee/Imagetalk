@@ -37,7 +37,16 @@ const ChatSidePanel = ({
   const isIamOwner = ownerId === myUserId;
   const panelRef = useRef(null);
 
-  const goStorage = () => navigate(`/chat/${projectId}/storage`);
+  const goStorage = () => {
+    if (!isDirectMessage && projectId) {
+      navigate(`/chat/${projectId}/storage`);
+    }
+  };
+  const goSchedule = () => {
+    if (!isDirectMessage && projectId) {
+      navigate(`/chat/${projectId}/daily`);
+    }
+  };
 
   // Context menu state for participant actions
   const [ctxMenu, setCtxMenu] = useState(null); // {x,y,user}
@@ -144,6 +153,21 @@ const ChatSidePanel = ({
               ))}
           </div>
         </div>
+
+        {!isDirectMessage && (
+          <div className="chatpanel__schedule">
+            <div className="chatpanel__schedule-head">
+              <div className="chatpanel__section-title">일정</div>
+              <button
+                className="chatpanel__schedule-more"
+                onClick={goSchedule}
+                aria-label="open schedule"
+              >
+                ›
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="chatpanel__section">
           <div className="chatpanel__section-header">
