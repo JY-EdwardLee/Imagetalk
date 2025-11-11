@@ -132,3 +132,18 @@ class CanvasFullResponse(BaseModel):
     media: MediaFileResponse
     layers: List[CanvasLayersDetailResponse]
 
+
+class CompositeImageRequest(BaseModel):
+    """이미지 합성 요청 스키마"""
+    layer_ids: List[int] = Field(..., description="합성할 레이어 ID 목록 (말풍선은 자동 제외)")
+    frontend_canvas_width: int = Field(default=1024, description="프론트엔드 캔버스 너비 (좌표 스케일링용)")
+    frontend_canvas_height: int = Field(default=768, description="프론트엔드 캔버스 높이 (좌표 스케일링용)")
+
+
+class CompositeImageResponse(BaseModel):
+    """이미지 합성 응답 스키마"""
+    image_base64: str = Field(..., description="합성된 이미지 (Base64 인코딩, data:image/png;base64,{data} 형식)")
+    original_width: int = Field(..., description="원본 이미지 너비")
+    original_height: int = Field(..., description="원본 이미지 높이")
+    layers_used: int = Field(..., description="사용된 레이어 개수")
+    objects_used: int = Field(..., description="사용된 객체 개수")
