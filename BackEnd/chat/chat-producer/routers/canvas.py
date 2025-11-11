@@ -24,11 +24,15 @@ from schemas.canvas_schemas import (
     MediaFileResponse, CreateCanvasRequest, CanvasRoomResponse,
     LayerResponse, LayerObjectRequest, LayerObjectResponse,
     LayerToggleRequest, CanvasLayersDetailResponse, CanvasFullResponse,
-    CanvasAllDataResponse
+    CanvasAllDataResponse, CompositeImageRequest, CompositeImageResponse
 )
 from typing import List, Optional
 import logging
 import json
+import base64
+import io
+import httpx
+from PIL import Image, ImageDraw
 
 logger = logging.getLogger(__name__)
 
@@ -896,4 +900,242 @@ async def get_canvas_mysql_objects(
     except Exception as e:
         logger.error(f"❌ MySQL 조회 실패: {e}")
         raise HTTPException(status_code=500, detail=f"MySQL 조회 실패: {str(e)}")
+
+
+@router.post("/{canvas_id}/composite", response_model=CompositeImageResponse)
+async def composite_canvas_image(
+    canvas_id: int,
+    request: CompositeImageRequest,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    캔버스 이미지 합성 API
+    
+    원본 이미지와 선택한 레이어의 객체들을 합성하여 최종 이미지를 생성합니다.
+    말풍선(comments)은 자동으로 제외됩니다.
+    
+    Args:
+        canvas_id: 캔버스 ID
+        request: 합성 요청 (레이어 ID 목록, 프론트엔드 캔버스 크기)
+        db: 데이터베이스 세션
+        
+    Returns:
+        CompositeImageResponse: 합성된 이미지 (Base64 인코딩)
+    """
+    try:
+        logger.info(f"🎨 이미지 합성 시작: canvas_id={canvas_id}, layer_ids={request.layer_ids}")
+        
+        # 1. 캔버스 방 정보 조회 (원본 이미지 URL 포함)
+        canvas_query = select(CanvasRoom).where(CanvasRoom.canvas_id == canvas_id)
+        canvas_result = await db.execute(canvas_query)
+        canvas = canvas_result.scalar_one_or_none()
+        
+        if not canvas:
+            raise HTTPException(status_code=404, detail="캔버스 방을 찾을 수 없습니다.")
+        
+        if not canvas.file_url:
+            raise HTTPException(status_code=400, detail="캔버스에 원본 이미지가 없습니다.")
+        
+        # 2. 원본 이미지 다운로드
+        # file_url 형식 확인 및 URL 구성
+        media_base_url = "https://dev.ssafy-playcon.co.kr"
+        file_url = canvas.file_url
+        
+        # file_url이 이미 전체 URL인 경우
+        if file_url.startswith("http://") or file_url.startswith("https://"):
+            image_url = file_url
+        # file_url이 /로 시작하는 경우 (상대 경로)
+        elif file_url.startswith("/"):
+            image_url = f"{media_base_url}{file_url}"
+        # file_url이 파일명만 있는 경우 (MediaFile 형식)
+        else:
+            # MediaFile을 조회하여 정확한 file_url 가져오기
+            try:
+                media_query = select(MediaFile).where(MediaFile.id == canvas.media_id)
+                media_result = await db.execute(media_query)
+                media_file = media_result.scalar_one_or_none()
+                
+                if media_file and media_file.file_url:
+                    # MediaFile의 file_url 사용 (일반적으로 /media/{user_id}/{filename} 형식)
+                    if media_file.file_url.startswith("/"):
+                        image_url = f"{media_base_url}{media_file.file_url}"
+                    elif media_file.file_url.startswith("http://") or media_file.file_url.startswith("https://"):
+                        image_url = media_file.file_url
+                    else:
+                        # 파일명만 있는 경우 creator_id 사용
+                        image_url = f"{media_base_url}/media/{canvas.creator_id}/{media_file.file_url}"
+                else:
+                    # MediaFile이 없거나 file_url이 없는 경우, canvas.file_url과 creator_id 사용
+                    image_url = f"{media_base_url}/media/{canvas.creator_id}/{file_url}"
+            except Exception as media_error:
+                logger.warning(f"⚠️ MediaFile 조회 실패, canvas.file_url 사용: {media_error}")
+                # MediaFile 조회 실패 시 canvas.file_url과 creator_id 사용
+                image_url = f"{media_base_url}/media/{canvas.creator_id}/{file_url}"
+        
+        logger.info(f"🖼️ 원본 이미지 다운로드 시작: {image_url} (file_url={file_url})")
+        
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                response = await client.get(image_url)
+                response.raise_for_status()
+                original_image_data = response.content
+            except httpx.HTTPError as e:
+                logger.error(f"❌ 이미지 다운로드 실패: {e}")
+                raise HTTPException(status_code=500, detail=f"원본 이미지 다운로드 실패: {str(e)}")
+        
+        # 3. PIL Image로 변환
+        try:
+            original_image = Image.open(io.BytesIO(original_image_data))
+            # RGBA 모드로 변환 (투명도 지원)
+            if original_image.mode != 'RGBA':
+                original_image = original_image.convert('RGBA')
+        except Exception as e:
+            logger.error(f"❌ 이미지 변환 실패: {e}")
+            raise HTTPException(status_code=500, detail=f"이미지 변환 실패: {str(e)}")
+        
+        original_width, original_height = original_image.size
+        logger.info(f"✅ 원본 이미지 로드 완료: {original_width}x{original_height}")
+        
+        # 4. 합성용 이미지 생성 (원본 이미지 복사)
+        composite_image = original_image.copy()
+        draw = ImageDraw.Draw(composite_image)
+        
+        # 5. 스케일 비율 계산 (프론트엔드 캔버스 크기 대비 원본 이미지 크기)
+        scale_x = original_width / request.frontend_canvas_width
+        scale_y = original_height / request.frontend_canvas_height
+        
+        logger.info(f"📏 스케일 비율: scale_x={scale_x:.2f}, scale_y={scale_y:.2f}")
+        
+        # 6. 선택한 레이어의 객체들만 조회
+        selected_objects = []
+        layers_used = 0
+        objects_used = 0
+        
+        for layer_id in request.layer_ids:
+            # 레이어 존재 확인
+            layer_query = select(CanvasLayer).where(
+                CanvasLayer.canvas_layer_id == layer_id,
+                CanvasLayer.canvas_id == canvas_id
+            )
+            layer_result = await db.execute(layer_query)
+            layer = layer_result.scalar_one_or_none()
+            
+            if not layer:
+                logger.warning(f"⚠️ 레이어를 찾을 수 없음: layer_id={layer_id}")
+                continue
+            
+            # 레이어의 객체들 조회 (말풍선은 제외)
+            objects_query = select(CanvasLayerObject).where(
+                CanvasLayerObject.canvas_layer_id == layer_id
+            ).order_by(CanvasLayerObject.z_index)
+            
+            objects_result = await db.execute(objects_query)
+            objects = objects_result.scalars().all()
+            
+            for obj in objects:
+                selected_objects.append({
+                    'object': obj,
+                    'layer_id': layer_id
+                })
+                objects_used += 1
+            
+            if objects:
+                layers_used += 1
+        
+        logger.info(f"✅ 선택된 객체: {objects_used}개 (레이어 {layers_used}개)")
+        
+        # 7. 객체들을 z_index 순으로 그리기
+        for obj_data in selected_objects:
+            obj = obj_data['object']
+            obj_type = obj.object_type.upper()
+            
+            try:
+                # 스타일 설정
+                stroke_color = obj.stroke or "#000000"
+                fill_color = obj.fill
+                
+                # 색상 파싱 (hex -> RGB)
+                def hex_to_rgb(hex_color):
+                    hex_color = hex_color.lstrip('#')
+                    if len(hex_color) == 6:
+                        return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+                    return (0, 0, 0)
+                
+                stroke_rgb = hex_to_rgb(stroke_color)
+                fill_rgb = hex_to_rgb(fill_color) if fill_color else None
+                
+                if obj_type in ['PEN', 'LINE']:
+                    # PEN/LINE: points 배열 사용
+                    points = obj.points
+                    if points:
+                        if isinstance(points, str):
+                            points = json.loads(points)
+                        
+                        if isinstance(points, list) and len(points) > 0:
+                            # PIL ImageDraw는 좌표 튜플 리스트 필요: [(x1, y1), (x2, y2), ...]
+                            pil_points = []
+                            for point in points:
+                                if isinstance(point, dict):
+                                    x = (point.get('x', 0) or 0) * scale_x
+                                    y = (point.get('y', 0) or 0) * scale_y
+                                    pil_points.append((x, y))
+                            
+                            if len(pil_points) > 1:
+                                draw.line(pil_points, fill=stroke_rgb, width=4)
+                
+                elif obj_type == 'RECTANGLE':
+                    # RECTANGLE: x, y, width, height
+                    x = (obj.x or 0) * scale_x
+                    y = (obj.y or 0) * scale_y
+                    width = (obj.width or 0) * scale_x
+                    height = (obj.height or 0) * scale_y
+                    
+                    bbox = [x, y, x + width, y + height]
+                    
+                    if fill_rgb:
+                        draw.rectangle(bbox, fill=fill_rgb, outline=stroke_rgb, width=4)
+                    else:
+                        draw.rectangle(bbox, outline=stroke_rgb, width=4)
+                
+                elif obj_type == 'CIRCLE':
+                    # CIRCLE: x, y, radius
+                    x = (obj.x or 0) * scale_x
+                    y = (obj.y or 0) * scale_y
+                    radius = (obj.radius or 0) * min(scale_x, scale_y)
+                    
+                    bbox = [x - radius, y - radius, x + radius, y + radius]
+                    
+                    if fill_rgb:
+                        draw.ellipse(bbox, fill=fill_rgb, outline=stroke_rgb, width=4)
+                    else:
+                        draw.ellipse(bbox, outline=stroke_rgb, width=4)
+                
+            except Exception as obj_error:
+                logger.warning(f"⚠️ 객체 그리기 실패: object_id={obj.canvas_layer_object_id}, error={obj_error}")
+                continue
+        
+        # 8. 합성된 이미지를 Base64로 인코딩
+        buffer = io.BytesIO()
+        composite_image.save(buffer, format='PNG')
+        image_bytes = buffer.getvalue()
+        image_base64 = base64.b64encode(image_bytes).decode('utf-8')
+        image_data_uri = f"data:image/png;base64,{image_base64}"
+        
+        logger.info(f"✅ 이미지 합성 완료: {original_width}x{original_height}, 레이어 {layers_used}개, 객체 {objects_used}개")
+        
+        return CompositeImageResponse(
+            image_base64=image_data_uri,
+            original_width=original_width,
+            original_height=original_height,
+            layers_used=layers_used,
+            objects_used=objects_used
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 이미지 합성 실패: {e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"이미지 합성 실패: {str(e)}")
 

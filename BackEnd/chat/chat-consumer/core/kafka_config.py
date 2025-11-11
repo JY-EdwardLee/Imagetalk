@@ -61,7 +61,9 @@ pid = os.getpid()
 timestamp = int(time.time() * 1000) % 100000  # 마지막 5자리
 KAFKA_CONSUMER_CLIENT_ID = f'chat_consumer_{hostname}_{pid}_{timestamp}'
 
-KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group'  # 고정 그룹 ID (같은 그룹 내에서 파티션 분산)
+# chat-producer와 chat-consumer가 1대1 관계이므로 고정 그룹 ID 사용
+# Consumer가 모든 파티션을 할당받을 수 있도록 설정
+KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group'  # 고정 그룹 ID
 # 'latest': 새로운 메시지만 받음 (과거 메시지 무시)
 # 'earliest': 가장 오래된 메시지부터 모두 받음 (처리하지 않은 메시지 복구용)
 KAFKA_CONSUMER_AUTO_OFFSET_RESET = 'latest'  # 새로운 메시지만 받도록 변경

@@ -117,20 +117,47 @@ class KafkaConsumerService:
             return
         
         try:
-            # Kafka Consumer 생성
-            self.consumer = KafkaConsumer(
-                KAFKA_TOPIC_CHAT,
-                KAFKA_TOPIC_USER_EVENTS,
-                KAFKA_TOPIC_CANVAS,
-                bootstrap_servers=KAFKA_BROKER_URL,
-                group_id=KAFKA_CONSUMER_GROUP_ID,
-                client_id=KAFKA_CONSUMER_CLIENT_ID,
-                auto_offset_reset=KAFKA_CONSUMER_AUTO_OFFSET_RESET,
-                enable_auto_commit=KAFKA_CONSUMER_ENABLE_AUTO_COMMIT,
-                value_deserializer=self._json_deserializer,
-                session_timeout_ms=KAFKA_CONSUMER_SESSION_TIMEOUT_MS,
-                heartbeat_interval_ms=KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS
-            )
+            # Kafka Consumer 생성 (Windows 호환성을 위해 재시도 로직 추가)
+            import time
+            max_retries = 3
+            retry_count = 0
+            consumer_created = False
+            
+            while retry_count < max_retries and not consumer_created:
+                try:
+                    logger.info(f"🔄 Kafka Consumer 생성 시도 {retry_count + 1}/{max_retries}...")
+                    self.consumer = KafkaConsumer(
+                        KAFKA_TOPIC_CHAT,
+                        KAFKA_TOPIC_USER_EVENTS,
+                        KAFKA_TOPIC_CANVAS,
+                        bootstrap_servers=KAFKA_BROKER_URL,
+                        group_id=KAFKA_CONSUMER_GROUP_ID,
+                        client_id=KAFKA_CONSUMER_CLIENT_ID,
+                        auto_offset_reset=KAFKA_CONSUMER_AUTO_OFFSET_RESET,
+                        enable_auto_commit=KAFKA_CONSUMER_ENABLE_AUTO_COMMIT,
+                        value_deserializer=self._json_deserializer,
+                        session_timeout_ms=KAFKA_CONSUMER_SESSION_TIMEOUT_MS,
+                        heartbeat_interval_ms=KAFKA_CONSUMER_HEARTBEAT_INTERVAL_MS,
+                        api_version=(2, 6, 0)  # 명시적 API 버전 지정 (Windows 호환성)
+                    )
+                    consumer_created = True
+                    logger.info(f"✅ Kafka Consumer 생성 성공: {KAFKA_BROKER_URL}")
+                except Exception as create_error:
+                    retry_count += 1
+                    error_msg = str(create_error)
+                    logger.warning(f"⚠️ Kafka Consumer 생성 실패 (시도 {retry_count}/{max_retries}): {error_msg}")
+                    if retry_count < max_retries:
+                        wait_time = retry_count * 2  # 2초, 4초, 6초 대기
+                        logger.info(f"⏳ {wait_time}초 후 재시도...")
+                        time.sleep(wait_time)
+                    else:
+                        logger.error(f"❌ Kafka Consumer 생성 최종 실패: {error_msg}")
+                        import traceback
+                        logger.error(traceback.format_exc())
+                        raise
+            
+            if not consumer_created:
+                raise Exception("Kafka Consumer 생성 실패: 최대 재시도 횟수 초과")
             
             logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
             logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}")
@@ -140,15 +167,21 @@ class KafkaConsumerService:
             logger.info(f"📡 Auto Offset Reset: {KAFKA_CONSUMER_AUTO_OFFSET_RESET} (최신 메시지만 수신)")
             
             # Consumer 그룹 조인 트리거 (poll을 호출해야 그룹 조인이 시작됨)
-            import time
             logger.info("⏳ Kafka 그룹 조인 시작...")
             try:
-                # poll을 여러 번 호출하여 그룹 조인 완료 보장
+                # poll을 여러 번 호출하여 그룹 조인 완료 보장 (Windows 호환성을 위해 예외 처리 강화)
                 for i in range(3):
-                    self.consumer.poll(timeout_ms=1000)
-                    time.sleep(0.5)
+                    try:
+                        self.consumer.poll(timeout_ms=1000)
+                        time.sleep(0.5)
+                    except Exception as poll_error:
+                        logger.warning(f"⚠️ 초기 poll 실패 (시도 {i+1}/3): {poll_error}")
+                        if i < 2:  # 마지막 시도가 아니면 대기
+                            time.sleep(1)
             except Exception as e:
-                logger.warning(f"⚠️ 초기 poll 실패 (무시): {e}")
+                logger.warning(f"⚠️ 초기 poll 실패 (무시하고 계속 진행): {e}")
+                import traceback
+                logger.debug(traceback.format_exc())
             
             # Consumer가 파티션 할당을 받을 때까지 대기 (재시도 방식)
             logger.info("⏳ 파티션 할당 대기 중...")
@@ -262,8 +295,13 @@ class KafkaConsumerService:
             
         except Exception as e:
             logger.error(f"❌ Kafka Consumer 시작 실패: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
             self.running = False
-            raise HTTPException(status_code=500, detail=f"Kafka Consumer 시작 실패: {str(e)}")
+            # HTTPException을 raise하지 않고 로그만 남김 (서버는 계속 실행)
+            logger.warning("⚠️ Kafka Consumer가 시작되지 않았습니다. 메시지 처리가 불가능합니다.")
+            logger.warning("⚠️ 서버는 계속 실행되지만, Kafka 메시지를 받을 수 없습니다.")
+            # 백그라운드에서 재시도하지 않음 (수동 재시작 필요)
     
     async def _process_messages(self):
         """
@@ -307,6 +345,15 @@ class KafkaConsumerService:
                         for topic_partition, messages in message_batch.items():
                             total_messages += len(messages)
                             logger.info(f"📦 [instance_id={self.instance_id}] 파티션 {topic_partition.topic}[{topic_partition.partition}]에서 {len(messages)}개 메시지 수신")
+                            # canvas-events 토픽인 경우 이벤트 타입도 로그
+                            if topic_partition.topic == KAFKA_TOPIC_CANVAS:
+                                for msg in messages:
+                                    try:
+                                        msg_data = msg.value
+                                        event_type = msg_data.get('event_type') if msg_data else None
+                                        logger.info(f"🎨 canvas-events 메시지: event_type={event_type}, partition={topic_partition.partition}, offset={msg.offset}")
+                                    except:
+                                        pass
                             for idx, message in enumerate(messages):
                                 # 중복 처리 방지: 같은 offset을 이미 처리했는지 확인
                                 message_key = (topic_partition.topic, topic_partition.partition, message.offset)
@@ -403,14 +450,14 @@ class KafkaConsumerService:
                 await self._handle_user_event(data)
                 self.stats["user_events"] += 1
             elif topic == KAFKA_TOPIC_CANVAS:
-                logger.info(f"✅ canvas-events 토픽으로 라우팅")
+                logger.info(f"✅ canvas-events 토픽으로 라우팅: message_id={message_id}")
                 event_type = data.get('event_type')
                 canvas_id = data.get('canvas_id')
-                logger.info(f"🎨 캔버스 이벤트 수신: event_type={event_type}, canvas_id={canvas_id}")
-                logger.debug(f"🎨 전체 이벤트 데이터: {data}")
+                logger.info(f"🎨 캔버스 이벤트 수신: event_type={event_type}, canvas_id={canvas_id}, message_id={message_id}")
+                logger.info(f"🎨 전체 이벤트 데이터: {data}")
                 await self._handle_canvas_event(data)
                 self.stats["canvas_events"] = self.stats.get("canvas_events", 0) + 1
-                logger.info(f"✅ canvas-events 이벤트 처리 완료: event_type={event_type}")
+                logger.info(f"✅ canvas-events 이벤트 처리 완료: event_type={event_type}, message_id={message_id}")
             else:
                 logger.warning(f"⚠️ 알 수 없는 토픽: {topic}")
             
@@ -837,6 +884,10 @@ class KafkaConsumerService:
                 logger.info(f"💬 canvas_comment_moved 이벤트 처리 시작")
                 await self._handle_canvas_comment_moved(data)
                 logger.info(f"✅ canvas_comment_moved 이벤트 처리 완료")
+            elif event_type == "comment_thread_updated":
+                logger.info(f"✏️ comment_thread_updated 이벤트 처리 시작")
+                await self._handle_comment_thread_updated(data)
+                logger.info(f"✅ comment_thread_updated 이벤트 처리 완료")
             else:
                 logger.warning(f"⚠️ 지원하지 않는 캔버스 이벤트 타입: {event_type}")
                 return
@@ -1597,6 +1648,89 @@ class KafkaConsumerService:
                 await session.rollback()
                 error_msg = str(e)
                 logger.error(f"❌ 말풍선 위치 MySQL 업데이트 실패: {error_msg}")
+                
+                import traceback
+                logger.error(traceback.format_exc())
+                logger.error(f"❌ 예상치 못한 에러 발생. 업데이트를 건너뜁니다.")
+                return
+    
+    async def _handle_comment_thread_updated(self, data: Dict[str, Any]):
+        """
+        댓글 수정 이벤트 처리 (MySQL 업데이트)
+        """
+        logger.info(f"📥 _handle_comment_thread_updated 호출")
+        logger.info(f"🔍 받은 전체 데이터: {data}")
+        
+        comment_data = data.get("data", {})
+        logger.info(f"🔍 comment_data: {comment_data}")
+        
+        layer_comment_id = comment_data.get("layer_comment_id")
+        thread_id = comment_data.get("thread_id")
+        new_content = comment_data.get("new_content")
+        
+        logger.info(f"🔍 데이터 파싱: layer_comment_id={layer_comment_id}, thread_id={thread_id}, new_content={new_content}")
+        
+        if not all([layer_comment_id, thread_id, new_content]):
+            logger.warning(f"⚠️ 필수 데이터가 누락되었습니다: layer_comment_id={layer_comment_id}, thread_id={thread_id}, new_content={new_content}")
+            logger.warning(f"⚠️ 받은 전체 데이터: {data}")
+            logger.warning(f"⚠️ comment_data 내용: {comment_data}")
+            return
+        
+        logger.info(f"✅ 필수 데이터 검증 완료: layer_comment_id={layer_comment_id}, thread_id={thread_id}")
+        
+        async with AsyncSessionLocal() as session:
+            try:
+                from models.canvas import CanvasCommentThread
+                from sqlalchemy import select, update
+                
+                # 댓글 존재 확인
+                thread_check = select(CanvasCommentThread).where(
+                    CanvasCommentThread.thread_id == int(thread_id),
+                    CanvasCommentThread.layer_comment_id == int(layer_comment_id)
+                )
+                thread_result = await session.execute(thread_check)
+                thread = thread_result.scalar_one_or_none()
+                
+                if not thread:
+                    logger.warning(f"⚠️ 수정할 댓글이 존재하지 않음: thread_id={thread_id}, layer_comment_id={layer_comment_id} (이미 삭제되었거나 없음)")
+                    # 이미 삭제되었으면 성공으로 처리
+                    await session.commit()
+                    return
+                
+                # 댓글 내용 업데이트
+                update_query = update(CanvasCommentThread).where(
+                    CanvasCommentThread.thread_id == int(thread_id),
+                    CanvasCommentThread.layer_comment_id == int(layer_comment_id)
+                ).values(
+                    content=str(new_content)
+                )
+                
+                logger.info(f"🔍 업데이트 쿼리 실행 전: thread_id={thread_id}, layer_comment_id={layer_comment_id}, new_content={new_content[:50]}...")
+                result = await session.execute(update_query)
+                logger.info(f"🔍 업데이트 쿼리 실행 결과: rowcount={result.rowcount}")
+                
+                await session.commit()
+                logger.info(f"🔍 커밋 완료")
+                
+                # 업데이트 확인: 실제로 DB에 반영되었는지 확인 (새 세션에서)
+                from db.database import AsyncSessionLocal as NewAsyncSessionLocal
+                async with NewAsyncSessionLocal() as verify_session:
+                    verify_query = select(CanvasCommentThread).where(
+                        CanvasCommentThread.thread_id == int(thread_id),
+                        CanvasCommentThread.layer_comment_id == int(layer_comment_id)
+                    )
+                    verify_result = await verify_session.execute(verify_query)
+                    verified_thread = verify_result.scalar_one_or_none()
+                    
+                    if verified_thread:
+                        logger.info(f"✅ 댓글 MySQL 업데이트 완료 및 확인: thread_id={thread_id}, layer_comment_id={layer_comment_id}, updated_content={verified_thread.content[:50]}...")
+                    else:
+                        logger.error(f"❌ 댓글 업데이트 후 확인 실패: thread_id={thread_id}, layer_comment_id={layer_comment_id}를 찾을 수 없음")
+                
+            except Exception as e:
+                await session.rollback()
+                error_msg = str(e)
+                logger.error(f"❌ 댓글 MySQL 업데이트 실패: {error_msg}")
                 
                 import traceback
                 logger.error(traceback.format_exc())

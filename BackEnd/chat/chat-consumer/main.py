@@ -38,16 +38,21 @@ app.include_router(consumer.router, prefix="/consumer")
 
 if __name__ == "__main__":
     import uvicorn
+    import platform
     
     # print("🚀 채팅 소비자 서비스 시작 중...")
     # print("📡 포트: 8002")
     # print("🔗 API 문서: http://localhost:8002/docs")
     # print("⚠️  주의: 이 서비스는 백그라운드에서 실행됩니다.")
     
+    # Windows에서 reload는 multiprocessing 문제를 일으킬 수 있으므로 비활성화
+    is_windows = platform.system() == "Windows"
+    enable_reload = not is_windows
+    
     uvicorn.run(
         "main:app",
         host="0.0.0.0",
         port=8002,
-        reload=True,
+        reload=enable_reload,
         log_level="info"
     )
