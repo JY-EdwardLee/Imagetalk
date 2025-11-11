@@ -60,8 +60,4 @@ async def make_schedule(payload):
         print(f"요청 실패: {e}")
         result = None
 
-    # 테스트용 로그
-    # if result:
-    #     print("응답:", result)
-    # else:
-    #     print("요청 처리 실패")
+    return result
