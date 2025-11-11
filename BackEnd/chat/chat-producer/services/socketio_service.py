@@ -1905,6 +1905,7 @@ async def canvas_comment_move(sid, data):
                 }, room=sid)
                 return  # 반드시 return하여 이후 로직 실행 방지
             
+            
             # 1. 즉시 브로드캐스트 (실시간성)
             broadcast_data = {
                 'action': 'comment_move',
