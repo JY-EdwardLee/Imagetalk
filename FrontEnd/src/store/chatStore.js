@@ -389,16 +389,15 @@ export const useChatStore = create((set, get) => ({
         });
       }
 
-      // profile_images가 있으면 참여자 정보에 이미지 추가
-      const participantsWithImages =
-        Array.isArray(p?.profile_images) && p.profile_images.length > 0
-          ? p.profile_images.map((imageUrl, index) => ({
-              user_id: index, // 임시 ID, 실제로는 participants와 매핑 필요
-              nickname: `참여자 ${index + 1}`,
-              name: `참여자 ${index + 1}`,
-              profile_image: imageUrl,
-            }))
-          : participants;
+      // profile_images가 있으면 기존 participants 항목에 이미지 필드만 병합
+      const participantsWithImages = Array.isArray(participants)
+        ? participants.map((rp, index) => ({
+            ...rp,
+            profile_image: Array.isArray(p?.profile_images)
+              ? p.profile_images[index] || rp.profile_image || ""
+              : rp.profile_image || "",
+          }))
+        : [];
 
       // 백엔드에서 받은 시간 정보 우선 사용
       const backendLastTs = getMessageTimestampMs(p);

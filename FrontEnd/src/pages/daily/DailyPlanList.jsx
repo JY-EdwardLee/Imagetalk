@@ -1,5 +1,5 @@
 // 하루 일정 리스트
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useScheduleStore } from "../../store/scheduleStore";
 import { useUserStore } from "../../store/userStore";
 import DailyPlan from "./DailyPlan";
@@ -7,6 +7,7 @@ import PlanAddButton from "./PlanAddButton";
 import PlanCreateModal from "./PlanCreateModal";
 import PlanDetailModal from "./PlanDetailModal";
 import "./DailyPlanList.css";
+import totalGetApi from "../../apis/totalGetApi";
 
 const formatHeader = (date) => {
   try {
@@ -35,6 +36,18 @@ const DailyPlanList = ({
   const createScheduleRemote = useScheduleStore((s) => s.createScheduleRemote);
   const updateScheduleRemote = useScheduleStore((s) => s.updateScheduleRemote);
   const deleteScheduleRemote = useScheduleStore((s) => s.deleteScheduleRemote);
+
+  // 백엔드 응답의 project_id를 우선 사용하고, 없으면 현재 페이지의 projectId로 보정
+  const normalizedItems = useMemo(() => {
+    try {
+      return (Array.isArray(items) ? items : []).map((p) => ({
+        ...p,
+        project_id: p?.project_id != null ? p.project_id : projectId ?? null,
+      }));
+    } catch {
+      return Array.isArray(items) ? items : [];
+    }
+  }, [items, projectId]);
 
   const handleSubmit = async ({
     name,
@@ -90,9 +103,15 @@ const DailyPlanList = ({
       return;
     }
     try {
-      const toIso = (d, t) => {
-        const iso = new Date(`${d}${t ? `T${t}` : "T00:00:00"}`).toISOString();
-        return iso;
+      const toLocalIso = (d, t) => {
+        const pad = (n) => String(n).padStart(2, "0");
+        const offMin = -new Date().getTimezoneOffset(); // minutes east of UTC
+        const sign = offMin >= 0 ? "+" : "-";
+        const absMin = Math.abs(offMin);
+        const offH = pad(Math.floor(absMin / 60));
+        const offM = pad(absMin % 60);
+        const time = t || "00:00:00";
+        return `${d}T${time}${sign}${offH}:${offM}`;
       };
       console.debug("createSchedule: payload (pre-request)", {
         payload,
@@ -102,17 +121,35 @@ const DailyPlanList = ({
       const req = {
         name: payload.name,
         description: payload.description,
-        start_date: toIso(start, startTime),
-        end_date: toIso(end, endTime || startTime),
+        start_date: toLocalIso(start, startTime),
+        end_date: toLocalIso(end, endTime || startTime),
         color: payload.color || "#de6969",
         user_id: selectedUserId,
       };
+      // attendees 설정
+      if (projectId) {
+        // 프로젝트 일정: 선택된 담당자들로 설정
+        if (payload.assigned_to && payload.assigned_to.length > 0) {
+          req.attendees = payload.assigned_to;
+        }
+      } else {
+        // 전역 일정: 항상 나만 참석자
+        req.attendees = [selectedUserId];
+      }
       if (projectId) req.project_id = projectId;
       if (!Number.isInteger(req.user_id)) {
         alert("사용자 정보를 불러오지 못했습니다.");
         return;
       }
       await createScheduleRemote(req);
+      // 백엔드가 schedule_id를 응답하지 않으므로, 생성 직후 재조회하여 schedule_id 획득
+      try {
+        const userRes = await totalGetApi.user.getUserSchedules(selectedUserId);
+        const list = Array.isArray(userRes?.schedules) ? userRes.schedules : [];
+        useScheduleStore.getState().mergeFromApi(list);
+      } catch (e) {
+        console.warn('Failed to refetch schedules after creation', e);
+      }
       setOpen(false);
     } catch (e) {
       alert(e?.message || "일정 생성 실패");
@@ -178,11 +215,19 @@ const DailyPlanList = ({
         const req = {
           name: patch.name,
           description: patch.description,
-          start_date: toIso(start, startTime ?? selected?.time),
-          end_date: toIso(end, startTime ?? selected?.time),
+          start_date: toLocalIso(start, startTime ?? selected?.time),
+          end_date: toLocalIso(end, startTime ?? selected?.time),
           color: patch.color || "#de6969",
           user_id: selectedUserId,
         };
+        // attendees 설정
+        if (selected?.project_id) {
+          if (patch.assigned_to && patch.assigned_to.length > 0) {
+            req.attendees = patch.assigned_to;
+          }
+        } else {
+          req.attendees = [selectedUserId];
+        }
         if (selected?.project_id) req.project_id = selected.project_id;
         if (!Number.isInteger(req.user_id)) {
           alert("담당자 정보를 확인할 수 없습니다.");
@@ -201,12 +246,38 @@ const DailyPlanList = ({
     <div className="daily-list">
       <div className="daily-list__header">{formatHeader(date)} 일정</div>
       <div className="daily-list__items">
-        {items.map((p) => (
+        {normalizedItems.map((p, i) => (
           <DailyPlan
-            key={p.id}
+            key={`${p.schedule_id ?? p.id ?? `${p.start}-${p.end}`}-${i}`}
             plan={p}
-            onClick={(pl) => {
-              setSelected(pl);
+            onClick={async (pl) => {
+              try {
+                if (pl?.schedule_id) {
+                  const [detailRes, attendeesRes] = await Promise.all([
+                    totalGetApi.schedule.getSchedule(pl.schedule_id),
+                    totalGetApi.schedule.getScheduleWithAttendees(pl.schedule_id),
+                  ]);
+                  const data = detailRes?.data || {};
+                  const attendees = Array.isArray(attendeesRes?.data?.attendees)
+                    ? attendeesRes.data.attendees
+                    : [];
+                  const proj =
+                    data?.project_id != null
+                      ? data.project_id
+                      : pl?.project_id ?? projectId ?? null;
+                  setSelected({
+                    ...pl,
+                    ...data,
+                    project_id: proj,
+                    attendees,
+                    assigned_to: attendees.map((u) => u.user_id).filter((x) => Number.isFinite(Number(x))).map(Number),
+                  });
+                } else {
+                  setSelected(pl);
+                }
+              } catch {
+                setSelected(pl);
+              }
               setDetailOpen(true);
             }}
           />

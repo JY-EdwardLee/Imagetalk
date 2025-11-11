@@ -8,7 +8,7 @@ import { useChatStore } from "../../store/chatStore";
 import { useScheduleStore } from "../../store/scheduleStore";
 import { useUserStore } from "../../store/userStore";
 import "./PlanPage.css";
-import { getSchedule } from "../../apis/scheduleApi";
+import totalGetApi from "../../apis/totalGetApi";
 import { listMyChats } from "../../apis/chatApi";
 
 const fmt = (d) => {
@@ -43,12 +43,18 @@ const PlanPage = () => {
         { id: 2, name: chat?.name || "상대" },
       ];
     }
+    // 실제 프로젝트 참가자 정보 사용
+    if (chat?.participants && chat.participants.length > 0) {
+      return chat.participants.map(p => ({
+        id: p.user_id,
+        name: p.nickname || p.name || "알 수 없음"
+      }));
+    }
+    // fallback: 나 자신만 포함
     return [
-      { id: myUserId, name: me?.name || "나" },
-      { id: 2, name: "이작가" },
-      { id: 3, name: "박작가" },
+      { id: myUserId, name: me?.name || "나" }
     ];
-  }, [pid, chat?.type, chat?.name, me?.name, myUserId]);
+  }, [pid, chat?.type, chat?.name, chat?.participants, me?.name, myUserId]);
   // 전역 plans에서 방별로 스코프
   const schedules = useScheduleStore((s) => s.schedules);
   const scopedPlans = useMemo(() => {
@@ -61,11 +67,23 @@ const PlanPage = () => {
   const viewPlans = useMemo(() => {
     if (activeTab === "mine") {
       return scopedPlans.filter((p) => {
+        const isProject = p.project_id != null;
         const assignedOk =
           Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId);
-        const ownerOk =
-          p.user_id != null && Number(p.user_id) === Number(myUserId);
-        return assignedOk || ownerOk;
+        const personalOwnerOk =
+          !isProject && p.user_id != null && Number(p.user_id) === Number(myUserId);
+        // 디버깅: 프로젝트 일정만
+        if (isProject) {
+          console.log(`[schedule ${p.schedule_id} | project ${p.project_id}]`, {
+            name: p.name,
+            assigned_to: p.assigned_to,
+            myUserId,
+            assignedOk,
+            willShow: assignedOk
+          });
+        }
+        // 프로젝트 일정은 담당자일 때만 노출, 전역(개인) 일정은 내가 소유자일 때 노출
+        return isProject ? assignedOk : (assignedOk || personalOwnerOk);
       });
     }
     if (activeTab === "channel") {
@@ -97,20 +115,94 @@ const PlanPage = () => {
     return viewPlans.filter((p) => key >= p.start && key <= p.end);
   }, [value, viewPlans]);
 
-  // 최초 진입/사용자 변경 시 일정 조회 후 스토어 병합
+  // '내 일정만 보기' 탭에서만 내 일정 조회 API 호출
   useEffect(() => {
+    if (activeTab !== "mine") return;
     const uid = Number(myUserId);
     if (!Number.isInteger(uid)) return;
     (async () => {
       try {
-        const res = await getSchedule(uid);
-        const list = Array.isArray(res?.schedules) ? res.schedules : [];
+        const res = await totalGetApi.user.getUserSchedules(uid);
+        const listRaw = Array.isArray(res?.schedules) ? res.schedules : [];
+        // 사용자 일정 API는 참석자 배열이 비어 있을 수 있으므로, 내 일정 컨텍스트에서는 나 자신으로 보강
+        const list = listRaw.map((s) => {
+          const hasAssigned = Array.isArray(s?.assigned_to) && s.assigned_to.length > 0;
+          const hasAttendees = Array.isArray(s?.attendees) && s.attendees.length > 0;
+          const isProject = s?.project_id != null;
+          if (hasAssigned || hasAttendees) return s;
+          // Fallback only for non-project (global/personal) schedules
+          return isProject ? s : { ...s, assigned_to: [uid] };
+        });
         mergeFromApi(list);
       } catch (e) {
-        console.debug("getSchedule failed", e);
+        console.debug("getUserSchedules failed", e);
       }
     })();
-  }, [myUserId, mergeFromApi]);
+  }, [activeTab, myUserId, mergeFromApi]);
+
+  // 프로젝트(채널) 페이지에서는 해당 프로젝트의 일정 조회
+  useEffect(() => {
+    if (!pid) return; // 전역 페이지는 패스
+    (async () => {
+      try {
+        const res = await totalGetApi.project.getProjectSchedules(pid);
+        const listRaw = Array.isArray(res?.schedules) ? res.schedules : Array.isArray(res) ? res : [];
+        const list = listRaw.map((s) => ({
+          ...s,
+          // 백엔드가 project_id를 0 등으로 반환할 수 있어, 라우트의 pid로 강제 설정
+          project_id: pid,
+        }));
+        mergeFromApi(list);
+        // 프로젝트 일정 응답에는 attendees가 없으므로, 각 일정의 참석자를 별도로 보강
+        // 백그라운드로 병렬 조회 후 스토어에 병합
+        const ids = list.map((s) => Number(s?.schedule_id ?? s?.id)).filter(Number.isFinite);
+        await Promise.all(
+          ids.map(async (sid) => {
+            try {
+              const detail = await totalGetApi.schedule.getScheduleWithAttendees(sid);
+              const raw =
+                detail?.data?.attendees ||
+                detail?.attendees ||
+                detail?.data?.users ||
+                detail?.users ||
+                detail ||
+                [];
+              const attendees = Array.isArray(raw)
+                ? raw
+                    .map((u) => (typeof u === "number" ? u : u?.user_id))
+                    .map((x) => Number(x))
+                    .filter(Number.isFinite)
+                : [];
+              if (attendees.length > 0) {
+                mergeFromApi([{ schedule_id: sid, attendees }]);
+              }
+            } catch (e) {
+              // 참석자 보강 실패는 무시 (표시는 유지)
+            }
+          })
+        );
+        // 백엔드 인덱스 지연 대비: 내 일정도 함께 조회하여 누락된 프로젝트 일정이 있으면 채워 넣기
+        const uid = Number(myUserId);
+        if (Number.isInteger(uid)) {
+          try {
+            const userRes = await totalGetApi.user.getUserSchedules(uid);
+            const userList = Array.isArray(userRes?.schedules) ? userRes.schedules : [];
+            // 해당 프로젝트의 일정만 병합 (project_id가 pid이거나 0/"0"처럼 비정상 값은 pid로 보정)
+            const filtered = userList.filter((s) => {
+              const spid = Number(s?.project_id);
+              return Number.isFinite(spid) && (spid === pid || spid === 0);
+            });
+            const patched = filtered.map((s) => ({ ...s, project_id: pid }));
+            if (patched.length > 0) mergeFromApi(patched);
+          } catch (e) {
+            // 무시
+          }
+        }
+      } catch (e) {
+        console.debug("getProjectSchedules failed", e);
+      }
+    })();
+  }, [pid, mergeFromApi, myUserId]);
 
   // 프로젝트 일정 페이지를 직접 새로고침했을 때 방 메타(제목)가 비어있는 경우 채팅 목록을 불러와 스토어를 보강
   useEffect(() => {

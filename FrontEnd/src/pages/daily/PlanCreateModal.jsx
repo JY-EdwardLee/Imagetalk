@@ -2,6 +2,8 @@
 import { useState, useEffect } from "react";
 import "./PlanCreateModal.css";
 import PlanTextField from "./PlanTextField";
+import { useChatStore } from "../../store/chatStore";
+import totalGetApi from "../../apis/totalGetApi";
 
 const PlanCreateModal = ({
   isOpen = false,
@@ -24,6 +26,50 @@ const PlanCreateModal = ({
   const [assignees, setAssignees] = useState(() =>
     myUserId != null ? [myUserId] : [],
   );
+  const [localParticipants, setLocalParticipants] = useState(participants);
+
+  // 모달 열릴 때 항상 프로젝트 참여자 새로 고침: chatStore 우선, 이후 백엔드로 보강
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!projectId) return;
+    (async () => {
+      try {
+        const chat = useChatStore.getState().chats.find(c => Number(c.id) === Number(projectId));
+        if (chat?.participants?.length > 0) {
+          setLocalParticipants(chat.participants.map(p => ({ id: p.user_id, name: p.nickname || p.name || "알 수 없음" })));
+        } else if (participants.length > 0) {
+          setLocalParticipants(participants);
+        } else {
+          setLocalParticipants([]);
+        }
+        // 백엔드에서 최신 멤버 닉네임으로 보강
+        const res = await totalGetApi.project.getProjectMembers(projectId);
+        const members =
+          res?.members ||
+          res?.data?.members ||
+          res?.data?.project_members ||
+          res?.project_members ||
+          res?.data ||
+          [];
+        const mapped = Array.isArray(members)
+          ? members.map(m => ({
+              id: m.user_id ?? m.id ?? m.user?.user_id,
+              name:
+                m.nickname ??
+                m.name ??
+                m.user?.nickname ??
+                m.user?.name ??
+                "알 수 없음",
+            }))
+          : [];
+        if (mapped.length > 0) {
+          setLocalParticipants(mapped);
+        }
+      } catch (e) {
+        console.warn("[PlanCreateModal] Failed to load participants for project", projectId, e);
+      }
+    })();
+  }, [isOpen, projectId, participants]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -183,14 +229,14 @@ const PlanCreateModal = ({
           />
         </div>
 
-        {participants.length > 1 && (
+        {projectId && localParticipants.length > 0 && (
           <div className="plan-create__group">
             <div className="plan-create__label">담당자</div>
             <div
               className="plan-create__controls"
               style={{ display: "flex", flexDirection: "column", gap: 6 }}
             >
-              {participants.map((u) => (
+              {localParticipants.map((u) => (
                 <label
                   key={u.id}
                   style={{ display: "flex", alignItems: "center", gap: 6 }}
