@@ -1,7 +1,7 @@
 from typing import List, Any
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from fastapi import Depends
 
 from db.connection import get_db
@@ -14,6 +14,18 @@ class ProjectRepository:
 
     def get_project_by_project_id(self, project_id: int) -> Project:
         return self.session.scalar(select(Project).where(Project.project_id == project_id))
+
+
+    def get_project_members_by_project_id(self, project_id: int) -> Project:
+        stmt = (
+            select(Project)
+            .where(Project.project_id == project_id)
+            .options(selectinload(Project.project_members)
+                     .selectinload(ProjectMember.user))
+        )
+        result = self.session.execute(stmt)
+        return result.scalars().unique().first()
+
 
     def get_project_invites_by_user_id(self, user_id: int) -> list[ProjectInvite]:
         stmt = (

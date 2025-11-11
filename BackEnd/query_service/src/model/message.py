@@ -26,9 +26,11 @@ class Message(Base):
     is_updated = Column(Boolean, default=False)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+    is_schedule = Column(Boolean, default=False)
 
     user = relationship("User", backref="messages", lazy="select", uselist=False)
     media = relationship("MediaFile", backref="messages", lazy="select", uselist=False)
+    project = relationship("Project", back_populates="messages", lazy="select", uselist=False)
 
 
 class MessageMention(Base):
