@@ -827,7 +827,7 @@ export default function KonvaTest() {
                                     }
                                  }
                               }}
-                              draggable={tool === 'select' && isSelected && !!s.object_id}
+                              draggable={false}
                               opacity={isSelected ? 0.7 : 1}
                               hitStrokeWidth={20}
                            />
