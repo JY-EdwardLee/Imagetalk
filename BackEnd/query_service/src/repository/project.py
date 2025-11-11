@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from fastapi import Depends
 
 from db.connection import get_db
-from model.project import Project, InviteStatus, ProjectInvite
+from model.project import Project, ProjectInvite, InviteStatus, ProjectMember
 
 
 class ProjectRepository:
@@ -36,6 +36,17 @@ class ProjectRepository:
                 ProjectInvite.receiver_id == user_id,
                 ProjectInvite.status == InviteStatus.PENDING,
                 Project.is_private.is_(True)
+            )
+        )
+        return list(self.session.scalars(stmt).all())
+
+
+    def get_projects_by_user_id(self, user_id: int) -> List[Project]:
+        stmt = (
+            select(Project)
+            .join(ProjectMember)
+            .where(
+                ProjectMember.user_id == user_id,
             )
         )
         return list(self.session.scalars(stmt).all())
