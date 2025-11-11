@@ -464,6 +464,17 @@
           </small>
         </div>
         
+        <!-- 멤버 강퇴 UI (그룹 채팅방이고 방장일 때만 표시) -->
+        <div id="kickMemberSection" style="display: none; margin-bottom: 15px; padding: 15px; background: #ffebee; border-radius: 8px; border: 1px solid #f44336;">
+          <h3 style="margin-bottom: 10px; font-size: 16px; color: #c62828;">🚫 멤버 강퇴</h3>
+          <div id="membersList" style="margin-bottom: 10px;">
+            <div style="text-align: center; color: #999; padding: 10px; font-size: 14px;">멤버 목록 로딩 중...</div>
+          </div>
+          <small style="display: block; margin-top: 5px; color: #666; font-size: 12px;">
+            ⚠️ 방장만 멤버를 강퇴할 수 있습니다.
+          </small>
+        </div>
+        
         <div style="display: none">
           <input type="number" id="projectId1" value="6" />
         </div>
@@ -1092,8 +1103,41 @@
           const currentUserId = parseInt(document.getElementById("userId1").value);
           if (data.new_owner_id !== currentUserId) {
             document.getElementById("transferOwnershipSection").style.display = "none";
+            document.getElementById("kickMemberSection").style.display = "none";
+          } else {
+            // 새로운 방장이면 UI 표시 및 멤버 목록 새로고침
+            if (currentProjectId) {
+              loadMembersForTransfer(currentProjectId);
+              loadMembersForKick(currentProjectId);
+            }
           }
 
+          // 채팅방 목록 새로고침
+          loadChatRooms();
+        });
+
+        socket.on("member_kicked", (data) => {
+          addLog("🚫 멤버 강퇴 알림", data);
+          
+          // 현재 열려있는 채팅방이면 목록 새로고침 및 메시지 표시
+          if (currentProjectId == data.project_id) {
+            // 멤버 목록 새로고침
+            loadMembersForKick(currentProjectId);
+            loadMembersForTransfer(currentProjectId);
+            
+            // 시스템 메시지로 표시
+            const messagesDiv = document.getElementById("messages1");
+            const messageDiv = document.createElement("div");
+            messageDiv.className = "message system-message";
+            messageDiv.innerHTML = `
+              <div style="text-align: center; color: #f44336; font-size: 14px; padding: 8px; background: #ffebee; border-radius: 4px; margin: 10px 0;">
+                🚫 ${data.kicked_user_nickname || data.kicked_user_name || "사용자"}님이 채팅방에서 강퇴되었습니다.
+              </div>
+            `;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+          }
+          
           // 채팅방 목록 새로고침
           loadChatRooms();
         });
@@ -4205,6 +4249,118 @@
           addLog("❌ 방장 권한 위임 실패", { error: error.message });
           alert(`방장 권한 위임 실패: ${error.message}`);
           console.error("방장 권한 위임 실패:", error);
+        }
+      }
+
+      // 멤버 목록 로드 (강퇴용)
+      async function loadMembersForKick(projectId) {
+        try {
+          const response = await fetchWithAuth(
+            `${BASE_URL}/api/chat/projects/${projectId}/members`
+          );
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          const membersListDiv = document.getElementById("membersList");
+          const currentUserId = parseInt(document.getElementById("userId1").value);
+
+          // 멤버 목록 렌더링
+          if (data.members && Array.isArray(data.members) && data.members.length > 0) {
+            let html = '<div style="display: flex; flex-direction: column; gap: 8px;">';
+            data.members.forEach((member) => {
+              if (member.user_id !== currentUserId) {
+                const memberName = member.user_info?.nickname || member.user_info?.name || `사용자 ${member.user_id}`;
+                const memberEmail = member.user_info?.email || "";
+                const roleBadge = member.role === "OWNER" ? '<span style="background: #ff9800; color: white; padding: 2px 6px; border-radius: 3px; font-size: 11px; margin-left: 5px;">방장</span>' : "";
+                
+                html += `
+                  <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px; background: white; border-radius: 4px; border: 1px solid #ddd;">
+                    <div>
+                      <span style="font-weight: 500;">${escapeHtml(memberName)}</span>
+                      ${roleBadge}
+                      ${memberEmail ? `<div style="font-size: 12px; color: #666; margin-top: 2px;">${escapeHtml(memberEmail)}</div>` : ""}
+                    </div>
+                    <button
+                      onclick="kickMember(${member.user_id}, '${memberName.replace(/'/g, "\\'").replace(/"/g, '&quot;')}')"
+                      style="background: #f44336; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px;"
+                    >
+                      강퇴
+                    </button>
+                  </div>
+                `;
+              }
+            });
+            html += '</div>';
+            membersListDiv.innerHTML = html;
+          } else {
+            membersListDiv.innerHTML = '<div style="text-align: center; color: #999; padding: 10px; font-size: 14px;">강퇴할 멤버가 없습니다.</div>';
+          }
+        } catch (error) {
+          console.error("멤버 목록 로드 실패:", error);
+          addLog("❌ 멤버 목록 로드 실패", { error: error.message });
+          document.getElementById("membersList").innerHTML = '<div style="text-align: center; color: #f44336; padding: 10px; font-size: 14px;">멤버 목록을 불러올 수 없습니다.</div>';
+        }
+      }
+
+      // 멤버 강퇴
+      async function kickMember(userId, userName) {
+        const projectId = currentProjectId || document.getElementById("projectId1").value;
+
+        if (!projectId) {
+          alert("채팅방을 선택해주세요.");
+          return;
+        }
+
+        if (!confirm(`정말로 '${userName}'님을 채팅방에서 강퇴하시겠습니까?`)) {
+          return;
+        }
+
+        try {
+          addLog("🚫 멤버 강퇴 요청 중...", { project_id: projectId, user_id: userId });
+
+          const response = await fetchWithAuth(
+            `${BASE_URL}/api/chat/projects/${projectId}/members/${userId}`,
+            {
+              method: "DELETE",
+            }
+          );
+
+          if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ detail: "알 수 없는 오류" }));
+            throw new Error(errorData.detail || `HTTP ${response.status}`);
+          }
+
+          const data = await response.json();
+          addLog("✅ 멤버 강퇴 성공", data);
+          alert(data.message || "멤버가 성공적으로 강퇴되었습니다.");
+
+          // 멤버 목록 새로고침
+          await loadMembersForKick(projectId);
+          // 방장 권한 위임 select도 새로고침
+          await loadMembersForTransfer(projectId);
+
+          // 채팅방 목록 새로고침
+          await loadChatRooms();
+
+          // 시스템 메시지로 표시
+          const messagesDiv = document.getElementById("messages1");
+          const messageDiv = document.createElement("div");
+          messageDiv.className = "message system-message";
+          messageDiv.innerHTML = `
+            <div style="text-align: center; color: #f44336; font-size: 14px; padding: 8px; background: #ffebee; border-radius: 4px; margin: 10px 0;">
+              🚫 ${data.kicked_user?.nickname || data.kicked_user?.name || "사용자"}님이 채팅방에서 강퇴되었습니다.
+            </div>
+          `;
+          messagesDiv.appendChild(messageDiv);
+          messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+        } catch (error) {
+          addLog("❌ 멤버 강퇴 실패", { error: error.message });
+          alert(`멤버 강퇴 실패: ${error.message}`);
+          console.error("멤버 강퇴 실패:", error);
         }
       }
 
