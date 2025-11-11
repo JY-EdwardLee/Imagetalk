@@ -35,7 +35,7 @@ def transform_meeting_transcript(meeting_transcript, project_id, user_id):
 
     return payload
 
-def make_schedule(payload):
+async def make_schedule(payload):
     """
     MCP 서버를 통한 일정 생성
     """
