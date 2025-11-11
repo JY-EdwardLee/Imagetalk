@@ -824,19 +824,47 @@ const ChatRoom = () => {
          setAiLoading(false);
 
          // 요청 토스트 표시
-         showToast('일정 생성 요청', 2000);
+         showToast('일정 생성 요청', 1500);
 
-         // AI 일정 생성 요청 (백그라운드에서 처리)
-         createScheduleAI(payload).catch(e => {
-            console.warn('[schedule_ai error]', e);
-         });
+         // AI 일정 생성 요청 및 응답 처리
+         const response = await createScheduleAI(payload);
+         
+         // 서버 응답 메시지에 따라 토스트 메시지 결정
+         let toastMessage = 'AI 일정 생성이 완료되었습니다.';
+         
+         if (response?.message) {
+            const serverMessage = response.message.toLowerCase();
+            
+            if (serverMessage.includes('요청 실패') || serverMessage.includes('실패') || serverMessage.includes('error')) {
+               toastMessage = '일정 추가 요청이 실패하였습니다.';
+            } else if (serverMessage.includes('llm 처리가 완료') || serverMessage.includes('완료') || serverMessage.includes('complete')) {
+               toastMessage = '일정 생성이 완료되었습니다.';
+            } else {
+               // 기타 응답 메시지는 그대로 사용
+               toastMessage = response.message;
+            }
+         }
+         
+         showToast(toastMessage, 3000);
          
       } catch (e) {
          console.warn('[schedule_ai error]', e);
          // 에러 발생 시에도 모달은 닫고 에러 메시지 토스트 표시
          setAiOpen(false);
          setAiLoading(false);
-         showToast('일정 생성 요청에 실패했습니다.', 2000);
+         
+         // 에러 응답 메시지 확인
+         let errorMessage = 'AI 일정 생성에 실패했습니다.';
+         const errorResponse = e?.response?.data?.message || e?.message;
+         
+         if (errorResponse) {
+            const serverError = errorResponse.toLowerCase();
+            if (serverError.includes('요청 실패') || serverError.includes('실패') || serverError.includes('error')) {
+               errorMessage = '일정 추가 요청이 실패하였습니다.';
+            }
+         }
+         
+         showToast(errorMessage, 3000);
       }
    };
 
