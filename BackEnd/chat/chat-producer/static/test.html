@@ -1004,6 +1004,12 @@
                 layer_comment_id: data.layer_comment_id,
                 thread_id: data.thread_id,
               });
+            } else if (data.action === "comment_thread_update") {
+              handleCommentThreadUpdate(data);
+              addLog("✏️ 댓글 수정 수신", {
+                layer_comment_id: data.layer_comment_id,
+                thread_id: data.thread_id,
+              });
             } else if (data.action === "erase") {
               // 객체 삭제 처리
               removeObjectFromCanvas(data.object_id);
@@ -2649,6 +2655,188 @@
         console.log("댓글 삭제 전송:", { layer_comment_id, thread_id });
       }
 
+      // 댓글 수정 모드로 전환
+      function editCommentThread(layer_comment_id, thread_id, currentContent) {
+        if (!currentComment || currentComment.layer_comment_id !== layer_comment_id) {
+          console.warn("⚠️ 현재 모달의 말풍선이 아닙니다.");
+          return;
+        }
+
+        const threadsList = document.getElementById("commentThreadsList");
+        const targetDiv = threadsList.querySelector(`[data-thread-id="${thread_id}"]`);
+        
+        if (!targetDiv) {
+          console.warn("⚠️ 수정할 댓글을 찾을 수 없습니다.");
+          return;
+        }
+
+        // 이미 수정 모드인지 확인
+        const editTextarea = targetDiv.querySelector(`#editComment_${thread_id}`);
+        if (editTextarea) {
+          editTextarea.focus();
+          return;
+        }
+
+        // 해당 댓글 찾기
+        const thread = currentComment.threads.find(t => t.thread_id === thread_id);
+        if (!thread) {
+          console.warn("⚠️ 댓글 정보를 찾을 수 없습니다.");
+          return;
+        }
+
+        // 내용 영역 찾기
+        const contentDiv = targetDiv.querySelector('div[style*="font-size: 14px"]');
+        if (!contentDiv) {
+          console.warn("⚠️ 댓글 내용 영역을 찾을 수 없습니다.");
+          return;
+        }
+
+        // textarea로 교체
+        const textarea = document.createElement('textarea');
+        textarea.id = `editComment_${thread_id}`;
+        textarea.value = thread.content || '';
+        textarea.style.cssText = "width: 100%; padding: 5px; border: 1px solid #2196F3; border-radius: 4px; font-size: 14px; resize: vertical; min-height: 60px; font-family: inherit;";
+        contentDiv.replaceWith(textarea);
+        
+        // 버튼 영역 찾기 및 교체
+        const actionButtonsDiv = targetDiv.querySelector('div[style*="position: absolute"]');
+        if (actionButtonsDiv) {
+          const buttonsDiv = document.createElement('div');
+          buttonsDiv.style.cssText = "display: flex; gap: 5px; margin-top: 5px;";
+          buttonsDiv.innerHTML = `
+            <button onclick="saveCommentEdit(${layer_comment_id}, ${thread_id})" style="background: #4CAF50; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">저장</button>
+            <button onclick="cancelCommentEdit(${layer_comment_id}, ${thread_id})" style="background: #999; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">취소</button>
+          `;
+          textarea.parentElement.appendChild(buttonsDiv);
+          actionButtonsDiv.style.display = 'none'; // 기존 버튼 숨기기
+        }
+
+        // textarea에 포커스
+        setTimeout(() => {
+          textarea.focus();
+          textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        }, 10);
+      }
+
+      // 댓글 수정 저장
+      function saveCommentEdit(layer_comment_id, thread_id) {
+        const textarea = document.getElementById(`editComment_${thread_id}`);
+        if (!textarea) {
+          console.warn("⚠️ 수정할 댓글을 찾을 수 없습니다.");
+          return;
+        }
+
+        const newContent = textarea.value.trim();
+        if (!newContent) {
+          alert("⚠️ 댓글 내용을 입력해주세요.");
+          return;
+        }
+
+        // 서버로 수정 요청 전송
+        sendCanvasCommentThreadUpdate({
+          layer_comment_id: layer_comment_id,
+          thread_id: thread_id,
+          new_content: newContent,
+        });
+
+        // 수정 모드 해제 (서버 응답으로 실제 업데이트됨)
+        cancelCommentEdit(layer_comment_id, thread_id);
+      }
+
+      // 댓글 수정 취소
+      function cancelCommentEdit(layer_comment_id, thread_id) {
+        if (!currentComment || currentComment.layer_comment_id !== layer_comment_id) {
+          return;
+        }
+
+        // 모달 다시 렌더링 (원래 상태로)
+        showCommentModal(currentComment);
+      }
+
+      // 댓글 수정 요청 전송
+      function sendCanvasCommentThreadUpdate(updateData) {
+        const socket = sockets[1];
+        const projectId = document.getElementById("projectId1").value;
+
+        if (!socket || !socket.connected) {
+          alert("먼저 연결하세요.");
+          return;
+        }
+
+        socket.emit("canvas_comment_thread_update", {
+          room: String(projectId),
+          update_data: updateData,
+        });
+
+        addLog("📤 댓글 수정 전송", updateData);
+        console.log("댓글 수정 전송:", updateData);
+      }
+
+      // 댓글 수정 이벤트 처리
+      function handleCommentThreadUpdate(data) {
+        console.log("✏️ 댓글 수정 수신:", data);
+
+        // 현재 캔버스의 말풍선인지 확인
+        const currentCanvasId = canvasData.canvasId;
+        const receivedCanvasId = data.canvas_id || data.canvasId;
+
+        if (
+          currentCanvasId &&
+          receivedCanvasId &&
+          parseInt(currentCanvasId) !== parseInt(receivedCanvasId)
+        ) {
+          console.log(
+            `⚠️ 다른 캔버스의 댓글 수정 요청이므로 무시: 현재=${currentCanvasId}, 수신=${receivedCanvasId}`
+          );
+          return;
+        }
+
+        const comment = canvasData.comments.find(
+          (c) => c.layer_comment_id === data.layer_comment_id
+        );
+
+        if (comment && comment.threads) {
+          const thread = comment.threads.find(
+            (t) => t.thread_id === data.thread_id
+          );
+
+          if (thread) {
+            // 댓글 내용 업데이트
+            thread.content = data.new_content;
+            if (data.profile_image) {
+              thread.profile_image = data.profile_image;
+            }
+            if (data.nickname) {
+              thread.nickname = data.nickname;
+            }
+            if (data.timestamp) {
+              thread.timestamp = data.timestamp;
+            }
+            console.log(
+              `✅ 댓글 수정 완료: thread_id=${data.thread_id}, new_content=${data.new_content}`
+            );
+
+            // 모달이 열려 있으면 갱신
+            if (
+              currentComment &&
+              currentComment.layer_comment_id === data.layer_comment_id
+            ) {
+              showCommentModal(comment);
+            }
+
+            redrawCanvas();
+          } else {
+            console.warn(
+              `⚠️ 수정할 댓글을 찾을 수 없음: thread_id=${data.thread_id}`
+            );
+          }
+        } else {
+          console.warn(
+            `⚠️ 말풍선을 찾을 수 없음: layer_comment_id=${data.layer_comment_id}`
+          );
+        }
+      }
+
       // 말풍선 hit test (클릭한 위치의 말풍선 찾기)
       function findCommentAtPoint(x, y) {
         for (let i = canvasData.comments.length - 1; i >= 0; i--) {
@@ -2730,15 +2918,19 @@
                   .toString()
                   .slice(-1)}</div>`;
 
-            // 삭제 버튼 (본인이 작성한 댓글만 표시)
+            // 삭제/수정 버튼 (본인이 작성한 댓글만 표시)
             // thread_id가 없으면 첫 번째 댓글이므로 말풍선 삭제와 동일하게 처리
-            const deleteButton =
+            const actionButtons =
               thread.user_id === currentUserId
                 ? thread.thread_id
-                  ? `<button onclick="deleteCommentThread(${comment.layer_comment_id}, ${thread.thread_id})" style="position: absolute; top: 5px; right: 5px; background: #f44336; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">삭제</button>`
+                  ? `<div style="position: absolute; top: 5px; right: 5px; display: flex; gap: 5px;">
+                      <button onclick="editCommentThread(${comment.layer_comment_id}, ${thread.thread_id}, '${(thread.content || '').replace(/'/g, "\\'").replace(/"/g, '&quot;')}')" style="background: #2196F3; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">수정</button>
+                      <button onclick="deleteCommentThread(${comment.layer_comment_id}, ${thread.thread_id})" style="background: #f44336; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">삭제</button>
+                    </div>`
                   : `<button onclick="sendCanvasCommentDelete(${comment.layer_comment_id})" style="position: absolute; top: 5px; right: 5px; background: #f44336; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-size: 12px;">삭제</button>`
                 : "";
 
+            threadDiv.setAttribute('data-thread-id', thread.thread_id || '');
             threadDiv.innerHTML = `
                         <div>${profileImg}</div>
                         <div style="flex: 1;">
@@ -2746,13 +2938,13 @@
                               thread.user_id
                             }</div>
                             <div style="font-size: 14px; color: #333;">${
-                              thread.content
+                              (thread.content || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')
                             }</div>
                             <div style="font-size: 11px; color: #999; margin-top: 5px;">${new Date(
                               thread.timestamp || thread.created_at
                             ).toLocaleString()}</div>
                         </div>
-                        ${deleteButton}
+                        ${actionButtons}
                     `;
             threadsList.appendChild(threadDiv);
           });
