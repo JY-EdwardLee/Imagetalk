@@ -223,15 +223,14 @@ export const useCanvasSocket = (
       if (!canvasId || !commentData) return;
 
       const data = {
-        layer_comment_id: commentData.layer_comment_id,
-        canvas_id: parseInt(canvasId),
-        layer_id: currentLayerId || 1,
+        delete_data: {
+          layer_comment_id: commentData.layer_comment_id,
+        }
       };
 
-      console.log("🗑️ 말풍선 삭제 데이터 전송:", data);
       emitCanvasCommentDelete(String(canvasId), data);
     },
-    [canvasId, currentLayerId],
+    [canvasId],
   );
 
   // 말풍선 댓글 삭제 함수
@@ -240,11 +239,12 @@ export const useCanvasSocket = (
       if (!canvasId || !threadData) return;
 
       const data = {
-        layer_comment_id: threadData.layer_comment_id,
-        thread_id: threadData.thread_id,
+        delete_data: {
+          layer_comment_id: threadData.layer_comment_id,
+          thread_id: threadData.thread_id,
+        }
       };
 
-      console.log("🗑️ 댓글 삭제 데이터 전송:", data);
       emitCanvasCommentThreadDelete(String(canvasId), data);
     },
     [canvasId],
