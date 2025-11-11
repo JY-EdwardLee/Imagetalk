@@ -1,6 +1,6 @@
 // Chat REST API module (axios-based)
 // Uses shared axios instance configured in Baseapi.js
-import api from './Baseapi';
+import papagoApi from './Baseapi';
 import totalGetApi from './totalGetApi';
 
 export async function translateText(text, source = 'ko', target = 'en') {
@@ -12,7 +12,7 @@ export async function translateText(text, source = 'ko', target = 'en') {
         throw error;
     }
     try {
-        const response = await api.post('/papago/translate', { source, target, text });
+        const response = await papagoApi.post('', { source, target, text });
         return response.data;
     } catch (error) {
         console.error('번역 API 호출 실패:', error);
