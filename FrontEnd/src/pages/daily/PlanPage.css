@@ -8,6 +8,16 @@
   column-gap: 24px;
 }
 
+.plan-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 200px;
+  font-size: 16px;
+  color: #666;
+  grid-column: 1 / -1;
+}
+
 /* Only project daily page should be its own scroll container */
 .plan-page--project {
   height: 100dvh;

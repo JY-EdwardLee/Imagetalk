@@ -20,3 +20,43 @@
   color: #333;
   border: 1px solid #ddd;
 }
+
+.plan-detail__assignees {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-detail__assignee {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: #f3f4f6;
+  border-radius: 16px;
+  font-size: 14px;
+}
+
+.plan-detail__assignee-image {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.plan-detail__assignee-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: #e5e7eb;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: #6b7280;
+}
+
+.plan-detail__assignee-name {
+  color: #374151;
+  font-weight: 500;
+}
