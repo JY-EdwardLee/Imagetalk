@@ -366,6 +366,7 @@ export default function KonvaTest() {
       sendCanvasCommentCreate,
       sendCanvasCommentAdd,
       sendCanvasCommentDelete,
+      sendCanvasCommentThreadDelete,
       sendCanvasCommentMove,
       sendCanvasObjectMove,
    } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
@@ -1188,10 +1189,15 @@ export default function KonvaTest() {
                               layer_comment_id: thread.layer_comment_id,
                            });
                         }
-                        deleteCommentThread(threadId);
                      }}
                      onDeleteComment={(threadId, commentId) => {
-                        deleteComment(threadId, commentId);
+                        const thread = commentThreads.find(t => t.id === threadId);
+                        if (thread) {
+                           sendCanvasCommentThreadDelete({
+                              layer_comment_id: thread.layer_comment_id,
+                              thread_id: commentId,
+                           });
+                        }
                      }}
                      onUpdateComment={(threadId, commentId, newText) => {
                         updateComment(threadId, commentId, newText);
