@@ -3,10 +3,10 @@
 import api from './Baseapi';
 import totalGetApi from './totalGetApi';
 
-export async function getMessages(projectId) {
+export async function getMessages(projectId, cursorCreatedAt = null, cursorMessageId = null) {
    const pid = Number(projectId);
    if (!Number.isFinite(pid)) throw new Error('getMessages requires valid projectId');
-   const { data } = await totalGetApi.project.getProjectMessages(pid);
+   const { data } = await totalGetApi.project.getProjectMessages(pid, cursorCreatedAt, cursorMessageId);
    return data;
 }
 
