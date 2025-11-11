@@ -1609,85 +1609,31 @@ async def canvas_comment_thread_delete(sid, data):
                         }, room=sid)
                         return
                     
-                    # 첫 번째 댓글인지 확인
-                    # 조건 1: thread_id가 가장 작은 것 (Redis atomic increment이므로 가장 먼저 생성된 것)
-                    # 조건 2: created_at이 가장 오래된 것
-                    # 조건 3: 말풍선 생성자(creator_id)와 댓글 작성자(user_id)가 같은 것
-                    if not comment.threads:
-                        is_first_thread = False
-                    else:
-                        threads_sorted_by_id = sorted(comment.threads, key=lambda t: t.thread_id)
-                        threads_sorted_by_time = sorted(comment.threads, key=lambda t: t.created_at)
-                        
-                        # 삭제하려는 댓글이 말풍선 생성자의 댓글인지 확인
-                        is_creator_thread = thread_to_delete.user_id == comment.creator_id
-                        
-                        # thread_id가 가장 작고, created_at이 가장 오래된 것이 첫 번째 댓글
-                        is_first_by_id = threads_sorted_by_id[0].thread_id == int(thread_id)
-                        is_first_by_time = threads_sorted_by_time[0].thread_id == int(thread_id)
-                        
-                        # 세 조건을 모두 만족해야 첫 번째 댓글로 판단
-                        is_first_thread = (
-                            is_first_by_id and
-                            is_first_by_time and
-                            is_creator_thread
-                        )
-                        
-                        logger.debug(f"🔍 첫 번째 댓글 판단: thread_id={thread_id}, is_first={is_first_thread}, "
-                                   f"is_first_by_id={is_first_by_id}, is_first_by_time={is_first_by_time}, "
-                                   f"is_creator_thread={is_creator_thread}, "
-                                   f"comment_creator_id={comment.creator_id}, thread_user_id={thread_to_delete.user_id}, "
-                                   f"min_thread_id={threads_sorted_by_id[0].thread_id if threads_sorted_by_id else None}, "
-                                   f"oldest_thread_id={threads_sorted_by_time[0].thread_id if threads_sorted_by_time else None}")
+                    # 댓글 삭제: 해당 댓글만 삭제 (말풍선은 유지)
+                    # 변경: 첫 번째 댓글 삭제 시에도 말풍선은 유지하고 댓글만 삭제
+                    logger.info(f"🗑️ 댓글 삭제 처리: thread_id={thread_id}")
                     
-                    if is_first_thread:
-                        # 첫 번째 댓글 삭제: 말풍선 전체 삭제
-                        logger.info(f"🗑️ 첫 번째 댓글 삭제 감지: 말풍선 전체 삭제 처리")
-                        
-                        # 1. 즉시 브로드캐스트 (말풍선 삭제)
-                        comment_update_data = {
-                            'action': 'comment_delete',
-                            'layer_comment_id': layer_comment_id,
-                            'canvas_id': canvas_id,
-                            'layer_id': layer_id
-                        }
-                        await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
-                        
-                        # 2. Redis에서 제거
-                        await delete_comment_from_redis(sid, room, layer_comment_id, canvas_id, layer_id)
-                        
-                        # 3. Kafka로 전송 (말풍선 삭제)
-                        await send_comment_to_kafka(sid, room, {
-                            'layer_comment_id': layer_comment_id,
-                            'canvas_id': canvas_id
-                        }, 'comment_deleted')
-                        
-                        logger.info(f"✅ 첫 번째 댓글 삭제로 인한 말풍선 삭제 처리 완료: layer_comment_id={layer_comment_id}")
-                    else:
-                        # 일반 댓글 삭제: 해당 댓글만 삭제
-                        logger.info(f"🗑️ 일반 댓글 삭제 처리: thread_id={thread_id}")
-                        
-                        # 1. 즉시 브로드캐스트 (댓글 삭제)
-                        comment_update_data = {
-                            'action': 'comment_thread_delete',
-                            'layer_comment_id': layer_comment_id,
-                            'thread_id': thread_id,
-                            'canvas_id': canvas_id,
-                            'layer_id': layer_id
-                        }
-                        await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
-                        
-                        # 2. Redis에서 댓글 제거 (나중에 구현)
-                        # await delete_comment_thread_from_redis(sid, room, layer_comment_id, thread_id)
-                        
-                        # 3. Kafka로 전송 (댓글 삭제)
-                        await send_comment_to_kafka(sid, room, {
-                            'layer_comment_id': layer_comment_id,
-                            'thread_id': thread_id,
-                            'canvas_id': canvas_id
-                        }, 'comment_thread_deleted')
-                        
-                        logger.info(f"✅ 댓글 삭제 처리 완료: thread_id={thread_id}")
+                    # 1. 즉시 브로드캐스트 (댓글 삭제)
+                    comment_update_data = {
+                        'action': 'comment_thread_delete',
+                        'layer_comment_id': layer_comment_id,
+                        'thread_id': thread_id,
+                        'canvas_id': canvas_id,
+                        'layer_id': layer_id
+                    }
+                    await socketio_service.send_canvas_update(room, comment_update_data, skip_sid=None)
+                    
+                    # 2. Redis에서 댓글 제거 (나중에 구현)
+                    # await delete_comment_thread_from_redis(sid, room, layer_comment_id, thread_id)
+                    
+                    # 3. Kafka로 전송 (댓글 삭제)
+                    await send_comment_to_kafka(sid, room, {
+                        'layer_comment_id': layer_comment_id,
+                        'thread_id': thread_id,
+                        'canvas_id': canvas_id
+                    }, 'comment_thread_deleted')
+                    
+                    logger.info(f"✅ 댓글 삭제 처리 완료: thread_id={thread_id}")
             
             except Exception as e:
                 logger.error(f"❌ 댓글 확인 실패: {e}")

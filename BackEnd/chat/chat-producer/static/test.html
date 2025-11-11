@@ -1850,20 +1850,22 @@
           const currentUserId = parseInt(canvasData.userId);
           const commentCreatorId = clickedComment.creator_id;
           
-          // 생성자이고, 댓글 모달이 아닌 영역을 클릭한 경우 이동 모드 시작
-          // (X 버튼이나 말풍선 본문 영역 클릭 시 이동)
+          // 생성자인 경우: 클릭과 드래그를 구분
+          // mousedown 시점에는 이동 모드로 진입하지 않고, mousemove에서 일정 거리 이상 이동했을 때만 이동 모드로 전환
           if (commentCreatorId === currentUserId) {
-            // 말풍선 이동 모드 시작
-            canvasData.isMovingComment = true;
+            // 말풍선 클릭 정보 저장 (이동 모드는 아직 아님)
+            canvasData.potentialCommentMove = {
+              comment: clickedComment,
+              startX: x,
+              startY: y,
+              originalX: clickedComment.x,
+              originalY: clickedComment.y,
+              hasMoved: false // 실제로 드래그했는지 여부
+            };
             canvasData.isDrawing = false; // 그리기 모드 비활성화
             canvasData.isMoving = false; // 객체 이동 모드 비활성화
-            canvasData.selectedComment = clickedComment;
-            canvasData.moveCommentStartX = x;
-            canvasData.moveCommentStartY = y;
-            canvasData.originalCommentX = clickedComment.x;
-            canvasData.originalCommentY = clickedComment.y;
             
-            console.log(`💬 말풍선 이동 시작: layer_comment_id=${clickedComment.layer_comment_id}, tool=${canvasData.tool}, isMovingComment=${canvasData.isMovingComment}`);
+            console.log(`💬 말풍선 클릭 감지 (생성자): layer_comment_id=${clickedComment.layer_comment_id}, 드래그 대기 중...`);
             e.preventDefault(); // 기본 동작 방지
             e.stopPropagation(); // 이벤트 전파 방지
             return false; // false 반환으로 이벤트 차단
@@ -3023,6 +3025,31 @@
       }
 
       function draw(e) {
+        // 말풍선 잠재적 이동 감지: 일정 거리 이상 이동했을 때만 이동 모드로 전환
+        if (canvasData.potentialCommentMove && !canvasData.isMovingComment) {
+          const rect = canvas.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          
+          const moveInfo = canvasData.potentialCommentMove;
+          const deltaX = x - moveInfo.startX;
+          const deltaY = y - moveInfo.startY;
+          const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+          
+          // 5픽셀 이상 이동했을 때만 이동 모드로 전환
+          if (distance > 5) {
+            console.log(`💬 말풍선 드래그 감지: 거리=${distance.toFixed(2)}px, 이동 모드로 전환`);
+            canvasData.isMovingComment = true;
+            canvasData.selectedComment = moveInfo.comment;
+            canvasData.moveCommentStartX = moveInfo.startX;
+            canvasData.moveCommentStartY = moveInfo.startY;
+            canvasData.originalCommentX = moveInfo.originalX;
+            canvasData.originalCommentY = moveInfo.originalY;
+            moveInfo.hasMoved = true;
+            canvas.style.cursor = "move";
+          }
+        }
+        
         // 말풍선 이동 중일 때는 그리기 하지 않음 (가장 먼저 체크)
         if (canvasData.isMovingComment && canvasData.selectedComment) {
           const rect = canvas.getBoundingClientRect();
@@ -3112,7 +3139,43 @@
       }
 
       function stopDrawing(e) {
-        // 말풍선 이동 완료
+        // 말풍선 잠재적 이동 처리: 클릭인지 드래그인지 확인
+        if (canvasData.potentialCommentMove) {
+          const moveInfo = canvasData.potentialCommentMove;
+          
+          if (moveInfo.hasMoved && canvasData.isMovingComment && canvasData.selectedComment) {
+            // 드래그 완료: 말풍선 이동 처리
+            const comment = canvasData.selectedComment;
+            const newX = Math.round(comment.x);
+            const newY = Math.round(comment.y);
+            
+            // 서버로 이동 요청 전송
+            sendCanvasCommentMove({
+              canvas_id: canvasData.canvasId,
+              layer_id: canvasData.layerId,
+              layer_comment_id: comment.layer_comment_id,
+              new_x: newX,
+              new_y: newY,
+            });
+            
+            console.log(`✅ 말풍선 이동 완료: newX=${newX}, newY=${newY}`);
+          } else {
+            // 클릭: 모달 열기
+            console.log(`💬 말풍선 클릭 감지: 모달 열기`);
+            showCommentModal(moveInfo.comment);
+          }
+          
+          // 상태 초기화
+          canvasData.isMovingComment = false;
+          canvasData.isDrawing = false;
+          canvasData.selectedComment = null;
+          canvasData.potentialCommentMove = null;
+          canvas.style.cursor = "default";
+          e.preventDefault();
+          return;
+        }
+        
+        // 말풍선 이동 완료 (기존 로직 - 호환성 유지)
         if (canvasData.isMovingComment && canvasData.selectedComment) {
           const rect = canvas.getBoundingClientRect();
           const x = e.clientX - rect.left;
