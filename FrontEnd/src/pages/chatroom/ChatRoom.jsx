@@ -134,6 +134,9 @@ const ChatRoom = () => {
    const [menuOpen, setMenuOpen] = useState(false);
    const [selectedImage, setSelectedImage] = useState(null);
    const [messagesLoaded, setMessagesLoaded] = useState(false);
+   const [hasMoreMessages, setHasMoreMessages] = useState(true);
+   const [isLoadingMore, setIsLoadingMore] = useState(false);
+   const [cursorInfo, setCursorInfo] = useState(null); // 커서 정보 저장
    const socketRef = useRef(null);
    const bodyRef = useRef(null);
    // AI 모달 상태
@@ -153,6 +156,190 @@ const ChatRoom = () => {
          /* ignore */
       }
    }, []);
+
+   // 이미지 로딩을 기다린 후 스크롤을 맨 아래로 이동
+   const scrollToBottomWithImages = useCallback(() => {
+      try {
+         const el = bodyRef.current;
+         if (!el) return;
+
+         // 이미지들이 모두 로드될 때까지 기다림
+         const images = el.querySelectorAll('img');
+         if (images.length === 0) {
+            el.scrollTop = el.scrollHeight;
+            return;
+         }
+
+         let loadedCount = 0;
+         const totalImages = images.length;
+
+         images.forEach(img => {
+            if (img.complete) {
+               loadedCount++;
+            } else {
+               img.addEventListener('load', () => {
+                  loadedCount++;
+                  if (loadedCount === totalImages) {
+                     el.scrollTop = el.scrollHeight;
+                  }
+               });
+               img.addEventListener('error', () => {
+                  loadedCount++;
+                  if (loadedCount === totalImages) {
+                     el.scrollTop = el.scrollHeight;
+                  }
+               });
+            }
+         });
+
+         // 이미지가 이미 모두 로드된 경우 즉시 스크롤
+         if (loadedCount === totalImages) {
+            el.scrollTop = el.scrollHeight;
+         }
+      } catch {
+         /* ignore */
+      }
+   }, []);
+
+   // 이전 메시지 로드 함수
+   const loadMoreMessages = useCallback(async () => {
+      console.log('[loadMoreMessages] called', {
+         hasMoreMessages,
+         isLoadingMore,
+         isDM,
+         pid,
+         cursorInfo,
+      });
+
+      if (!hasMoreMessages || isLoadingMore || isDM) return; // DM은 무한 스크롤에서 제외
+
+      const project = Number(pid);
+      if (!Number.isFinite(project)) {
+         console.log('[loadMoreMessages] invalid project id', pid);
+         return;
+      }
+
+      console.log('[loadMoreMessages] loading with cursor', cursorInfo);
+      setIsLoadingMore(true);
+      try {
+         // 첫 로드가 아니면 커서 사용
+         const cursorCreatedAt = cursorInfo?.createdAt;
+         const cursorMessageId = cursorInfo?.messageId;
+
+         const data = await apiGetMessages(project, cursorCreatedAt, cursorMessageId);
+         console.log('[loadMoreMessages] API response', data);
+
+         const list = Array.isArray(data?.messages) ? data.messages : [];
+         console.log('[loadMoreMessages] messages count', list.length);
+
+         if (list.length === 0) {
+            console.log('[loadMoreMessages] no more messages');
+            setHasMoreMessages(false);
+         } else {
+            // 기존 스크롤 위치 저장
+            const scrollContainer = bodyRef.current;
+            const scrollHeight = scrollContainer.scrollHeight;
+            const scrollTop = scrollContainer.scrollTop;
+
+            // 이전 메시지를 앞에 추가
+            const state = useChatStore.getState();
+            const normalized = list.map(m => {
+               const userFromMsg = m.user;
+               if (userFromMsg) {
+                  try {
+                     useUserStore.getState().cacheProfile(userFromMsg);
+                  } catch {
+                     // ignore caching errors
+                  }
+               }
+
+               const normalizedMsg = {
+                  message_id: m.message_id,
+                  project_id: m.project_id,
+                  sender_id: m.sender_id,
+                  content: m.content,
+                  message_type: m.message_type,
+                  reply_to: m.reply_to,
+                  is_deleted: m.is_deleted,
+                  is_updated: m.is_updated,
+                  created_at: m.created_at,
+                  updated_at: m.updated_at,
+                  canvas_id: m.canvas_id,
+                  user: m.user,
+                  media: m.media,
+               };
+
+               if (m?.message_type === 'IMAGE') {
+                  const rawName = m?.media?.file_name || m?.media?.file_url || '';
+                  const fileName = isDataUrl(rawName) ? '' : rawName;
+                  const built = buildImageUrl(m?.sender_id, fileName, MEDIA_BASE);
+                  const url =
+                     built ||
+                     (isDataUrl(m?.file_url) ? m.file_url : null) ||
+                     (isDataUrl(m?.content) ? m.content : null);
+                  return { ...normalizedMsg, file_url: url || '' };
+               }
+               return normalizedMsg;
+            });
+
+            // 기존 메시지와 새 메시지 병합 (시간순 정렬)
+            const existingMessages = state.messages[project] || [];
+            const allMessages = [...normalized, ...existingMessages].sort(
+               (a, b) => new Date(a.created_at) - new Date(b.created_at),
+            );
+
+            state.clearMessages(project);
+            allMessages.forEach(m => state.addMessage(project, m));
+
+            // 다음 커서 정보 설정 (가장 오래된 메시지)
+            const oldestMessage = normalized[0];
+            if (oldestMessage) {
+               setCursorInfo({
+                  createdAt: oldestMessage.created_at,
+                  messageId: oldestMessage.message_id,
+               });
+            }
+
+            // 20개 미만이면 더 이상 메시지 없음
+            if (list.length < 20) {
+               setHasMoreMessages(false);
+            }
+
+            // 스크롤 위치 조정 (새 메시지가 로드되기 전 위치로 복원)
+            setTimeout(() => {
+               const newScrollHeight = scrollContainer.scrollHeight;
+               const heightDiff = newScrollHeight - scrollHeight;
+               scrollContainer.scrollTop = scrollTop + heightDiff;
+            }, 0);
+         }
+      } catch (e) {
+         console.error('[load more messages error]', e);
+         showToast('이전 메시지를 불러올 수 없습니다.');
+      } finally {
+         setIsLoadingMore(false);
+      }
+   }, [hasMoreMessages, isLoadingMore, isDM, pid, cursorInfo, showToast]);
+
+   // 스크롤 이벤트 핸들러
+   const handleScroll = useCallback(() => {
+      const container = bodyRef.current;
+      if (!container) return;
+
+      console.log('[handleScroll]', {
+         scrollTop: container.scrollTop,
+         isLoadingMore,
+         hasMoreMessages,
+         isDM,
+      });
+
+      if (isLoadingMore || !hasMoreMessages || isDM) return;
+
+      // 맨 위에 도달했는지 확인 (100px 이내)
+      if (container.scrollTop <= 100) {
+         console.log('[handleScroll] triggering loadMoreMessages');
+         loadMoreMessages();
+      }
+   }, [isLoadingMore, hasMoreMessages, isDM, loadMoreMessages]);
 
    const resolveById = useCallback(
       uidRaw => {
@@ -408,14 +595,32 @@ const ChatRoom = () => {
    // Scroll to bottom on mount and whenever messages are loaded
    useEffect(() => {
       if (!messagesLoaded) return;
-      try {
+      // 이미지 로딩을 고려하여 스크롤
+      setTimeout(() => scrollToBottomWithImages(), 100);
+   }, [messagesLoaded, scrollToBottomWithImages]);
+
+   // ResizeObserver를 사용해 채팅방 높이 변화 감지
+   useEffect(() => {
+      if (!messagesLoaded || !bodyRef.current) return;
+
+      const element = bodyRef.current; // ref 값을 변수에 복사
+
+      const resizeObserver = new ResizeObserver(() => {
+         // 메시지가 추가되었을 때만 맨 아래로 스크롤
          const el = bodyRef.current;
-         if (!el) return;
-         el.scrollTop = el.scrollHeight;
-      } catch {
-         // ignore scroll errors
-      }
-   }, [messagesLoaded, renderItems.length]);
+         if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 100) {
+            scrollToBottomWithImages();
+         }
+      });
+
+      resizeObserver.observe(element);
+
+      return () => {
+         if (element) {
+            resizeObserver.unobserve(element);
+         }
+      };
+   }, [messagesLoaded, scrollToBottomWithImages]);
 
    // (removed periodic REST polling; rely on socket events and initial load)
 
@@ -470,6 +675,21 @@ const ChatRoom = () => {
             try {
                const data = await apiGetMessages(pid);
                const list = Array.isArray(data?.messages) ? data.messages : [];
+
+               // 커서 기반 페이지네이션 상태 초기화
+               setHasMoreMessages(list.length === 20); // 20개 미만이면 더 이상 메시지 없음
+
+               // 첫 로드 후 커서 정보 설정 (가장 오래된 메시지)
+               if (list.length > 0) {
+                  const oldestMessage = list[0]; // 백엔드가 reverse()해서 오래된 순서로 정렬하므로 첫 번째가 가장 오래된 메시지
+                  setCursorInfo({
+                     createdAt: oldestMessage.created_at,
+                     messageId: oldestMessage.message_id,
+                  });
+               } else {
+                  setCursorInfo(null);
+               }
+
                const normalized = list.map(m => {
                   // 백엔드 응답의 user 객체에서 정보 가져오기
                   const userFromMsg = m.user;
@@ -791,7 +1011,7 @@ const ChatRoom = () => {
       setInput('');
       // Ensure view moves to the latest message
       scrollToBottom();
-      setTimeout(scrollToBottom, 0);
+      setTimeout(() => scrollToBottomWithImages(), 100);
    };
 
    // AI 모달: 열기 및 메시지 재조회
@@ -989,7 +1209,7 @@ const ChatRoom = () => {
          console.warn('[optimistic image add error]', e);
       }
       // Scroll after image send as well
-      setTimeout(() => scrollToBottom(), 100);
+      setTimeout(() => scrollToBottomWithImages(), 100);
    };
 
    if (isDM && !dmRoom) {
@@ -1046,7 +1266,10 @@ const ChatRoom = () => {
             />
          </div>
 
-         <div className="chatroom__body" ref={bodyRef}>
+         <div className="chatroom__body" ref={bodyRef} onScroll={handleScroll}>
+            {isLoadingMore && (
+               <div style={{ textAlign: 'center', padding: '10px', color: '#666' }}>이전 메시지를 불러오는 중...</div>
+            )}
             {renderItems.map(it =>
                it.type === 'sep' ? (
                   <div key={it.key} className="chatroom__date-sep">
