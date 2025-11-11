@@ -110,15 +110,19 @@ class User(Base):
         primaryjoin="User.user_id == ProjectMember.user_id",
         secondaryjoin="ProjectMember.project_id == Project.project_id",
         viewonly=True,
-        lazy="selectin"
+        lazy="select"
     )
 
 
     schedules = relationship(
         "Schedule",
-        backref="user",
+        back_populates="user",
         lazy="select",
     )
+
+    medias = relationship("MediaFile", back_populates="uploader", lazy="select")
+
+    attendees = relationship("ScheduleAttendee", back_populates="user")
 
     layer_comment = relationship("CanvasLayerComment", back_populates="user")
 

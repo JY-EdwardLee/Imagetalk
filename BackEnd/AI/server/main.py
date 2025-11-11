@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 load_dotenv()
 KAFKA_PRODUCER_URL = os.getenv("KAFKA_PRODUCER_URL")
 GET_PROJECT_MEMBER_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/members"
+GET_PROJECT_SCHEDULE_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/schedules"
 
 mcp = FastMCP(name="schedule_agent", stateless_http=True)
 
@@ -53,6 +54,32 @@ async def get_today() -> str:
         오늘의 날짜 (ISO 8601 형식: YYYY-MM-DD)
     """
     return datetime.now().strftime("%Y-%m-%d")
+
+@mcp.tool
+async def get_project_schedule(
+    project_id : int,
+    GET_PROJECT_SCHEDULE_URL : str = GET_PROJECT_SCHEDULE_URL
+) -> list[dict]:
+    """
+    프로젝트의 일정을 조회합니다.
+    조회한 프로젝트의 일정을 기반으로 생성할 일정의 중복 여부를 검사합니다.
+
+    Args:
+        project_id: 프로젝트 ID
+        GET_PROJECT_SCHEDULE_URL: 프로젝트 일정 조회 URL
+    Returns:
+        프로젝트 일정 정보 리스트
+    """ 
+    try:
+        url = GET_PROJECT_SCHEDULE_URL.format(project_id=project_id)
+        response = requests.get(url)
+        if response.status_code in [200, 201]:
+            project_schedules = response.json().get("project_schedules")
+            return project_schedules
+        else:
+            return response.json()
+    except Exception as e:
+        return e
 
 @mcp.tool
 async def create_schedule(
