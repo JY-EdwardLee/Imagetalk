@@ -210,3 +210,20 @@
   object-fit: cover;
   display: block;
 }
+
+/* Schedule section */
+.chatpanel__schedule {
+  padding: 12px 16px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+.chatpanel__schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.chatpanel__schedule-more {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+}

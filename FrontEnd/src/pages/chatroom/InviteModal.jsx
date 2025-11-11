@@ -31,7 +31,22 @@ const InviteModal = ({
       if (!userId) return;
       
       const response = await getFriends(userId);
-      setFriends(response.friends || response || []);
+      console.log("Friends API response:", response); // Debug log
+      
+      // Handle different possible response structures
+      let friendsList = [];
+      if (response?.friends && Array.isArray(response.friends)) {
+        friendsList = response.friends;
+      } else if (response?.data?.friends && Array.isArray(response.data.friends)) {
+        friendsList = response.data.friends;
+      } else if (Array.isArray(response)) {
+        friendsList = response;
+      } else if (response?.data && Array.isArray(response.data)) {
+        friendsList = response.data;
+      }
+      
+      console.log("Processed friends list:", friendsList); // Debug log
+      setFriends(friendsList);
     } catch (error) {
       console.error("친구 목록 조회 실패:", error);
       setError("친구 목록을 불러올 수 없습니다.");
