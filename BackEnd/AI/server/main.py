@@ -48,7 +48,7 @@ async def get_project_member(
 async def get_today() -> str:
     """
     오늘의 날짜를 반환합니다.
-    
+    오늘 날짜 조회를 기반으로 일정 생성 시 start_date와 end_date를 설정합니다.
     Returns:
         오늘의 날짜 (ISO 8601 형식: YYYY-MM-DD)
     """

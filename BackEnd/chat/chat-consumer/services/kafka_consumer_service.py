@@ -683,7 +683,7 @@ class KafkaConsumerService:
                     if existing_message:
                         logger.warning(f"⚠️ [save_id={save_id}] DB 레벨 중복 메시지 감지: project_id={project_id}, sender_id={user_id}, content={content[:30]}..., message_id={existing_message.message_id} (건너뜀)")
                         return existing_message.message_id
-                    
+                     
                     logger.info(f"💾 [save_id={save_id}] 중복 없음, 메시지 생성 시작")
                     
                     # MessageModel 생성 (messages 테이블)
