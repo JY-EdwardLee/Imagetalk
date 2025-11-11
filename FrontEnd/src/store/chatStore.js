@@ -11,6 +11,9 @@ export const useChatStore = create((set, get) => ({
   chatListOpen: true,
   toggleChatList: () => set((state) => ({ chatListOpen: !state.chatListOpen })),
   setChatListOpen: (open) => set({ chatListOpen: open }),
+  // 채팅방 리스트 스크롤 위치 (좌측 리스트 유지용)
+  chatListScrollTop: 0,
+  setChatListScrollTop: (y) => set({ chatListScrollTop: Number(y) || 0 }),
 
   // 프로젝트(채널) 추가. 백엔드 연동 시 제거 예정
   addProjectChat: ({ name, id }) => {
@@ -310,8 +313,9 @@ export const useChatStore = create((set, get) => ({
     };
 
     const getMessageTimestampMs = (m) => {
-      // 백엔드 응답의 다양한 시간 필드 확인 - timestamp 필드 우선
+      // 백엔드 응답의 다양한 시간 필드 확인 - last_message_created_at 우선
       const raw =
+        m?.last_message_created_at ||
         m?.timestamp ||
         m?.last_message_time ||
         m?.updated_at ||

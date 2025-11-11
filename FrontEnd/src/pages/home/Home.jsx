@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useAuthStore } from "../../store/auth";
 import Intro from "../../assets/intro.svg";
 import ChatList from "../chatlist/ChatList";
@@ -24,11 +24,29 @@ export default function Home() {
 
   const chats = useChatStore((s) => s.chats) || [];
   const chatListOpen = useChatStore((s) => s.chatListOpen);
+  const chatListScrollTop = useChatStore((s) => s.chatListScrollTop);
+  const setChatListScrollTop = useChatStore((s) => s.setChatListScrollTop);
   const [q, setQ] = useState("");
   const [projectOpen, setProjectOpen] = useState(false);
   const [channelOpen, setChannelOpen] = useState(true);
   const [invitedOpen, setInvitedOpen] = useState(true);
   const [dmOpen, setDmOpen] = useState(true);
+  const listScrollRef = useRef(null);
+
+  // Restore scroll position when the list is (re)rendered
+  useEffect(() => {
+    if (!chatListOpen) return;
+    const el = listScrollRef.current;
+    if (!el) return;
+    try {
+      // Defer to ensure children are laid out
+      requestAnimationFrame(() => {
+        try {
+          el.scrollTop = Number(chatListScrollTop) || 0;
+        } catch {}
+      });
+    } catch {}
+  }, [chatListOpen, chatListScrollTop, projects.length, dms.length]);
 
   // filter by project name or participant names
   const match = (room) => {
@@ -187,6 +205,13 @@ export default function Home() {
                 overflowY: "auto",
                 paddingRight: 2,
                 flex: 1,
+              }}
+              ref={listScrollRef}
+              onScroll={(e) => {
+                try {
+                  const y = e.currentTarget?.scrollTop ?? 0;
+                  setChatListScrollTop(y);
+                } catch {}
               }}
             >
               {/* 채널 섹션 */}

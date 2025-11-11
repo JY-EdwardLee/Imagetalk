@@ -53,7 +53,10 @@ const ChatSidePanel = ({
   const panelRef = useRef(null);
 
   const goStorage = () => navigate(`/chat/${projectId}/storage`);
-  const goDaily = () => navigate(`/chat/${projectId}/daily`);
+  const goDaily = () => {
+    if (!Number.isFinite(projectId)) return;
+    navigate(`/chat/${projectId}/daily`);
+  };
 
   // Context menu state for participant actions
   const [ctxMenu, setCtxMenu] = useState(null); // {x,y,user}
@@ -161,13 +164,14 @@ const ChatSidePanel = ({
           </div>
         </div>
 
-        {projectId && Number.isFinite(projectId) && (
+        {(Number.isFinite(projectId) || isDirectMessage) && (
           <div className="chatpanel__section">
             <div className="chatpanel__section-header">
               <div className="chatpanel__section-title">일정</div>
               <button
                 className="chatpanel__files-more"
                 onClick={goDaily}
+                disabled={!Number.isFinite(projectId)}
                 aria-label="open daily"
               >
                 ›
