@@ -228,7 +228,7 @@ export const useCanvasSocket = (
         }
       };
 
-      emitCanvasCommentDelete(String(canvasId), data);
+      emitCanvasCommentDelete(String(canvasId), data.delete_data);
     },
     [canvasId],
   );
@@ -245,7 +245,7 @@ export const useCanvasSocket = (
         }
       };
 
-      emitCanvasCommentThreadDelete(String(canvasId), data);
+      emitCanvasCommentThreadDelete(String(canvasId), data.delete_data);
     },
     [canvasId],
   );
