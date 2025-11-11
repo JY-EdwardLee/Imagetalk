@@ -48,7 +48,7 @@ class Settings(BaseSettings):
 
     # 테스트용 이메일 로그인 쿠키 설정
     EMAIL_LOGIN_COOKIE_SAMESITE: str = "none"
-    EMAIL_LOGIN_COOKIE_SECURE: Optional[bool] = False
+    EMAIL_LOGIN_COOKIE_SECURE: Optional[bool] = True
 
     # 아바타/프로필 이미지 업로드 설정
     # 컨테이너 내부 저장 경로 (영속 볼륨 마운트 대상)
