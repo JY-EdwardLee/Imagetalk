@@ -376,13 +376,21 @@ async def refresh_token(
         expires_hours=24
     )
     
+    # 이메일 로그인과 동일한 쿠키 설정 사용
+    refresh_secure = (
+        settings.EMAIL_LOGIN_COOKIE_SECURE
+        if settings.EMAIL_LOGIN_COOKIE_SECURE is not None
+        else not settings.DEBUG
+    )
+    refresh_samesite = settings.EMAIL_LOGIN_COOKIE_SAMESITE or "lax"
+
     # 4. HttpOnly Cookie에 새 Access Token 저장
     response.set_cookie(
         key="access_token",
         value=new_access_token,
         httponly=True,
-        secure=not settings.DEBUG,
-        samesite="lax",
+        secure=refresh_secure,
+        samesite=refresh_samesite,
         max_age=86400,  # 24시간
         path="/"
     )
