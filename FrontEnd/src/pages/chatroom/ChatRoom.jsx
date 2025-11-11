@@ -7,6 +7,7 @@ import ChatField from "./ChatField";
 import ChatSidePanel from "./ChatSidePanel";
 import "./ChatRoom.css";
 import { useUserStore } from "../../store/userStore";
+import { useAuthStore } from "../../store/auth";
 import ProjectImage from "../chatlist/ProjectImage";
 
 // use global socket singleton
@@ -197,12 +198,16 @@ const ChatRoom = () => {
           }
           return resolveById(ids[0]);
         })();
+      // Get my profile from authStore (has full user data)
+      const myProfile = useAuthStore.getState().user;
+      const myProfileCache = useUserStore.getState().profiles[myUserId];
       const meEntry = {
         id: Number(myUserId),
-        name: "나",
+        name: myProfile?.nickname || myProfile?.name || myProfileCache?.nickname || "나",
+        nickname: myProfile?.nickname || myProfile?.name || myProfileCache?.nickname || "나",
         isOwner: true,
-        avatarUrl: "",
-        profile_image: "",
+        avatarUrl: myProfile?.profile_image || myProfileCache?.profile_image || "",
+        profile_image: myProfile?.profile_image || myProfileCache?.profile_image || "",
       };
       const otherEntry = other
         ? {
@@ -238,6 +243,7 @@ const ChatRoom = () => {
       return {
         id: uid,
         name: nm,
+        nickname: nm,
         isOwner: String(p.role || "") === "OWNER",
         avatarUrl: img,
         profile_image: img,
@@ -245,12 +251,16 @@ const ChatRoom = () => {
     });
     const hasMe = out.some((u) => Number(u.id) === Number(myUserId));
     if (!hasMe) {
+      // Get my profile from authStore (has full user data)
+      const myProfile = useAuthStore.getState().user;
+      const myProfileCache = useUserStore.getState().profiles[myUserId];
       out.unshift({
         id: Number(myUserId),
-        name: "나",
+        name: myProfile?.nickname || myProfile?.name || myProfileCache?.nickname || "나",
+        nickname: myProfile?.nickname || myProfile?.name || myProfileCache?.nickname || "나",
         isOwner: true,
-        avatarUrl: "",
-        profile_image: "",
+        avatarUrl: myProfile?.profile_image || myProfileCache?.profile_image || "",
+        profile_image: myProfile?.profile_image || myProfileCache?.profile_image || "",
       });
     }
     return out;
