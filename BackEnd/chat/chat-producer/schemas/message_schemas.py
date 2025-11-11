@@ -19,6 +19,7 @@ class MessageResponse(BaseModel):
     content: str
     message_type: str
     is_updated: bool
+    is_schedule: bool = Field(default=False, description="AI 모델로 판단한 일정 메시지 여부")
     created_at: str
     updated_at: Optional[str] = None
 
