@@ -13,12 +13,6 @@ import { useHTMLImage } from '../../hooks/useHTMLImage';
 import { useCanvasData } from '../../hooks/useCanvasData';
 import { normalizeRect } from '../../utils/canvasUtils';
 
-// Small helper so we can use the hook without breaking Rules of Hooks inside maps
-function AvatarImage({ url, x, y, width, height }) {
-   const img = useHTMLImage(url);
-   return <KonvaImage x={x} y={y} width={width} height={height} image={img} listening={false} />;
-}
-
 export default function KonvaTest() {
    const { canvasId } = useParams();
    const navigate = useNavigate();
@@ -69,22 +63,23 @@ export default function KonvaTest() {
    const offsetX = (width - CANVAS_W * scale) / 2;
    const offsetY = (height - CANVAS_H * scale) / 2;
 
-   // 이미지가 캔버스 안에 들어가도록 맞춘 기본 배치 스케일
+   // ★ NEW: 이미지가 캔버스 안에 들어가도록 맞춘 "기본 배치 스케일"
    const imgFitScale = useMemo(() => {
       if (!image) return 1;
       return Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
    }, [image]);
 
-   // 기본 배치 상태에서 화면에 그려지는 이미지 크기
+   // ★ NEW: 기본 배치 상태에서 화면에 그려지는 이미지 크기
    const baseDisplayW = useMemo(() => (image ? image.width * imgFitScale : 0), [image, imgFitScale]);
    const baseDisplayH = useMemo(() => (image ? image.height * imgFitScale : 0), [image, imgFitScale]);
 
-   // 원본 픽셀과 디스플레이 DPR을 고려한 최대 줌 배율
+   // ★ NEW: 원본 픽셀과 디스플레이 DPR을 고려한 최대 줌 배율
    const MAX_CANVAS_SCALE = useMemo(() => {
       if (!image || baseDisplayW === 0 || baseDisplayH === 0) return 3; // fallback
-      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      const dpr = window.devicePixelRatio || 1;
       const maxScaleW = (image.width * dpr) / baseDisplayW;
       const maxScaleH = (image.height * dpr) / baseDisplayH;
+      // 최소 1배, 최대값은 두 축 중 작은 값으로 제한
       return Math.max(1, Math.min(maxScaleW, maxScaleH));
    }, [image, baseDisplayW, baseDisplayH]);
 
@@ -136,245 +131,243 @@ export default function KonvaTest() {
    // 로딩 상태 관리
    useEffect(() => {
       if (canvasId) {
+         // canvasId가 있으면 API 로딩을 기다림
          if (canvasImageUrl !== null) {
             setIsLoading(false);
             setError(null);
          }
       } else {
+         // canvasId가 없으면 테스트 모드로 즉시 로딩 완료
          setIsLoading(false);
          setError(null);
       }
    }, [canvasId, canvasImageUrl]);
 
-   // Refs for latest state to avoid stale closures in socket handlers
+   // WebSocket 연결 및 실시간 그리기
+   // shapes를 useRef로 참조하여 handleCanvasUpdate 안정화
    const shapesRef = useRef(shapes);
    shapesRef.current = shapes;
-   const threadsRef = useRef(commentThreads);
-   threadsRef.current = commentThreads;
 
+   // handleCanvasUpdate 호출 횟수 추적
    const updateCallCount = useRef(0);
    const updateTimeoutRef = useRef(null);
-   useEffect(() => {
-      return () => {
-         if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
-      };
-   }, []);
+   const handleCanvasUpdateInner = (data, callId) => {
+      console.log(`🎨 [${callId}] KonvaTest handleCanvasUpdate 호출됨:`, data);
+      console.log(`🔍 [${callId}] handleCanvasUpdate 진입 직전 shapes 개수:`, shapesRef.current.length, shapesRef.current);
 
-   const handleCanvasUpdateInner = useCallback(
-      (data, callId) => {
-         console.log(`🎨 [${callId}] KonvaTest handleCanvasUpdate 호출됨:`, data);
-         console.log(
-            `🔍 [${callId}] handleCanvasUpdate 진입 직전 shapes 개수:`,
-            shapesRef.current.length,
-            shapesRef.current,
-         );
+      // 배열 페이로드(배치 동기화) 지원
+      if (Array.isArray(data)) {
+         data.forEach(item => handleCanvasUpdate(item));
+         return;
+      }
 
-         // 배열 페이로드(배치 동기화) 지원
-         if (Array.isArray(data)) {
-            data.forEach(item => handleCanvasUpdate(item));
-            return;
+      // 말풍선 관련 처리 및 객체 삭제 브로드캐스트
+      if (data && data.action) {
+         if (
+            (data.action === 'erase' || data.action === 'delete') &&
+            (data.object_id || data.canvas_layer_object_id)
+         ) {
+            const oid = data.object_id ?? data.canvas_layer_object_id;
+            if (oid != null) {
+               setShapes(prev => {
+                  const next = prev.filter(sh => sh.object_id !== oid);
+                  console.log('🗂️ setShapes(filter) 실행 후 shapes 개수:', next.length);
+                  return next;
+               });
+               console.log('🗑️ 객체 삭제 브로드캐스트 반영:', { object_id: oid });
+               return;
+            }
          }
 
-         // 말풍선 및 삭제 브로드캐스트 처리
-         if (data && data.action) {
-            if (
-               (data.action === 'erase' || data.action === 'delete') &&
-               (data.object_id || data.canvas_layer_object_id)
-            ) {
-               const oid = data.object_id ?? data.canvas_layer_object_id;
-               if (oid != null) {
-                  setShapes(prev => prev.filter(sh => sh.object_id !== oid && sh.id !== oid));
-                  console.log('🗑️ 객체 삭제 브로드캐스트 반영:', { object_id: oid });
-                  return;
-               }
-            }
-
-            switch (data.action) {
-               case 'comment_create': {
-                  if (data.layer_comment_id && data.content) {
-                     const realThreadId = `comment_${data.layer_comment_id}`;
-                     const existingThread = threadsRef.current.find(t => t.layer_comment_id === data.layer_comment_id);
-                     if (!existingThread) {
-                        const pendingList = threadsRef.current.filter(t => t.layer_comment_id == null);
-                        let tempThread = null;
-                        if (pendingList.length) {
-                           const candidates = pendingList
-                              .map(t => ({
-                                 t,
-                                 dx: Math.abs((t.x ?? 0) - (data.x ?? 0)),
-                                 dy: Math.abs((t.y ?? 0) - (data.y ?? 0)),
-                              }))
-                              .filter(o => o.dx + o.dy < 120)
-                              .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
-                           tempThread = candidates[0]?.t || pendingList[0] || null;
-                        }
-                        const firstComment = {
-                           id: `thread_${data.thread_id}`,
-                           content: data.content,
-                           author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
-                           timestamp: data.timestamp || new Date().toISOString(),
-                           thread_id: data.thread_id,
+         switch (data.action) {
+            case 'comment_create': {
+               if (data.layer_comment_id && data.content) {
+                  const realThreadId = `comment_${data.layer_comment_id}`;
+                  const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
+                  if (!existingThread) {
+                     const pendingList = commentThreads.filter(t => t.layer_comment_id == null);
+                     let tempThread = null;
+                     if (pendingList.length) {
+                        const candidates = pendingList
+                           .map(t => ({ t, dx: Math.abs((t.x ?? 0) - (data.x ?? 0)), dy: Math.abs((t.y ?? 0) - (data.y ?? 0)) }))
+                           .filter(o => o.dx + o.dy < 120)
+                           .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
+                        tempThread = candidates[0]?.t || pendingList[0] || null;
+                     }
+                     if (tempThread) {
+                        const updatedThread = {
+                           ...tempThread,
+                           layer_comment_id: data.layer_comment_id,
+                           comments: [
+                              {
+                                 id: `thread_${data.thread_id}`,
+                                 content: data.content,
+                                 author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                 timestamp: data.timestamp || new Date().toISOString(),
+                                 thread_id: data.thread_id,
+                                 creator_id: data.creator_id,
+                                 profile_image: data.profile_image,
+                              },
+                           ],
                            creator_id: data.creator_id,
                            profile_image: data.profile_image,
                         };
-                        if (tempThread) {
-                           const updatedThread = {
-                              ...tempThread,
-                              layer_comment_id: data.layer_comment_id,
-                              comments: [firstComment],
-                              creator_id: data.creator_id,
-                              profile_image: data.profile_image,
-                           };
-                           deleteCommentThread(tempThread.id);
-                           addCommentThread(updatedThread);
-                           if (activeThreadId === tempThread.id) setActiveThreadId(tempThread.id);
-                        } else {
-                           addCommentThread({
-                              id: realThreadId,
-                              x: data.x,
-                              y: data.y,
-                              comments: [firstComment],
-                              layer_comment_id: data.layer_comment_id,
-                              creator_id: data.creator_id,
-                              profile_image: data.profile_image,
-                           });
-                        }
+                        deleteCommentThread(tempThread.id);
+                        addCommentThread(updatedThread);
+                        if (activeThreadId === tempThread.id) setActiveThreadId(tempThread.id);
+                     } else {
+                        addCommentThread({
+                           id: realThreadId,
+                           x: data.x,
+                           y: data.y,
+                           comments: [
+                              {
+                                 id: `thread_${data.thread_id}`,
+                                 content: data.content,
+                                 author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                 timestamp: data.timestamp || new Date().toISOString(),
+                                 thread_id: data.thread_id,
+                                 creator_id: data.creator_id,
+                                 profile_image: data.profile_image,
+                              },
+                           ],
+                           layer_comment_id: data.layer_comment_id,
+                           creator_id: data.creator_id,
+                           profile_image: data.profile_image,
+                        });
                      }
                   }
-                  break;
                }
-               case 'comment_add_thread': {
-                  if (data.layer_comment_id && data.thread_id && data.content) {
-                     const threads = threadsRef.current.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => {
-                        const newComment = {
-                           id: `thread_${data.thread_id}`,
-                           content: data.content,
-                           author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
-                           timestamp: data.timestamp || new Date().toISOString(),
-                           thread_id: data.thread_id,
-                           creator_id: data.creator_id,
-                           profile_image: data.profile_image,
-                        };
-                        addComment(thread.id, newComment);
-                     });
-                  }
-                  break;
-               }
-               case 'comment_delete': {
-                  if (data.layer_comment_id) {
-                     const threads = threadsRef.current.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => deleteCommentThread(thread.id));
-                  }
-                  break;
-               }
-               case 'comment_thread_delete': {
-                  if (data.layer_comment_id && data.thread_id) {
-                     const threads = threadsRef.current.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => {
-                        const comment = thread.comments.find(c => c.thread_id === data.thread_id);
-                        if (comment) deleteComment(thread.id, comment.id);
-                     });
-                  }
-                  break;
-               }
-               case 'comment_move': {
-                  if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
-                     const threads = threadsRef.current.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => updateThreadPosition(thread.id, data.new_x, data.new_y));
-                  }
-                  break;
-               }
-               default:
-                  break;
+               break;
             }
+            case 'comment_add_thread': {
+               if (data.layer_comment_id && data.thread_id && data.content) {
+                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                  threads.forEach(thread => {
+                     const newComment = {
+                        id: `thread_${data.thread_id}`,
+                        content: data.content,
+                        author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                        timestamp: data.timestamp || new Date().toISOString(),
+                        thread_id: data.thread_id,
+                        creator_id: data.creator_id,
+                        profile_image: data.profile_image,
+                     };
+                     addComment(thread.id, newComment);
+                  });
+               }
+               break;
+            }
+            case 'comment_delete': {
+               if (data.layer_comment_id) {
+                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                  threads.forEach(thread => deleteCommentThread(thread.id));
+               }
+               break;
+            }
+            case 'comment_thread_delete': {
+               if (data.layer_comment_id && data.thread_id) {
+                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                  threads.forEach(thread => {
+                     const comment = thread.comments.find(c => c.thread_id === data.thread_id);
+                     if (comment) deleteComment(thread.id, comment.id);
+                  });
+               }
+               break;
+            }
+            case 'comment_move': {
+               if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
+                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                  threads.forEach(thread => updateThreadPosition(thread.id, data.new_x, data.new_y));
+               }
+               break;
+            }
+            default:
+               break;
          }
+      }
 
-         // 서버 생성 → 그대로 append
-         if (data && data.object_type) {
-            const lower = String(data.object_type || '').toLowerCase();
-            const isLine = lower === 'pen' || lower === 'line';
-            const type = isLine ? 'line' : lower === 'rectangle' ? 'rect' : lower === 'circle' ? 'circle' : lower;
-            let processedPoints = [];
-            if (Array.isArray(data.points)) {
-               processedPoints =
-                  data.points.length > 0 && typeof data.points[0] === 'object'
-                     ? data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
-                     : data.points.map(Number);
-            }
-            const newShape = {
-               id: `${type}_${data.canvas_layer_object_id || data.object_id || Date.now()}`,
-               type,
-               x: Number(data.x) || 0,
-               y: Number(data.y) || 0,
-               points: processedPoints,
-               stroke: data.stroke || '#000000',
-               strokeWidth: 4,
-               tension: 0,
-               lineCap: 'round',
-               lineJoin: 'round',
-               globalCompositeOperation: 'source-over',
-               radius: Number(data.radius) || 0,
-               width: Number(data.width) || 0,
-               height: Number(data.height) || 0,
-               object_id: data.canvas_layer_object_id || data.object_id,
-               layerId: typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id,
-            };
-            if (!Array.isArray(shapesRef.current)) return;
-            setShapes(prev => {
-               if (!Array.isArray(prev)) return [];
-               return [...prev, newShape];
-            });
+      // 서버 생성 → 그대로 append
+      if (data && data.object_type) {
+         const lower = String(data.object_type || '').toLowerCase();
+         const isLine = lower === 'pen' || lower === 'line';
+         const type = isLine ? 'line' : lower === 'rectangle' ? 'rect' : lower === 'circle' ? 'circle' : lower;
+         let processedPoints = [];
+         if (Array.isArray(data.points)) {
+            processedPoints =
+               data.points.length > 0 && typeof data.points[0] === 'object'
+                  ? data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                  : data.points.map(Number);
+         }
+         const newShape = {
+            id: `${type}_${data.canvas_layer_object_id || data.object_id || Date.now()}`,
+            type,
+            x: Number(data.x) || 0,
+            y: Number(data.y) || 0,
+            points: processedPoints,
+            stroke: data.stroke || '#000000',
+            strokeWidth: 4,
+            tension: 0,
+            lineCap: 'round',
+            lineJoin: 'round',
+            globalCompositeOperation: 'source-over',
+            radius: Number(data.radius) || 0,
+            width: Number(data.width) || 0,
+            height: Number(data.height) || 0,
+            object_id: data.canvas_layer_object_id || data.object_id,
+            layerId: typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id,
+         };
+         console.log('➕➕ setShapes(append) 호출 직전 shapesRef.current:', shapesRef.current);
+         if (!Array.isArray(shapesRef.current)) {
+            console.error('❌ shapesRef.current가 배열이 아님! append 중단:', shapesRef.current);
             return;
          }
+         setShapes(prev => {
+            console.log('➕➕ setShapes(append) 내부 prev:', prev);
+            if (!Array.isArray(prev)) {
+               console.error('❌ setShapes 내부 prev가 배열이 아님! 복구 시도:', prev);
+               return [];
+            }
+            const next = [...prev, newShape];
+            console.log(' setShapes(append) 실행 후 shapes 개수:', next.length);
+            return next;
+         });
+         console.log('➕➕ setShapes(append) 호출 직후 shapesRef.current:', shapesRef.current);
+         console.log('➕ 새 도형 append 완료:', newShape.id);
+         return;
+      }
 
-         // 객체 이동 브로드캐스트 반영
-         if (data && data.action === 'object_move' && typeof data.object_id !== 'undefined') {
-            const { object_id, new_x, new_y, new_points } = data;
-            setShapes(prev =>
-               prev.map(sh =>
-                  sh.object_id === object_id
-                     ? {
-                          ...sh,
-                          x: typeof new_x === 'number' ? new_x : sh.x,
-                          y: typeof new_y === 'number' ? new_y : sh.y,
-                          points: Array.isArray(new_points)
-                             ? new_points.length > 0 && typeof new_points[0] === 'object'
-                                ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
-                                : new_points.map(Number)
-                             : sh.points,
-                       }
-                     : sh,
-               ),
+      // 객체 이동
+      if (data && data.action === 'object_move' && typeof data.object_id !== 'undefined') {
+         const { object_id, new_x, new_y, new_points } = data;
+         setShapes(prev => {
+            const next = prev.map(sh =>
+               sh.object_id === object_id
+                  ? {
+                       ...sh,
+                       x: typeof new_x === 'number' ? new_x : sh.x,
+                       y: typeof new_y === 'number' ? new_y : sh.y,
+                       points: Array.isArray(new_points)
+                          ? (new_points.length > 0 && typeof new_points[0] === 'object'
+                               ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                               : new_points.map(Number))
+                          : sh.points,
+                    }
+                  : sh
             );
-            return;
-         }
-      },
-      [
-         addComment,
-         addCommentThread,
-         deleteComment,
-         deleteCommentThread,
-         setShapes,
-         updateThreadPosition,
-         myUserId,
-         me,
-         activeThreadId,
-         setActiveThreadId,
-         handleCanvasUpdate,
-      ],
-   );
+            console.log('🗂️ setShapes(object_move) 실행 후 shapes 개수:', next.length);
+            return next;
+         });
+         return;
+      }
 
-   const handleCanvasUpdate = useCallback(
-      data => {
-         if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
-         updateTimeoutRef.current = setTimeout(() => {
-            updateCallCount.current += 1;
-            handleCanvasUpdateInner(data, updateCallCount.current);
-         }, 200);
-      },
-      [handleCanvasUpdateInner],
-   );
+   const handleCanvasUpdate = useCallback((data) => {
+      if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
+      updateTimeoutRef.current = setTimeout(() => {
+         updateCallCount.current += 1;
+         handleCanvasUpdateInner(data, updateCallCount.current);
+      }, 200);
+   }, [handleCanvasUpdateInner]);
 
    const {
       sendCanvasUpdate,
@@ -394,16 +387,25 @@ export default function KonvaTest() {
    useEffect(() => {
       if (isDrawingComplete && shapes.length > 0) {
          sendCanvasUpdate(shapes);
-         setIsDrawingComplete(false);
+         setIsDrawingComplete(false); // 초기화
       }
    }, [isDrawingComplete, shapes, sendCanvasUpdate]);
 
-   // 선택 핸들러(Transformer 관리)
    useEffect(() => {
       const transformer = transformerRef.current;
+      if (!transformer) return;
       const stage = stageRef.current;
-      if (!transformer || !stage) return;
-      if (tool !== 'select' || !selectedId) {
+      if (!stage) {
+         transformer.nodes([]);
+         return;
+      }
+      // 선택 모드가 아니면 Transformer 비활성화
+      if (tool !== 'select') {
+         transformer.nodes([]);
+         return;
+      }
+      // 선택된 노드가 없으면 Transformer 비활성화
+      if (!selectedId) {
          transformer.nodes([]);
          return;
       }
@@ -418,12 +420,12 @@ export default function KonvaTest() {
 
    const handleWheel = e => {
       e.evt.preventDefault();
+
       const stage = stageRef.current;
       if (!stage) return;
 
       const oldScale = canvasScale;
       const pointer = stage.getPointerPosition();
-      if (!pointer) return;
 
       const mousePointTo = {
          x: (pointer.x - canvasX) / oldScale,
@@ -432,6 +434,7 @@ export default function KonvaTest() {
 
       const scaleBy = 1.1;
       const newScale = e.evt.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
+      // ★ NEW: 최대 배율을 원본 픽셀×DPR 기반으로 제한
       const clampedScale = Math.max(1, Math.min(MAX_CANVAS_SCALE, newScale));
 
       let newX = pointer.x - mousePointTo.x * clampedScale;
@@ -448,6 +451,7 @@ export default function KonvaTest() {
          const minX = width - scaledWidth;
          const maxY = 0;
          const minY = height - scaledHeight;
+
          newX = Math.max(minX, Math.min(maxX, newX));
          newY = Math.max(minY, Math.min(maxY, newY));
       }
@@ -484,7 +488,10 @@ export default function KonvaTest() {
          const stage = stageRef.current;
          if (stage) {
             const pos = stage.getPointerPosition();
-            if (pos) setPanStart({ x: pos.x - canvasX, y: pos.y - canvasY });
+            setPanStart({
+               x: pos.x - canvasX,
+               y: pos.y - canvasY,
+            });
          }
          return;
       }
@@ -502,7 +509,9 @@ export default function KonvaTest() {
 
       if (tool === 'select') {
          const clickedOnEmpty = e.target === e.target.getStage() || e.target === e.target.getLayer();
-         if (clickedOnEmpty) setSelectedId(null);
+         if (clickedOnEmpty) {
+            setSelectedId(null);
+         }
          return;
       }
 
@@ -549,7 +558,7 @@ export default function KonvaTest() {
             height: 0,
             stroke: strokeColor,
             strokeWidth,
-            layerId: currentLayerId,
+            layerId: currentLayerId, // 현재 레이어 ID 할당
          });
          console.log('[DRAW:start]', { tool, start: pos });
       } else if (tool === 'circle') {
@@ -563,7 +572,7 @@ export default function KonvaTest() {
             radius: 0,
             stroke: strokeColor,
             strokeWidth,
-            layerId: currentLayerId,
+            layerId: currentLayerId, // 현재 레이어 ID 할당
          });
          console.log('[DRAW:start]', { tool, start: pos });
       }
@@ -575,7 +584,6 @@ export default function KonvaTest() {
          const stage = stageRef.current;
          if (stage) {
             const pos = stage.getPointerPosition();
-            if (!pos) return;
             let newX = pos.x - panStart.x;
             let newY = pos.y - panStart.y;
 
@@ -633,16 +641,18 @@ export default function KonvaTest() {
          return;
       }
 
-      if (!isDrawing) return; // single guard
-
+      if (!isDrawing) return;
+      if (!isDrawing) return;
       // 서버-주도: 최종 도형만 만들어 전송하고 로컬 shapes에는 추가하지 않음
       if (draftShape) {
          const finalized = { ...draftShape };
          setDraftShape(null);
          console.log('[DRAW:end]', { tool, finalized });
+         // 최신 shape만 담은 배열로 전송
          sendCanvasUpdate([finalized]);
       }
       setIsDrawing(false);
+      // 드로잉 종료 시 선택 상태 초기화
       if (selectedId) setSelectedId(null);
    };
 
@@ -712,7 +722,7 @@ export default function KonvaTest() {
             scaleY={canvasScale}
             x={canvasX}
             y={canvasY}
-            pixelRatio={(typeof window !== 'undefined' && window.devicePixelRatio) || 2}
+            pixelRatio={window.devicePixelRatio || 2}
             style={{
                background: '#eee',
                cursor:
@@ -750,14 +760,27 @@ export default function KonvaTest() {
                      <KonvaImage
                         listening={false}
                         image={image}
-                        x={(CANVAS_W - image.width * imgFitScale) / 2}
-                        y={(CANVAS_H - image.height * imgFitScale) / 2}
-                        width={image.width * imgFitScale}
-                        height={image.height * imgFitScale}
+                        // contain 배치
+                        x={(() => {
+                           const imgScale = imgFitScale; // ★ NEW: 재계산 제거
+                           return (CANVAS_W - image.width * imgScale) / 2;
+                        })()}
+                        y={(() => {
+                           const imgScale = imgFitScale; // ★ NEW
+                           return (CANVAS_H - image.height * imgScale) / 2;
+                        })()}
+                        width={(() => {
+                           const imgScale = imgFitScale; // ★ NEW
+                           return image.width * imgScale;
+                        })()}
+                        height={(() => {
+                           const imgScale = imgFitScale; // ★ NEW
+                           return image.height * imgScale;
+                        })()}
+                        // 이미지 선명도 향상을 위해 false로 설정
                         imageSmoothingEnabled={false}
                      />
                   )}
-
                   {draftShape && draftShape.type === 'line' && (
                      <Line
                         points={(Array.isArray(draftShape.points) ? draftShape.points : []).map(n =>
@@ -776,22 +799,8 @@ export default function KonvaTest() {
 
                   {(Array.isArray(shapes) ? shapes : []).map(s => {
                      const isSelected = s.id === selectedId;
+                     // 레이어가 보이지 않으면 렌더링하지 않음
                      if (s.layerId && !isLayerVisible(s.layerId)) return null;
-
-                     const onErase = () => {
-                        if (s.layerId === currentLayerId) {
-                           const eraseId = s.object_id ?? s.id; // 서버 ID 우선
-                           sendCanvasErase({ objectIds: [eraseId] });
-                           console.log('[ERASER:delete]', { id: s.id, object_id: s.object_id, layerId: s.layerId });
-                        } else {
-                           console.log('[ERASER:blocked]', {
-                              id: s.id,
-                              shapeLayerId: s.layerId,
-                              currentLayerId,
-                              reason: 'Layer ID mismatch',
-                           });
-                        }
-                     };
 
                      if (s.type === 'line') {
                         const pts = Array.isArray(s.points)
@@ -809,14 +818,50 @@ export default function KonvaTest() {
                               lineCap={s.lineCap || 'round'}
                               lineJoin={s.lineJoin || 'round'}
                               globalCompositeOperation={s.globalCompositeOperation || 'source-over'}
-                              strokeScaleEnabled={false}
+                              strokeScaleEnabled={false} // ★ NEW: 확대 시 선두께 고정
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
-                                 if (tool === 'eraser') onErase();
+                                 if (tool === 'eraser') {
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch',
+                                       });
+                                    }
+                                 }
                               }}
                               onTap={() => {
                                  if (tool === 'select') setSelectedId(s.id);
-                                 if (tool === 'eraser') onErase();
+                                 if (tool === 'eraser') {
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch',
+                                       });
+                                    }
+                                 }
                               }}
                               draggable={tool === 'select' && isSelected && !!s.object_id}
                               opacity={isSelected ? 0.7 : 1}
@@ -824,7 +869,6 @@ export default function KonvaTest() {
                            />
                         );
                      }
-
                      if (s.type === 'rect') {
                         const norm = normalizeRect(s);
                         const nx = Number.isFinite(norm.x) ? Number(norm.x) : 0;
@@ -842,19 +886,53 @@ export default function KonvaTest() {
                               height={nh}
                               stroke={s.stroke || '#000'}
                               strokeWidth={swv}
-                              strokeScaleEnabled={false}
+                              strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
-                                 if (tool === 'eraser') onErase();
+                                 if (tool === 'eraser') {
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       // 서버-주도: 로컬 상태 수정 없이 삭제 전송만
+                                       sendCanvasErase({ objectIds: [s.id] });
+
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch',
+                                       });
+                                    }
+                                 }
                               }}
                               onTap={() => {
                                  if (tool === 'select') setSelectedId(s.id);
-                                 if (tool === 'eraser') onErase();
+                                 if (tool === 'eraser') {
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch',
+                                       });
+                                    }
+                                 }
                               }}
-                              draggable={tool === 'select' && isSelected && !!s.object_id}
+                              draggable={tool === 'select' && isSelected}
                               onDragEnd={e => {
                                  const nx = Math.max(0, Math.min(CANVAS_W, e.target.x()));
                                  const ny = Math.max(0, Math.min(CANVAS_H, e.target.y()));
+                                 // 서버-주도: 로컬 좌표 갱신 없이 이동 전송만
                                  if (s.layerId === currentLayerId && s.object_id) {
                                     sendCanvasObjectMove({ object_id: s.object_id, new_x: nx, new_y: ny });
                                  }
@@ -863,7 +941,6 @@ export default function KonvaTest() {
                            />
                         );
                      }
-
                      if (s.type === 'circle') {
                         return (
                            <Circle
@@ -874,19 +951,56 @@ export default function KonvaTest() {
                               radius={Number.isFinite(s.radius) ? Math.max(0, Number(s.radius)) : 0}
                               stroke={s.stroke || '#000'}
                               strokeWidth={Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1}
-                              strokeScaleEnabled={false}
+                              strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
                                  if (tool === 'select') setSelectedId(s.id);
-                                 if (tool === 'eraser') onErase();
+                                 if (tool === 'eraser') {
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch',
+                                       });
+                                    }
+                                 }
                               }}
                               onTap={() => {
                                  if (tool === 'select') setSelectedId(s.id);
-                                 if (tool === 'eraser') onErase();
+                                 if (tool === 'eraser') {
+                                    // 내 레이어 ID와 일치하는 객체만 지울 수 있음
+                                    if (s.layerId === currentLayerId) {
+                                       const newShapes = shapes.filter(shape => shape.id !== s.id);
+                                       addToHistory(newShapes);
+
+                                       // 백엔드에 지우개 삭제 이벤트 전송
+                                       sendCanvasErase({ objectIds: [s.id] });
+
+                                       console.log('[ERASER:delete]', { id: s.id, layerId: s.layerId });
+                                    } else {
+                                       console.log('[ERASER:blocked]', {
+                                          id: s.id,
+                                          shapeLayerId: s.layerId,
+                                          currentLayerId,
+                                          reason: 'Layer ID mismatch',
+                                       });
+                                    }
+                                 }
                               }}
-                              draggable={tool === 'select' && isSelected && !!s.object_id}
+                              draggable={tool === 'select' && isSelected}
                               onDragEnd={e => {
                                  const nx = Math.max(0, Math.min(CANVAS_W, e.target.x()));
                                  const ny = Math.max(0, Math.min(CANVAS_H, e.target.y()));
+                                 // 서버-주도: 로컬 좌표 갱신 없이 이동 전송만 (원은 object_id 없어도 서버가 반영함)
                                  if (s.layerId === currentLayerId && s.object_id) {
                                     sendCanvasObjectMove({ object_id: s.object_id, new_x: nx, new_y: ny });
                                  }
@@ -903,7 +1017,9 @@ export default function KonvaTest() {
                         ref={transformerRef}
                         rotateEnabled={false}
                         boundBoxFunc={(oldBox, newBox) => {
-                           if (newBox.width < 5 || newBox.height < 5) return oldBox;
+                           if (newBox.width < 5 || newBox.height < 5) {
+                              return oldBox;
+                           }
                            return newBox;
                         }}
                      />
@@ -917,7 +1033,7 @@ export default function KonvaTest() {
                         height={Math.abs(normalizeRect(draftShape).height)}
                         stroke={draftShape.stroke}
                         strokeWidth={draftShape.strokeWidth}
-                        strokeScaleEnabled={false}
+                        strokeScaleEnabled={false} // ★ NEW
                      />
                   )}
                   {draftShape && draftShape.type === 'circle' && (
@@ -927,7 +1043,7 @@ export default function KonvaTest() {
                         radius={Math.max(0, draftShape.radius)}
                         stroke={draftShape.stroke}
                         strokeWidth={draftShape.strokeWidth}
-                        strokeScaleEnabled={false}
+                        strokeScaleEnabled={false} // ★ NEW
                      />
                   )}
 
@@ -982,20 +1098,24 @@ export default function KonvaTest() {
                            shadowOpacity={0.3}
                            shadowOffsetY={2}
                         />
-
-                        {/* 프로필 이미지 (원형 클리핑) */}
+                        {/* 프로필 이미지 */}
                         {thread.profile_image && (
                            <Group
                               clipFunc={ctx => {
                                  ctx.arc(0, -10, 10, 0, Math.PI * 2, false);
                               }}>
-                              <AvatarImage url={thread.profile_image} x={-10} y={-20} width={20} height={20} />
+                              <KonvaImage
+                                 x={-10}
+                                 y={-20}
+                                 width={20}
+                                 height={20}
+                                 src={thread.profile_image}
+                                 listening={false}
+                              />
                            </Group>
                         )}
-
                         {/* 말풍선 꼬리 */}
                         <Path data="M -5 5 L 0 12 L 5 5 Z" fill="#3b82f6" />
-
                         {/* 댓글 개수 표시 */}
                         <Circle
                            x={12}
@@ -1006,7 +1126,6 @@ export default function KonvaTest() {
                            strokeWidth={2}
                            visible={thread.comments.length > 0}
                         />
-
                         {/* 댓글 아이콘 (3개 점) */}
                         <Group>
                            <Circle x={-8} y={-10} radius={2} fill="white" />
@@ -1048,21 +1167,31 @@ export default function KonvaTest() {
                   <InlineCommentInput
                      position={{ x: screenX + 25, y: screenY - 25 }}
                      onSubmit={text => {
+                        // 1. 먼저 빈 말풍선을 로컬에 생성 (임시 ID)
                         const tempThreadId = `temp_${Date.now()}`;
                         addCommentThread({
                            id: tempThreadId,
                            x: thread.x,
                            y: thread.y,
+                           // 임시 단계에서는 댓글을 미리 넣지 않음 (빈 항목 방지)
                            comments: [],
-                           layer_comment_id: null,
+                           layer_comment_id: null, // 임시로 null 설정
                            creator_id: myUserId,
                            profile_image: me?.profile_image,
                         });
 
-                        sendCanvasCommentCreate({ x: thread.x, y: thread.y, content: text }).then(ack => {
+                        // 2. 웹소켓으로 말풍선 생성 전송
+                        sendCanvasCommentCreate({
+                           x: thread.x,
+                           y: thread.y,
+                           content: text,
+                        }).then(ack => {
+                           // 생성 ACK는 레이스를 유발할 수 있으므로, 브로드캐스트(comment_create) 처리에 맡깁니다.
+                           // 필요 시 여기서도 비파괴적으로 메타만 기록할 수 있으나, 현재는 로그만 남깁니다.
                            console.log('✅ 말풍선 생성 ACK 수신:', ack);
                         });
 
+                        // 3. 임시 말풍선을 active 상태로 설정
                         setActiveThreadId(tempThreadId);
                         setInlineInputThreadId(null);
                         console.log('[COMMENT:inline-submit]', { tempThreadId, text });
@@ -1094,63 +1223,80 @@ export default function KonvaTest() {
                const panelX = screenX + 40 > width - panelWidth ? screenX - panelWidth - 20 : screenX + 20;
 
                let panelY = screenY - 50;
-               if (panelY + panelHeight > height - 20) panelY = height - panelHeight - 20;
-               if (panelY < 20) panelY = 20;
+               if (panelY + panelHeight > height - 20) {
+                  panelY = height - panelHeight - 20;
+               }
+               if (panelY < 20) {
+                  panelY = 20;
+               }
 
                return (
                   <CommentPanel
                      thread={thread}
                      position={{ x: panelX, y: panelY }}
                      onAddComment={(threadId, content) => {
-                        const t = commentThreads.find(tt => tt.id === threadId);
-                        console.log('🔍 댓글 추가 시 찾은 thread:', t);
+                        // 웹소켓으로 댓글 추가 전송
+                        const thread = commentThreads.find(t => t.id === threadId);
+                        console.log('🔍 댓글 추가 시 찾은 thread:', thread);
                         console.log('🔍 현재 commentThreads:', commentThreads);
 
-                        if (t) {
-                           const threadData = { layer_comment_id: t.layer_comment_id, content };
+                        if (thread) {
+                           const threadData = {
+                              layer_comment_id: thread.layer_comment_id,
+                              content: content,
+                           };
                            console.log('📤 전송할 threadData:', threadData);
                            sendCanvasCommentAdd(threadData).then(ack => {
                               if (!ack) return;
                               const realTid = ack.thread_id || ack.threadId;
-                              const latest = commentThreads.find(tt => tt.id === t.id);
+                              // 중복 방지: 동일 thread_id 댓글이 이미 있으면 스킵
+                              const latest = commentThreads.find(t => t.id === thread.id);
                               const exists = latest?.comments?.some?.(
                                  c => c.thread_id && realTid && c.thread_id === realTid,
                               );
                               if (exists) return;
                               const newComment = {
                                  id: `thread_${realTid || Date.now()}`,
-                                 content,
+                                 content: content,
                                  author: ack.creator_id === myUserId ? me?.name || '나' : '상대방',
                                  timestamp: ack.timestamp || new Date().toISOString(),
                                  thread_id: realTid || null,
                                  creator_id: ack.creator_id || myUserId,
                                  profile_image: ack.profile_image || me?.profile_image,
                               };
-                              addComment(t.id, newComment);
-                              console.log('✅ ACK로 댓글 즉시 반영:', { threadId: t.id, commentId: newComment.id });
+                              addComment(thread.id, newComment);
+                              console.log('✅ ACK로 댓글 즉시 반영:', {
+                                 threadId: thread.id,
+                                 commentId: newComment.id,
+                              });
                            });
                         } else {
                            console.error('❌ thread를 찾을 수 없음:', threadId);
                         }
+                        // 로컬 상태 업데이트 제거 - 웹소켓 응답으로만 처리
                         console.log('[COMMENT:add]', { threadId, content });
                      }}
                      onClose={() => setActiveThreadId(null)}
                      onDelete={threadId => {
-                        const t = commentThreads.find(tt => tt.id === threadId);
-                        if (t) {
-                           sendCanvasCommentDelete({ layer_comment_id: t.layer_comment_id });
+                        // 웹소켓으로 말풍선 삭제 전송
+                        const thread = commentThreads.find(t => t.id === threadId);
+                        if (thread) {
+                           sendCanvasCommentDelete({
+                              layer_comment_id: thread.layer_comment_id,
+                           });
                         }
                         deleteCommentThread(threadId);
                         console.log('[COMMENT:delete]', { threadId });
                      }}
                      onDeleteComment={(threadId, commentId) => {
-                        const t = commentThreads.find(tt => tt.id === threadId);
-                        if (t) {
-                           const c = t.comments.find(cc => cc.id === commentId);
-                           if (c) {
+                        // 웹소켓으로 댓글 삭제 전송
+                        const thread = commentThreads.find(t => t.id === threadId);
+                        if (thread) {
+                           const comment = thread.comments.find(c => c.id === commentId);
+                           if (comment) {
                               sendCanvasCommentThreadDelete({
-                                 layer_comment_id: t.layer_comment_id,
-                                 thread_id: c.thread_id,
+                                 layer_comment_id: thread.layer_comment_id,
+                                 thread_id: comment.thread_id,
                               });
                            }
                         }
