@@ -75,13 +75,18 @@ class CanvasLayerComment(Base):
     canvas_layer_id = Column(BigInteger, ForeignKey("canvas_layers.canvas_layer_id"), nullable=False, index=True)
     x = Column(Float, nullable=False)
     y = Column(Float, nullable=False)
-    creator_id = Column(BigInteger, nullable=False)
+    creator_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
     profile_image = Column(String(255), nullable=True)  # 생성자 프로필 이미지
     created_at = Column(DateTime, server_default=func.now())
 
     # 관계 설정
     layer = relationship("CanvasLayer", back_populates="comments")
     threads = relationship("CanvasCommentThread", back_populates="comment", cascade="all, delete-orphan")
+    user = relationship("User", back_populates="layer_comment", lazy="select", uselist=False)
+
+    @property
+    def nickname(self) -> str | None:
+        return self.user.nickname
 
 
 class CanvasCommentThread(Base):
