@@ -23,17 +23,32 @@ const ChatSidePanel = ({
     (s) => s.removeSchedulesByProject,
   );
   const ownerId = useMemo(() => {
-    // 다양한 방식으로 방장 ID 확인
+    // 1) 채팅 메타데이터에서 우선 확인
+    try {
+      const chat = useChatStore.getState().chats?.find?.(
+        (c) => String(c.id) === String(projectId),
+      );
+      const metaOwner =
+        chat?.owner_id ?? chat?.ownerId ?? chat?.created_by ?? chat?.creator_id;
+      if (Number.isFinite(Number(metaOwner))) return Number(metaOwner);
+    } catch {}
+
+    // 2) 참여자 플래그 기반으로 식별
     const owner = participants.find(
       (p) =>
-        p.isOwner ||
-        p.role === "owner" ||
-        p.is_owner ||
-        p.user_id === participants[0]?.owner_id ||
-        p.id === participants[0]?.owner_id,
+        p?.isOwner === true ||
+        p?.is_owner === true ||
+        (typeof p?.role === "string" && p.role.toLowerCase() === "owner") ||
+        p?.role === "OWNER" ||
+        p?.member_role === "OWNER",
     );
-    return owner?.id || owner?.user_id;
-  }, [participants]);
+    if (owner) return owner.user_id ?? owner.id;
+
+    // 3) 일부 API에서 각 participant에 owner_id가 실려오는 경우
+    const hinted = participants.find((p) => Number.isFinite(Number(p?.owner_id)))?.owner_id;
+    if (Number.isFinite(Number(hinted))) return Number(hinted);
+    return undefined;
+  }, [participants, projectId]);
   const isIamOwner = ownerId === myUserId;
   const panelRef = useRef(null);
 
@@ -161,7 +176,7 @@ const ChatSidePanel = ({
           </div>
         )}
 
-        <div className="chatpanel__section">
+        <div className="chatpanel__section chatpanel__section--no-border">
           <div className="chatpanel__section-header">
             <div className="chatpanel__section-title">대화 상대</div>
             {!isDirectMessage && projectId && Number.isFinite(projectId) && (
@@ -170,7 +185,25 @@ const ChatSidePanel = ({
                 onClick={() => setShowInviteModal(true)}
                 aria-label="invite users"
               >
-                초대하기
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  role="img"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <line x1="20" y1="8" x2="20" y2="14" />
+                  <line x1="23" y1="11" x2="17" y2="11" />
+                </svg>
               </button>
             )}
           </div>
