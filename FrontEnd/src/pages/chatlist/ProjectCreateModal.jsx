@@ -12,6 +12,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const [step, setStep] = useState(1); // 1: 기본정보, 2: 초대
   const [name, setName] = useState("");
   const [isPrivate, setIsPrivate] = useState(true); // 초대받은 사람만 (UI only)
+  const [showPublicWarning, setShowPublicWarning] = useState(false);
 
   // 초대 단계 상태
   const friends = useUserStore((s) => s.friends);
@@ -197,10 +198,20 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                   <input
                     type="checkbox"
                     checked={!isPrivate}
-                    onChange={(e) => setIsPrivate(!e.target.checked)}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setShowPublicWarning(true);
+                        setIsPrivate(true);
+                      }
+                    }}
                   />
                   아무나 참여 가능
                 </label>
+                {showPublicWarning && (
+                  <div style={{ color: "#ef4444", marginLeft: 26, fontSize: 12 }}>
+                    추후 구현 예정입니다.
+                  </div>
+                )}
                 <label
                   style={{ display: "flex", alignItems: "center", gap: 8 }}
                 >

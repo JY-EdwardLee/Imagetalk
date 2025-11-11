@@ -19,7 +19,9 @@
 .chat-list__text {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0px;
+  /* Allow text column to shrink so last message can ellipsize properly */
+  min-width: 0;
 }
 
 .chat-list__title {
@@ -31,10 +33,16 @@
 .chat-list__last {
   color: #555;
   font-size: 12px;
+  /* Prevent overlap with time by truncating when space is tight */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-list__time {
   margin-left: auto;
-  color: #777;
+  color: #a4a4a4;
   font-size: 11px;
+  /* Add a little gap from the last message */
+  padding-left: 8px;
 }
