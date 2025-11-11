@@ -150,243 +150,225 @@ export default function KonvaTest() {
 
    // handleCanvasUpdate 호출 횟수 추적
    const updateCallCount = useRef(0);
-   const handleCanvasUpdate = useCallback(
-      data => {
-         updateCallCount.current += 1;
-         const callId = updateCallCount.current;
-         console.log(`🎨 [${callId}] KonvaTest handleCanvasUpdate 호출됨:`, data);
-         console.log(
-            `🔍 [${callId}] handleCanvasUpdate 진입 직전 shapes 개수:`,
-            shapesRef.current.length,
-            shapesRef.current,
-         );
+   const updateTimeoutRef = useRef(null);
+   const handleCanvasUpdateInner = (data, callId) => {
+      console.log(`🎨 [${callId}] KonvaTest handleCanvasUpdate 호출됨:`, data);
+      console.log(`🔍 [${callId}] handleCanvasUpdate 진입 직전 shapes 개수:`, shapesRef.current.length, shapesRef.current);
 
-         // 배열 페이로드(배치 동기화) 지원
-         if (Array.isArray(data)) {
-            data.forEach(item => handleCanvasUpdate(item));
-            return;
+      // 배열 페이로드(배치 동기화) 지원
+      if (Array.isArray(data)) {
+         data.forEach(item => handleCanvasUpdate(item));
+         return;
+      }
+
+      // 말풍선 관련 처리 및 객체 삭제 브로드캐스트
+      if (data && data.action) {
+         if (
+            (data.action === 'erase' || data.action === 'delete') &&
+            (data.object_id || data.canvas_layer_object_id)
+         ) {
+            const oid = data.object_id ?? data.canvas_layer_object_id;
+            if (oid != null) {
+               setShapes(prev => {
+                  const next = prev.filter(sh => sh.object_id !== oid);
+                  console.log('🗂️ setShapes(filter) 실행 후 shapes 개수:', next.length);
+                  return next;
+               });
+               console.log('🗑️ 객체 삭제 브로드캐스트 반영:', { object_id: oid });
+               return;
+            }
          }
 
-         // 말풍선 관련 처리 및 객체 삭제 브로드캐스트
-         if (data && data.action) {
-            if (
-               (data.action === 'erase' || data.action === 'delete') &&
-               (data.object_id || data.canvas_layer_object_id)
-            ) {
-               const oid = data.object_id ?? data.canvas_layer_object_id;
-               if (oid != null) {
-                  setShapes(prev => {
-                     const next = prev.filter(sh => sh.object_id !== oid);
-                     console.log('🗂️ setShapes(filter) 실행 후 shapes 개수:', next.length);
-                     return next;
-                  });
-                  console.log('🗑️ 객체 삭제 브로드캐스트 반영:', { object_id: oid });
-                  return;
-               }
-            }
-
-            switch (data.action) {
-               case 'comment_create': {
-                  if (data.layer_comment_id && data.content) {
-                     const realThreadId = `comment_${data.layer_comment_id}`;
-                     const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
-                     if (!existingThread) {
-                        const pendingList = commentThreads.filter(t => t.layer_comment_id == null);
-                        let tempThread = null;
-                        if (pendingList.length) {
-                           const candidates = pendingList
-                              .map(t => ({
-                                 t,
-                                 dx: Math.abs((t.x ?? 0) - (data.x ?? 0)),
-                                 dy: Math.abs((t.y ?? 0) - (data.y ?? 0)),
-                              }))
-                              .filter(o => o.dx + o.dy < 120)
-                              .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
-                           tempThread = candidates[0]?.t || pendingList[0] || null;
-                        }
-                        if (tempThread) {
-                           const updatedThread = {
-                              ...tempThread,
-                              layer_comment_id: data.layer_comment_id,
-                              comments: [
-                                 {
-                                    id: `thread_${data.thread_id}`,
-                                    content: data.content,
-                                    author:
-                                       data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
-                                    timestamp: data.timestamp || new Date().toISOString(),
-                                    thread_id: data.thread_id,
-                                    creator_id: data.creator_id,
-                                    profile_image: data.profile_image,
-                                 },
-                              ],
-                              creator_id: data.creator_id,
-                              profile_image: data.profile_image,
-                           };
-                           deleteCommentThread(tempThread.id);
-                           addCommentThread(updatedThread);
-                           if (activeThreadId === tempThread.id) setActiveThreadId(tempThread.id);
-                        } else {
-                           addCommentThread({
-                              id: realThreadId,
-                              x: data.x,
-                              y: data.y,
-                              comments: [
-                                 {
-                                    id: `thread_${data.thread_id}`,
-                                    content: data.content,
-                                    author:
-                                       data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
-                                    timestamp: data.timestamp || new Date().toISOString(),
-                                    thread_id: data.thread_id,
-                                    creator_id: data.creator_id,
-                                    profile_image: data.profile_image,
-                                 },
-                              ],
-                              layer_comment_id: data.layer_comment_id,
-                              creator_id: data.creator_id,
-                              profile_image: data.profile_image,
-                           });
-                        }
+         switch (data.action) {
+            case 'comment_create': {
+               if (data.layer_comment_id && data.content) {
+                  const realThreadId = `comment_${data.layer_comment_id}`;
+                  const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
+                  if (!existingThread) {
+                     const pendingList = commentThreads.filter(t => t.layer_comment_id == null);
+                     let tempThread = null;
+                     if (pendingList.length) {
+                        const candidates = pendingList
+                           .map(t => ({ t, dx: Math.abs((t.x ?? 0) - (data.x ?? 0)), dy: Math.abs((t.y ?? 0) - (data.y ?? 0)) }))
+                           .filter(o => o.dx + o.dy < 120)
+                           .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
+                        tempThread = candidates[0]?.t || pendingList[0] || null;
                      }
-                  }
-                  break;
-               }
-               case 'comment_add_thread': {
-                  if (data.layer_comment_id && data.thread_id && data.content) {
-                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => {
-                        const newComment = {
-                           id: `thread_${data.thread_id}`,
-                           content: data.content,
-                           author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
-                           timestamp: data.timestamp || new Date().toISOString(),
-                           thread_id: data.thread_id,
+                     if (tempThread) {
+                        const updatedThread = {
+                           ...tempThread,
+                           layer_comment_id: data.layer_comment_id,
+                           comments: [
+                              {
+                                 id: `thread_${data.thread_id}`,
+                                 content: data.content,
+                                 author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                 timestamp: data.timestamp || new Date().toISOString(),
+                                 thread_id: data.thread_id,
+                                 creator_id: data.creator_id,
+                                 profile_image: data.profile_image,
+                              },
+                           ],
                            creator_id: data.creator_id,
                            profile_image: data.profile_image,
                         };
-                        addComment(thread.id, newComment);
-                     });
+                        deleteCommentThread(tempThread.id);
+                        addCommentThread(updatedThread);
+                        if (activeThreadId === tempThread.id) setActiveThreadId(tempThread.id);
+                     } else {
+                        addCommentThread({
+                           id: realThreadId,
+                           x: data.x,
+                           y: data.y,
+                           comments: [
+                              {
+                                 id: `thread_${data.thread_id}`,
+                                 content: data.content,
+                                 author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                                 timestamp: data.timestamp || new Date().toISOString(),
+                                 thread_id: data.thread_id,
+                                 creator_id: data.creator_id,
+                                 profile_image: data.profile_image,
+                              },
+                           ],
+                           layer_comment_id: data.layer_comment_id,
+                           creator_id: data.creator_id,
+                           profile_image: data.profile_image,
+                        });
+                     }
                   }
-                  break;
                }
-               case 'comment_delete': {
-                  if (data.layer_comment_id) {
-                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => deleteCommentThread(thread.id));
-                  }
-                  break;
-               }
-               case 'comment_thread_delete': {
-                  if (data.layer_comment_id && data.thread_id) {
-                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => {
-                        const comment = thread.comments.find(c => c.thread_id === data.thread_id);
-                        if (comment) deleteComment(thread.id, comment.id);
-                     });
-                  }
-                  break;
-               }
-               case 'comment_move': {
-                  if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
-                     const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                     threads.forEach(thread => updateThreadPosition(thread.id, data.new_x, data.new_y));
-                  }
-                  break;
-               }
-               default:
-                  break;
+               break;
             }
+            case 'comment_add_thread': {
+               if (data.layer_comment_id && data.thread_id && data.content) {
+                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                  threads.forEach(thread => {
+                     const newComment = {
+                        id: `thread_${data.thread_id}`,
+                        content: data.content,
+                        author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                        timestamp: data.timestamp || new Date().toISOString(),
+                        thread_id: data.thread_id,
+                        creator_id: data.creator_id,
+                        profile_image: data.profile_image,
+                     };
+                     addComment(thread.id, newComment);
+                  });
+               }
+               break;
+            }
+            case 'comment_delete': {
+               if (data.layer_comment_id) {
+                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                  threads.forEach(thread => deleteCommentThread(thread.id));
+               }
+               break;
+            }
+            case 'comment_thread_delete': {
+               if (data.layer_comment_id && data.thread_id) {
+                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                  threads.forEach(thread => {
+                     const comment = thread.comments.find(c => c.thread_id === data.thread_id);
+                     if (comment) deleteComment(thread.id, comment.id);
+                  });
+               }
+               break;
+            }
+            case 'comment_move': {
+               if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
+                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
+                  threads.forEach(thread => updateThreadPosition(thread.id, data.new_x, data.new_y));
+               }
+               break;
+            }
+            default:
+               break;
          }
+      }
 
-         // 서버 생성 → 그대로 append
-         if (data && data.object_type) {
-            const lower = String(data.object_type || '').toLowerCase();
-            const isLine = lower === 'pen' || lower === 'line';
-            const type = isLine ? 'line' : lower === 'rectangle' ? 'rect' : lower === 'circle' ? 'circle' : lower;
-            let processedPoints = [];
-            if (Array.isArray(data.points)) {
-               processedPoints =
-                  data.points.length > 0 && typeof data.points[0] === 'object'
-                     ? data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
-                     : data.points.map(Number);
-            }
-            const newShape = {
-               id: `${type}_${data.canvas_layer_object_id || data.object_id || Date.now()}`,
-               type,
-               x: Number(data.x) || 0,
-               y: Number(data.y) || 0,
-               points: processedPoints,
-               stroke: data.stroke || '#000000',
-               strokeWidth: 4,
-               tension: 0,
-               lineCap: 'round',
-               lineJoin: 'round',
-               globalCompositeOperation: 'source-over',
-               radius: Number(data.radius) || 0,
-               width: Number(data.width) || 0,
-               height: Number(data.height) || 0,
-               object_id: data.canvas_layer_object_id || data.object_id,
-               layerId: typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id,
-            };
-            console.log('➕➕ setShapes(append) 호출 직전 shapesRef.current:', shapesRef.current);
-            if (!Array.isArray(shapesRef.current)) {
-               console.error('❌ shapesRef.current가 배열이 아님! append 중단:', shapesRef.current);
-               return;
-            }
-            setShapes(prev => {
-               console.log('➕➕ setShapes(append) 내부 prev:', prev);
-               if (!Array.isArray(prev)) {
-                  console.error('❌ setShapes 내부 prev가 배열이 아님! 복구 시도:', prev);
-                  return [];
-               }
-               const next = [...prev, newShape];
-               console.log(' setShapes(append) 실행 후 shapes 개수:', next.length);
-               return next;
-            });
-            console.log('➕➕ setShapes(append) 호출 직후 shapesRef.current:', shapesRef.current);
-            console.log('➕ 새 도형 append 완료:', newShape.id);
+      // 서버 생성 → 그대로 append
+      if (data && data.object_type) {
+         const lower = String(data.object_type || '').toLowerCase();
+         const isLine = lower === 'pen' || lower === 'line';
+         const type = isLine ? 'line' : lower === 'rectangle' ? 'rect' : lower === 'circle' ? 'circle' : lower;
+         let processedPoints = [];
+         if (Array.isArray(data.points)) {
+            processedPoints =
+               data.points.length > 0 && typeof data.points[0] === 'object'
+                  ? data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                  : data.points.map(Number);
+         }
+         const newShape = {
+            id: `${type}_${data.canvas_layer_object_id || data.object_id || Date.now()}`,
+            type,
+            x: Number(data.x) || 0,
+            y: Number(data.y) || 0,
+            points: processedPoints,
+            stroke: data.stroke || '#000000',
+            strokeWidth: 4,
+            tension: 0,
+            lineCap: 'round',
+            lineJoin: 'round',
+            globalCompositeOperation: 'source-over',
+            radius: Number(data.radius) || 0,
+            width: Number(data.width) || 0,
+            height: Number(data.height) || 0,
+            object_id: data.canvas_layer_object_id || data.object_id,
+            layerId: typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id,
+         };
+         console.log('➕➕ setShapes(append) 호출 직전 shapesRef.current:', shapesRef.current);
+         if (!Array.isArray(shapesRef.current)) {
+            console.error('❌ shapesRef.current가 배열이 아님! append 중단:', shapesRef.current);
             return;
          }
+         setShapes(prev => {
+            console.log('➕➕ setShapes(append) 내부 prev:', prev);
+            if (!Array.isArray(prev)) {
+               console.error('❌ setShapes 내부 prev가 배열이 아님! 복구 시도:', prev);
+               return [];
+            }
+            const next = [...prev, newShape];
+            console.log(' setShapes(append) 실행 후 shapes 개수:', next.length);
+            return next;
+         });
+         console.log('➕➕ setShapes(append) 호출 직후 shapesRef.current:', shapesRef.current);
+         console.log('➕ 새 도형 append 완료:', newShape.id);
+         return;
+      }
 
-         // 객체 이동
-         if (data && data.action === 'object_move' && typeof data.object_id !== 'undefined') {
-            const { object_id, new_x, new_y, new_points } = data;
-            setShapes(prev => {
-               const next = prev.map(sh =>
-                  sh.object_id === object_id
-                     ? {
-                          ...sh,
-                          x: typeof new_x === 'number' ? new_x : sh.x,
-                          y: typeof new_y === 'number' ? new_y : sh.y,
-                          points: Array.isArray(new_points)
-                             ? new_points.length > 0 && typeof new_points[0] === 'object'
-                                ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
-                                : new_points.map(Number)
-                             : sh.points,
-                       }
-                     : sh,
-               );
-               console.log('🗂️ setShapes(object_move) 실행 후 shapes 개수:', next.length);
-               return next;
-            });
-            return;
-         }
-      },
-      [
-         addComment,
-         addCommentThread,
-         commentThreads,
-         deleteComment,
-         deleteCommentThread,
-         me?.name,
-         myUserId,
-         activeThreadId,
-         setActiveThreadId,
-         updateThreadPosition,
-         setShapes,
-      ],
-   );
+      // 객체 이동
+      if (data && data.action === 'object_move' && typeof data.object_id !== 'undefined') {
+         const { object_id, new_x, new_y, new_points } = data;
+         setShapes(prev => {
+            const next = prev.map(sh =>
+               sh.object_id === object_id
+                  ? {
+                       ...sh,
+                       x: typeof new_x === 'number' ? new_x : sh.x,
+                       y: typeof new_y === 'number' ? new_y : sh.y,
+                       points: Array.isArray(new_points)
+                          ? (new_points.length > 0 && typeof new_points[0] === 'object'
+                               ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
+                               : new_points.map(Number))
+                          : sh.points,
+                    }
+                  : sh
+            );
+            console.log('🗂️ setShapes(object_move) 실행 후 shapes 개수:', next.length);
+            return next;
+         });
+         return;
+      }
+   }, []);
+
+   const handleCanvasUpdate = useCallback((data) => {
+      if (updateTimeoutRef.current) clearTimeout(updateTimeoutRef.current);
+      updateTimeoutRef.current = setTimeout(() => {
+         updateCallCount.current += 1;
+         handleCanvasUpdateInner(data, updateCallCount.current);
+      }, 200);
+   }, [handleCanvasUpdateInner]);
 
    const {
       sendCanvasUpdate,
