@@ -7,6 +7,7 @@ import { useAuthStore } from '../../store/auth';
 import { ToastContext } from '../../contexts/ToastContext';
 import { formatDateKey, formatDateLabel, buildImageUrl, isDataUrl } from '../../utils/chatUtils';
 import { getProjectStorageData } from '../../apis/storageApi';
+import { translateBatchWithUserLanguage, translateWithUserLanguage } from '../../apis/papagoApi';
 import ChatBubble from './ChatBubble';
 import ChatBubbleAI from './ChatBubbleAI';
 import ChatField from './ChatField';
@@ -750,6 +751,39 @@ const ChatRoom = () => {
                // 채팅방 메시지 초기화 후 서버 메시지로 교체
                state.clearMessages(pid);
                normalized.forEach(m => state.addMessage(pid, m));
+
+               // 배치 번역 요청 (텍스트 메시지만)
+               const textMessages = normalized
+                  .filter(m => m.message_type === 'TEXT' && m.content && typeof m.content === 'string')
+                  .map(m => m.content);
+               const textMessageIds = normalized
+                  .filter(m => m.message_type === 'TEXT' && m.content && typeof m.content === 'string')
+                  .map(m => Number(m.message_id));
+               console.log('[batch translate debug]', {
+                  textCount: textMessages.length,
+                  idsCount: textMessageIds.length,
+                  sampleIds: textMessageIds.slice(0, 5),
+                  allValid: textMessageIds.every(id => !isNaN(id) && id > 0)
+               });
+               if (textMessages.length > 0 && textMessageIds.length > 0 && textMessageIds.every(id => !isNaN(id) && id > 0)) {
+                  try {
+                     const batchResult = await translateBatchWithUserLanguage(textMessages, 'auto', textMessageIds);
+                     if (batchResult?.messages && Array.isArray(batchResult.messages)) {
+                        // 번역 결과를 메시지에 병합
+                        batchResult.messages.forEach((translated, idx) => {
+                           const originalMsg = normalized.find(m => Number(m.message_id) === textMessageIds[idx]);
+                           if (originalMsg) {
+                              state.updateMessage(pid, originalMsg.message_id, {
+                                 translatedText: translated,
+                              });
+                           }
+                        });
+                     }
+                  } catch (e) {
+                     console.warn('[batch translate error]', e);
+                     // 번역 실패해도 채팅은 계속 표시
+                  }
+               }
             } catch (e) {
                console.error('[init messages http error]', e);
                console.error('Error details:', {
@@ -878,6 +912,22 @@ const ChatRoom = () => {
             const st = useChatStore.getState();
             st.ensureMessages(key);
             st.addMessage(key, normalized);
+
+            // 신규 메시지 단건 번역 (텍스트 메시지만)
+            if (normalized.message_type === 'TEXT' && normalized.content && typeof normalized.content === 'string') {
+               (async () => {
+                  try {
+                     const translated = await translateWithUserLanguage(normalized.content);
+                     if (translated?.message) {
+                        st.updateMessage(key, normalized.message_id, {
+                           translatedText: translated.message,
+                        });
+                     }
+                  } catch (e) {
+                     console.warn('[single translate error]', e);
+                  }
+               })();
+            }
          } catch (e) {
             console.warn('[local chat_message handler error]', e);
          }
