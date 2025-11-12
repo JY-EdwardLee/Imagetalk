@@ -1,8 +1,9 @@
-from fastapi import APIRouter
-from schema.message_schema import ResponseMessage, RequestMessage
+from fastapi import APIRouter, HTTPException
+from schema.message_schema import ResponseMessage, RequestMessage, TranslateRequest, TranslateResponse
 from fastapi import status
 from services.schedule_ai import make_schedule, transform_meeting_transcript
 import asyncio
+from services.translate import translate_text
 
 
 router = APIRouter()
@@ -21,3 +22,24 @@ async def ai(
         return ResponseMessage(message="일정 생성이 완료되었습니다.")
     else:
         return ResponseMessage(message="일정 생성에 실패했습니다.")
+
+
+@router.post("/translate_ai",
+        summary="번역 PAPAGO API 호출",
+        response_model=TranslateResponse,
+        status_code=status.HTTP_200_OK)
+async def translate(
+    messageRequest : TranslateRequest,
+):
+    result = translate_text(messageRequest.text, messageRequest.source, messageRequest.target)
+    
+    if result:
+        message = TranslateResponse(
+            message=result['translatedText'],
+            source=messageRequest.source,
+            target=messageRequest.target,
+            message_id=messageRequest.message_id
+        )
+        return message
+    else:
+        raise HTTPException(status_code=500, detail="번역에 실패했습니다.")
