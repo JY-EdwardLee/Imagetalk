@@ -94,6 +94,12 @@ export async function getCanvasMysqlObjects(canvasId, layerId = null) {
   return response.data;
 }
 
+// 캔버스 합성 이미지 생성 (base64 반환)
+export async function compositeCanvasImage(canvasId, payload) {
+  const response = await api.post(`/canvas/${canvasId}/composite`, payload);
+  return response.data;
+}
+
 // ================================
 // 말풍선(쓰레드와 댓글) 관련 API
 // ================================

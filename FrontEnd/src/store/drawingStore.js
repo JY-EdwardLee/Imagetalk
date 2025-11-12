@@ -211,6 +211,33 @@ const useDrawingStore = create((set, get) => ({
     });
   },
 
+  clearCommentThreads: () =>
+    set({
+      commentThreads: [],
+      activeThreadId: null,
+      inlineInputThreadId: null,
+    }),
+
+  resetCanvasState: () =>
+    set({
+      tool: "hand",
+      strokeColor: "#000000",
+      isDrawing: false,
+      shapes: [],
+      draftShape: null,
+      history: [[]],
+      historyStep: 0,
+      canvasScale: 1,
+      canvasX: 0,
+      canvasY: 0,
+      canvasImageUrl: null,
+      commentThreads: [],
+      activeThreadId: null,
+      inlineInputThreadId: null,
+      layers: [],
+      currentLayerId: 1,
+    }),
+
   setActiveThreadId: (threadId) => set({ activeThreadId: threadId }),
 
   setInlineInputThreadId: (threadId) => set({ inlineInputThreadId: threadId }),
