@@ -264,7 +264,7 @@ export default function LayerPanel({ position, onClose }) {
                           gap: 4,
                         }}
                       >
-                        <span>레이어 {layer.canvas_layer_id}</span>
+                        <span>{layer.layer_name || `레이어 ${layer.canvas_layer_id}`}</span>
                         {isMyLayer && (
                           <span
                             style={{
@@ -291,9 +291,7 @@ export default function LayerPanel({ position, onClose }) {
                         }}
                       >
                         <UserIcon />
-                        <span>
-                          {layer.user_name || `사용자 ${layer.user_id}`}
-                        </span>
+                        <span>{layer.layer_name || `사용자 ${layer.user_id}`}</span>
                       </div>
                     </div>
 

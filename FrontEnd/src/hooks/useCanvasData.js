@@ -13,6 +13,7 @@ export const useCanvasData = (
    setCurrentLayerId,
    myUserId,
    addCommentThread,
+   clearCommentThreads,
 ) => {
    // Load canvas data (layers + objects) from backend when canvasId is present
    useEffect(() => {
@@ -66,6 +67,9 @@ export const useCanvasData = (
 
             // 초기 말풍선(댓글) 데이터 매핑: layers[].comments[].threads[] 구조 대응
             try {
+               if (typeof clearCommentThreads === 'function') {
+                  clearCommentThreads();
+               }
                if (Array.isArray(canvasData.layers) && typeof addCommentThread === 'function') {
                   let total = 0;
                   canvasData.layers.forEach(layer => {
@@ -85,12 +89,12 @@ export const useCanvasData = (
                               ? item.threads.map(c => ({
                                    id: `thread_${c.thread_id || Date.now()}`,
                                    content: c.content ?? c.text ?? '',
-                                   author: item.nickname || c.nickname || c.author || String(c.user_id ?? ''),
+                                   author: item.threads.nickname || c.nickname || c.author || String(c.user_id ?? ''),
                                    timestamp: c.timestamp || c.created_at || new Date().toISOString(),
                                    thread_id: c.thread_id,
                                    creator_id: c.user_id ?? c.creator_id,
-                                   profile_image: item.profile_image || c.profile_image,
-                                   nickname: item.nickname || c.nickname,
+                                   profile_image: item.threads.profile_image || c.profile_image,
+                                   nickname: item.threads.nickname || c.nickname,
                                 }))
                               : [],
                         };
@@ -114,7 +118,21 @@ export const useCanvasData = (
             // 에러 시 레이어 정보도 초기화
             setLayers([]);
             setCurrentLayerId(1);
+            if (typeof clearCommentThreads === 'function') {
+               clearCommentThreads();
+            }
          }
       })();
-   }, [canvasId, addToHistory, setTool, setCanvasImageUrl, setLayers, setCurrentLayerId, myUserId, addCommentThread]);
+   }, [
+      canvasId,
+      setShapes,
+      addToHistory,
+      setTool,
+      setCanvasImageUrl,
+      setLayers,
+      setCurrentLayerId,
+      myUserId,
+      addCommentThread,
+      clearCommentThreads,
+   ]);
 };
