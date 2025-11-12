@@ -2,7 +2,7 @@ from config import settings
 import anthropic
 import requests
 
-client = anthropic.Anthropic(
+client = anthropic.AsyncAnthropic(
     api_key=settings.GMS_API_KEY,
     base_url=settings.ANTHROPIC_API_URL
 )
