@@ -21,7 +21,7 @@ def get_schedule_with_attendees_handler(
     schedule_id: int,
     schedule_repo: ScheduleRepository = Depends(ScheduleRepository),
 ) -> ScheduleWithAttendeesResponse:
-    schedule = schedule_repo.get_schedule_by_schedule_id(schedule_id)
+    schedule = schedule_repo.get_schedule_attendees_by_schedule_id(schedule_id)
     if schedule:
         return ScheduleWithAttendeesResponse.model_validate(schedule)
     raise HTTPException(status_code=404, detail="Schedule Not Found")
