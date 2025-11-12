@@ -71,6 +71,7 @@ export const mapMediaToStorageItem = (media, bookmarkedMediaIds = new Set()) => 
     created_at: media.created_at,
     sender_id: media.uploader_id,
     bookmarked: bookmarkedMediaIds.has(media.media_id),
+    canvas_id: media.canvas_id,
     tags: media.tag ? media.tag.split('#').filter(tag => tag.trim()).map(tag => `#${tag.trim()}`) : []
   };
 };
@@ -92,7 +93,6 @@ export async function getStorageData(userId) {
     const storageItems = mediasResponse.medias?.map(media => 
       mapMediaToStorageItem(media, bookmarkedMediaIds)
     ) || [];
-
     // 중복 제거: file_name과 uploader_id가 같으면 중복으로 간주
     // message_id가 0이 아닌 것을 우선적으로 유지
     const uniqueItems = storageItems.reduce((acc, current) => {

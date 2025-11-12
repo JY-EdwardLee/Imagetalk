@@ -356,6 +356,8 @@ class LayerCommentThread(BaseModel):
     thread_id: int
     layer_comment_id: int
     user_id: int
+    profile_image: str | None = None
+    nickname: str | None = None
     content: str
     created_at: datetime
     updated_at: datetime

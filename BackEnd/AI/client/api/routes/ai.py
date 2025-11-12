@@ -3,7 +3,7 @@ from schema.message_schema import ResponseMessage, RequestMessage, TranslateRequ
 from fastapi import status
 from services.schedule_ai import make_schedule, transform_meeting_transcript
 import asyncio
-from services.translate import translate_text
+from services.translate import translate_text, translate_text_async
 
 
 router = APIRouter()
@@ -54,21 +54,31 @@ async def translate(
 async def translate_batch(
     messageRequest: BatchTranslateRequest,
 ):
+    # 병렬 비동기 번역 작업 생성
+    tasks = [
+        translate_text_async(text, messageRequest.source, messageRequest.target)
+        for text in messageRequest.texts
+    ]
+    
+    # 모든 작업을 병렬로 실행 (예외 발생 시에도 계속 진행)
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    
     translated_messages = []
     failed_indices = []
     
-    # 각 텍스트를 순차적으로 번역
-    for i, text in enumerate(messageRequest.texts):
-        try:
-            result = translate_text(text, messageRequest.source, messageRequest.target)
-            if result:
-                translated_messages.append(result['translatedText'])
-            else:
-                translated_messages.append(f"[번역 실패] {text}")
-                failed_indices.append(i)
-        except Exception as e:
-            translated_messages.append(f"[번역 오류] {text}")
+    # 결과 처리
+    for i, result in enumerate(results):
+        if isinstance(result, Exception):
+            # 예외가 발생한 경우
+            translated_messages.append(f"[번역 오류] {messageRequest.texts[i]}")
             failed_indices.append(i)
+        elif result is None:
+            # 번역 실패한 경우
+            translated_messages.append(f"[번역 실패] {messageRequest.texts[i]}")
+            failed_indices.append(i)
+        else:
+            # 번역 성공한 경우
+            translated_messages.append(result['translatedText'])
     
     # 모든 번역이 실패한 경우에만 에러 발생
     if len(failed_indices) == len(messageRequest.texts):
@@ -80,3 +90,38 @@ async def translate_batch(
         target=messageRequest.target,
         message_ids=messageRequest.message_ids
     )
+
+# @router.post("/test-batch",
+#         summary="동기 배치 번역 (성능 비교용)",
+#         response_model=BatchTranslateResponse,
+#         status_code=status.HTTP_200_OK,
+#         tags=["translate"])
+# async def test_batch_sync(
+#     messageRequest: BatchTranslateRequest,
+# ):
+#     translated_messages = []
+#     failed_indices = []
+    
+#     # 순차적으로 동기 함수 호출 (기존 방식)
+#     for i, text in enumerate(messageRequest.texts):
+#         try:
+#             result = translate_text(text, messageRequest.source, messageRequest.target)
+#             if result:
+#                 translated_messages.append(result['translatedText'])
+#             else:
+#                 translated_messages.append(f"[번역 실패] {text}")
+#                 failed_indices.append(i)
+#         except Exception as e:
+#             translated_messages.append(f"[번역 오류] {text}")
+#             failed_indices.append(i)
+    
+#     # 모든 번역이 실패한 경우에만 에러 발생
+#     if len(failed_indices) == len(messageRequest.texts):
+#         raise HTTPException(status_code=500, detail="모든 텍스트 번역에 실패했습니다.")
+    
+#     return BatchTranslateResponse(
+#         messages=translated_messages,
+#         source=messageRequest.source,
+#         target=messageRequest.target,
+#         message_ids=messageRequest.message_ids
+#     )
