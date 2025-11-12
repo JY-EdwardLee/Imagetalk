@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     DB_USER: str
     DB_PASSWORD: str
     DB_NAME: str
-    DB_SSL: str
+    DB_SSL: str | None = ""
     
     @property
     def DATABASE_URL(self) -> str:
