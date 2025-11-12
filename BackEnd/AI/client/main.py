@@ -27,4 +27,4 @@ def health_check():
     return {"status": "ok"}
 
 # API 라우트 등록
-app.include_router(ai.router, prefix="/api/ai", tags=["ai"])
+app.include_router(ai.router, prefix="/api/ai")

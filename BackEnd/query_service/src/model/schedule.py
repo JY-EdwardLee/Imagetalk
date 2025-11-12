@@ -21,10 +21,23 @@ class Schedule(Base):
     end_date : Mapped[DateTime] = mapped_column(DateTime, nullable=False)
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
-    attendees : Mapped[List["ScheduleAttendee"]] = relationship("ScheduleAttendee", back_populates="schedule", cascade="all, delete-orphan") # 참석자 관계를 정의
+
+
+    attendee = relationship("ScheduleAttendee", back_populates="schedule", cascade="all, delete-orphan") # 참석자 관계를 정의
     # 관계는 필요시 추가
     project = relationship("Project", back_populates="schedules")
     user = relationship("User", back_populates="schedules")
+
+    attendees = relationship(
+        "User",
+        secondary="schedule_attendee",
+        primaryjoin="Schedule.schedule_id == ScheduleAttendee.schedule_id",
+        secondaryjoin="User.user_id == ScheduleAttendee.user_id",
+        back_populates="schedules_attending",  # User 쪽에 정의 필요
+        foreign_keys="[ScheduleAttendee.schedule_id, ScheduleAttendee.user_id]",
+        lazy="select",
+    )
+
 
 # 사용 예시:
 # schedule = session.query(Schedule).first()
@@ -36,5 +49,5 @@ class ScheduleAttendee(Base):
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
 
-    schedule = relationship("Schedule", back_populates="attendees") # 참석자 관계를 정의
-    user = relationship("User", back_populates="attendees")
+    schedule = relationship("Schedule", back_populates="attendee") # 참석자 관계를 정의
+    user = relationship("User", back_populates="attendee")

@@ -14,3 +14,26 @@ class RequestMessage(BaseModel):
 class ResponseMessage(BaseModel):
     message: str = Field(description="response message")
 
+class TranslateRequest(BaseModel):
+    text: str = Field(description="messages")
+    source: str = Field(description="source language")
+    target: str = Field(description="target language")
+    message_id: int = Field(description="message id")
+
+class TranslateResponse(BaseModel):
+    message: str = Field(description="response message")
+    source: str = Field(description="source language")
+    target: str = Field(description="target language")
+    message_id: int = Field(description="message id")
+
+class BatchTranslateRequest(BaseModel):
+    texts: List[str] = Field(description="list of texts to translate")
+    source: str = Field(description="source language")
+    target: str = Field(description="target language")
+    message_ids: List[int] = Field(description="list of message ids")
+
+class BatchTranslateResponse(BaseModel):
+    messages: List[str] = Field(description="list of translated messages")
+    source: str = Field(description="source language")
+    target: str = Field(description="target language")
+    message_ids: List[int] = Field(description="list of message ids")
