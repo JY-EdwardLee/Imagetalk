@@ -90,3 +90,38 @@ async def translate_batch(
         target=messageRequest.target,
         message_ids=messageRequest.message_ids
     )
+
+# @router.post("/test-batch",
+#         summary="동기 배치 번역 (성능 비교용)",
+#         response_model=BatchTranslateResponse,
+#         status_code=status.HTTP_200_OK,
+#         tags=["translate"])
+# async def test_batch_sync(
+#     messageRequest: BatchTranslateRequest,
+# ):
+#     translated_messages = []
+#     failed_indices = []
+    
+#     # 순차적으로 동기 함수 호출 (기존 방식)
+#     for i, text in enumerate(messageRequest.texts):
+#         try:
+#             result = translate_text(text, messageRequest.source, messageRequest.target)
+#             if result:
+#                 translated_messages.append(result['translatedText'])
+#             else:
+#                 translated_messages.append(f"[번역 실패] {text}")
+#                 failed_indices.append(i)
+#         except Exception as e:
+#             translated_messages.append(f"[번역 오류] {text}")
+#             failed_indices.append(i)
+    
+#     # 모든 번역이 실패한 경우에만 에러 발생
+#     if len(failed_indices) == len(messageRequest.texts):
+#         raise HTTPException(status_code=500, detail="모든 텍스트 번역에 실패했습니다.")
+    
+#     return BatchTranslateResponse(
+#         messages=translated_messages,
+#         source=messageRequest.source,
+#         target=messageRequest.target,
+#         message_ids=messageRequest.message_ids
+#     )
