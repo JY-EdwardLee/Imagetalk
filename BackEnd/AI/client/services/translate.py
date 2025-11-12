@@ -1,23 +1,23 @@
 from config import settings
 import requests
+import httpx
 
-def translate_text(text, source='ko', target='en'):
+client = httpx.AsyncClient(
+    base_url=settings.PAPAGO_API_URL,
+    headers={
+        "x-ncp-apigw-api-key-id": settings.PAPAGO_CLIENT_ID,
+        "x-ncp-apigw-api-key": settings.PAPAGO_SECRET_KEY,
+        "Content-Type": "application/json"
+    }
+)
+async def translate_text(text, source='ko', target='en'):
     try:
-        headers = {
-            "x-ncp-apigw-api-key-id": settings.PAPAGO_CLIENT_ID,
-            "x-ncp-apigw-api-key": settings.PAPAGO_SECRET_KEY,
-            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
-        }
-        
-        data = {
+        response = client.post('', data={
             'source': source,
             'target': target,
             'text': text
-        }
-        
-        response = requests.post(settings.PAPAGO_API_URL, headers=headers, data=data)
+        })
         response.raise_for_status()
-        
         """
         {
             "message": {
@@ -29,8 +29,7 @@ def translate_text(text, source='ko', target='en'):
             }
         }
         """
-        result_json = response.json()
-        result = result_json['message']['result']
+        result = response.json().message.result
         return result
     except requests.exceptions.RequestException as e:
         print(f"번역 API 호출 실패: {e}")
