@@ -1,0 +1,38 @@
+.daily-list__header {
+  font-weight: 600;
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+
+.daily-list__items {
+  display: flex;
+  flex-direction: column;
+  gap: 0px;
+}
+
+.daily-list__add {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ffffff, #fafbff);
+  color: #374151;
+  font-weight: 500;
+  font-size: 12px;
+  box-shadow: 0 1px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.daily-list__add:hover {
+  background: linear-gradient(180deg, #ffffff, #f4f7ff);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  border-color: #dbe1f5;
+}
+
+.daily-list__add:active {
+  background: #f4f7ff;
+}

@@ -1,0 +1,57 @@
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0px;
+}
+
+.chat-list__row {
+  display: flex;
+  align-items: center;
+  padding: 10px 8px;
+  border-radius: 8px;
+  border: none;
+}
+
+/* Prevent avatar block from shrinking */
+.chat-list__row > :first-child {
+  flex: 0 0 auto;
+}
+
+.chat-list__spacer {
+  width: 12px;
+  /* Keep a stable gap between avatar and text */
+  flex: 0 0 12px;
+}
+
+.chat-list__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0px;
+  /* Allow text column to shrink so last message can ellipsize properly */
+  min-width: 0;
+  /* Take remaining space while preserving fixed gaps */
+  flex: 1 1 auto;
+}
+
+.chat-list__title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #111;
+}
+
+.chat-list__last {
+  color: #555;
+  font-size: 12px;
+  /* Prevent overlap with time by truncating when space is tight */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-list__time {
+  margin-left: auto;
+  color: #a4a4a4;
+  font-size: 11px;
+  /* Add a little gap from the last message */
+  padding-left: 8px;
+}

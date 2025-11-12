@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 /* Tailwind v4: define breakpoints (optional override / ensure consistency) */
+/* eslint-disable-next-line at-rule-no-unknown */
 @theme {
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
@@ -10,15 +11,47 @@
 
 /* Base: mobile-friendly defaults and full-height root */
 @layer base {
-  :root { color-scheme: light dark; }
-  html { -webkit-text-size-adjust: 100%; }
-  html, body, #root { height: 100%; }
-  #root { min-height: 100dvh; }
+  :root {
+    color-scheme: light dark;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden; /* 모든 스크롤 방지 */
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
+  }
+  #root {
+    height: 100%;
+    min-height: 100dvh;
+    overflow: hidden; /* 가로 스크롤 방지 */
+  }
 }
 
 /* Utilities: dynamic viewport height and safe-area paddings */
 @layer utilities {
-  .dvh-screen { min-height: 100dvh; }
-  .safe-y { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
-  .safe-x { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .dvh-screen {
+    min-height: 100dvh;
+  }
+  .safe-y {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .safe-x {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+}
+
+/* Fullscreen: prevent scroll in F11 fullscreen */
+:fullscreen {
+  overflow: hidden;
+}
+:fullscreen body,
+:fullscreen #root {
+  overflow: hidden;
 }

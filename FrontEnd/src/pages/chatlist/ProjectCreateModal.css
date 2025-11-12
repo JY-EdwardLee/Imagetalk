@@ -1,0 +1,171 @@
+.project-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.project-modal {
+  width: 500px;
+  min-width: 500px;
+  min-height: 400px;
+  max-width: 92vw;
+  max-height: 85vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+}
+
+.project-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 30px;
+}
+
+.project-modal__close {
+  background: none;
+  border: none;
+  font-size: 20px;
+  color: #666;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+
+.project-modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.project-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.project-modal__label {
+  font-size: 13px;
+  color: #444;
+}
+
+.project-modal__input {
+  height: 30px;
+  width: 300px;
+  font-size: 12px;
+  margin-left: 13px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 0 10px;
+}
+
+.project-modal__input--step2 {
+  margin-left: 0;
+}
+
+.project-modal__hint {
+  font-size: 12px;
+  color: #888;
+}
+
+.project-modal__friends {
+  border: 1px dashed #ccc;
+  border-radius: 8px;
+  padding: 10px;
+  color: #666;
+  font-size: 14px;
+}
+
+.project-modal__friends-scroll {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.project-modal__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 20px;
+}
+
+.project-modal__actions--step1 {
+  margin-top: 70px;
+}
+
+.project-modal__btn {
+  padding: 8px 12px;
+  font-size: 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  background: #f7f7f7;
+  cursor: pointer;
+}
+
+.project-modal__btn--primary {
+  background: #111;
+  color: #fff;
+  border-color: #111;
+}
+
+/* Ghost/secondary button */
+.project-modal__btn--ghost {
+  background: #f0f4ff;
+  color: #4f46e5;
+  border-color: #c7d2fe;
+}
+
+/* Disabled states */
+.project-modal__btn:disabled,
+.project-modal__btn[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.project-modal__btn--primary:disabled,
+.project-modal__btn--primary[disabled] {
+  background: #e5e7eb;
+  color: #9ca3af;
+  border-color: #e5e7eb;
+}
+
+textarea.project-modal__input {
+  min-height: 84px;
+  resize: vertical;
+  padding: 8px 10px;
+  line-height: 1.4;
+}
+
+.project-modal__input[type="checkbox"] {
+  height: auto;
+  width: auto;
+}
+
+/* Invite email list chips */
+.invite-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.invite-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #f9fafb;
+  font-size: 12px;
+  color: #374151;
+}
+.invite-chip .chip-x {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #6b7280;
+}

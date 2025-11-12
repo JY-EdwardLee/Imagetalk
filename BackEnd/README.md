@@ -49,12 +49,20 @@ backend/
     target_metadata = Base.metadata
 
 3. 마이그레이션 생성
-- uv run alembic revision --autogenerate -m "init schema"
-    autogenerate가 app.models의 테이블을 탐지하려면 env.py에서 모델 임포트가 필요할 수 있음
-    예: import app.models
+- 스캔해 리비전 생성 (auth 폴더에 저장)
+``` bash
+    uv run alembic revision --autogenerate -m "{name of migration}" <- {name of migration} 여기는 직접 입력
+```
 
-4. 적용
-- uv run alembic upgrade head
+4. 업그레이드
+```bash
+    uv run alembic upgrade head
+```
+
+5. 현재 마이그레이션 확인
+```bash
+    uv run alembic current
+```
 
 
 ## 설치 및 실행
@@ -66,7 +74,7 @@ backend/
 pip install uv
 
 # 의존성 설치
-uv sync
+uv add
 ```
 
 ### 2. 환경 변수 설정
