@@ -7,11 +7,11 @@ router = APIRouter(prefix="/friends")
 
 
 @router.get("/{friend_id}")
-def get_friend_handler(
+async def get_friend_handler(
         friend_id: int,
         friend_repo: FriendRepository = Depends(FriendRepository),
 ) -> FriendResponse:
-    friend = friend_repo.get_friend_by_friend_id(friend_id)
+    friend = await friend_repo.get_friend_by_friend_id(friend_id)
     if friend:
         return FriendResponse.model_validate(friend)
     raise HTTPException(status_code=404, detail="Friend Not Found")

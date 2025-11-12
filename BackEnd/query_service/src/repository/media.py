@@ -1,6 +1,7 @@
 from typing import List
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from fastapi import Depends
 
@@ -9,16 +10,21 @@ from model.media import MediaFile
 
 
 class MediaRepository:
-    def __init__(self, session: Session = Depends(get_db)):
+    def __init__(self, session: AsyncSession = Depends(get_db)):
         self.session = session
 
-    def get_media_by_media_id(self, media_id: int) -> MediaFile:
-        return self.session.scalar(select(MediaFile).where(MediaFile.media_id == media_id))
+    async def get_media_by_media_id(self, media_id: int) -> MediaFile:
+        return await self.session.scalar(select(MediaFile).where(MediaFile.media_id == media_id))
 
-    def get_medias_by_project_id(self, project_id: int) -> List[MediaFile]:
+    async def get_medias_by_project_id(self, project_id: int) -> List[MediaFile]:
         stmt = select(MediaFile).where(MediaFile.project_id == project_id).order_by(MediaFile.created_at.desc())
-        return list(self.session.scalars(stmt).all())
+        result = await self.session.execute(stmt)
+                          # scalars는 row에서 첫 번째 컬럼만 추출하는데 row 전체가 MediaFile 객체이므로 객체가 하나씩 뽑힌다.
+                          # all은 전체 row를 리스트로 반환한다.
+                          # List의 super 타입인 Sequence[MediaFile]을 반환하기 때문에 list로 형변환해줌.
+        return list(result.scalars().all())
 
-    def get_medias_by_user_id(self, user_id: int) -> List[MediaFile]:
+    async def get_medias_by_user_id(self, user_id: int) -> List[MediaFile]:
         stmt = select(MediaFile).where(MediaFile.uploader_id == user_id).order_by(MediaFile.created_at.desc())
-        return list(self.session.scalars(stmt).all())
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
