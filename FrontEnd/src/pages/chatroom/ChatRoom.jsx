@@ -14,6 +14,7 @@ import ChatSidePanel from './ChatSidePanel';
 import AIModal from './AIModal';
 import './ChatRoom.css';
 import ProjectImage from '../chatlist/ProjectImage';
+import AccessError from '../../components/AccessError.jsx';
 
 // use global socket singleton
 import { getSocket } from '../../socket/client';
@@ -42,6 +43,8 @@ const ChatRoom = () => {
 
    // State for real-time participants from API
    const [apiParticipants, setApiParticipants] = useState([]);
+   const [membershipChecked, setMembershipChecked] = useState(false);
+   const [isMember, setIsMember] = useState(false);
 
    // State for project images from API
    const [projectImages, setProjectImages] = useState([]);
@@ -72,43 +75,50 @@ const ChatRoom = () => {
 
    // Fetch participants from API for project chats
    useEffect(() => {
-      if (pid && !isDirectId) {
-         const fetchParticipants = async () => {
-            try {
-               const data = await apiGetMembers(pid);
-               const members = Array.isArray(data?.project_members) ? data.project_members : [];
-               const mapped = members.map(m => {
-                  const user = m?.user || {};
-                  const uid = Number(user?.user_id);
-
-                  // 디버깅: 멤버 구조 확인
-                  console.log(`[ChatRoom] Member structure:`, {
-                     member: m,
-                     user: user,
-                     user_id: user?.user_id,
-                     nickname: user?.nickname,
-                     name: user?.name,
-                  });
-
-                  return {
-                     id: uid,
-                     name: user?.nickname || user?.name || '',
-                     isOwner: String(m?.role || '') === 'OWNER',
-                     avatarUrl: user?.profile_image || '',
-                     profile_image: user?.profile_image || '',
-                  };
-               });
-               setApiParticipants(mapped);
-            } catch (e) {
-               console.warn('[fetch participants error]', e);
-               setApiParticipants([]);
-            }
-         };
-         fetchParticipants();
-      } else {
+      // DM 방은 멤버십 체크 대상 아님
+      if (!pid || isDirectId) {
+         setMembershipChecked(true);
+         setIsMember(true);
          setApiParticipants([]);
+         return;
       }
-   }, [pid, isDirectId]);
+
+      let cancelled = false;
+      (async () => {
+         try {
+            const data = await apiGetMembers(pid);
+            const members = Array.isArray(data?.project_members) ? data.project_members : [];
+
+            const mapped = members.map(m => {
+               const user = m?.user || {};
+               const uid = Number(user?.user_id);
+               return {
+                  id: uid,
+                  name: user?.nickname || user?.name || '',
+                  isOwner: String(m?.role || '') === 'OWNER',
+                  avatarUrl: user?.profile_image || '',
+                  profile_image: user?.profile_image || '',
+                  role: m?.role || '',
+               };
+            });
+            if (cancelled) return;
+            setApiParticipants(mapped);
+            // 멤버십 판정
+            const myIdNum = Number(myUserId);
+            const memberIds = mapped.map(p => Number(p.id)).filter(Number.isFinite);
+            const included = memberIds.includes(myIdNum);
+            setIsMember(included);
+         } catch (e) {
+            console.warn('[fetch participants error]', e);
+            setApiParticipants([]);
+            setIsMember(false);
+         } finally {
+            if (!cancelled) setMembershipChecked(true);
+         }
+      })();
+      return () => { cancelled = true; };
+   }, [pid, isDirectId, myUserId]);
+
    // DM helpers (early): decide if DM and compute dmRoom first to avoid TDZ
    const isDM = (typeof projectId === 'string' && projectId.startsWith('direct_')) || false;
    // For backend compliance: map DM to numeric project project_id
@@ -211,7 +221,7 @@ const ChatRoom = () => {
          cursorInfo,
       });
 
-      if (!hasMoreMessages || isLoadingMore || isDM) return; // DM은 무한 스크롤에서 제외
+      if (!hasMoreMessages || isLoadingMore || isDM || !isMember || !membershipChecked) return; // DM은 무한 스크롤에서 제외
 
       const project = Number(pid);
       if (!Number.isFinite(project)) {
@@ -318,12 +328,13 @@ const ChatRoom = () => {
       } finally {
          setIsLoadingMore(false);
       }
-   }, [hasMoreMessages, isLoadingMore, isDM, pid, cursorInfo, showToast]);
+   }, [hasMoreMessages, isLoadingMore, isDM, pid, cursorInfo, showToast, isMember, membershipChecked]);
 
    // 스크롤 이벤트 핸들러
    const handleScroll = useCallback(() => {
       const container = bodyRef.current;
       if (!container) return;
+      if (!membershipChecked || !isMember) return;
 
       console.log('[handleScroll]', {
          scrollTop: container.scrollTop,
@@ -339,7 +350,7 @@ const ChatRoom = () => {
          console.log('[handleScroll] triggering loadMoreMessages');
          loadMoreMessages();
       }
-   }, [isLoadingMore, hasMoreMessages, isDM, loadMoreMessages]);
+   }, [isLoadingMore, hasMoreMessages, isDM, loadMoreMessages, membershipChecked, isMember]);
 
    const resolveById = useCallback(
       uidRaw => {
@@ -659,6 +670,10 @@ const ChatRoom = () => {
 
    // socket.io lifecycle effect (depend only on room identity)
    useEffect(() => {
+      // 멤버십 확인 전에는 아무 것도 하지 않음
+      if (!membershipChecked) return;
+      if (!isMember) return; // 멤버가 아니면 초기화 생략
+
       // Set messages loaded to true for initial scroll
       setMessagesLoaded(true);
 
@@ -909,7 +924,7 @@ const ChatRoom = () => {
          }
          socketRef.current = null;
       };
-   }, [roomKey, isDM, pid, dmProjectId, myUserId, navigate, showToast]);
+   }, [roomKey, isDM, pid, dmProjectId, myUserId, navigate, showToast, membershipChecked, isMember]);
 
    const openImage = async msg => {
       const imageSrc = msg?.file_url || msg?.content || null;
@@ -1220,11 +1235,19 @@ const ChatRoom = () => {
       );
    }
    if (!roomKey) {
+      return <AccessError />;
+   }
+   // 멤버십 확인 중 로딩 표시(선택)
+   if (!membershipChecked) {
       return (
-         <div className="chatroom" style={{ padding: 16 }}>
-            잘못된 채팅방입니다. 채팅 목록에서 방을 선택해 주세요.
+         <div className="chatroom" style={{ padding: 24, textAlign: 'center', color: '#666' }}>
+            방 접근 권한 확인 중…
          </div>
       );
+   }
+   // 멤버가 아니면 접근 차단 화면
+   if (!isDM && membershipChecked && !isMember) {
+      return <AccessError />;
    }
 
    return (
