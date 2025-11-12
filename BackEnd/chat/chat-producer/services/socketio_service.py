@@ -3119,6 +3119,74 @@ async def send_message_to_kafka(user_id: int, project_id: int, content: str, mes
         logger.error(traceback.format_exc())
         # Kafka 실패는 치명적이지 않으므로 계속 진행
 
+async def save_system_message(project_id: int, content: str, sender_id: int = 0):
+    """
+    시스템 메시지를 저장 (일반 채팅 메시지와 동일한 방식)
+    - Redis에 저장 (캐싱)
+    - Kafka로 전송 → chat-consumer에서 MySQL 저장
+    
+    Args:
+        project_id: 프로젝트 ID (채팅방 ID)
+        content: 시스템 메시지 내용 (예: "홍길동님이 나갔습니다.")
+        sender_id: 무시됨 (항상 0으로 설정)
+    """
+    try:
+        # 시스템 메시지는 항상 sender_id=0 (시스템)
+        system_sender_id = 0
+        
+        logger.info(f"💬 [시스템 메시지 저장 시작] project_id={project_id}, content={content}, sender_id={system_sender_id}")
+        
+        # 1. Redis에서 message_id 생성 (일반 채팅 메시지와 동일)
+        logger.info(f"💬 [시스템 메시지] message_id 생성 시작")
+        message_id = await generate_message_id()
+        logger.info(f"💬 [시스템 메시지] message_id 생성 완료: {message_id}")
+        
+        # 2. Redis에 저장 (채팅방에 표시되도록, 일반 채팅 메시지와 동일)
+        try:
+            from redis_service import get_redis_service
+            redis_service = get_redis_service()
+            
+            message_data = {
+                "message_id": message_id,
+                "user_id": system_sender_id,  # 항상 0 (시스템)
+                "content": content,
+                "message_type": MessageType.SYSTEM.value,
+                "timestamp": datetime.now().isoformat(),
+                "isSchedule": False
+            }
+            
+            await redis_service.add_message_to_cache(project_id, message_data)
+            await redis_service.set_last_message(project_id, message_data)
+            
+            logger.info(f"✅ [시스템 메시지 Redis 저장 완료] project_id={project_id}")
+        except Exception as redis_error:
+            logger.warning(f"⚠️ [시스템 메시지 Redis 저장 실패] {redis_error} (무시하고 계속 진행)")
+        
+        # 3. Kafka로 전송 (chat-consumer에서 MySQL 저장, 일반 채팅 메시지와 동일)
+        try:
+            await send_message_to_kafka(
+                user_id=system_sender_id,  # 항상 0 (시스템)
+                project_id=project_id,
+                content=content,
+                message_type=MessageType.SYSTEM,
+                extra={"message_id": message_id}
+            )
+            logger.info(f"✅ [시스템 메시지 Kafka 전송 완료] project_id={project_id}, message_id={message_id}")
+        except Exception as kafka_error:
+            logger.error(f"❌ [시스템 메시지 Kafka 전송 실패] {kafka_error}")
+            import traceback
+            logger.error(traceback.format_exc())
+            # Kafka 전송 실패는 치명적이지 않으므로 계속 진행
+        
+        return message_id
+        
+    except Exception as e:
+        logger.error(f"❌ [시스템 메시지 저장 실패] project_id={project_id}, error={e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        # 시스템 메시지 저장 실패는 치명적이지 않으므로 예외를 발생시키지 않음
+        return None
+
 @sio.event
 async def join_direct_chat(sid, data):
     """1대1 채팅방 입장"""

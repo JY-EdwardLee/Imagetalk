@@ -90,7 +90,7 @@ def get_user_projects_handler(
         last_message_created_at = None
         if raw:
             last_message = json.loads(raw)
-            has_image = last_message["message_type"] != "TEXT"
+            has_image = last_message["message_type"] == "IMAGE"
             content = last_message["content"]
             last_message_created_at = datetime.fromisoformat(last_message["timestamp"])
         else:

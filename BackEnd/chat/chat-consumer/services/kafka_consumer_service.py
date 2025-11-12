@@ -515,16 +515,18 @@ class KafkaConsumerService:
             # ⚠️ 메시지 타입별 처리 경로:
             # - TEXT: chat-producer에서 브로드캐스트 + Redis 저장 → Kafka 전송 → chat-consumer에서 MySQL 저장
             # - IMAGE: chat-producer에서 직접 MySQL 저장 (Kafka를 거치지 않음)
+            # - SYSTEM: chat-producer에서 직접 MySQL 저장 + Kafka 전송 → chat-consumer에서도 저장 (중복 체크로 방지)
             if message_type == "IMAGE":
                 logger.warning(f"🚫 이미지 메시지 무시 (chat-producer에서 이미 처리됨): message_type={message_type}, content={data.get('content', '')[:50]}...")
                 logger.warning(f"🚫 이 메시지는 저장되지 않습니다. chat-producer에서 이미 직접 저장되었습니다.")
                 return  # Message도 저장하지 않고 완전히 무시
             
-            # TEXT 메시지는 chat-consumer에서 처리
-            # ⚠️ 주의: TEXT 메시지는 Kafka를 통해 전송되므로 여기서 처리합니다.
-            if message_type == "TEXT":
-                logger.info(f"📝 [process_id={process_id}] 텍스트 메시지 처리 시작: message_type={message_type}")
-                # TEXT 메시지는 _save_message_to_mysql에서 처리
+            # TEXT와 SYSTEM 메시지는 chat-consumer에서 처리
+            # ⚠️ 주의: TEXT와 SYSTEM 메시지는 Kafka를 통해 전송되므로 여기서 처리합니다.
+            # SYSTEM 메시지는 chat-producer에서도 저장하지만, 중복 체크로 방지됩니다.
+            if message_type == "TEXT" or message_type == "SYSTEM":
+                logger.info(f"📝 [process_id={process_id}] {message_type} 메시지 처리 시작: message_type={message_type}")
+                # TEXT와 SYSTEM 메시지는 _save_message_to_mysql에서 처리
             
             # 중복 메시지 체크 (같은 user_id, project_id, content 조합 - timestamp 제외)
             # user_id, project_id, content는 위에서 이미 추출됨

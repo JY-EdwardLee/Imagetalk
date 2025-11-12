@@ -9,6 +9,7 @@ class MessageType(str, enum.Enum):
     TEXT = 'TEXT'
     IMAGE = 'IMAGE'
     NOTICE = 'NOTICE'
+    SYSTEM = 'SYSTEM'
 
 
 class Message(Base):
