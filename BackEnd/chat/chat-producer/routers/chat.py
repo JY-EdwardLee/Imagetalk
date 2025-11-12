@@ -540,11 +540,21 @@ async def leave_chat_room(
         try:
             from services.socketio_service import sio
             
+            # 시스템 메시지 content 생성 (DB 저장 내용과 동일)
+            user_name = None
+            if user:
+                user_name = user.nickname or user.name or "사용자"
+            else:
+                # 사용자 정보가 없으면 기본값 사용
+                user_name = "사용자"
+            system_content = f"{user_name}님이 나갔습니다."
+            
             # 방의 다른 사용자들에게 알림
             await sio.emit('user_left_chat', {
                 'project_id': project_id,
                 'user_id': current_user_id,
                 'member_count': new_member_count,
+                'content': system_content,  # DB 저장 내용과 동일
                 'timestamp': datetime.now().isoformat()
             }, room=str(project_id))
             
@@ -1417,6 +1427,9 @@ async def invite_member_to_group_chat(
         # 11. Socket.IO로 실시간 알림 브로드캐스트
         try:
             from services.socketio_service import sio
+            # 시스템 메시지 content 생성 (DB 저장 내용과 동일)
+            user_name = invited_user.nickname or invited_user.name or "사용자"
+            system_content = f"{user_name}님이 초대되었습니다."
             await sio.emit('user_joined_chat', {
                 'project_id': project_id,
                 'user_id': invited_user.user_id,
@@ -1424,6 +1437,7 @@ async def invite_member_to_group_chat(
                 'user_nickname': invited_user.nickname,
                 'member_count': new_member_count,
                 'invited_by': current_user_id,
+                'content': system_content,  # DB 저장 내용과 동일
                 'timestamp': datetime.now().isoformat()
             }, room=str(project_id))
             logger.info(f"✅ Socket.IO 멤버 초대 알림 브로드캐스트: project_id={project_id}, user_id={invited_user.user_id}")
@@ -1572,6 +1586,11 @@ async def transfer_ownership(
             current_owner_user_result = await db.execute(current_owner_user_query)
             current_owner_user = current_owner_user_result.scalar_one_or_none()
             
+            # 시스템 메시지 content 생성 (DB 저장 내용과 동일)
+            previous_owner_name = current_owner_user.nickname or current_owner_user.name if current_owner_user else "사용자"
+            new_owner_name = new_owner_user.nickname or new_owner_user.name or "사용자"
+            system_content = f"{previous_owner_name}님이 {new_owner_name}님에게 방장 권한을 위임했습니다."
+            
             await sio.emit('ownership_transferred', {
                 'project_id': project_id,
                 'previous_owner_id': current_user_id,
@@ -1580,6 +1599,7 @@ async def transfer_ownership(
                 'new_owner_id': request.new_owner_id,
                 'new_owner_name': new_owner_user.name,
                 'new_owner_nickname': new_owner_user.nickname,
+                'content': system_content,  # DB 저장 내용과 동일
                 'timestamp': datetime.now().isoformat()
             }, room=str(project_id))
             logger.info(f"✅ Socket.IO 방장 권한 위임 알림 브로드캐스트: project_id={project_id}")
@@ -1746,6 +1766,10 @@ async def kick_member(
             owner_user_result = await db.execute(owner_user_query)
             owner_user = owner_user_result.scalar_one_or_none()
             
+            # 시스템 메시지 content 생성 (DB 저장 내용과 동일)
+            target_user_name = target_user.nickname or target_user.name or "사용자"
+            system_content = f"{target_user_name}님이 강퇴되었습니다."
+            
             await sio.emit('member_kicked', {
                 'project_id': project_id,
                 'kicked_user_id': user_id,
@@ -1755,6 +1779,7 @@ async def kick_member(
                 'kicked_by_name': owner_user.name if owner_user else None,
                 'kicked_by_nickname': owner_user.nickname if owner_user else None,
                 'member_count': new_member_count,
+                'content': system_content,  # DB 저장 내용과 동일
                 'timestamp': datetime.now().isoformat()
             }, room=str(project_id))
             logger.info(f"✅ Socket.IO 멤버 강퇴 알림 브로드캐스트: project_id={project_id}, user_id={user_id}")
