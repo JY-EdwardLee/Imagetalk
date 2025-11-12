@@ -16,6 +16,7 @@ class CanvasRoom(Base):
     project_id = Column(BigInteger, nullable=False, index=True)
     created_at = Column(DateTime, server_default=func.now())
 
+    media = relationship("MediaFile", back_populates="canvas", lazy="select", uselist=False)
     # 관계 설정
     layers = relationship("CanvasLayer", back_populates="canvas_room", lazy="selectin")
 

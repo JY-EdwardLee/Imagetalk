@@ -21,6 +21,9 @@ class MediaFile(Base):
     created_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now())
     updated_at : Mapped[DateTime] = mapped_column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
 
-    canvas = relationship("CanvasRoom", backref="media_file", lazy="select")
+    canvas = relationship("CanvasRoom", back_populates="media", lazy="select", uselist=False)
     uploader = relationship("User", back_populates="medias", lazy="select")
 
+    @property
+    def canvas_id(self) -> int | None:
+        return self.canvas.canvas_id if self.canvas else None

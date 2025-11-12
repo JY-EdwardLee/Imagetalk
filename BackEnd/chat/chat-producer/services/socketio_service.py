@@ -3162,7 +3162,31 @@ async def save_system_message(project_id: int, content: str, sender_id: int = 0)
         except Exception as redis_error:
             logger.warning(f"⚠️ [시스템 메시지 Redis 저장 실패] {redis_error} (무시하고 계속 진행)")
         
-        # 3. Kafka로 전송 (chat-consumer에서 MySQL 저장, 일반 채팅 메시지와 동일)
+        # 3. Socket.IO로 실시간 브로드캐스트 (일반 채팅 메시지와 동일한 형식)
+        try:
+            # 프론트엔드 API 명세서에 맞춘 메시지 데이터 구성
+            # 프론트엔드 수신 형식: socket.on("chat_message", (data) => { ... })
+            system_message_data = {
+                'message_id': message_id,
+                'message_type': MessageType.SYSTEM.value,
+                'content': content,
+                'user_id': system_sender_id,  # 항상 0 (시스템)
+                'user_info': None,  # 시스템 메시지는 사용자 정보 없음
+                'project_id': project_id,  # 채팅방 목록 업데이트용
+                'timestamp': datetime.now().isoformat(),
+                'isSchedule': False
+            }
+            
+            # Socket.IO로 브로드캐스트 (모든 사용자에게 전송, skip_sid=None으로 전송자 제외 없음)
+            await sio.emit('chat_message', system_message_data, room=str(project_id), skip_sid=None)
+            logger.info(f"✅ [시스템 메시지 Socket.IO 브로드캐스트 완료] project_id={project_id}, message_id={message_id}")
+        except Exception as socket_error:
+            logger.error(f"❌ [시스템 메시지 Socket.IO 브로드캐스트 실패] {socket_error}")
+            import traceback
+            logger.error(traceback.format_exc())
+            # Socket.IO 실패는 치명적이지 않으므로 계속 진행
+        
+        # 4. Kafka로 전송 (chat-consumer에서 MySQL 저장, 일반 채팅 메시지와 동일)
         try:
             await send_message_to_kafka(
                 user_id=system_sender_id,  # 항상 0 (시스템)
