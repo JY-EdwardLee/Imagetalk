@@ -91,8 +91,9 @@ const DailyPlanList = ({
     }
     try {
       const toIso = (d, t) => {
-        const iso = new Date(`${d}${t ? `T${t}` : "T00:00:00"}`).toISOString();
-        return iso;
+        const dateStr = d || "";
+        const timeStr = t ? `${t}:00` : "00:00:00";
+        return `${dateStr}T${timeStr}.000Z`;
       };
       console.debug("createSchedule: payload (pre-request)", {
         payload,
@@ -166,8 +167,9 @@ const DailyPlanList = ({
 
     try {
       const toIso = (d, t) => {
-        const iso = new Date(`${d}${t ? `T${t}` : "T00:00:00"}`).toISOString();
-        return iso;
+        const dateStr = d || "";
+        const timeStr = t ? `${t}:00` : "00:00:00";
+        return `${dateStr}T${timeStr}.000Z`;
       };
       const backendId = selected?.schedule_id ?? selected?.id_backend;
       console.debug("updateSchedule: payload (pre-request)", {

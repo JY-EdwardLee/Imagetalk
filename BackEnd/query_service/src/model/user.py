@@ -124,6 +124,7 @@ class User(Base):
     schedules_attending = relationship(
         "Schedule",
         secondary="schedule_attendee",
+        viewonly=True,
         primaryjoin="User.user_id == ScheduleAttendee.user_id",
         secondaryjoin="Schedule.schedule_id == ScheduleAttendee.schedule_id",
         back_populates="attendees",
