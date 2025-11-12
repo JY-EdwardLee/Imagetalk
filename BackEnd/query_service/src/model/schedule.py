@@ -31,6 +31,7 @@ class Schedule(Base):
     attendees = relationship(
         "User",
         secondary="schedule_attendee",
+        viewonly=True,
         primaryjoin="Schedule.schedule_id == ScheduleAttendee.schedule_id",
         secondaryjoin="User.user_id == ScheduleAttendee.user_id",
         back_populates="schedules_attending",  # User 쪽에 정의 필요
