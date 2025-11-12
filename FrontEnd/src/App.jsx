@@ -19,6 +19,7 @@ import { useEffect } from 'react';
 import { initSocket } from './socket/client';
 import { useAuthStore } from './store/auth';
 import LoginModal from './components/LoginModal.jsx';
+import AccessError from './components/AccessError.jsx';
 
 function AppContent() {
    const location = useLocation();
@@ -166,7 +167,7 @@ function AppContent() {
                      </RequireAuth>
                   }
                />
-               <Route path="*" element={<div style={{ padding: 24 }}>페이지를 찾을 수 없습니다.</div>} />
+               <Route path="*" element={<AccessError />} />
             </Routes>
             <Toast />
          </>

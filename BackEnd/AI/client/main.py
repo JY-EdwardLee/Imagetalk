@@ -28,4 +28,3 @@ def health_check():
 
 # API 라우트 등록
 app.include_router(ai.router, prefix="/api/ai")
-app.include_router(ai.router, prefix="/api/translate")

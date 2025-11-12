@@ -8,11 +8,18 @@ import {
 const ymd = (d) => {
   try {
     if (!d) return "";
+    // If it's a string, extract the YYYY-MM-DD portion directly to avoid TZ shifts
+    if (typeof d === "string") {
+      // ISO-like or date-only string
+      const m = d.match(/^(\d{4}-\d{2}-\d{2})/);
+      if (m) return m[1];
+    }
+    // If it's a Date or parsable to Date, use UTC getters to avoid local offset changes
     const date = d instanceof Date ? d : new Date(d);
     if (isNaN(date.getTime())) return "";
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
+    const y = date.getUTCFullYear();
+    const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+    const day = String(date.getUTCDate()).padStart(2, "0");
     return `${y}-${m}-${day}`;
   } catch {
     return "";

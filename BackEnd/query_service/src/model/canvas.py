@@ -97,11 +97,19 @@ class CanvasCommentThread(Base):
     thread_id = Column(BigInteger, primary_key=True, autoincrement=True)
     layer_comment_id = Column(BigInteger, ForeignKey("canvas_layer_comments.layer_comment_id"), nullable=False,
                               index=True)
-    user_id = Column(BigInteger, nullable=False)
+    user_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
     content = Column(Text, nullable=False)
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
     # 관계 설정
     comment = relationship("CanvasLayerComment", back_populates="threads")
+    user = relationship("User", back_populates="threads")
+
+    @property
+    def nickname(self) -> str | None:
+        return self.user.nickname
+    @property
+    def profile_image(self) -> str | None:
+        return self.user.profile_image
 
