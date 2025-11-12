@@ -186,7 +186,7 @@ const ProjectImage = ({
                   style={{
                     width: sz,
                     height: sz,
-                    borderRadius: Math.max(10, Math.round(sz * 0.22)),
+                    borderRadius: Math.max(15, Math.round(sz * 0.22)),
                     overflow: "hidden",
                     border: "1px solid #fff",
                     boxSizing: "border-box",
@@ -226,10 +226,12 @@ const ProjectImage = ({
                 {renderAvatar(projectUsers[0], 0, {
                   size: px,
                   pos: { left: 0, top: 0 },
+                  borderRadius: 15,
                 })}
                 {renderAvatar(projectUsers[1], 1, {
                   size: px,
                   pos: { right: 0, bottom: 0 },
+                  borderRadius: 15,
                 })}
               </div>
             );
@@ -252,7 +254,7 @@ const ProjectImage = ({
                     style={{
                       width: px,
                       height: px,
-                      borderRadius: Math.max(10, Math.round(px * 0.22)),
+                      borderRadius: Math.max(15, Math.round(px * 0.22)),
                       overflow: "hidden",
                       border: "1px solid #fff",
                       boxSizing: "border-box",

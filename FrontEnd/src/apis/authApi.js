@@ -60,8 +60,10 @@ export const updateCurrentUser = async ({
   language,
   profile_image,
 } = {}) => {
-  const isDataUrl =
-    typeof profile_image === "string" && /^data:image\//.test(profile_image);
+  const isString = typeof profile_image === "string";
+  const isDataUrl = isString && /^data:image\//.test(profile_image);
+  const isFileLike =
+    profile_image instanceof File || profile_image instanceof Blob;
 
   const send = async (method, body, headers) => {
     if (method === "PATCH")
@@ -71,46 +73,59 @@ export const updateCurrentUser = async ({
   };
 
   try {
-    if (isDataUrl) {
-      // data URL -> Blob 변환 후 multipart 전송
-      const blob = await (await fetch(profile_image)).blob();
-      const mime = blob.type || "image/png";
-      const ext = mime.split("/")[1] || "png";
+    // 1) 파일 또는 Blob인 경우: 그냥 multipart로
+    if (isFileLike || isDataUrl) {
       const fd = new FormData();
+
       if (email != null) fd.append("email", email);
       if (nickname != null) fd.append("nickname", nickname);
       if (language != null) fd.append("language", language);
-      fd.append("file", blob, `avatar.${ext}`);
+
+      let blob = profile_image;
+      let filename = "avatar.png";
+
+      if (isDataUrl) {
+        // data URL -> Blob
+        const res = await fetch(profile_image);
+        blob = await res.blob();
+        const mime = blob.type || "image/png";
+        const ext = mime.split("/")[1] || "png";
+        filename = `avatar.${ext}`;
+      } else if (profile_image instanceof File) {
+        filename = profile_image.name || "avatar.png";
+      }
+
+      fd.append("file", blob, filename);
 
       let res = await send("PATCH", fd, {});
       if (res.status === 405) {
-        // 서버가 PATCH 미지원 시 PUT 재시도
         res = await send("PUT", fd, {});
       }
-      const data = res.data;
-      return data;
+      return res.data;
     }
 
-    // JSON 전송 (URL 문자열이거나 이미지 미변경)
+    // 2) 파일이 아니라 URL 문자열이거나 이미지 미변경: JSON
     const payload = {};
     if (email != null) payload.email = email;
     if (nickname != null) payload.nickname = nickname;
     if (language != null) payload.language = language;
-    if (profile_image != null) payload.profile_image = profile_image; // URL 전달 시
+    if (profile_image != null) payload.profile_image = profile_image;
 
     let res = await send("PATCH", payload, {
       "Content-Type": "application/json",
     });
     if (res.status === 405) {
-      res = await send("PUT", payload, { "Content-Type": "application/json" });
+      res = await send("PUT", payload, {
+        "Content-Type": "application/json",
+      });
     }
-    const data = res.data;
-    return data;
+    return res.data;
   } catch (error) {
     console.error("내 프로필 수정 API 오류:", error);
     throw error;
   }
 };
+
 
 export const deleteCurrentUser = async () => {
   try {
