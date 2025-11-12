@@ -514,7 +514,29 @@ async def leave_chat_room(
                 # 삭제 실패해도 나가기는 성공한 것으로 처리
                 logger.warning(f"⚠️ 프로젝트 삭제 실패했지만 사용자는 나갔습니다: project_id={project_id}")
         
-        # 6. Socket.IO로 다른 사용자들에게 나가기 알림
+        # 6. 시스템 메시지 저장 (사용자가 나갔습니다)
+        try:
+            from services.socketio_service import save_system_message
+            
+            # 사용자 정보 조회
+            user_query = select(User).where(User.user_id == current_user_id)
+            user_result = await db.execute(user_query)
+            user = user_result.scalar_one_or_none()
+            
+            if user:
+                user_name = user.nickname or user.name or "사용자"
+                system_message = f"{user_name}님이 나갔습니다."
+                message_id = await save_system_message(project_id, system_message, sender_id=current_user_id)
+                if message_id:
+                    logger.info(f"✅ 시스템 메시지 저장 완료: {system_message}, message_id={message_id}")
+                else:
+                    logger.error(f"❌ 시스템 메시지 저장 실패: {system_message} (message_id=None)")
+        except Exception as system_msg_error:
+            logger.error(f"❌ 시스템 메시지 저장 실패 (예외 발생): {system_msg_error}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        # 7. Socket.IO로 다른 사용자들에게 나가기 알림
         try:
             from services.socketio_service import sio
             
@@ -1376,7 +1398,23 @@ async def invite_member_to_group_chat(
             logger.error(traceback.format_exc())
             # 레이어 추가 실패는 치명적이지 않으므로 계속 진행
         
-        # 10. Socket.IO로 실시간 알림 브로드캐스트
+        # 10. 시스템 메시지 저장 (사용자가 초대되었습니다)
+        try:
+            from services.socketio_service import save_system_message
+            
+            user_name = invited_user.nickname or invited_user.name or "사용자"
+            system_message = f"{user_name}님이 초대되었습니다."
+            message_id = await save_system_message(project_id, system_message, sender_id=current_user_id)
+            if message_id:
+                logger.info(f"✅ 시스템 메시지 저장 완료: {system_message}, message_id={message_id}")
+            else:
+                logger.error(f"❌ 시스템 메시지 저장 실패: {system_message} (message_id=None)")
+        except Exception as system_msg_error:
+            logger.error(f"❌ 시스템 메시지 저장 실패 (예외 발생): {system_msg_error}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        # 11. Socket.IO로 실시간 알림 브로드캐스트
         try:
             from services.socketio_service import sio
             await sio.emit('user_joined_chat', {
@@ -1393,7 +1431,7 @@ async def invite_member_to_group_chat(
             logger.error(f"❌ Socket.IO 알림 브로드캐스트 실패: {e}")
             # Socket.IO 실패는 치명적이지 않으므로 계속 진행
         
-        # 11. 응답 데이터 구성
+        # 12. 응답 데이터 구성
         return {
             "status": "success",
             "project_id": project_id,
@@ -1549,6 +1587,23 @@ async def transfer_ownership(
             logger.error(f"❌ Socket.IO 알림 브로드캐스트 실패: {e}")
             # Socket.IO 실패는 치명적이지 않으므로 계속 진행
         
+        # 11. 시스템 메시지 저장 (방장 권한 위임)
+        try:
+            from services.socketio_service import save_system_message
+            
+            previous_owner_name = current_owner_user.nickname or current_owner_user.name if current_owner_user else "사용자"
+            new_owner_name = new_owner_user.nickname or new_owner_user.name or "사용자"
+            system_message = f"{previous_owner_name}님이 {new_owner_name}님에게 방장 권한을 위임했습니다."
+            message_id = await save_system_message(project_id, system_message, sender_id=current_user_id)
+            if message_id:
+                logger.info(f"✅ 시스템 메시지 저장 완료: {system_message}, message_id={message_id}")
+            else:
+                logger.error(f"❌ 시스템 메시지 저장 실패: {system_message} (message_id=None)")
+        except Exception as system_msg_error:
+            logger.error(f"❌ 시스템 메시지 저장 실패 (예외 발생): {system_msg_error}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
         # 12. 응답 데이터 구성
         return {
             "status": "success",
@@ -1666,7 +1721,23 @@ async def kick_member(
         
         logger.info(f"✅ 멤버 강퇴 완료: project_id={project_id}, 강퇴된 사용자={user_id}, 남은 멤버 수={new_member_count}")
         
-        # 9. Socket.IO로 실시간 알림 브로드캐스트
+        # 9. 시스템 메시지 저장 (사용자가 강퇴되었습니다)
+        try:
+            from services.socketio_service import save_system_message
+            
+            target_user_name = target_user.nickname or target_user.name or "사용자"
+            system_message = f"{target_user_name}님이 강퇴되었습니다."
+            message_id = await save_system_message(project_id, system_message, sender_id=current_user_id)
+            if message_id:
+                logger.info(f"✅ 시스템 메시지 저장 완료: {system_message}, message_id={message_id}")
+            else:
+                logger.error(f"❌ 시스템 메시지 저장 실패: {system_message} (message_id=None)")
+        except Exception as system_msg_error:
+            logger.error(f"❌ 시스템 메시지 저장 실패 (예외 발생): {system_msg_error}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        # 10. Socket.IO로 실시간 알림 브로드캐스트
         try:
             from services.socketio_service import sio
             

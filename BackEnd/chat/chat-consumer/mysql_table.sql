@@ -96,7 +96,7 @@ CREATE TABLE messages (
     project_id BIGINT NOT NULL,
     sender_id BIGINT NOT NULL,
     content TEXT,
-    message_type ENUM('TEXT','IMAGE','NOTICE') DEFAULT 'TEXT',
+    message_type ENUM('TEXT','IMAGE','NOTICE','SYSTEM') DEFAULT 'TEXT',
     canvas_id BIGINT NULL,
     reply_to BIGINT NULL,
     is_deleted BOOLEAN DEFAULT FALSE,
