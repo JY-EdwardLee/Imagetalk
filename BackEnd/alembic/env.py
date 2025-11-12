@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # ============== media ==============
 from media.models import *
 from media.db.database import SQLALCHEMY_DATABASE_URL, Base as MediaBase
+DB_URL = SQLALCHEMY_DATABASE_URL
 # ============== auth_service ==============
 # auth_service의 Base와 config import
 from auth_service.database.orm import Base as AuthBase
@@ -83,7 +84,7 @@ def run_migrations_offline() -> None:
 
     """
     context.configure(
-        url=SQLALCHEMY_DATABASE_URL,
+        url=DB_URL,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -107,7 +108,7 @@ async def run_async_migrations() -> None:
     """
     # database.py에서 가져온 URL 사용
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = SQLALCHEMY_DATABASE_URL
+    configuration["sqlalchemy.url"] = DB_URL
 
     connectable = async_engine_from_config(
         configuration,

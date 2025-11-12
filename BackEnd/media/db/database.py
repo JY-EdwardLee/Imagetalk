@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker, declarative_base
 from dotenv import load_dotenv
 import os
+import ssl
+import pathlib
 
 # .env 파일에서 환경변수 로드
 load_dotenv()
@@ -13,15 +15,30 @@ MYSQL_SERVER = os.getenv("MYSQL_SERVER")
 MYSQL_PORT = os.getenv("MYSQL_PORT")
 MYSQL_DB = os.getenv("MYSQL_DB")
 
-# 데이터베이스 URL
-SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{MYSQL_USER}:{MYSQL_PASSWORD}@{MYSQL_SERVER}:{MYSQL_PORT}/{MYSQL_DB}"
+LIVE_USER = os.getenv("LIVE_USER")
+LIVE_PASSWORD = os.getenv("LIVE_PASSWORD")
+LIVE_SERVER = os.getenv("LIVE_SERVER")
+LIVE_PORT = os.getenv("LIVE_PORT")
+LIVE_DB = os.getenv("LIVE_DB")
 
-   
+# SSL Context 설정
+cert_path = pathlib.Path(__file__).parent / "certs" / "azure-ca.pem"
+SSL_CTX = ssl.create_default_context(cafile=str(cert_path))
+
+live = True
+
+# 데이터베이스 URL
+if not live:
+    SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{MYSQL_USER}:{MYSQL_PASSWORD}@{MYSQL_SERVER}:{MYSQL_PORT}/{MYSQL_DB}"
+elif live:
+    SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{LIVE_USER}:{LIVE_PASSWORD}@{LIVE_SERVER}:{LIVE_PORT}/{LIVE_DB}"
+
 
 engine = create_async_engine(
     SQLALCHEMY_DATABASE_URL,
     echo=False,
     future=True,
+    connect_args={"ssl": SSL_CTX},
     )
 
 async_session_factory = sessionmaker[Any](
