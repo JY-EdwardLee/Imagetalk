@@ -24,11 +24,13 @@
     height: 100%;
     overflow: hidden; /* 모든 스크롤 방지 */
     font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
+    color-scheme: light;
   }
   #root {
     height: 100%;
     min-height: 100dvh;
     overflow: hidden; /* 가로 스크롤 방지 */
+    color-scheme: light;
   }
 }
 
@@ -54,4 +56,12 @@
 :fullscreen body,
 :fullscreen #root {
   overflow: hidden;
+}
+
+/* 혹시 기본 스타일에 남아있을 수 있는 다크 감지 제거 */
+@media (prefers-color-scheme: dark) {
+  :root, html, body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
 }

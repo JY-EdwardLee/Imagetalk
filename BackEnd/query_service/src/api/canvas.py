@@ -26,7 +26,7 @@ def get_canvas_layers_handler(
 ) -> CanvasRoomWithLayersResponse:
     start = time.time()
 
-    canvas = canvas_repo.get_canvas_by_canvas_id(canvas_id)
+    canvas = canvas_repo.get_canvas_all_by_canvas_id(canvas_id)
     if canvas:
         result = CanvasRoomWithLayersResponse.model_validate({
             "canvas_id": canvas_id,

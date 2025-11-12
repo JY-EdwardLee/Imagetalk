@@ -61,10 +61,12 @@ pid = os.getpid()
 timestamp = int(time.time() * 1000) % 100000  # 마지막 5자리
 KAFKA_CONSUMER_CLIENT_ID = f'chat_consumer_{hostname}_{pid}_{timestamp}'
 
-# chat-producer와 chat-consumer가 1대1 관계이므로 고정 그룹 ID 사용
-# Consumer가 모든 파티션을 할당받을 수 있도록 설정
+# Consumer Group ID 설정
+# - 기본값: chat_consumer_group_v2 (배포 환경용)
+# - 환경 변수 KAFKA_CONSUMER_GROUP_ID로 오버라이드 가능 (로컬 개발용)
+# - 로컬 개발 시: KAFKA_CONSUMER_GROUP_ID=chat_consumer_group_local 설정하여 서버 Consumer와 분리
 # ⚠️ 주의: Consumer Group ID를 변경하면 이전 offset이 리셋되어 모든 메시지를 다시 받을 수 있습니다
-KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group_v2'  # 고정 그룹 ID (v2로 변경하여 offset 리셋)
+KAFKA_CONSUMER_GROUP_ID = os.getenv('KAFKA_CONSUMER_GROUP_ID', 'chat_consumer_group_v2')
 # 'latest': 새로운 메시지만 받음 (과거 메시지 무시)
 # 'earliest': 가장 오래된 메시지부터 모두 받음 (처리하지 않은 메시지 복구용)
 KAFKA_CONSUMER_AUTO_OFFSET_RESET = 'latest'  # 새로운 메시지만 받도록 변경

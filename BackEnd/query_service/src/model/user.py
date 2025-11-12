@@ -6,6 +6,7 @@ from sqlalchemy.orm import relationship, backref
 
 from schema.response import UserFriend
 from .base import Base
+from .canvas import CanvasCommentThread
 from .friend import FriendStatus
 from .project import Project
 from .schedule import Schedule # Schedule이 relationship 전에 메모리에 먼저 로드되도록 import
@@ -123,6 +124,7 @@ class User(Base):
     schedules_attending = relationship(
         "Schedule",
         secondary="schedule_attendee",
+        viewonly=True,
         primaryjoin="User.user_id == ScheduleAttendee.user_id",
         secondaryjoin="Schedule.schedule_id == ScheduleAttendee.schedule_id",
         back_populates="attendees",
@@ -135,5 +137,7 @@ class User(Base):
     attendee = relationship("ScheduleAttendee", back_populates="user")
 
     layer_comment = relationship("CanvasLayerComment", back_populates="user")
+
+    threads = relationship("CanvasCommentThread", back_populates="user")
 
 

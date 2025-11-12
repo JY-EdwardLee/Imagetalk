@@ -1,0 +1,124 @@
+version: "3.8"
+
+networks:
+  image-net:
+    external: true
+
+volumes:
+  media:
+  avatar:
+
+services:
+  media-producer:
+    image: hyobin96/media-producer-prod
+    ports:
+      - "8083:8080"
+    environment:
+      TZ: Asia/Seoul
+
+    volumes:
+      - media:/app/media
+      - /home/ubuntu/media-producer.env:/app/.env
+    networks:
+      - image-net
+
+  media-consumer:
+    image: hyobin96/media-consumer-prod
+    ports:
+      - "8084:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/media-consumer.env:/app/.env
+
+    networks:
+      - image-net
+
+  auth-service:
+    image: hyobin96/auth-service-prod
+    ports:
+      - 8085:8080
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/auth-service.env:/app/.env
+      - avatar:/app/storage/avatars
+    networks:
+      - image-net
+
+  chat-producer:
+    image: hyobin96/chat-producer-prod
+    ports:
+      - "8081:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/chat-producer.env:/app/.env
+    networks:
+      - image-net
+
+  chat-consumer:
+    image: hyobin96/chat-consumer-prod
+    ports:
+      - "8082:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/chat-consumer.env:/app/.env
+
+  query-service:
+    image: hyobin96/query-service-prod
+    ports:
+      - "8089:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/query-service.env:/app/.env
+
+  schedule-consumer:
+    image: hyobin96/schedule-consumer-prod
+    ports:
+      - "8087:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/schedule-consumer.env:/app/.env
+
+  schedule-producer:
+    image: hyobin96/schedule-producer-prod
+    ports:
+      - "8086:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/schedule-producer.env:/app/.env
+
+  bookmark-service:
+    image: hyobin96/bookmark-service-prod
+    ports:
+      - "8091:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/bookmark-service.env:/app/.env
+
+  ai-client:
+    image: hyobin96/ai-client-prod
+    ports:
+      - "8090:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/ai-client.env:/app/.env
+
+  ai-server:
+    image: hyobin96/ai-server-prod
+    ports:
+      - "8088:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - /home/ubuntu/ai-server.env:/app/.env
+
+
+

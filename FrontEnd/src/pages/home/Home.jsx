@@ -247,39 +247,6 @@ export default function Home() {
                            ))}
                      </div>
 
-                     {/* 초대받은 채널 섹션 */}
-                     <div style={{ marginBottom: 12 }}>
-                        <button
-                           onClick={() => setInvitedOpen(v => !v)}
-                           style={{
-                              width: '100%',
-                              border: 0,
-                              background: 'transparent',
-                              padding: '8px 4px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              cursor: 'pointer',
-                              fontSize: 12,
-                              fontWeight: 600,
-                              color: '#111',
-                           }}>
-                           <span
-                              style={{
-                                 transform: invitedOpen ? 'rotate(90deg)' : 'rotate(0deg)',
-                                 transition: 'transform 0.2s',
-                              }}>
-                              ▶
-                           </span>
-                           초대받은 채널
-                        </button>
-                        {invitedOpen && (
-                           <div style={{ padding: '12px 8px', fontSize: 11, color: '#999' }}>
-                              초대받은 채널이 없습니다.
-                           </div>
-                        )}
-                     </div>
-
                      {/* DM 섹션 */}
                      <div style={{ marginBottom: 12 }}>
                         <button
