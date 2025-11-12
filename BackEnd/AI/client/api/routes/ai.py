@@ -11,7 +11,8 @@ router = APIRouter()
 @router.post("/schedule_ai",
         summary="LLM을 통한 스케줄 생성",
         response_model=ResponseMessage,
-        status_code=status.HTTP_201_CREATED)
+        status_code=status.HTTP_201_CREATED,
+        tags=["ai"])
 async def ai(
     messageRequest : RequestMessage,
 ):
@@ -27,7 +28,8 @@ async def ai(
 @router.post("/translate_ai",
         summary="번역 PAPAGO API 호출",
         response_model=TranslateResponse,
-        status_code=status.HTTP_200_OK)
+        status_code=status.HTTP_200_OK,
+        tags=["translate"])
 async def translate(
     messageRequest : TranslateRequest,
 ):
