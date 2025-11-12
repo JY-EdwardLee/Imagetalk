@@ -60,7 +60,7 @@ pipeline {
                         [name: 'auth-service', path: 'BackEnd/auth_service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service', envFile: 'auth-service.env', hostPort: 8085, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'schedule-producer', path: 'BackEnd/schedule/schedule_producer', hash: env.SCHEDULE_PRODUCER_HASH, envCred: 'schedule-producer', envFile: 'schedule-producer.env', hostPort: 8086, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'schedule-consumer', path: 'BackEnd/schedule/schedule_consumer', hash: env.SCHEDULE_CONSUMER_HASH, envCred: 'schedule-consumer', envFile: 'schedule-consumer.env', hostPort: 8087, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'ai-server', path: 'BackEnd/AI/server', hash: env.AI_SERVER_HASH, envCred: 'ai-server', envFile: 'ai-server.env', hostPort: 8088, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'ai-serve', path: 'BackEnd/AI/server', hash: env.AI_SERVER_HASH, envCred: 'ai-server', envFile: 'ai-server.env', hostPort: 8088, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'query-service', path: 'BackEnd/query_service/src', hash: env.QUERY_SERVICE_HASH, envCred: 'query-service', envFile: 'query-service.env', hostPort: 8089, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'ai-client', path: 'BackEnd/AI/client', hash: env.AI_CLIENT_HASH, envCred: 'ai-client', envFile: 'ai-client.env', hostPort: 8090, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'bookmark-service', path: 'BackEnd/bookmark_service/src', hash: env.BOOKMARK_SERVICE_HASH, envCred: 'bookmark-service', envFile: 'bookmark-service.env', hostPort: 8091, containerPort: 8080, replicas: 2, network: 'image-net'],
@@ -86,15 +86,15 @@ pipeline {
                             // 같은 image가 dockerhub에 이미 존재한다면 build & push 생략
                             if (!imageExists) {
                                 sh """
-                                    docker pull ${REGISTRY}/${svc.name}:latest || true
-                                    docker build --cache-from ${REGISTRY}/${svc.name}:latest \
-                                        -t ${REGISTRY}/${svc.name}:${svc.hash} \
-                                        -t ${REGISTRY}/${svc.name}:latest ${svc.path}
-                                    docker push ${REGISTRY}/${svc.name}:${svc.hash}
-                                    docker push ${REGISTRY}/${svc.name}:latest
+                                    docker pull ${REGISTRY}/${svc.name}-prod:latest || true
+                                    docker build --cache-from ${REGISTRY}/${svc.name}-prod:latest \
+                                        -t ${REGISTRY}/${svc.name}-prod:${svc.hash} \
+                                        -t ${REGISTRY}/${svc.name}-prod:latest ${svc.path}
+                                    docker push ${REGISTRY}/${svc.name}-prod:${svc.hash}
+                                    docker push ${REGISTRY}/${svc.name}-prod:latest
                                 """
                             } else {
-                                echo "Image ${REGISTRY}/${svc.name}:${svc.hash} already exists. Skipping build."
+                                echo "Image ${REGISTRY}/${svc.name}-prod:${svc.hash} already exists. Skipping build."
                             }
 
 
@@ -144,11 +144,11 @@ pipeline {
                                     // digest(@sha256:...) 제거
                                     currentImage = currentImage.replaceAll("@sha256:.*", "")
 
-                                    echo "envChanged=${envChanged}  currentImage=${currentImage} != ${REGISTRY}/${svc.name}:${svc.hash}"
+                                    echo "envChanged=${envChanged}  currentImage=${currentImage} != ${REGISTRY}/${svc.name}-prod:${svc.hash}"
 
                                     // 3. Swarm 배포 (update or create)
                                     timeout(time: 2, unit: 'MINUTES') {
-                                        if (serviceExists && (envChanged || currentImage != "${REGISTRY}/${svc.name}:${svc.hash}")) {
+                                        if (serviceExists && (envChanged || currentImage != "${REGISTRY}/${svc.name}-prod:${svc.hash}")) {
                                             sh '''
                                                 ssh -o StrictHostKeyChecking=no ''' + DEPLOY_HOST + ''' '
                                                     set -e
@@ -157,7 +157,7 @@ pipeline {
                                                         --update-failure-action rollback \
                                                         --update-monitor 5s \
                                                         --with-registry-auth \
-                                                        --image ''' + REGISTRY + '''/''' + svc.name + ''':''' + svc.hash + ''' \
+                                                        --image ''' + REGISTRY + '''/''' + svc.name + '''-prod:''' + svc.hash + ''' \
                                                         ''' + svc.name + '''
 
                                                     echo "Waiting for service ''' + svc.name + ''' to finish update..."
@@ -204,7 +204,7 @@ pipeline {
                                                         --update-max-failure-ratio 0 \
                                                         --update-monitor 5s \
                                                         -p ${svc.hostPort}:${svc.containerPort} \
-                                                        ${REGISTRY}/${svc.name}:${svc.hash}
+                                                        ${REGISTRY}/${svc.name}-prod:${svc.hash}
                                                 '
                                             """
                                         }
@@ -215,13 +215,13 @@ pipeline {
                                 }
                             }
                             // 4. Remove Image
-                           // sh "docker rmi -f ${REGISTRY}/${svc.name}:latest || true"
+                           // sh "docker rmi -f ${REGISTRY}/${svc.name}-prod:latest || true"
                         }
                     }
 
                     // 프론트엔드
                     parallelStages['frontend'] = {
-                        withCredentials([file(credentialsId: 'frontend-prod', variable: 'FRONT_ENV_FILE')]) {
+                        withCredentials([file(credentialsId: 'frontend', variable: 'FRONT_ENV_FILE')]) {
                             sh "cp $FRONT_ENV_FILE FrontEnd/.env"
                         }
 
