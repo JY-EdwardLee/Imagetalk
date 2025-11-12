@@ -1,22 +1,30 @@
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Stage, Layer, Group, Image as KonvaImage, Line, Rect, Circle, Transformer, Path } from 'react-konva';
 import DrawingToolbar from './DrawingToolbar.jsx';
 import CommentPanel from './CommentPanel.jsx';
 import InlineCommentInput from './InlineCommentInput.jsx';
 import LayerPanel from './LayerPanel.jsx';
+import styles from './KonvaTest.module.css';
 import useDrawingStore from '../../store/drawingStore.js';
 import { useUserStore } from '../../store/userStore';
-import { useCanvasSocket } from '../../hooks/useCanvasSocket';
 import { useContainerSize } from '../../hooks/useContainerSize';
 import { useHTMLImage } from '../../hooks/useHTMLImage';
 import { useCanvasData } from '../../hooks/useCanvasData';
+import { compositeCanvasImage } from '../../apis/canvasApi';
+import useCanvasMenu from '../../hooks/useCanvasMenu';
+import useCanvasViewport, { CANVAS_W, CANVAS_H } from '../../hooks/useCanvasViewport';
+import useDrawingHandlers from '../../hooks/useDrawingHandlers';
+import useCanvasSync from '../../hooks/useCanvasSync';
 import { normalizeRect } from '../../utils/canvasUtils';
+import ActionMenu from './components/ActionMenu.jsx';
+import { useToast } from '../../hooks/useToast';
 
 export default function KonvaTest() {
    const { canvasId } = useParams();
    const navigate = useNavigate();
    const { me } = useUserStore();
+   const { showToast } = useToast();
    const myUserId = me?.user_id || 1;
    const { containerRef, width, height } = useContainerSize();
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
@@ -40,8 +48,7 @@ export default function KonvaTest() {
    const stageRef = useRef(null);
    const transformerRef = useRef(null);
    const [selectedId, setSelectedId] = useState(null);
-   const [isPanning, setIsPanning] = useState(false);
-   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+   const [isSavingImage, setIsSavingImage] = useState(false);
 
    // Zustand store - state
    const tool = useDrawingStore(state => state.tool);
@@ -56,32 +63,6 @@ export default function KonvaTest() {
    const commentThreads = useDrawingStore(state => state.commentThreads);
    const activeThreadId = useDrawingStore(state => state.activeThreadId);
    const inlineInputThreadId = useDrawingStore(state => state.inlineInputThreadId);
-
-   const CANVAS_W = 1024;
-   const CANVAS_H = 768;
-   const scale = Math.min(width / CANVAS_W || 1, height / CANVAS_H || 1) || 1;
-   const offsetX = (width - CANVAS_W * scale) / 2;
-   const offsetY = (height - CANVAS_H * scale) / 2;
-
-   // ★ NEW: 이미지가 캔버스 안에 들어가도록 맞춘 "기본 배치 스케일"
-   const imgFitScale = useMemo(() => {
-      if (!image) return 1;
-      return Math.min(CANVAS_W / image.width, CANVAS_H / image.height);
-   }, [image]);
-
-   // ★ NEW: 기본 배치 상태에서 화면에 그려지는 이미지 크기
-   const baseDisplayW = useMemo(() => (image ? image.width * imgFitScale : 0), [image, imgFitScale]);
-   const baseDisplayH = useMemo(() => (image ? image.height * imgFitScale : 0), [image, imgFitScale]);
-
-   // ★ NEW: 원본 픽셀과 디스플레이 DPR을 고려한 최대 줌 배율
-   const MAX_CANVAS_SCALE = useMemo(() => {
-      if (!image || baseDisplayW === 0 || baseDisplayH === 0) return 3; // fallback
-      const dpr = window.devicePixelRatio || 1;
-      const maxScaleW = (image.width * dpr) / baseDisplayW;
-      const maxScaleH = (image.height * dpr) / baseDisplayH;
-      // 최소 1배, 최대값은 두 축 중 작은 값으로 제한
-      return Math.max(1, Math.min(maxScaleW, maxScaleH));
-   }, [image, baseDisplayW, baseDisplayH]);
 
    // Zustand store - actions
    const setTool = useDrawingStore(state => state.setTool);
@@ -100,7 +81,10 @@ export default function KonvaTest() {
    const addCommentThread = useDrawingStore(state => state.addCommentThread);
    const addComment = useDrawingStore(state => state.addComment);
    const deleteCommentThread = useDrawingStore(state => state.deleteCommentThread);
+   const deleteComment = useDrawingStore(state => state.deleteComment);
    const updateComment = useDrawingStore(state => state.updateComment);
+   const clearCommentThreads = useDrawingStore(state => state.clearCommentThreads);
+   const resetCanvasState = useDrawingStore(state => state.resetCanvasState);
    const setActiveThreadId = useDrawingStore(state => state.setActiveThreadId);
    const setInlineInputThreadId = useDrawingStore(state => state.setInlineInputThreadId);
    const updateThreadPosition = useDrawingStore(state => state.updateThreadPosition);
@@ -109,10 +93,103 @@ export default function KonvaTest() {
    const setLayers = useDrawingStore(state => state.setLayers);
    const setCurrentLayerId = useDrawingStore(state => state.setCurrentLayerId);
    const currentLayerId = useDrawingStore(state => state.currentLayerId);
+   const layers = useDrawingStore(state => state.layers);
+   const layerVisibility = useDrawingStore(state => state.layerVisibility);
    const isLayerVisible = useDrawingStore(state => state.isLayerVisible);
+   const toggleLayerVisibility = useDrawingStore(state => state.toggleLayerVisibility);
 
    // layer panel state
    const [showLayerPanel, setShowLayerPanel] = useState(false);
+
+   const {
+      scale,
+      offsetX,
+      offsetY,
+      handleWheel,
+      getPointerPos,
+      imgFitScale,
+   } = useCanvasViewport({
+      width,
+      height,
+      image,
+      canvasScale,
+      canvasX,
+      canvasY,
+      setCanvasScale,
+      setCanvasPosition,
+      stageRef,
+   });
+
+   const {
+      isMobile,
+      showMobileMenu,
+      showLayerDropdown,
+      setShowLayerDropdown,
+      setShowMobileMenu,
+   } = useCanvasMenu();
+
+   const {
+      sendCanvasUpdate,
+      sendCanvasErase,
+      sendCanvasCommentCreate,
+      sendCanvasCommentAdd,
+      sendCanvasCommentDelete,
+      sendCanvasCommentThreadDelete,
+      sendCanvasCommentMove,
+      sendCanvasObjectMove,
+   } = useCanvasSync({
+      setIsDrawing,
+      isDrawing,
+      draftShape,
+      setSelectedId,
+      strokeColor,
+      strokeWidth,
+      canvasId,
+      myUserId,
+      me,
+      currentLayerId,
+      shapes,
+      setShapes,
+      commentThreads,
+      addCommentThread,
+      addComment,
+      deleteCommentThread,
+      deleteComment,
+      updateThreadPosition,
+      setActiveThreadId,
+   });
+
+   const { handleMouseDown, handleMouseMove, handleMouseUp, isPanning } = useDrawingHandlers({
+      stageRef,
+      image,
+      tool,
+      setTool,
+      canvasX,
+      canvasY,
+      width,
+      height,
+      canvasScale,
+      getPointerPos,
+      setCanvasPosition,
+      addCommentThread,
+      commentThreads,
+      inlineInputThreadId,
+      deleteCommentThread,
+      setInlineInputThreadId,
+      activeThreadId,
+      setActiveThreadId,
+      setDraftShape,
+      setIsDrawing,
+      isDrawing,
+      draftShape,
+      setSelectedId,
+      strokeColor,
+      strokeWidth,
+      currentLayerId,
+      sendCanvasUpdate,
+      CANVAS_W,
+      CANVAS_H,
+   });
 
    // 캔버스 데이터 로드
    useCanvasData(
@@ -125,6 +202,7 @@ export default function KonvaTest() {
       setCurrentLayerId,
       myUserId,
       addCommentThread,
+      clearCommentThreads,
    );
 
    // 로딩 상태 관리
@@ -142,222 +220,67 @@ export default function KonvaTest() {
       }
    }, [canvasId, canvasImageUrl]);
 
-   // WebSocket 연결 및 실시간 그리기
-   // shapes를 useRef로 참조하여 handleCanvasUpdate 안정화
-   const shapesRef = useRef(shapes);
-   shapesRef.current = shapes;
+   // 페이지 이탈 시 말풍선 등 상태 초기화
+   useEffect(() => {
+      return () => {
+         resetCanvasState();
+      };
+   }, [resetCanvasState]);
 
-   // handleCanvasUpdate 호출 횟수 추적
-   const updateCallCount = useRef(0);
-   const handleCanvasUpdateInner = (data, callId) => {
-      // 배열 페이로드(배치 동기화) 지원
-      if (Array.isArray(data)) {
-         data.forEach(item => handleCanvasUpdate(item));
+   const handleSaveImage = useCallback(async () => {
+      const idNum = Number(canvasId);
+      if (!Number.isFinite(idNum) || idNum <= 0) {
+         showToast('캔버스 ID가 유효하지 않습니다. 저장할 수 없습니다.');
          return;
       }
 
-      // 말풍선 관련 처리 및 객체 삭제 브로드캐스트
-      if (data && data.action) {
-         if ((data.action === 'erase' || data.action === 'delete') && (data.object_id || data.canvas_layer_object_id)) {
-            const oid = data.object_id ?? data.canvas_layer_object_id;
-            if (oid != null) {
-               const nextShapes = shapesRef.current.filter(sh => sh.object_id !== oid);
-               setShapes(nextShapes);
-               return;
-            }
-         }
+      if (isSavingImage) return;
 
-         switch (data.action) {
-            case 'comment_create': {
-               if (data.layer_comment_id && data.content) {
-                  const realThreadId = `comment_${data.layer_comment_id}`;
-                  const existingThread = commentThreads.find(t => t.layer_comment_id === data.layer_comment_id);
-                  if (!existingThread) {
-                     const pendingList = commentThreads.filter(t => t.layer_comment_id == null);
-                     let tempThread = null;
-                     if (pendingList.length) {
-                        const candidates = pendingList
-                           .map(t => ({
-                              t,
-                              dx: Math.abs((t.x ?? 0) - (data.x ?? 0)),
-                              dy: Math.abs((t.y ?? 0) - (data.y ?? 0)),
-                           }))
-                           .filter(o => o.dx + o.dy < 120)
-                           .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
-                        tempThread = candidates[0]?.t || pendingList[0] || null;
-                     }
-                     if (tempThread) {
-                        const updatedThread = {
-                           ...tempThread,
-                           layer_comment_id: data.layer_comment_id,
-                           comments: [
-                              {
-                                 id: `thread_${data.thread_id}`,
-                                 content: data.content,
-                                 author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
-                                 timestamp: data.timestamp || new Date().toISOString(),
-                                 thread_id: data.thread_id,
-                                 creator_id: data.creator_id,
-                                 profile_image: data.profile_image,
-                                 nickname: data.nickname,
-                              },
-                           ],
-                           creator_id: data.creator_id,
-                           profile_image: data.profile_image,
-                           nickname: data.nickname,
-                        };
-                        deleteCommentThread(tempThread.id);
-                        addCommentThread(updatedThread);
-                        if (activeThreadId === tempThread.id) setActiveThreadId(tempThread.id);
-                     } else {
-                        addCommentThread({
-                           id: realThreadId,
-                           x: data.x,
-                           y: data.y,
-                           comments: [
-                              {
-                                 id: `thread_${data.thread_id}`,
-                                 content: data.content,
-                                 author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
-                                 timestamp: data.timestamp || new Date().toISOString(),
-                                 thread_id: data.thread_id,
-                                 creator_id: data.creator_id,
-                                 profile_image: data.profile_image,
-                                 nickname: data.nickname,
-                              },
-                           ],
-                           layer_comment_id: data.layer_comment_id,
-                           creator_id: data.creator_id,
-                           profile_image: data.profile_image,
-                           nickname: data.nickname,
-                        });
-                     }
-                  }
-               }
-               break;
-            }
-            case 'comment_add_thread': {
-               if (data.layer_comment_id && data.thread_id && data.content) {
-                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => {
-                     const newComment = {
-                        id: `thread_${data.thread_id}`,
-                        content: data.content,
-                        author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
-                        timestamp: data.timestamp || new Date().toISOString(),
-                        thread_id: data.thread_id,
-                        creator_id: data.creator_id,
-                        profile_image: data.profile_image,
-                        nickname: data.nickname,
-                     };
-                     addComment(thread.id, newComment);
-                  });
-               }
-               break;
-            }
-            case 'comment_delete': {
-               if (data.layer_comment_id) {
-                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => deleteCommentThread(thread.id));
-               }
-               break;
-            }
-            case 'comment_thread_delete': {
-               if (data.layer_comment_id && data.thread_id) {
-                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => {
-                     const comment = thread.comments.find(c => c.thread_id === data.thread_id);
-                     if (comment) {
-                        // 개별 댓글 삭제 함수가 필요하므로 다시 import
-                        const deleteComment = useDrawingStore.getState().deleteComment;
-                        deleteComment(thread.id, comment.id);
-                     }
-                  });
-               }
-               break;
-            }
-            case 'comment_move': {
-               if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
-                  const threads = commentThreads.filter(t => t.layer_comment_id === data.layer_comment_id);
-                  threads.forEach(thread => updateThreadPosition(thread.id, data.new_x, data.new_y));
-               }
-               break;
-            }
-            default:
-               break;
-         }
-      }
+      const visibleLayers = Array.isArray(layers)
+         ? layers
+              .map(layer => layer?.canvas_layer_id)
+              .filter(layerId =>
+                 Number.isFinite(layerId) && layerVisibility?.[layerId] !== false,
+              )
+         : [];
 
-      // 서버 생성 → 그대로 append
-      if (data && data.object_type) {
-         const lower = String(data.object_type || '').toLowerCase();
-         const isLine = lower === 'pen' || lower === 'line';
-         const type = isLine ? 'line' : lower === 'rectangle' ? 'rect' : lower === 'circle' ? 'circle' : lower;
-         let processedPoints = [];
-         if (Array.isArray(data.points)) {
-            processedPoints =
-               data.points.length > 0 && typeof data.points[0] === 'object'
-                  ? data.points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
-                  : data.points.map(Number);
-         }
-         const newShape = {
-            id: `${type}_${data.canvas_layer_object_id || data.object_id || Date.now()}`,
-            type,
-            x: Number(data.x) || 0,
-            y: Number(data.y) || 0,
-            points: processedPoints,
-            stroke: data.stroke || '#000000',
-            strokeWidth: 4,
-            tension: 0,
-            lineCap: 'round',
-            lineJoin: 'round',
-            globalCompositeOperation: 'source-over',
-            radius: Number(data.radius) || 0,
-            width: Number(data.width) || 0,
-            height: Number(data.height) || 0,
-            object_id: data.canvas_layer_object_id || data.object_id,
-            layerId: typeof data.layer_id !== 'undefined' ? data.layer_id : data.canvas_layer_id,
-         };
-         if (!Array.isArray(shapesRef.current)) {
-            return;
-         }
-         const nextShapes = [...shapesRef.current, newShape];
-         setShapes(nextShapes);
+      if (visibleLayers.length === 0) {
+         showToast('저장할 레이어가 없습니다. 레이어를 선택해주세요.');
          return;
       }
 
-      // 객체 이동
-      if (data && data.action === 'object_move' && typeof data.object_id !== 'undefined') {
-         const { object_id, new_x, new_y, new_points } = data;
-         const nextShapes = shapesRef.current.map(sh =>
-            sh.object_id === object_id
-               ? {
-                    ...sh,
-                    x: typeof new_x === 'number' ? new_x : sh.x,
-                    y: typeof new_y === 'number' ? new_y : sh.y,
-                    points: Array.isArray(new_points)
-                       ? new_points.length > 0 && typeof new_points[0] === 'object'
-                          ? new_points.flatMap(p => [Number(p.x || 0), Number(p.y || 0)])
-                          : new_points.map(Number)
-                       : sh.points,
-                 }
-               : sh,
-         );
-         setShapes(nextShapes);
-         return;
-      }
-   };
+      const payload = {
+         layer_ids: visibleLayers,
+         frontend_canvas_width: CANVAS_W,
+         frontend_canvas_height: CANVAS_H,
+      };
 
-   // stabilize inner updater via ref (assign directly to avoid deps churn)
-   const handleCanvasUpdateInnerRef = useRef(handleCanvasUpdateInner);
-   handleCanvasUpdateInnerRef.current = handleCanvasUpdateInner;
+      setIsSavingImage(true);
+      try {
+         const result = await compositeCanvasImage(idNum, payload);
+         const dataUrl = result?.image_base64;
+         if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) {
+            throw new Error('이미지 데이터가 올바르지 않습니다.');
+         }
 
-   const handleCanvasUpdate = useCallback(data => {
-      updateCallCount.current += 1;
-      if (handleCanvasUpdateInnerRef.current) {
-         handleCanvasUpdateInnerRef.current(data);
+         const link = document.createElement('a');
+         const filename = `canvas-${idNum}-${Date.now()}.png`;
+         link.href = dataUrl;
+         link.download = filename;
+         document.body.appendChild(link);
+         link.click();
+         document.body.removeChild(link);
+
+         showToast('이미지를 저장했습니다.');
+      } catch (error) {
+         console.error('[canvas composite error]', error);
+         const message =
+            error?.response?.data?.message || error?.message || '이미지 저장에 실패했습니다.';
+         showToast(message);
+      } finally {
+         setIsSavingImage(false);
       }
-   }, []);
+   }, [canvasId, isSavingImage, layers, layerVisibility, showToast]);
 
    // 초기 댓글 패널 닫기 (마운트 시에만 한 번 실행)
    const hasInitialized = useRef(false);
@@ -367,28 +290,6 @@ export default function KonvaTest() {
          hasInitialized.current = true;
       }
    }, [activeThreadId, setActiveThreadId]);
-
-   const {
-      sendCanvasUpdate,
-      sendCanvasErase,
-      sendCanvasCommentCreate,
-      sendCanvasCommentAdd,
-      sendCanvasCommentDelete,
-      sendCanvasCommentThreadDelete,
-      sendCanvasCommentMove,
-      sendCanvasObjectMove,
-   } = useCanvasSocket(canvasId, myUserId, me?.name, handleCanvasUpdate, currentLayerId);
-
-   // 그리기 완료 상태를 추적
-   const [isDrawingComplete, setIsDrawingComplete] = useState(false);
-
-   // 그리기가 완료되었을 때만 소켓 전송
-   useEffect(() => {
-      if (isDrawingComplete && shapes.length > 0) {
-         sendCanvasUpdate(shapes);
-         setIsDrawingComplete(false); // 초기화
-      }
-   }, [isDrawingComplete, shapes, sendCanvasUpdate]);
 
    useEffect(() => {
       const transformer = transformerRef.current;
@@ -416,235 +317,6 @@ export default function KonvaTest() {
          transformer.nodes([]);
       }
    }, [selectedId, tool, shapes]);
-
-   const handleWheel = e => {
-      e.evt.preventDefault();
-
-      const stage = stageRef.current;
-      if (!stage) return;
-
-      const oldScale = canvasScale;
-      const pointer = stage.getPointerPosition();
-
-      const mousePointTo = {
-         x: (pointer.x - canvasX) / oldScale,
-         y: (pointer.y - canvasY) / oldScale,
-      };
-
-      const scaleBy = 1.1;
-      const newScale = e.evt.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
-      // ★ NEW: 최대 배율을 원본 픽셀×DPR 기반으로 제한
-      const clampedScale = Math.max(1, Math.min(MAX_CANVAS_SCALE, newScale));
-
-      let newX = pointer.x - mousePointTo.x * clampedScale;
-      let newY = pointer.y - mousePointTo.y * clampedScale;
-
-      // 경계 처리
-      if (clampedScale <= 1) {
-         newX = 0;
-         newY = 0;
-      } else {
-         const scaledWidth = width * clampedScale;
-         const scaledHeight = height * clampedScale;
-         const maxX = 0;
-         const minX = width - scaledWidth;
-         const maxY = 0;
-         const minY = height - scaledHeight;
-
-         newX = Math.max(minX, Math.min(maxX, newX));
-         newY = Math.max(minY, Math.min(maxY, newY));
-      }
-
-      setCanvasScale(clampedScale);
-      setCanvasPosition(newX, newY);
-   };
-
-   const getPointerPos = () => {
-      const stage = stageRef.current;
-      if (!stage) return { x: 0, y: 0 };
-      const p = stage.getPointerPosition();
-      if (!p) return { x: 0, y: 0 };
-
-      // Account for canvas zoom and pan
-      const adjustedX = (p.x - canvasX) / canvasScale;
-      const adjustedY = (p.y - canvasY) / canvasScale;
-
-      // Then account for the Group's offset and scale
-      const rawX = (adjustedX - offsetX) / scale;
-      const rawY = (adjustedY - offsetY) / scale;
-
-      return {
-         x: Math.max(0, Math.min(CANVAS_W, rawX)),
-         y: Math.max(0, Math.min(CANVAS_H, rawY)),
-      };
-   };
-
-   const handleMouseDown = e => {
-      if (!image) return;
-
-      if (tool === 'hand') {
-         setIsPanning(true);
-         const stage = stageRef.current;
-         if (stage) {
-            const pos = stage.getPointerPosition();
-            setPanStart({
-               x: pos.x - canvasX,
-               y: pos.y - canvasY,
-            });
-         }
-         return;
-      }
-
-      if (tool === 'comment') {
-         const pos = getPointerPos();
-         if (pos.x >= 0 && pos.x <= CANVAS_W && pos.y >= 0 && pos.y <= CANVAS_H) {
-            const threadId = addCommentThread(pos.x, pos.y);
-            setInlineInputThreadId(threadId);
-            setTool('select');
-         }
-         return;
-      }
-
-      if (tool === 'select') {
-         const clickedOnEmpty = e.target === e.target.getStage() || e.target === e.target.getLayer();
-         if (clickedOnEmpty) {
-            setSelectedId(null);
-         }
-         return;
-      }
-
-      const clickedOnEmpty = e.target === e.target.getStage() || e.target === e.target.getLayer();
-      if (clickedOnEmpty) {
-         if (activeThreadId) setActiveThreadId(null);
-         if (inlineInputThreadId) {
-            const thread = commentThreads.find(t => t.id === inlineInputThreadId);
-            if (thread && thread.comments.length === 0) {
-               deleteCommentThread(inlineInputThreadId);
-            }
-            setInlineInputThreadId(null);
-         }
-      }
-
-      if (tool === 'eraser') return;
-
-      const pos = getPointerPos();
-      if (pos.x < 0 || pos.x > CANVAS_W || pos.y < 0 || pos.y > CANVAS_H) return;
-
-      if (tool === 'pen') {
-         setDraftShape({
-            id: `line_${Date.now()}`,
-            type: 'line',
-            tool,
-            points: [pos.x, pos.y],
-            stroke: strokeColor,
-            strokeWidth,
-            tension: 0,
-            lineCap: 'round',
-            lineJoin: 'round',
-            globalCompositeOperation: 'source-over',
-            layerId: currentLayerId,
-         });
-      } else if (tool === 'rect') {
-         setDraftShape({
-            id: `rect_${Date.now()}`,
-            type: 'rect',
-            x: pos.x,
-            y: pos.y,
-            width: 0,
-            height: 0,
-            stroke: strokeColor,
-            strokeWidth,
-            layerId: currentLayerId, // 현재 레이어 ID 할당
-         });
-      } else if (tool === 'circle') {
-         setDraftShape({
-            id: `circle_${Date.now()}`,
-            type: 'circle',
-            startX: pos.x,
-            startY: pos.y,
-            x: pos.x,
-            y: pos.y,
-            radius: 0,
-            stroke: strokeColor,
-            strokeWidth,
-            layerId: currentLayerId, // 현재 레이어 ID 할당
-         });
-      }
-      setIsDrawing(true);
-   };
-
-   const handleMouseMove = () => {
-      if (tool === 'hand' && isPanning) {
-         const stage = stageRef.current;
-         if (stage) {
-            const pos = stage.getPointerPosition();
-            let newX = pos.x - panStart.x;
-            let newY = pos.y - panStart.y;
-
-            const scaledWidth = width * canvasScale;
-            const scaledHeight = height * canvasScale;
-
-            if (canvasScale <= 1) {
-               newX = 0;
-               newY = 0;
-            } else {
-               const maxX = 0;
-               const minX = width - scaledWidth;
-               const maxY = 0;
-               const minY = height - scaledHeight;
-
-               newX = Math.max(minX, Math.min(maxX, newX));
-               newY = Math.max(minY, Math.min(maxY, newY));
-            }
-
-            setCanvasPosition(newX, newY);
-         }
-         return;
-      }
-
-      if (!isDrawing) return;
-      const pos = getPointerPos();
-
-      if (pos.x <= 0 || pos.x >= CANVAS_W || pos.y <= 0 || pos.y >= CANVAS_H) {
-         handleMouseUp();
-         return;
-      }
-      if (tool === 'pen' && draftShape && draftShape.type === 'line') {
-         const nextPoints = [...(draftShape.points || []), pos.x, pos.y];
-         setDraftShape({ ...draftShape, points: nextPoints });
-      } else if (tool === 'rect' && draftShape) {
-         const w = pos.x - draftShape.x;
-         const h = pos.y - draftShape.y;
-         setDraftShape({ ...draftShape, width: w, height: h });
-      } else if (tool === 'circle' && draftShape) {
-         const dx = pos.x - draftShape.startX;
-         const dy = pos.y - draftShape.startY;
-         const r = Math.sqrt(dx * dx + dy * dy) / 2;
-         const centerX = (draftShape.startX + pos.x) / 2;
-         const centerY = (draftShape.startY + pos.y) / 2;
-         setDraftShape({ ...draftShape, x: centerX, y: centerY, radius: r });
-      }
-   };
-
-   const handleMouseUp = () => {
-      if (tool === 'hand' && isPanning) {
-         setIsPanning(false);
-         return;
-      }
-
-      if (!isDrawing) return;
-      if (!isDrawing) return;
-      // 서버-주도: 최종 도형만 만들어 전송하고 로컬 shapes에는 추가하지 않음
-      if (draftShape) {
-         const finalized = { ...draftShape };
-         setDraftShape(null);
-         // 최신 shape만 담은 배열로 전송
-         sendCanvasUpdate([finalized]);
-      }
-      setIsDrawing(false);
-      // 드로잉 종료 시 선택 상태 초기화
-      if (selectedId) setSelectedId(null);
-   };
 
    if (isLoading) {
       return (
@@ -704,6 +376,210 @@ export default function KonvaTest() {
             }}>
             ←
          </button>
+         <div className={`${styles.actionArea} ${showLayerDropdown ? styles.layerViewMode : ''} ${isMobile && !showMobileMenu && !showLayerDropdown ? styles.mobileCollapsed : ''}`}>
+            <div className={styles.hoverZone} />
+            <div className={`${styles.actionButtons} ${showLayerDropdown ? styles.layerExpanded : ''} ${isMobile && !showMobileMenu ? styles.mobileHidden : ''}`}>
+               {/* 웹에서는 기존 버튼들 표시, 모바일에서는 메뉴 상태에 따라 표시 */}
+               {(!isMobile || showMobileMenu) && (
+                  showLayerDropdown ? (
+                     <div style={{ width: '100%', padding: isMobile ? '8px' : '12px' }}>
+                        <div
+                           style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              marginBottom: isMobile ? '8px' : '12px',
+                              paddingBottom: isMobile ? '6px' : '8px',
+                              borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
+                           }}>
+                           <div
+                              style={{
+                                 fontSize: isMobile ? '13px' : '14px',
+                                 fontWeight: 600,
+                                 color: '#f9fafb',
+                                 display: 'flex',
+                                 alignItems: 'center',
+                                 gap: isMobile ? '6px' : '8px',
+                              }}>
+                              <svg
+                                 width={isMobile ? '16' : '18'}
+                                 height={isMobile ? '16' : '18'}
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 strokeWidth="2">
+                                 <rect x="3" y="3" width="18" height="18" rx="2" />
+                                 <rect x="7" y="7" width="10" height="10" rx="1" />
+                              </svg>
+                              레이어 표시
+                           </div>
+                           <button
+                              onClick={() => setShowLayerDropdown(false)}
+                              style={{
+                                 width: isMobile ? '20px' : '24px',
+                                 height: isMobile ? '20px' : '24px',
+                                 border: 'none',
+                                 background: 'none',
+                                 cursor: 'pointer',
+                                 color: '#9ca3af',
+                                 display: 'flex',
+                                 alignItems: 'center',
+                                 justifyContent: 'center',
+                                 borderRadius: '4px',
+                                 transition: 'all 0.2s',
+                              }}
+                              onMouseEnter={e => {
+                                 e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+                                 e.currentTarget.style.color = '#f9fafb';
+                              }}
+                              onMouseLeave={e => {
+                                 e.currentTarget.style.backgroundColor = 'transparent';
+                                 e.currentTarget.style.color = '#9ca3af';
+                              }}>
+                              <svg
+                                 width="14"
+                                 height="14"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 strokeWidth="2">
+                                 <line x1="18" y1="6" x2="6" y2="18" />
+                                 <line x1="6" y1="6" x2="18" y2="18" />
+                              </svg>
+                           </button>
+                        </div>
+                        <div style={{ maxHeight: isMobile ? '200px' : '300px', overflowY: 'auto' }}>
+                           {layers.length === 0 ? (
+                              <div
+                                 style={{
+                                    padding: isMobile ? '16px' : '20px',
+                                    textAlign: 'center',
+                                    color: '#9ca3af',
+                                    fontSize: isMobile ? '12px' : '13px',
+                                 }}>
+                                 레이어가 없습니다
+                              </div>
+                           ) : (
+                              layers
+                                 .sort((a, b) => b.canvas_layer_id - a.canvas_layer_id)
+                                 .map(layer => {
+                                    const isVisible = layerVisibility[layer.canvas_layer_id] !== false;
+                                    const isCurrentLayer = layer.canvas_layer_id === currentLayerId;
+
+                                    return (
+                                       <div
+                                          key={layer.canvas_layer_id}
+                                          style={{
+                                             padding: isMobile ? '8px 10px' : '10px 12px',
+                                             display: 'flex',
+                                             alignItems: 'center',
+                                             gap: isMobile ? '6px' : '8px',
+                                             cursor: 'pointer',
+                                             transition: 'background 0.2s',
+                                             backgroundColor: isCurrentLayer ? 'rgba(59, 130, 246, 0.2)' : 'transparent',
+                                             borderRadius: '6px',
+                                             marginBottom: '4px',
+                                          }}
+                                          onClick={() => toggleLayerVisibility(layer.canvas_layer_id)}
+                                          onMouseEnter={e => {
+                                             if (!isCurrentLayer) {
+                                                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
+                                             }
+                                          }}
+                                          onMouseLeave={e => {
+                                             if (!isCurrentLayer) {
+                                                e.currentTarget.style.backgroundColor = 'transparent';
+                                             }
+                                          }}>
+                                          <button
+                                             onClick={e => {
+                                                e.stopPropagation();
+                                                toggleLayerVisibility(layer.canvas_layer_id);
+                                             }}
+                                             style={{
+                                                width: '20px',
+                                                height: '20px',
+                                                border: 'none',
+                                                background: 'none',
+                                                cursor: 'pointer',
+                                                color: isVisible ? '#f9fafb' : '#6b7280',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                             }}>
+                                             {isVisible ? (
+                                                <svg
+                                                   width="16"
+                                                   height="16"
+                                                   viewBox="0 0 24 24"
+                                                   fill="none"
+                                                   stroke="currentColor"
+                                                   strokeWidth="2">
+                                                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                                   <circle cx="12" cy="12" r="3" />
+                                                </svg>
+                                             ) : (
+                                                <svg
+                                                   width="16"
+                                                   height="16"
+                                                   viewBox="0 0 24 24"
+                                                   fill="none"
+                                                   stroke="currentColor"
+                                                   strokeWidth="2">
+                                                   <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                                                   <line x1="1" y1="1" x2="23" y2="23" />
+                                                </svg>
+                                             )}
+                                          </button>
+                                          <div style={{ flex: 1, minWidth: 0 }}>
+                                             <div
+                                                style={{
+                                                   fontSize: isMobile ? '12px' : '13px',
+                                                   fontWeight: isCurrentLayer ? 600 : 500,
+                                                   color: isCurrentLayer ? '#60a5fa' : '#f9fafb',
+                                                   whiteSpace: 'nowrap',
+                                                   overflow: 'hidden',
+                                                   textOverflow: 'ellipsis',
+                                                }}>
+                                                {layer.layer_name || `사용자 ${layer.user_id}`}
+                                             </div>
+                                             {isCurrentLayer && (
+                                                <div
+                                                   style={{
+                                                      fontSize: isMobile ? '10px' : '11px',
+                                                      color: '#60a5fa',
+                                                      marginTop: '2px',
+                                                   }}>
+                                                   현재 레이어
+                                                </div>
+                                             )}
+                                          </div>
+                                       </div>
+                                    );
+                                 })
+                           )}
+                        </div>
+                     </div>
+                  ) : (
+                     <ActionMenu
+                        styles={styles}
+                        isMobile={isMobile}
+                        showMobileMenu={showMobileMenu}
+                        showLayerDropdown={showLayerDropdown}
+                        onOpenLayerDropdown={() => setShowLayerDropdown(true)}
+                        onCloseLayerDropdown={() => setShowLayerDropdown(false)}
+                        onCloseMobileMenu={() => setShowMobileMenu(false)}
+                        layers={layers}
+                        layerVisibility={layerVisibility}
+                        currentLayerId={currentLayerId}
+                        toggleLayerVisibility={toggleLayerVisibility}
+                        onSaveImage={handleSaveImage}
+                        isSavingImage={isSavingImage}
+                     />
+                  )
+               )}
+            </div>
+         </div>
          <Stage
             ref={stageRef}
             width={width}
@@ -989,6 +865,19 @@ export default function KonvaTest() {
                         x={thread.x}
                         y={thread.y}
                         draggable
+                        onDragMove={e => {
+                           const rawX = e.target.x();
+                           const rawY = e.target.y();
+                           const newX = Math.max(0, Math.min(CANVAS_W, rawX));
+                           const newY = Math.max(0, Math.min(CANVAS_H, rawY));
+
+                           if (newX !== rawX) e.target.x(newX);
+                           if (newY !== rawY) e.target.y(newY);
+
+                           if (thread.x !== newX || thread.y !== newY) {
+                              updateThreadPosition(thread.id, newX, newY);
+                           }
+                        }}
                         onClick={() => {
                            if (thread.comments.length === 0) {
                               setInlineInputThreadId(thread.id);
@@ -1097,26 +986,13 @@ export default function KonvaTest() {
                   <InlineCommentInput
                      position={{ x: screenX + 25, y: screenY - 25 }}
                      onSubmit={text => {
-                        // 1. 먼저 빈 말풍선을 로컬에 생성 (임시 ID)
-                        const tempThreadId = `temp_${Date.now()}`;
-                        addCommentThread({
-                           id: tempThreadId,
-                           x: thread.x,
-                           y: thread.y,
-                           // 임시 단계에서는 댓글을 미리 넣지 않음 (빈 항목 방지)
-                           comments: [],
-                           layer_comment_id: null, // 임시로 null 설정
-                           creator_id: myUserId,
-                           profile_image: me?.profile_image,
-                        });
-
-                        // 2. 웹소켓으로 말풍선 생성 전송
+                        // 1. 웹소켓으로 말풍선 생성 전송
                         sendCanvasCommentCreate({
                            x: thread.x,
                            y: thread.y,
                            content: text,
                         });
-                        // 3. 임시 말풍선을 active 상태로 설정
+                        // 2. 로컬 스레드에 댓글 추가 또는 제거
                         if (text.trim()) {
                            addComment(thread.id, text);
                         } else {

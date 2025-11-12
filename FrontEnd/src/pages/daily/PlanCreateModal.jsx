@@ -70,6 +70,14 @@ const PlanCreateModal = ({
     setEndTime("23:59");
   }, [allDay, startDate, endDate]);
 
+  const startDT = startDate
+    ? new Date(`${startDate}T${startTime || "00:00"}:00`)
+    : null;
+  const endDT = endDate
+    ? new Date(`${endDate}T${endTime || "00:00"}:00`)
+    : null;
+  const invalidRange = startDT && endDT ? endDT.getTime() < startDT.getTime() : false;
+
   if (!isOpen) return null;
 
   const toggleAssignee = (uid) => {
@@ -79,6 +87,7 @@ const PlanCreateModal = ({
   };
 
   const submit = () => {
+    if (invalidRange) return;
     onSubmit({
       project_id: projectId ?? initial?.project_id ?? null,
       name,
@@ -147,13 +156,13 @@ const PlanCreateModal = ({
         <div className="plan-create__group">
           <div className="plan-create__label">종일</div>
           <div className="plan-create__controls">
-            <label>
+            <label className="allday-label">
               <input
                 type="checkbox"
                 checked={allDay}
                 onChange={(e) => setAllDay(e.target.checked)}
               />
-              &nbsp;하루종일
+              <span className="allday-text">하루종일</span>
             </label>
           </div>
         </div>
@@ -165,16 +174,23 @@ const PlanCreateModal = ({
               type="date"
               className="plan-create__input"
               value={endDate}
+              min={startDate || undefined}
               onChange={(e) => setEndDate(e.target.value)}
+              aria-invalid={invalidRange ? "true" : undefined}
             />
             <input
               type="time"
               className="plan-create__input"
               value={endTime}
+              min={startDate && endDate === startDate ? (startTime || undefined) : undefined}
               onChange={(e) => setEndTime(e.target.value)}
               disabled={allDay}
+              aria-invalid={invalidRange ? "true" : undefined}
             />
           </div>
+          {invalidRange && (
+            <div className="plan-create__error">끝 날짜/시간이 시작보다 빠를 수 없습니다.</div>
+          )}
         </div>
 
         <div className="plan-create__group">
@@ -239,7 +255,7 @@ const PlanCreateModal = ({
           </div>
         )}
 
-        <button className="plan-create__submit" onClick={submit} type="button">
+        <button className="plan-create__submit" onClick={submit} type="button" disabled={invalidRange}>
           {submitLabel}
         </button>
       </div>

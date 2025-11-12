@@ -5,7 +5,7 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 from core.config import settings
 
 # 데이터베이스 URL
-SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
+SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}{settings.DB_SSL}"
 
    
 
