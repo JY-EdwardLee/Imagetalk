@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 export const useContainerSize = () => {
   const containerRef = useRef(null);
-  const [size, setSize] = useState({ width: 800, height: 600 });
+  const [size, setSize] = useState({ 
+    width: window.innerWidth || 800, 
+    height: window.innerHeight || 600 
+  });
 
   useEffect(() => {
     function handleResize() {
