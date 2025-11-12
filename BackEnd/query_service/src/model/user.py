@@ -127,7 +127,7 @@ class User(Base):
         secondaryjoin="Schedule.schedule_id == ScheduleAttendee.schedule_id",
         back_populates="attendees",
         foreign_keys="[ScheduleAttendee.user_id, ScheduleAttendee.schedule_id]",
-        lazy="selectin"
+        lazy="select"
     )
 
     medias = relationship("MediaFile", back_populates="uploader", lazy="select")
