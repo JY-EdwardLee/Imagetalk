@@ -45,12 +45,17 @@ async def poll_consumer(consumer: KafkaConsumer, stop_event: asyncio.Event = Non
                 await asyncio.sleep(0.1)
                 continue
             print("메시지가 있습니다. 처리를 시작합니다...")
+            tasks = []
             for topic_partition, messages in records.items():
                 for message in messages:
                     # process_message 함수 호출로 메시지 처리
                     print(f"Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}")
                     print(f"Key: {message.key}, Value: {message.value}")
-                    await process_message(message)
+                    tasks.append(asyncio.create_task(process_message(message)))
+            
+            # 모든 메시지를 병렬로 처리하고 완료까지 대기
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
     except Exception as e:
         print(f"에러가 발생했습니다 : {e}")
     finally:
