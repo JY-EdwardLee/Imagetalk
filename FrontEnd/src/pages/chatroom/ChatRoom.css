@@ -122,3 +122,75 @@
   border-radius: 999px;
   border: 1px solid rgba(0, 0, 0, 0.06);
 }
+
+/* Blocked (non-member) view */
+.chatroom--blocked {
+  position: relative;
+  min-height: calc(100vh - 49px);
+  overflow: hidden;
+}
+
+.chatroom__blur-1 {
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(78,122,254,0.25), rgba(78,122,254,0));
+  filter: blur(30px);
+  top: -120px;
+  left: -120px;
+  pointer-events: none;
+}
+
+.chatroom__blur-2 {
+  position: absolute;
+  width: 560px;
+  height: 560px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255,153,102,0.2), rgba(255,153,102,0));
+  filter: blur(30px);
+  bottom: -160px;
+  right: -140px;
+  pointer-events: none;
+}
+
+.chatroom__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.chatroom__error {
+  text-align: center;
+}
+
+.chatroom__error-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.chatroom__error-subtitle {
+  font-size: 14px;
+  color: #666;
+  margin-bottom: 20px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #111;
+  cursor: pointer;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.btn + .btn { margin-left: 10px; }
