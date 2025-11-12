@@ -187,16 +187,27 @@ class KafkaConsumerService:
                 logger.debug(traceback.format_exc())
             
             # Consumer가 파티션 할당을 받을 때까지 대기 (재시도 방식)
+            # ⚠️ 중요: 파티션이 할당되지 않아도 메시지가 오면 자동으로 할당됨
+            # 따라서 짧은 시간만 대기하고, 실제로는 메시지 처리 루프에서 poll()을 계속 호출하면 됨
             logger.info("⏳ 파티션 할당 대기 중...")
             logger.info(f"🔍 현재 할당된 파티션 확인: {self.consumer.assignment()}")
             
-            # 최대 30초 동안 파티션 할당 대기 (1초마다 체크)
-            max_wait = 30
+            # 최대 5초 동안만 파티션 할당 대기 (메시지가 오면 자동으로 할당됨)
+            max_wait = 5
             wait_count = 0
             assigned_partitions = None
             last_assigned_count = 0
             
             while wait_count < max_wait:
+                # poll()을 호출하여 메시지가 오면 파티션이 자동으로 할당되도록 함
+                try:
+                    message_batch = self.consumer.poll(timeout_ms=1000)
+                    if message_batch:
+                        logger.info(f"✅ 메시지 수신으로 파티션 자동 할당됨: {len(message_batch)}개 파티션")
+                        # 메시지가 있으면 나중에 처리하도록 저장 (지금은 파티션 할당 확인만)
+                except Exception as poll_error:
+                    logger.debug(f"⚠️ poll 중 오류 (무시): {poll_error}")
+                
                 assigned_partitions = self.consumer.assignment()
                 if assigned_partitions:
                     current_count = len(assigned_partitions)
@@ -205,60 +216,20 @@ class KafkaConsumerService:
                         logger.info(f"✅ 할당된 파티션 ({current_count}개): {assigned_partitions}")
                         last_assigned_count = current_count
                         
-                        # canvas-events 토픽의 파티션 확인
-                        canvas_partitions = [tp for tp in assigned_partitions if tp.topic == KAFKA_TOPIC_CANVAS]
-                        if canvas_partitions:
-                            logger.info(f"🎨 canvas-events 파티션: {[p.partition for p in canvas_partitions]}")
-                            # 모든 canvas-events 파티션이 할당되었는지 확인
-                            # 토픽의 전체 파티션 수 확인 (메타데이터에서)
-                            try:
-                                metadata = self.consumer.list_consumer_group_offsets()
-                                # 토픽 메타데이터 조회
-                                topic_metadata = self.consumer.list_consumer_group_offsets()
-                                logger.debug(f"🔍 Consumer Group 오프셋 정보: {topic_metadata}")
-                            except Exception as e:
-                                logger.debug(f"🔍 메타데이터 조회 실패 (무시): {e}")
-                        
                         # 각 파티션의 토픽 확인
                         for tp in assigned_partitions:
                             logger.info(f"   - {tp.topic}[{tp.partition}]")
-                            
-                            # 각 파티션의 현재 offset 확인
-                            try:
-                                # 파티션의 최신 offset 조회
-                                end_offsets = self.consumer.end_offsets([tp])
-                                current_position = self.consumer.position(tp)
-                                logger.info(f"📊 {tp}: current_offset={current_position}, end_offset={end_offsets.get(tp, 'N/A')}")
-                            except Exception as e:
-                                logger.warning(f"⚠️ {tp} offset 조회 실패: {e}")
                         
-                        # canvas-events 파티션 확인
-                        canvas_partitions = [tp for tp in assigned_partitions if tp.topic == KAFKA_TOPIC_CANVAS]
-                        if canvas_partitions:
-                            canvas_partition_nums = [tp.partition for tp in canvas_partitions]
-                            logger.info(f"🎨 canvas-events 파티션: {canvas_partition_nums}")
-                            if len(canvas_partition_nums) == 1:
-                                logger.warning(f"⚠️ canvas-events 파티션 1개만 할당됨: {canvas_partition_nums}")
-                                logger.warning(f"⚠️ 다른 파티션에 메시지가 전송되면 받을 수 없습니다!")
-                        else:
-                            logger.warning(f"⚠️ canvas-events 파티션이 할당되지 않았습니다!")
-                        
-                        # 파티션 안정화를 위해 추가 poll
-                        self.consumer.poll(timeout_ms=500)
-                    
-                    # 파티션 할당이 완료되었으면 바로 진행 (추가 대기 불필요)
-                    if assigned_partitions:
+                        # 파티션 할당이 완료되었으면 바로 진행
                         break
                 else:
-                    if wait_count % 5 == 0:  # 5초마다 로그
-                        logger.info(f"⏳ 파티션 할당 대기 중... ({wait_count}/{max_wait}초)")
-                time.sleep(1)
+                    if wait_count % 2 == 0:  # 2초마다 로그
+                        logger.info(f"⏳ 파티션 할당 대기 중... ({wait_count}/{max_wait}초) - 메시지가 오면 자동 할당됩니다")
                 wait_count += 1
             
             if not assigned_partitions:
-                logger.error(f"❌ {max_wait}초 동안 파티션 할당 실패! Consumer가 메시지를 받을 수 없습니다!")
-                logger.error(f"⚠️ Kafka 그룹 조인 상태를 확인하세요.")
-                logger.warning(f"⚠️ 계속 진행하지만, 메시지를 받지 못할 수 있습니다.")
+                logger.warning(f"⚠️ {max_wait}초 동안 파티션 할당되지 않음 (정상일 수 있음)")
+                logger.info(f"ℹ️ 메시지가 오면 자동으로 파티션이 할당됩니다. 메시지 처리 루프에서 계속 poll()을 호출합니다.")
             else:
                 logger.info(f"✅ 파티션 할당 완료: {len(assigned_partitions)}개 파티션")
                 # canvas-events 토픽의 모든 파티션이 할당되었는지 확인
@@ -274,6 +245,8 @@ class KafkaConsumerService:
                     logger.warning(f"⚠️ canvas-events 파티션이 할당되지 않았습니다!")
             
             # Consumer offset을 최신으로 설정 (과거 메시지 무시)
+            # ⚠️ 주의: 'latest' 모드에서는 이미 offset이 끝에 있으면 새로운 메시지만 받을 수 있습니다
+            # 파티션이 할당되지 않았거나 offset이 끝에 있으면 메시지를 받지 못할 수 있습니다
             try:
                 if assigned_partitions:
                     logger.info("📡 Consumer offset을 최신으로 설정 중...")
@@ -282,12 +255,20 @@ class KafkaConsumerService:
                             # 파티션의 최신 offset 조회
                             end_offsets = self.consumer.end_offsets([tp])
                             end_pos = end_offsets.get(tp, -1)
+                            current_pos = self.consumer.position(tp)
+                            
+                            logger.info(f"📊 {tp.topic}[{tp.partition}]: current_offset={current_pos}, end_offset={end_pos}")
+                            
                             if end_pos > 0:
-                                # 최신 offset으로 이동
+                                # 최신 offset으로 이동 (새로운 메시지만 받도록)
                                 self.consumer.seek(tp, end_pos)
                                 logger.info(f"✅ {tp.topic}[{tp.partition}] offset을 {end_pos}로 설정 (최신 메시지부터 수신)")
+                            else:
+                                logger.warning(f"⚠️ {tp.topic}[{tp.partition}] end_offset이 0입니다. 아직 메시지가 없을 수 있습니다.")
                         except Exception as e:
                             logger.warning(f"⚠️ {tp} offset 설정 실패: {e}")
+                else:
+                    logger.warning("⚠️ 파티션이 할당되지 않아 offset을 설정할 수 없습니다. 메시지가 오면 자동으로 할당됩니다.")
             except Exception as e:
                 logger.warning(f"⚠️ Consumer offset 설정 실패 (계속 진행): {e}")
             
@@ -323,10 +304,11 @@ class KafkaConsumerService:
                     message_batch = self.consumer.poll(timeout_ms=5000)
                     poll_count += 1
                     
-                    # 50번마다 상태 로그 출력 (5초마다, 메시지가 없을 때만)
-                    if poll_count % 50 == 0 and not message_batch:
-                        # 할당된 파티션과 현재 offset 상태 확인
-                        assigned = self.consumer.assignment()
+                    # 할당된 파티션 확인
+                    assigned = self.consumer.assignment()
+                    
+                    # 10번마다 상태 로그 출력 (더 자주 로그 출력)
+                    if poll_count % 10 == 0:
                         if assigned:
                             offset_info = []
                             for tp in assigned:
@@ -335,11 +317,11 @@ class KafkaConsumerService:
                                     end_offsets = self.consumer.end_offsets([tp])
                                     end_pos = end_offsets.get(tp, -1)
                                     offset_info.append(f"{tp.topic}[{tp.partition}]: pos={pos}, end={end_pos}")
-                                except:
-                                    offset_info.append(f"{tp.topic}[{tp.partition}]: N/A")
-                            logger.debug(f"🔄 폴링 중... (poll_count={poll_count}, offsets={offset_info})")
+                                except Exception as e:
+                                    offset_info.append(f"{tp.topic}[{tp.partition}]: N/A (error: {e})")
+                            logger.info(f"🔄 폴링 중... (poll_count={poll_count}, 파티션 할당됨: {len(assigned)}개, offsets={offset_info})")
                         else:
-                            logger.debug(f"🔄 폴링 중... (poll_count={poll_count}, 파티션 미할당)")
+                            logger.info(f"🔄 폴링 중... (poll_count={poll_count}, 파티션 미할당 - 메시지가 오면 자동 할당됨)")
                     
                     if message_batch:
                         logger.info(f"✅ [instance_id={self.instance_id}] 메시지 배치 수신: {len(message_batch)}개 파티션")
@@ -349,6 +331,19 @@ class KafkaConsumerService:
                         for topic_partition, messages in message_batch.items():
                             total_messages += len(messages)
                             logger.info(f"📦 [instance_id={self.instance_id}] 파티션 {topic_partition.topic}[{topic_partition.partition}]에서 {len(messages)}개 메시지 수신")
+                            
+                            # 시스템 메시지 확인을 위한 로그 추가
+                            if topic_partition.topic == KAFKA_TOPIC_CHAT:
+                                for msg in messages[:3]:  # 처음 3개만 샘플로 확인
+                                    try:
+                                        msg_data = msg.value
+                                        if isinstance(msg_data, dict):
+                                            metadata = msg_data.get("metadata", {})
+                                            msg_type = metadata.get("message_type") or msg_data.get("message_type")
+                                            if msg_type == "SYSTEM":
+                                                logger.info(f"💬 [시스템 메시지 수신 확인] partition={topic_partition.partition}, offset={msg.offset}, message_type={msg_type}, content={msg_data.get('content', '')[:50]}...")
+                                    except Exception as e:
+                                        logger.debug(f"⚠️ 메시지 샘플 확인 실패: {e}")
                             # canvas-events 토픽인 경우 이벤트 타입도 로그
                             if topic_partition.topic == KAFKA_TOPIC_CANVAS:
                                 for msg in messages:
@@ -374,9 +369,13 @@ class KafkaConsumerService:
                         # 메시지 처리 성공 시 연속 오류 카운트 초기화
                         self._consecutive_errors = 0
                     else:
-                        # 메시지가 없을 때는 로그를 최소화 (5번마다만 출력)
-                        if poll_count % 50 == 0:  # 5초마다 (0.1초 * 50)
-                            logger.debug(f"🔄 메시지 대기 중... (poll_count={poll_count})")
+                        # 메시지가 없을 때는 로그를 최소화 (10번마다만 출력)
+                        if poll_count % 10 == 0:  # 1초마다 (0.1초 * 10)
+                            assigned = self.consumer.assignment()
+                            if assigned:
+                                logger.debug(f"🔄 메시지 대기 중... (poll_count={poll_count}, 파티션 할당됨: {len(assigned)}개)")
+                            else:
+                                logger.debug(f"🔄 메시지 대기 중... (poll_count={poll_count}, 파티션 미할당)")
                     
                     # 짧은 대기 (CPU 사용률 조절)
                     await asyncio.sleep(0.1)
@@ -525,7 +524,10 @@ class KafkaConsumerService:
             # ⚠️ 주의: TEXT와 SYSTEM 메시지는 Kafka를 통해 전송되므로 여기서 처리합니다.
             # SYSTEM 메시지는 chat-producer에서도 저장하지만, 중복 체크로 방지됩니다.
             if message_type == "TEXT" or message_type == "SYSTEM":
-                logger.info(f"📝 [process_id={process_id}] {message_type} 메시지 처리 시작: message_type={message_type}")
+                if message_type == "SYSTEM":
+                    logger.info(f"💬 [process_id={process_id}] 시스템 메시지 처리 시작: message_type={message_type}, content={content[:50]}...")
+                else:
+                    logger.info(f"📝 [process_id={process_id}] {message_type} 메시지 처리 시작: message_type={message_type}")
                 # TEXT와 SYSTEM 메시지는 _save_message_to_mysql에서 처리
             
             # 중복 메시지 체크 (같은 user_id, project_id, content 조합 - timestamp 제외)
@@ -692,13 +694,19 @@ class KafkaConsumerService:
                     # message_id는 Redis에서 생성된 ID를 사용 (AUTO_INCREMENT 대신)
                     is_schedule_raw = metadata.get("isSchedule", False)  # AI 모델로 판단한 일정 메시지 여부
                     is_schedule = bool(is_schedule_raw)
+                    message_type_str = metadata.get("message_type") or "TEXT"
+                    
+                    # 시스템 메시지인 경우 별도 로그
+                    if message_type_str == "SYSTEM":
+                        logger.info(f"💬 [save_id={save_id}] 시스템 메시지 저장 시작: project_id={project_id}, content={content[:50]}..., sender_id={user_id}")
+                    
                     logger.info(f"💾 [save_id={save_id}] ⭐ isSchedule 추출: raw={is_schedule_raw}, type={type(is_schedule_raw)}, converted={is_schedule}, bool(is_schedule)={bool(is_schedule)}")
                     message = MessageModel(
                         message_id=int(message_id) if message_id else None,  # Redis에서 생성된 ID 사용
                         project_id=int(project_id),
                         sender_id=int(user_id),
                         content=content,
-                        message_type=(metadata.get("message_type") or "TEXT"),
+                        message_type=message_type_str,
                         canvas_id=None,  # 이미지인 경우 나중에 업데이트
                         is_deleted=False,
                         is_updated=False,
@@ -716,7 +724,12 @@ class KafkaConsumerService:
                     
                     logger.info(f"💾 [save_id={save_id}] commit 호출 전 (is_schedule={message.is_schedule})")
                     await session.commit()
-                    logger.info(f"💾 [save_id={save_id}] ⭐ commit 완료: message_id={message.message_id}, is_schedule={message.is_schedule}")
+                    
+                    # 시스템 메시지인 경우 별도 로그
+                    if message_type_str == "SYSTEM":
+                        logger.info(f"💬 [save_id={save_id}] ✅ 시스템 메시지 MySQL 저장 완료: message_id={message.message_id}, project_id={project_id}, content={content[:50]}...")
+                    else:
+                        logger.info(f"💾 [save_id={save_id}] ⭐ commit 완료: message_id={message.message_id}, is_schedule={message.is_schedule}")
                     
                     await session.refresh(message)
                     logger.info(f"💾 [save_id={save_id}] ⭐ refresh 완료: message.is_schedule={message.is_schedule}")

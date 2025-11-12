@@ -63,7 +63,8 @@ KAFKA_CONSUMER_CLIENT_ID = f'chat_consumer_{hostname}_{pid}_{timestamp}'
 
 # chat-producer와 chat-consumer가 1대1 관계이므로 고정 그룹 ID 사용
 # Consumer가 모든 파티션을 할당받을 수 있도록 설정
-KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group'  # 고정 그룹 ID
+# ⚠️ 주의: Consumer Group ID를 변경하면 이전 offset이 리셋되어 모든 메시지를 다시 받을 수 있습니다
+KAFKA_CONSUMER_GROUP_ID = 'chat_consumer_group_v2'  # 고정 그룹 ID (v2로 변경하여 offset 리셋)
 # 'latest': 새로운 메시지만 받음 (과거 메시지 무시)
 # 'earliest': 가장 오래된 메시지부터 모두 받음 (처리하지 않은 메시지 복구용)
 KAFKA_CONSUMER_AUTO_OFFSET_RESET = 'latest'  # 새로운 메시지만 받도록 변경
