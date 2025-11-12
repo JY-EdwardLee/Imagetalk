@@ -120,9 +120,19 @@ class User(Base):
         lazy="select",
     )
 
+    schedules_attending = relationship(
+        "Schedule",
+        secondary="schedule_attendee",
+        primaryjoin="User.user_id == ScheduleAttendee.user_id",
+        secondaryjoin="Schedule.schedule_id == ScheduleAttendee.schedule_id",
+        back_populates="attendees",
+        foreign_keys="[ScheduleAttendee.user_id, ScheduleAttendee.schedule_id]",
+        lazy="selectin"
+    )
+
     medias = relationship("MediaFile", back_populates="uploader", lazy="select")
 
-    attendees = relationship("ScheduleAttendee", back_populates="user")
+    attendee = relationship("ScheduleAttendee", back_populates="user")
 
     layer_comment = relationship("CanvasLayerComment", back_populates="user")
 

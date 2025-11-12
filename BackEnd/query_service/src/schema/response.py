@@ -250,6 +250,7 @@ class MediaFileResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     tag: str | None = None
+    canvas_id: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
