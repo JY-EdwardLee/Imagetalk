@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
+        extra = "ignore"  # 알 수 없는 환경 변수 무시 (KAFKA_CONSUMER_GROUP_ID 등은 kafka_config.py에서 직접 처리)
 
 
 # 전역 설정 인스턴스
