@@ -202,24 +202,7 @@ const InviteModal = ({
     try {
       const { inviteUserToProject } = await import("../../apis/chatApi");
       await inviteUserToProject(projectId, email);
-      // 시스템 메시지: 초대한 사람 -> 초대받은 사람
-      try {
-        const me = useUserStore.getState().me || {};
-        const authUser = useAuthStore.getState().user || {};
-        const inviterName = me.nickname || me.name || authUser.nickname || authUser.name || "사용자";
-        const inviteeLabel = email;
-        const now = new Date().toISOString();
-        addMessage(projectId, {
-          message_id: Date.now(),
-          project_id: Number(projectId),
-          sender_id: null,
-          content: `${inviterName}님이 ${inviteeLabel}님을 초대했습니다.`,
-          message_type: "SYSTEM",
-          canvas_id: null,
-          created_at: now,
-          updated_at: now,
-        });
-      } catch (_) {}
+      // 로컬 SYSTEM 메시지 추가 제거: 서버/API에서 오는 메시지만 표시
       setEmailInput("");
       onInviteSuccess?.();
       onClose?.();
@@ -253,7 +236,7 @@ const InviteModal = ({
         .map((uid) => list.find((f) => (f.user_id || f.id) === uid)?.email)
         .filter(Boolean);
       const allEmails = [...selectedEmails, ...participantEmails];
-      // 초대 실행 및 시스템 메시지 생성
+      // 로컬 SYSTEM 메시지 생성 제거: 서버 메시지만 표시
       const me = useUserStore.getState().me || {};
       const authUser = useAuthStore.getState().user || {};
       const inviterName = me.nickname || me.name || authUser.nickname || authUser.name || "사용자";
@@ -263,18 +246,6 @@ const InviteModal = ({
         const f = list.find((x) => (x.email || "").toLowerCase() === (em || "").toLowerCase());
         const inviteeLabel = f?.nickname || f?.name || em;
         const now = new Date().toISOString();
-        try {
-          addMessage(projectId, {
-            message_id: Date.now() + Math.floor(Math.random() * 1000),
-            project_id: Number(projectId),
-            sender_id: null,
-            content: `${inviterName}님이 ${inviteeLabel}님을 초대했습니다.`,
-            message_type: "SYSTEM",
-            canvas_id: null,
-            created_at: now,
-            updated_at: now,
-          });
-        } catch (_) {}
       }
 
       setSelectedFriends([]);

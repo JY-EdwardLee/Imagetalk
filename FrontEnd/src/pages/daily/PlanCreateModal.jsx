@@ -156,13 +156,13 @@ const PlanCreateModal = ({
         <div className="plan-create__group">
           <div className="plan-create__label">종일</div>
           <div className="plan-create__controls">
-            <label>
+            <label className="allday-label">
               <input
                 type="checkbox"
                 checked={allDay}
                 onChange={(e) => setAllDay(e.target.checked)}
               />
-              &nbsp;하루종일
+              <span className="allday-text">하루종일</span>
             </label>
           </div>
         </div>
