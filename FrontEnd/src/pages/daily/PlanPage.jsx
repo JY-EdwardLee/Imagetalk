@@ -8,7 +8,8 @@ import { useChatStore } from "../../store/chatStore";
 import { useScheduleStore } from "../../store/scheduleStore";
 import { useUserStore } from "../../store/userStore";
 import "./PlanPage.css";
-import { getSchedule } from "../../apis/scheduleApi";
+import { getSchedule, getProjectSchedules, getProjectMembers } from "../../apis/scheduleApi";
+import { listMyChats } from "../../apis/chatApi";
 
 const fmt = (d) => {
   try {
@@ -22,31 +23,31 @@ const fmt = (d) => {
 };
 
 const PlanPage = () => {
-  const [activeTab, setActiveTab] = useState("mine"); // mine | channel | all (UI만 유지)
-  const [value, setValue] = useState(new Date());
   const { projectId } = useParams();
   const pid = projectId ? Number(projectId) : null;
+  const [activeTab, setActiveTab] = useState(pid ? "channel" : "mine");
+  const [value, setValue] = useState(new Date());
+  const [loading, setLoading] = useState(true);
+  const [projectMembers, setProjectMembers] = useState([]);
   const navigate = useNavigate();
   const chat = useChatStore((s) =>
     pid ? s.chats.find((c) => c.id === pid) : null,
   );
   const me = useUserStore((s) => s.me);
   const myUserId = me?.user_id;
+  const hydrateProjects = useChatStore((s) => s.hydrateProjects);
   const mergeFromApi = useScheduleStore((s) => s.mergeFromApi);
+  
+  // 실제 프로젝트 멤버 데이터 사용
   const participants = useMemo(() => {
-    if (!pid) return [];
-    if (chat?.type === "dm") {
-      return [
-        { id: myUserId, name: me?.name || "나" },
-        { id: 2, name: chat?.name || "상대" },
-      ];
-    }
-    return [
-      { id: myUserId, name: me?.name || "나" },
-      { id: 2, name: "이작가" },
-      { id: 3, name: "박작가" },
-    ];
-  }, [pid, chat?.type, chat?.name, me?.name, myUserId]);
+    if (!pid || !Array.isArray(projectMembers)) return [];
+    
+    return projectMembers.map((member) => ({
+      id: member.user?.user_id,
+      name: member.user?.name || member.user?.nickname || "알 수 없음",
+      profileImage: member.user?.profile_image || null,
+    }));
+  }, [pid, projectMembers]);
   // 전역 plans에서 방별로 스코프
   const schedules = useScheduleStore((s) => s.schedules);
   const scopedPlans = useMemo(() => {
@@ -95,20 +96,81 @@ const PlanPage = () => {
     return viewPlans.filter((p) => key >= p.start && key <= p.end);
   }, [value, viewPlans]);
 
-  // 최초 진입/사용자 변경 시 일정 조회 후 스토어 병합
+  // 최초 진입/사용자 변경 시 일정 조회 후 스토어 병합 (프로젝트가 아닐 때만)
   useEffect(() => {
+    if (pid) return; // 프로젝트가 있으면 실행하지 않음
+    
     const uid = Number(myUserId);
     if (!Number.isInteger(uid)) return;
-    (async () => {
+    
+    const fetchSchedules = async () => {
+      setLoading(true);
       try {
         const res = await getSchedule(uid);
         const list = Array.isArray(res?.schedules) ? res.schedules : [];
         mergeFromApi(list);
       } catch (e) {
         console.debug("getSchedule failed", e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchSchedules();
+  }, [myUserId, mergeFromApi, pid]);
+  
+  // 프로젝트 변경 시 일정 새로고침
+  useEffect(() => {
+    if (!pid) return; // 프로젝트가 없으면 실행하지 않음
+    
+    const fetchProjectSchedules = async () => {
+      setLoading(true);
+      try {
+        const res = await getProjectSchedules(pid);
+        const list = Array.isArray(res?.schedules) ? res.schedules : [];
+        mergeFromApi(list);
+      } catch (e) {
+        console.debug("getProjectSchedules failed", e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    
+    fetchProjectSchedules();
+  }, [pid, mergeFromApi]);
+
+  // 프로젝트 멤버 조회
+  useEffect(() => {
+    if (!pid) return; // 프로젝트가 없으면 실행하지 않음
+    
+    const fetchProjectMembers = async () => {
+      try {
+        const res = await getProjectMembers(pid);
+        const members = Array.isArray(res?.project_members) ? res.project_members : [];
+        setProjectMembers(members);
+      } catch (e) {
+        console.debug("getProjectMembers failed", e);
+        setProjectMembers([]); // 실패 시 빈 배열로 설정
+      }
+    };
+    
+    fetchProjectMembers();
+  }, [pid]);
+
+  // 프로젝트 일정 페이지를 직접 새로고침했을 때 방 메타(제목)가 비어있는 경우 채팅 목록을 불러와 스토어를 보강
+  useEffect(() => {
+    const uid = Number(myUserId);
+    if (!pid || !Number.isInteger(uid)) return;
+    if (chat?.name) return; // 이미 제목 있으면 패스
+    (async () => {
+      try {
+        const data = await listMyChats(uid);
+        hydrateProjects?.(data);
+      } catch (e) {
+        console.debug("listMyChats in PlanPage failed", e);
       }
     })();
-  }, [myUserId, mergeFromApi]);
+  }, [pid, myUserId, chat?.name, hydrateProjects]);
 
   // 캘린더 타일에 연속 막대 표시 (최대 3개 스택)
   const tileContent = ({ date, view }) => {
@@ -221,10 +283,18 @@ const PlanPage = () => {
   // 범위 클래스는 사용하지 않음 (색상 띠로 대체)
   const tileClassName = () => null;
 
+  if (loading) {
+    return (
+      <div className={`plan-page ${pid ? "plan-page--project" : ""}`}>
+        <div className="plan-loading">일정을 불러오는 중...</div>
+      </div>
+    );
+  }
+  
   return (
-    <div className="plan-page">
-      {pid && (
-        <div style={{ padding: 12 }}>
+    <div className={`plan-page ${pid ? "plan-page--project" : ""}`}>
+      <div className="plan-page__top">
+        {pid && (
           <button
             onClick={() => navigate(-1)}
             aria-label="뒤로가기"
@@ -250,9 +320,20 @@ const PlanPage = () => {
               <line x1="9" y1="12" x2="21" y2="12"></line>
             </svg>
           </button>
-        </div>
-      )}
-      <PlanTab activeTab={activeTab} onChangeTab={setActiveTab} />
+        )}
+        {pid && (
+          <div className="plan-page__title">
+            {(chat?.name || `프로젝트 #${pid}`)} 방의 일정
+          </div>
+        )}
+        {!pid && (
+          <PlanTab 
+            activeTab={activeTab} 
+            onChangeTab={setActiveTab} 
+            projectId={pid}
+          />
+        )}
+      </div>
       <div className="plan-page__grid">
         <div className="plan-page__left">
           <RcCalendar

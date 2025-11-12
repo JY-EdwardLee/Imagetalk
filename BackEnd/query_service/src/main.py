@@ -13,16 +13,11 @@ app = FastAPI(root_path="/api/query")
 # CORS 설정
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "https://localhost:5173",
-        "http://70.12.247.33:5173", 
-        "https://70.12.247.33:5173"
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Set-Cookie"]
+    expose_headers=["*"]
 )
 app.include_router(user_router)
 app.include_router(friend_router)

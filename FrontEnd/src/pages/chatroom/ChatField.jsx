@@ -87,13 +87,6 @@ const ChatField = ({
             {showOptions && (
                <div className="chatfield__options">
                   <button
-                     onClick={handlePickImage}
-                     className="chatfield__option-btn"
-                     title="이미지 첨부"
-                     aria-label="이미지 첨부">
-                     <img src={IconAttach} alt="이미지 첨부" width={20} height={20} />
-                  </button>
-                  <button
                      onClick={() => {
                         setShowOptions(false);
                         onOpenAi();
@@ -102,6 +95,13 @@ const ChatField = ({
                      title="AI 일정생성"
                      aria-label="AI 일정생성">
                      <img src={IconAI} alt="AI 일정생성" width={20} height={20} />
+                  </button>
+                  <button
+                     onClick={handlePickImage}
+                     className="chatfield__option-btn"
+                     title="이미지 첨부"
+                     aria-label="이미지 첨부">
+                     <img src={IconAttach} alt="이미지 첨부" width={20} height={20} />
                   </button>
                </div>
             )}

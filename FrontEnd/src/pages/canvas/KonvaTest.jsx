@@ -199,10 +199,12 @@ export default function KonvaTest() {
                                  thread_id: data.thread_id,
                                  creator_id: data.creator_id,
                                  profile_image: data.profile_image,
+                                 nickname: data.nickname,
                               },
                            ],
                            creator_id: data.creator_id,
                            profile_image: data.profile_image,
+                           nickname: data.nickname,
                         };
                         deleteCommentThread(tempThread.id);
                         addCommentThread(updatedThread);
@@ -221,11 +223,13 @@ export default function KonvaTest() {
                                  thread_id: data.thread_id,
                                  creator_id: data.creator_id,
                                  profile_image: data.profile_image,
+                                 nickname: data.nickname,
                               },
                            ],
                            layer_comment_id: data.layer_comment_id,
                            creator_id: data.creator_id,
                            profile_image: data.profile_image,
+                           nickname: data.nickname,
                         });
                      }
                   }
@@ -244,6 +248,7 @@ export default function KonvaTest() {
                         thread_id: data.thread_id,
                         creator_id: data.creator_id,
                         profile_image: data.profile_image,
+                        nickname: data.nickname,
                      };
                      addComment(thread.id, newComment);
                   });

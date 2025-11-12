@@ -2,7 +2,12 @@
 // 굳이 있어야하나 고민
 import "./PlanTab.css";
 
-const PlanTab = ({ activeTab = "mine", onChangeTab = () => {} }) => {
+const PlanTab = ({ activeTab = "mine", onChangeTab = () => {}, projectId = null }) => {
+  // 프로젝트 페이지에서는 탭을 숨김
+  if (projectId) {
+    return null;
+  }
+  
   return (
     <div className="plan-tab">
       <span

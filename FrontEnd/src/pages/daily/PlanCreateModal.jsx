@@ -49,10 +49,14 @@ const PlanCreateModal = ({
     setAllDay(!initial.time);
     if (Array.isArray(initial.assigned_to)) {
       setAssignees(initial.assigned_to);
-    } else if (myUserId != null) {
+    } else if (myUserId != null && !projectId) {
+      // 프로젝트가 아닌 개인 일정에만 기본 담당자 설정
       setAssignees([myUserId]);
+    } else {
+      // 프로젝트 일정은 기본 담당자 없이 시작
+      setAssignees([]);
     }
-  }, [isOpen, initial, myUserId]);
+  }, [isOpen, initial, myUserId, projectId]);
 
   // Keep end date/time synced when all-day is enabled
   useEffect(() => {
@@ -84,7 +88,7 @@ const PlanCreateModal = ({
       endTime,
       description,
       color: colorTemp,
-      assigned_to: assignees,
+      attendees: assignees, // 담당자 정보를 attendees 배열로 전송
     });
     onClose();
   };
@@ -183,7 +187,7 @@ const PlanCreateModal = ({
           />
         </div>
 
-        {participants.length > 1 && (
+        {projectId && participants.length > 1 && (
           <div className="plan-create__group">
             <div className="plan-create__label">담당자</div>
             <div
@@ -193,13 +197,41 @@ const PlanCreateModal = ({
               {participants.map((u) => (
                 <label
                   key={u.id}
-                  style={{ display: "flex", alignItems: "center", gap: 6 }}
+                  style={{ display: "flex", alignItems: "center", gap: 8 }}
                 >
                   <input
                     type="checkbox"
                     checked={assignees.includes(u.id)}
                     onChange={() => toggleAssignee(u.id)}
                   />
+                  {u.profileImage ? (
+                    <img
+                      src={u.profileImage}
+                      alt={u.name}
+                      style={{
+                        width: "24px",
+                        height: "24px",
+                        borderRadius: "50%",
+                        objectFit: "cover"
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: "24px",
+                        height: "24px",
+                        borderRadius: "50%",
+                        backgroundColor: "#e5e7eb",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: "12px",
+                        color: "#6b7280"
+                      }}
+                    >
+                      {u.name?.charAt(0) || "U"}
+                    </div>
+                  )}
                   <span>{u.name}</span>
                 </label>
               ))}
