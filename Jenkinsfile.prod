@@ -100,7 +100,7 @@ pipeline {
 
                             // 2. Secret file로 env 덮어쓰기
                             withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
-                                sshagent(['dev-server-key']) {
+                                sshagent(['prod-server-key']) {
                                     def remoteEnvPath = "${ENV_PATH}/${svc.envFile}"
                                     def tmpPath = "${remoteEnvPath}.tmp"
 
@@ -221,7 +221,7 @@ pipeline {
 
                     // 프론트엔드
                     parallelStages['frontend'] = {
-                        withCredentials([file(credentialsId: 'frontend-dev', variable: 'FRONT_ENV_FILE')]) {
+                        withCredentials([file(credentialsId: 'frontend-prod', variable: 'FRONT_ENV_FILE')]) {
                             sh "cp $FRONT_ENV_FILE FrontEnd/.env"
                         }
 
@@ -232,7 +232,7 @@ pipeline {
                             """
                         }
 
-                        sshagent(['dev-server-key']) {
+                        sshagent(['prod-server-key']) {
                             sh """
                                     rsync -avz --delete -e "ssh -o StrictHostKeyChecking=no" FrontEnd/dist/ ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
                             """
