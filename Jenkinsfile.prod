@@ -60,7 +60,7 @@ pipeline {
                         [name: 'auth-service', path: 'BackEnd/auth_service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service', envFile: 'auth-service.env', hostPort: 8085, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'schedule-producer', path: 'BackEnd/schedule/schedule_producer', hash: env.SCHEDULE_PRODUCER_HASH, envCred: 'schedule-producer', envFile: 'schedule-producer.env', hostPort: 8086, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'schedule-consumer', path: 'BackEnd/schedule/schedule_consumer', hash: env.SCHEDULE_CONSUMER_HASH, envCred: 'schedule-consumer', envFile: 'schedule-consumer.env', hostPort: 8087, containerPort: 8080, replicas: 2, network: 'image-net'],
-                        [name: 'ai-serve', path: 'BackEnd/AI/server', hash: env.AI_SERVER_HASH, envCred: 'ai-server', envFile: 'ai-server.env', hostPort: 8088, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'ai-server', path: 'BackEnd/AI/server', hash: env.AI_SERVER_HASH, envCred: 'ai-server', envFile: 'ai-server.env', hostPort: 8088, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'query-service', path: 'BackEnd/query_service/src', hash: env.QUERY_SERVICE_HASH, envCred: 'query-service', envFile: 'query-service.env', hostPort: 8089, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'ai-client', path: 'BackEnd/AI/client', hash: env.AI_CLIENT_HASH, envCred: 'ai-client', envFile: 'ai-client.env', hostPort: 8090, containerPort: 8080, replicas: 2, network: 'image-net'],
                         [name: 'bookmark-service', path: 'BackEnd/bookmark_service/src', hash: env.BOOKMARK_SERVICE_HASH, envCred: 'bookmark-service', envFile: 'bookmark-service.env', hostPort: 8091, containerPort: 8080, replicas: 2, network: 'image-net'],
@@ -76,7 +76,7 @@ pipeline {
 
                             // 같은 image가 dockerhub에 존재하는지 확인
                             def imageExists = sh(
-                                script: "docker manifest inspect ${REGISTRY}/${svc.name}:${svc.hash} > /dev/null 2>&1",
+                                script: "docker manifest inspect ${REGISTRY}/${svc.name}-prod:${svc.hash} > /dev/null 2>&1",
                                 returnStatus: true
                             ) == 0
 
