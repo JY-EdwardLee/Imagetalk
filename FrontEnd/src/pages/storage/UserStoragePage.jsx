@@ -24,6 +24,7 @@ const UserStoragePage = () => {
 
   // 이미지 클릭 시 캔버스로 라우팅
   const handleImageClick = async (img) => {
+    console.log(img)
     const imageSrc = img?.dataUrl || img?.file_url || null;
     if (!imageSrc) return;
     const project = Number(img?.project_id);
@@ -38,7 +39,9 @@ const UserStoragePage = () => {
     } catch (e) {
       void e;
     }
-
+    console.log('canvasId :', canvasId);
+    console.log('mediaId :', mediaId);
+    console.log('project :', project);
     // 1) 이미 캔버스 ID가 있으면 그대로 이동
     if (Number.isFinite(canvasId)) {
       console.log('[nav] to canvas by id', canvasId);
