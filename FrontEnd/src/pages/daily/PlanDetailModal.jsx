@@ -617,15 +617,15 @@ const PlanDetailModal = ({
                         {(project_id == null ? (me?.profile_image) : u.profile_image) ? (
                           <img
                             src={project_id == null ? (me?.profile_image || '') : (u.profile_image || '')}
-                            alt={project_id != null ? (me?.nickname || me?.name || 'me') : (u.name || u.nickname || 'user')}
+                            alt={project_id == null ? (me?.nickname || me?.name || 'me') : (u.name || u.nickname || 'user')}
                             style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }}
                           />
                         ) : (
                           <div style={{ width: 24, height: 24, borderRadius: '50%', backgroundColor: '#e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#6b7280' }}>
-                            {(project_id != null ? (me?.nickname || me?.name || '') : (u.name || u.nickname || 'U'))?.charAt(0) || 'U'}
+                            {(project_id == null ? (me?.nickname || me?.name || '') : (u.name || u.nickname || 'U'))?.charAt(0) || 'U'}
                           </div>
                         )}
-                        <span className="plan-assignee-name">{project_id != null ? (me?.nickname || me?.name || u.name || u.nickname || '나') : (u.name || u.nickname || '알 수 없음')}</span>
+                        <span className="plan-assignee-name">{project_id == null ? (me?.nickname || me?.name || u.name || u.nickname || '나') : (u.nickname || u.name || '알 수 없음')}</span>
                       </label>
                     ))}
                   </div>
@@ -651,7 +651,7 @@ const PlanDetailModal = ({
                               {(project_id == null ? (me?.nickname || me?.name || '') : (u.name || u.nickname || 'U'))?.charAt(0) || 'U'}
                             </div>
                           )}
-                          <span className="plan-assignee-name">{project_id == null ? (me?.nickname || me?.name || u.name || u.nickname || '나') : (u.name || u.nickname || '알 수 없음')}</span>
+                          <span className="plan-assignee-name">{project_id == null ? (me?.nickname || me?.name || u.name || u.nickname || '나') : (u.nickname || u.name || '알 수 없음')}</span>
                         </label>
                       ))}
                     </div>

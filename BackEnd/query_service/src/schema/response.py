@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from model.friend import FriendStatus
 from model.message import MessageType
+from model.notification import NotificationType
 from model.project import MemberRole, InviteStatus
 from repository.media import MediaRepository
 
@@ -36,6 +37,25 @@ class UserFriendsResponse(BaseModel):
     user_id: int
     friend_count: int
     friends: List[UserFriend]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Notification(BaseModel):
+    notification_id: int
+    user_id: int
+    type: NotificationType
+    title: str
+    content: str
+    related_id: int
+    is_read: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class UserNotificationsResponse(BaseModel):
+    user_id: int
+    notifications: List[Notification]
 
     model_config = ConfigDict(from_attributes=True)
 

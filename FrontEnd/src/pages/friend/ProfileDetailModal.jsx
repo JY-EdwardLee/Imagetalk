@@ -27,11 +27,17 @@ const LANGUAGE_LABELS = {
 const ProfileDetailModal = ({
    user,
    isSelf = false,
+   readOnlySelf = false,
    onClose = () => {},
    onSaveSelf = () => {},
    onDeleteSelf = () => {},
    onDeleteFriend = () => {},
    onStartDM = () => {},
+   isFriend = true,
+   onRequestFriend = () => {},
+   hideDeleteFriend = false,
+   isPending = false,
+   hideDMButton = false,
 }) => {
    const email = user?.email || user?.user_info?.email || '';
    const name = user?.name || '';
@@ -84,13 +90,13 @@ const ProfileDetailModal = ({
                         src={isSelf ? image : currentImage}
                         size={96}
                      />
-                     {isSelf && isEditing && (
+                     {isSelf && isEditing && !readOnlySelf && (
                         <label className="profiledetail__avatar-edit" title="이미지 변경">
                            <input type="file" accept="image/*" onChange={onPickFile} style={{ display: 'none' }} />
                         </label>
                      )}
                   </div>
-                  {isSelf && isEditing ? (
+                  {isSelf && isEditing && !readOnlySelf ? (
                      <input
                         className="profiledetail__input"
                         placeholder="닉네임"
@@ -105,7 +111,7 @@ const ProfileDetailModal = ({
 
                <Row label="이메일">
                   {isSelf ? (
-                     isEditing ? (
+                     isEditing && !readOnlySelf ? (
                         <input
                            className="profiledetail__input"
                            placeholder="이메일"
@@ -124,7 +130,7 @@ const ProfileDetailModal = ({
                {/* 언어 */}
                <Row label="언어">
                   {isSelf ? (
-                     isEditing ? (
+                     isEditing && !readOnlySelf ? (
                         <select
                            className="profiledetail__input"
                            value={editLanguage}
@@ -151,7 +157,7 @@ const ProfileDetailModal = ({
                </Row>
 
                {isSelf ? (
-                  isEditing ? (
+                  isEditing && !readOnlySelf ? (
                      <div className="profiledetail__actions profiledetail__actions--right">
                         <button
                            className="profiledetail__btn profiledetail__btn--primary"
@@ -176,32 +182,58 @@ const ProfileDetailModal = ({
                      </div>
                   ) : (
                      <div className="profiledetail__actions profiledetail__actions--right">
-                        <button
-                           className="profiledetail__btn"
-                           onClick={() => {
-                              setEditNickname(nickname);
-                              setEditEmail(email);
-                              setEditLanguage(language);
-                              setImage(currentImage);
-                              setImageFile(null);
-                              setIsEditing(true);
-                           }}>
-                           편집
-                        </button>
+                        {!readOnlySelf && (
+                           <button
+                              className="profiledetail__btn"
+                              onClick={() => {
+                                 setEditNickname(nickname);
+                                 setEditEmail(email);
+                                 setEditLanguage(language);
+                                 setImage(currentImage);
+                                 setImageFile(null);
+                                 setIsEditing(true);
+                              }}>
+                              편집
+                           </button>
+                        )}
                      </div>
                   )
                ) : (
-                  <div className="profiledetail__actions profiledetail__actions--right profiledetail__actions--friend">
-                     <button className="profiledetail__btn" onClick={() => onStartDM(user)}>
-                        1:1 대화하기
-                     </button>
-                     <button
-                        className="profiledetail__btn profiledetail__btn--danger"
-                        onClick={() => onDeleteFriend(user?.friend_id)}>
-                        친구 삭제
-                     </button>
-                  </div>
-               )}
+                  isFriend ? (
+                     <div className="profiledetail__actions profiledetail__actions--right profiledetail__actions--friend">
+                        {!hideDMButton && (
+                           <button className="profiledetail__btn" onClick={() => onStartDM(user)}>
+                              1:1 대화하기
+                           </button>
+                        )}
+                        {!hideDeleteFriend && (
+                           <button
+                              className="profiledetail__btn profiledetail__btn--danger"
+                              onClick={() => onDeleteFriend(user?.friend_id)}>
+                              친구 삭제
+                           </button>
+                        )}
+                     </div>
+                  ) : (
+                     <div className="profiledetail__actions profiledetail__actions--right">
+                        {isPending ? (
+                           <button
+                              className="profiledetail__btn profiledetail__btn--primary"
+                              disabled
+                           >
+                              친구 요청중...
+                           </button>
+                        ) : (
+                           <button
+                              className="profiledetail__btn profiledetail__btn--primary"
+                              onClick={() => onRequestFriend(user)}
+                           >
+                              친구 요청
+                           </button>
+                        )}
+                     </div>
+                  )
+                )}
             </div>
          </div>
       </div>

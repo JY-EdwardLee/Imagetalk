@@ -1,5 +1,7 @@
 import enum
 
+from sqlalchemy.orm import relationship
+
 from .base import Base
 
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, BigInteger, Enum, func, UniqueConstraint
@@ -19,6 +21,9 @@ class Friend(Base):
     receiver_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), nullable=False)
     status = Column(Enum(FriendStatus), default=FriendStatus.PENDING, nullable=False)
     created_at = Column(DateTime, default=func.now())
+
+    requester = relationship("User", foreign_keys="[Friend.requester_id]" ,back_populates="friend_requests_sent")
+    receiver = relationship("User", foreign_keys="[Friend.receiver_id]", back_populates="friend_requests_received")
 
     # 중복 친구 요청 방지
     __table_args__ = (

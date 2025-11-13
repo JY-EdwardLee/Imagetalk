@@ -4,7 +4,7 @@
 
 Socket.IO 연결 성공 시 스케줄 알림을 처리하는 서비스입니다.
 - DB에서 직접 스케줄 조회
-- 알림 생성 및 DB 저장 (auth-service API 호출)
+- 알림 생성 및 DB 저장 (chat-producer 로컬 DB에 직접 저장)
 - Socket.IO로 실시간 브로드캐스트
 """
 
@@ -203,8 +203,8 @@ class ScheduleNotificationService:
                 # 알림 내용 생성
                 content = f"{schedule_name}이 오늘 {time_str}에 종료됩니다."
                 
-                # auth-service API 호출하여 알림 저장
-                notification = await ScheduleNotificationService._save_notification_to_auth_service(
+                # DB에 직접 알림 저장
+                notification = await ScheduleNotificationService._save_notification_to_db(
                     user_id=user_id,
                     schedule_id=schedule_id,
                     title="일정 종료 알림",
@@ -318,7 +318,7 @@ class ScheduleNotificationService:
             return []
     
     @staticmethod
-    async def _save_notification_to_auth_service(
+    async def _save_notification_to_db(
         user_id: int,
         schedule_id: int,
         title: str,
@@ -326,46 +326,52 @@ class ScheduleNotificationService:
         token: str
     ) -> Optional[Dict]:
         """
-        auth-service API를 호출하여 알림을 DB에 저장
+        DB에 직접 알림 저장 (chat-producer의 로컬 DB)
         
         Args:
             user_id: 사용자 ID
             schedule_id: 스케줄 ID
             title: 알림 제목
             content: 알림 내용
-            token: JWT 토큰
+            token: JWT 토큰 (사용하지 않지만 호환성을 위해 유지)
             
         Returns:
             Optional[Dict]: 생성된 알림 정보
         """
         try:
-            auth_base_url = ScheduleNotificationService._get_auth_service_url()
-            notification_url = f"{auth_base_url}/notifications"
+            logger.info(f"📤 [알림 저장] DB에 직접 저장: user_id={user_id}, schedule_id={schedule_id}")
             
-            logger.info(f"📤 [알림 저장] auth-service API 호출: user_id={user_id}, schedule_id={schedule_id}")
-            
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                response = await client.post(
-                    notification_url,
-                    cookies={"access_token": token},
-                    headers={"Content-Type": "application/json"},
-                    json={
-                        "type": "SCHEDULE_ENDING",
-                        "title": title,
-                        "content": content,
-                        "related_id": schedule_id
-                    }
+            async with AsyncSessionLocal() as db:
+                # 알림 생성
+                notification = Notification(
+                    user_id=user_id,
+                    type=NotificationType.SCHEDULE_ENDING,
+                    title=title,
+                    content=content,
+                    related_id=schedule_id,
+                    is_read=False
                 )
                 
-                if response.status_code == 200 or response.status_code == 201:
-                    data = response.json()
-                    logger.info(f"✅ [알림 저장] 성공: notification_id={data.get('notification_id')}, user_id={user_id}")
-                    return data
-                else:
-                    logger.warning(f"⚠️ [알림 저장] 실패: status={response.status_code}, response={response.text}")
-                    return None
+                db.add(notification)
+                await db.commit()
+                await db.refresh(notification)
+                
+                logger.info(f"✅ [알림 저장] 성공: notification_id={notification.notification_id}, user_id={user_id}")
+                
+                return {
+                    "notification_id": notification.notification_id,
+                    "user_id": notification.user_id,
+                    "type": notification.type.value if notification.type else None,
+                    "title": notification.title,
+                    "content": notification.content,
+                    "related_id": notification.related_id,
+                    "is_read": notification.is_read,
+                    "created_at": notification.created_at.isoformat() if notification.created_at else None,
+                }
         except Exception as e:
             logger.error(f"❌ [알림 저장] 오류: user_id={user_id}, schedule_id={schedule_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
             return None
     
     @staticmethod
@@ -376,7 +382,7 @@ class ScheduleNotificationService:
         플로우:
         1. DB에서 직접 스케줄 조회
         2. 오늘 끝나는 스케줄 필터링 (get_user_schedules에서 이미 처리됨)
-        3. auth-service API 호출하여 알림 생성 및 DB 저장
+        3. DB에 직접 알림 생성 및 저장
         4. Socket.IO로 실시간 브로드캐스트
         
         Args:
