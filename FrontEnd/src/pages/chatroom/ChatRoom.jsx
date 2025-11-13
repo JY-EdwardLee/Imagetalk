@@ -55,6 +55,19 @@ const ChatRoom = () => {
    const profiles = useUserStore(s => s.profiles);
    const friends = useUserStore(s => s.friends);
    const myUserId = useMemo(() => meId ?? 1, [meId]);
+   const numericMyUserId = useMemo(() => {
+      const parsed = Number(myUserId);
+      return Number.isFinite(parsed) ? parsed : null;
+   }, [myUserId]);
+
+   const isOwnMessage = useCallback(
+      message => {
+         if (!message) return false;
+         const senderId = Number(message?.sender_id ?? message?.user?.user_id);
+         return numericMyUserId != null && Number.isFinite(senderId) && senderId === numericMyUserId;
+      },
+      [numericMyUserId],
+   );
 
    // Fetch project images from API
    useEffect(() => {
@@ -136,6 +149,8 @@ const ChatRoom = () => {
       const targetId = isDirectId ? String(dmRoom || String(projectId)) : String(pid);
       return s.chats.find(c => String(c.id) === targetId);
    });
+   const translationPreferences = useChatStore(s => s.translationPreferences);
+   const setTranslationPreference = useChatStore(s => s.setTranslationPreference);
    const headerTitle = location.state?.title || chat?.name || (pid ? `프로젝트 #${pid}` : '');
    // Robust DM detection: route-based OR chat metadata
    const isDMRoom = useMemo(() => {
@@ -158,6 +173,7 @@ const ChatRoom = () => {
    const [aiError, setAiError] = useState(null);
    const [aiMessages, setAiMessages] = useState([]);
    const [aiSelected, setAiSelected] = useState(() => new Set());
+   const [translationEnabled, setTranslationEnabled] = useState(false);
    // (no pending queue needed when using project-based DM)
 
    const scrollToBottom = useCallback(() => {
@@ -312,46 +328,47 @@ const ChatRoom = () => {
             state.clearMessages(pid);
             allMessages.forEach(m => state.addMessage(pid, m));
 
-            // 새로운 메시지들 바로 번역
-            const textMessages = normalized
-               .filter(m => (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') && m.content)
-               .map(m => m.content);
-            const textMessageIds = normalized
-               .filter(m => (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') && m.content)
-               .map(m => Number(m.message_id));
+            if (translationEnabled) {
+               // 새로운 메시지들 바로 번역
+               const messagesForTranslation = normalized
+                  .filter(m => (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') && m.content)
+                  .filter(m => !isOwnMessage(m));
+               const textMessages = messagesForTranslation.map(m => m.content);
+               const textMessageIds = messagesForTranslation.map(m => Number(m.message_id));
 
-            if (
-               textMessages.length > 0 &&
-               textMessageIds.length > 0 &&
-               textMessageIds.every(id => !isNaN(id) && id > 0)
-            ) {
-               scheduleTranslationApply(async () => {
-                  try {
-                     const batchResult = await translateBatchWithUserLanguage(
-                        textMessages,
-                        'auto',
-                        textMessageIds,
-                     );
-                     if (batchResult?.messages && Array.isArray(batchResult.messages)) {
-                        batchResult.messages.forEach((translated, idx) => {
-                           const originalMsg = allMessages.find(
-                              m => Number(m.message_id) === textMessageIds[idx],
-                           );
-                           if (originalMsg) {
-                              scheduleTranslationApply(() => {
-                                 state.setTranslation(pid, originalMsg.message_id, translated);
-                                 state.updateMessage(pid, originalMsg.message_id, {
-                                    translatedText: translated,
+               if (
+                  textMessages.length > 0 &&
+                  textMessageIds.length > 0 &&
+                  textMessageIds.every(id => !isNaN(id) && id > 0)
+               ) {
+                  scheduleTranslationApply(async () => {
+                     try {
+                        const batchResult = await translateBatchWithUserLanguage(
+                           textMessages,
+                           'auto',
+                           textMessageIds,
+                        );
+                        if (batchResult?.messages && Array.isArray(batchResult.messages)) {
+                           batchResult.messages.forEach((translated, idx) => {
+                              const originalMsg = allMessages.find(
+                                 m => Number(m.message_id) === textMessageIds[idx],
+                              );
+                              if (originalMsg) {
+                                 scheduleTranslationApply(() => {
+                                    state.setTranslation(pid, originalMsg.message_id, translated);
+                                    state.updateMessage(pid, originalMsg.message_id, {
+                                       translatedText: translated,
+                                    });
                                  });
-                              });
-                           }
-                        });
+                              }
+                           });
+                        }
+                     } catch (e) {
+                        console.warn('[batch translate error]', e);
+                        showToast('번역 중 오류가 발생했습니다.');
                      }
-                  } catch (e) {
-                     console.warn('[batch translate error]', e);
-                     showToast('번역 중 오류가 발생했습니다.');
-                  }
-               });
+                  });
+               }
             }
 
             // 다음 커서 정보 설정 (가장 오래된 메시지)
@@ -381,7 +398,7 @@ const ChatRoom = () => {
       } finally {
          setIsLoadingMore(false);
       }
-   }, [hasMoreMessages, isLoadingMore, isDM, pid, cursorInfo, showToast, isMember, membershipChecked, scheduleTranslationApply]);
+   }, [hasMoreMessages, isLoadingMore, isDM, pid, cursorInfo, showToast, isMember, membershipChecked, scheduleTranslationApply, isOwnMessage, translationEnabled]);
 
    // 스크롤 이벤트 핸들러
    const handleScroll = useCallback(() => {
@@ -553,6 +570,31 @@ const ChatRoom = () => {
       () => (isDM ? (dmProjectId != null ? String(dmProjectId) : dmRoom ? String(dmRoom) : null) : String(pid || '')),
       [isDM, dmProjectId, dmRoom, pid],
    );
+
+   const translationPrefKey = useMemo(() => {
+      if (roomKey) return String(roomKey);
+      if (pid != null && !Number.isNaN(pid)) return String(pid);
+      return null;
+   }, [roomKey, pid]);
+
+   useEffect(() => {
+      if (!translationPrefKey) {
+         setTranslationEnabled(false);
+         return;
+      }
+      const stored = translationPreferences?.[translationPrefKey];
+      setTranslationEnabled(Boolean(stored));
+   }, [translationPrefKey, translationPreferences]);
+
+   const toggleTranslation = useCallback(() => {
+      setTranslationEnabled(prev => {
+         const next = !prev;
+         if (translationPrefKey) {
+            setTranslationPreference(translationPrefKey, next);
+         }
+         return next;
+      });
+   }, [translationPrefKey, setTranslationPreference]);
 
    // Actual messages for rendering and reconciliation: prefer roomKey, fallback to routeKey
    const messages = useChatStore(s => {
@@ -838,66 +880,61 @@ const ChatRoom = () => {
                });
 
                // 지연된 배치 번역 요청 (텍스트 및 시스템 메시지만)
-               setTimeout(() => {
-                 const state = useChatStore.getState();
-                 const textMessages = sortedMessages
-                    .filter(
-                       m =>
-                          (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') &&
-                          m.content &&
-                          typeof m.content === 'string',
-                    )
-                    .filter(m => !state.hasTranslation(pid, m.message_id)) // 이미 번역된 메시지 제외
-                    .map(m => m.content);
-                 const textMessageIds = sortedMessages
-                    .filter(
-                       m =>
-                          (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') &&
-                          m.content &&
-                          typeof m.content === 'string',
-                    )
-                    .filter(m => !state.hasTranslation(pid, m.message_id)) // 이미 번역된 메시지 제외
-                    .map(m => Number(m.message_id));
-                 console.log('[batch translate debug]', {
-                    textCount: textMessages.length,
-                    idsCount: textMessageIds.length,
-                    sampleIds: textMessageIds.slice(0, 5),
-                    allValid: textMessageIds.every(id => !isNaN(id) && id > 0),
-                 });
-                 if (
-                    textMessages.length > 0 &&
-                    textMessageIds.length > 0 &&
-                    textMessageIds.every(id => !isNaN(id) && id > 0)
-                 ) {
-                    scheduleTranslationApply(async () => {
-                       try {
-                          const batchResult = await translateBatchWithUserLanguage(
-                             textMessages,
-                             'auto',
-                             textMessageIds,
-                          );
-                          if (batchResult?.messages && Array.isArray(batchResult.messages)) {
-                             batchResult.messages.forEach((translated, idx) => {
-                                const originalMsg = sortedMessages.find(
-                                   m => Number(m.message_id) === textMessageIds[idx],
-                                );
-                                if (originalMsg) {
-                                   scheduleTranslationApply(() => {
-                                      state.setTranslation(pid, originalMsg.message_id, translated);
-                                      state.updateMessage(pid, originalMsg.message_id, {
-                                         translatedText: translated,
-                                      });
-                                   });
-                                }
-                             });
-                          }
-                       } catch (e) {
-                          console.warn('[batch translate error]', e);
-                          showToast('번역 중 오류가 발생했습니다.');
-                       }
+               if (translationEnabled) {
+                  setTimeout(() => {
+                    const state = useChatStore.getState();
+                    const messagesForTranslation = sortedMessages
+                       .filter(
+                          m =>
+                             (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') &&
+                             m.content &&
+                             typeof m.content === 'string',
+                       )
+                       .filter(m => !state.hasTranslation(pid, m.message_id))
+                       .filter(m => !isOwnMessage(m));
+                    const textMessages = messagesForTranslation.map(m => m.content);
+                    const textMessageIds = messagesForTranslation.map(m => Number(m.message_id));
+                    console.log('[batch translate debug]', {
+                       textCount: textMessages.length,
+                       idsCount: textMessageIds.length,
+                       sampleIds: textMessageIds.slice(0, 5),
+                       allValid: textMessageIds.every(id => !isNaN(id) && id > 0),
                     });
-                 }
-              }, 300); // 300ms 지연으로 자연스러운 렌더링
+                    if (
+                       textMessages.length > 0 &&
+                       textMessageIds.length > 0 &&
+                       textMessageIds.every(id => !isNaN(id) && id > 0)
+                    ) {
+                       scheduleTranslationApply(async () => {
+                          try {
+                             const batchResult = await translateBatchWithUserLanguage(
+                                textMessages,
+                                'auto',
+                                textMessageIds,
+                             );
+                             if (batchResult?.messages && Array.isArray(batchResult.messages)) {
+                                batchResult.messages.forEach((translated, idx) => {
+                                   const originalMsg = sortedMessages.find(
+                                      m => Number(m.message_id) === textMessageIds[idx],
+                                   );
+                                   if (originalMsg) {
+                                      scheduleTranslationApply(() => {
+                                         state.setTranslation(pid, originalMsg.message_id, translated);
+                                         state.updateMessage(pid, originalMsg.message_id, {
+                                            translatedText: translated,
+                                         });
+                                      });
+                                   }
+                                });
+                             }
+                          } catch (e) {
+                             console.warn('[batch translate error]', e);
+                             showToast('번역 중 오류가 발생했습니다.');
+                          }
+                       });
+                    }
+                 }, 300); // 300ms 지연으로 자연스러운 렌더링
+               }
             } catch (e) {
                console.error('[init messages http error]', e);
                console.error('Error details:', {
@@ -1034,6 +1071,12 @@ const ChatRoom = () => {
                normalized.content &&
                typeof normalized.content === 'string'
             ) {
+               if (!translationEnabled) {
+                  return;
+               }
+               if (isOwnMessage(normalized)) {
+                  return;
+               }
                console.log('[starting single translation]', {
                   content: normalized.content,
                   messageType: normalized.message_type,
@@ -1126,7 +1169,7 @@ const ChatRoom = () => {
          }
          socketRef.current = null;
       };
-   }, [roomKey, isDM, pid, dmProjectId, myUserId, navigate, showToast, membershipChecked, isMember, scheduleTranslationApply]);
+   }, [roomKey, isDM, pid, dmProjectId, myUserId, navigate, showToast, membershipChecked, isMember, scheduleTranslationApply, isOwnMessage, translationEnabled]);
 
    const openImage = async msg => {
       const imageSrc = msg?.file_url || msg?.content || null;
@@ -1477,9 +1520,21 @@ const ChatRoom = () => {
                   </div>
                </div>
             </div>
-            <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">
-               ≡
-            </button>
+            <div className="chatroom__header-actions">
+               <div className="chatroom__translate-toggle">
+                  <span className="chatroom__toggle-label">{translationEnabled ? '번역 ON' : '번역 OFF'}</span>
+                  <button
+                     type="button"
+                     aria-label="toggle translation"
+                     className={`toggle-switch${translationEnabled ? ' toggle-switch--on' : ''}`}
+                     onClick={toggleTranslation}>
+                     <span className="toggle-switch__slider" />
+                  </button>
+               </div>
+               <button aria-label="menu" onClick={() => setMenuOpen(v => !v)} className="chatroom__menu">
+                  ≡
+               </button>
+            </div>
             <ChatSidePanel
                open={menuOpen}
                myUserId={myUserId}
