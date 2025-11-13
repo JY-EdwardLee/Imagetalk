@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     ALLOWED_IMAGE_EXT: List[str] = ["png", "jpg", "webp"]
     MAX_UPLOAD_SIZE_MB: int = 5
     
+    # Chat Producer URL (알림 전송용)
+    CHAT_PRODUCER_URL: Optional[str] = None
+    
     class Config:
         # 여러 위치에서 .env 파일을 찾도록 설정 (Jenkins CI/CD 호환)
         env_file = [

@@ -260,6 +260,17 @@
         }
       }
 
+      @keyframes slideIn {
+        from {
+          transform: translateX(100%);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+
       .canvas-container {
         display: none;
         position: fixed;
@@ -390,6 +401,20 @@
         </div>
         <button onclick="loadChatRooms()">채팅방 목록 불러오기</button>
         <div id="status1" class="status disconnected">연결 안 됨</div>
+        
+        <!-- 알림 영역 -->
+        <div style="margin-top: 20px; border-top: 1px solid #ddd; padding-top: 20px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+            <h2 style="margin: 0; display: flex; align-items: center; gap: 10px;">
+              🔔 알림
+              <span id="notificationBadge1" style="display: none; background: #f44336; color: white; border-radius: 50%; width: 20px; height: 20px; font-size: 12px; display: flex; align-items: center; justify-content: center; font-weight: bold;"></span>
+            </h2>
+            <button onclick="clearAllNotifications(1)" style="padding: 4px 12px; font-size: 12px; background: #f5f5f5; border: 1px solid #ddd; border-radius: 4px; cursor: pointer;">전체 삭제</button>
+          </div>
+          <div id="notificationContainer1" style="border: 1px solid #ddd; border-radius: 4px; max-height: 300px; overflow-y: auto; background: white;">
+            <div id="notificationList1" style="padding: 20px; text-align: center; color: #999;">알림이 없습니다</div>
+          </div>
+        </div>
 
         <h2 style="margin-top: 20px">채팅방 목록</h2>
         <div id="chatRoomsList" class="chat-rooms-list">
@@ -886,9 +911,9 @@
           reconnectionAttempts: 5,
           timeout: 10000,
           withCredentials: true, // 쿠키 자동 전송
-          query: {
+          query: projectId && projectId.trim() !== "" ? {
             project_id: projectId,
-          },
+          } : {},
         };
 
         if (token) {
@@ -927,14 +952,18 @@
             : "⚠️ 연결됨 (쿠키에 토큰 없음)";
           updateStatus(userNum, true, statusMsg);
 
-          // 방 입장
-          socket.emit("join_room", {
-            room: String(projectId),
-            user_info: {
-              user_id: parseInt(userId),
-              name: userName,
-            },
-          });
+          // 방 입장 (projectId가 있을 때만)
+          if (projectId && projectId.trim() !== "") {
+            socket.emit("join_room", {
+              room: String(projectId),
+              user_info: {
+                user_id: parseInt(userId),
+                name: userName,
+              },
+            });
+          } else {
+            console.log(`[사용자${userNum}] 알림 수신 모드: projectId 없이 연결 (user_id Room에 자동 join됨)`);
+          }
         });
 
         socket.on("disconnect", () => {
@@ -1163,6 +1192,18 @@
           }
         });
 
+        // 알림 수신 이벤트 리스너
+        socket.on("notification", (data) => {
+          console.log(`[사용자${userNum}] 📬 알림 수신:`, data);
+          addLog(`📬 알림 수신: ${data.type}`, data);
+          
+          // 알림 표시
+          showNotification(userNum, data);
+          
+          // 알림 카운트 업데이트
+          updateNotificationCount(userNum);
+        });
+
         sockets[userNum] = socket;
       }
 
@@ -1182,6 +1223,150 @@
         } else {
           statusEl.textContent = message || "연결 안 됨";
           statusEl.className = "status disconnected";
+        }
+      }
+
+      // 알림 관련 함수들
+      const notifications = {}; // {userNum: [notification1, notification2, ...]}
+
+      function showNotification(userNum, data) {
+        // 알림 배열 초기화
+        if (!notifications[userNum]) {
+          notifications[userNum] = [];
+        }
+        
+        // 알림 추가
+        notifications[userNum].push({
+          ...data,
+          timestamp: new Date().toISOString(),
+          id: Date.now() + Math.random()
+        });
+        
+        // 알림 UI 업데이트
+        updateNotificationUI(userNum);
+        
+        // 알림 토스트 표시
+        showNotificationToast(userNum, data);
+      }
+
+      function updateNotificationUI(userNum) {
+        const notificationContainer = document.getElementById(`notificationContainer${userNum}`);
+        if (!notificationContainer) return;
+        
+        const notificationList = document.getElementById(`notificationList${userNum}`);
+        if (!notificationList) return;
+        
+        const count = notifications[userNum]?.length || 0;
+        const badge = document.getElementById(`notificationBadge${userNum}`);
+        if (badge) {
+          badge.textContent = count > 0 ? count : '';
+          badge.style.display = count > 0 ? 'block' : 'none';
+        }
+        
+        // 알림 목록 업데이트
+        notificationList.innerHTML = '';
+        if (count === 0) {
+          notificationList.innerHTML = '<div style="padding: 20px; text-align: center; color: #999;">알림이 없습니다</div>';
+          return;
+        }
+        
+        // 최신 알림부터 표시
+        const sortedNotifications = [...(notifications[userNum] || [])].reverse();
+        sortedNotifications.forEach((notif, index) => {
+          const notifDiv = document.createElement('div');
+          notifDiv.style.cssText = `
+            padding: 12px;
+            border-bottom: 1px solid #e5e7eb;
+            cursor: pointer;
+            transition: background 0.2s;
+            ${!notif.is_read ? 'background: #eff6ff;' : ''}
+          `;
+          notifDiv.onmouseover = () => notifDiv.style.background = '#f3f4f6';
+          notifDiv.onmouseout = () => notifDiv.style.background = notif.is_read ? '#fff' : '#eff6ff';
+          
+          const typeIcon = notif.type === 'FRIEND_REQUEST' ? '👤' : '📅';
+          const typeText = notif.type === 'FRIEND_REQUEST' ? '친구 요청' : '일정 종료';
+          
+          notifDiv.innerHTML = `
+            <div style="display: flex; align-items: start; gap: 10px;">
+              <div style="font-size: 24px;">${typeIcon}</div>
+              <div style="flex: 1;">
+                <div style="font-weight: 600; color: #111; margin-bottom: 4px;">${notif.title || typeText}</div>
+                <div style="font-size: 13px; color: #666; margin-bottom: 4px;">${notif.content || ''}</div>
+                <div style="font-size: 11px; color: #999;">${new Date(notif.created_at || notif.timestamp).toLocaleString('ko-KR')}</div>
+              </div>
+              ${!notif.is_read ? '<div style="width: 8px; height: 8px; background: #3b82f6; border-radius: 50%; margin-top: 6px;"></div>' : ''}
+            </div>
+          `;
+          
+          notifDiv.onclick = () => {
+            markNotificationAsRead(userNum, notif.id);
+          };
+          
+          notificationList.appendChild(notifDiv);
+        });
+      }
+
+      function showNotificationToast(userNum, data) {
+        const toast = document.createElement('div');
+        toast.style.cssText = `
+          position: fixed;
+          top: 20px;
+          right: 20px;
+          background: white;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          padding: 16px;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+          z-index: 10000;
+          min-width: 300px;
+          animation: slideIn 0.3s ease-out;
+        `;
+        
+        const typeIcon = data.type === 'FRIEND_REQUEST' ? '👤' : '📅';
+        
+        toast.innerHTML = `
+          <div style="display: flex; align-items: start; gap: 12px;">
+            <div style="font-size: 28px;">${typeIcon}</div>
+            <div style="flex: 1;">
+              <div style="font-weight: 600; color: #111; margin-bottom: 4px;">${data.title || '알림'}</div>
+              <div style="font-size: 13px; color: #666;">${data.content || ''}</div>
+            </div>
+            <button onclick="this.parentElement.parentElement.remove()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #999;">×</button>
+          </div>
+        `;
+        
+        document.body.appendChild(toast);
+        
+        // 5초 후 자동 제거
+        setTimeout(() => {
+          if (toast.parentElement) {
+            toast.remove();
+          }
+        }, 5000);
+      }
+
+      function markNotificationAsRead(userNum, notificationId) {
+        if (!notifications[userNum]) return;
+        
+        const notif = notifications[userNum].find(n => n.id === notificationId);
+        if (notif) {
+          notif.is_read = true;
+          updateNotificationUI(userNum);
+        }
+      }
+
+      function clearAllNotifications(userNum) {
+        notifications[userNum] = [];
+        updateNotificationUI(userNum);
+      }
+
+      function updateNotificationCount(userNum) {
+        const count = notifications[userNum]?.length || 0;
+        const badge = document.getElementById(`notificationBadge${userNum}`);
+        if (badge) {
+          badge.textContent = count > 0 ? count : '';
+          badge.style.display = count > 0 ? 'block' : 'none';
         }
       }
 
@@ -3896,6 +4081,14 @@
           } else {
             chatRoomsList.innerHTML =
               '<div style="text-align: center; color: #999; padding: 20px;">채팅방이 없습니다</div>';
+          }
+          
+          // 알림 수신을 위해 Socket.IO 자동 연결 (이미 연결되어 있으면 스킵)
+          if (!sockets[1] || !sockets[1].connected) {
+            console.log("🔗 알림 수신을 위해 Socket.IO 연결 시도...");
+            connectSocket(1);
+          } else {
+            console.log("✅ Socket.IO 이미 연결되어 있음");
           }
         } catch (error) {
           console.error("채팅방 목록 조회 실패:", error);

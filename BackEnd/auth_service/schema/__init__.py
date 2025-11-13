@@ -28,7 +28,9 @@ from schema.response import (
     FriendListResponse,
     MessageResponse,
     SetupEmailResponse,
-    VerifyTokenResponse
+    VerifyTokenResponse,
+    NotificationResponse,
+    NotificationListResponse
 )
 
 __all__ = [
@@ -55,6 +57,8 @@ __all__ = [
     "FriendListResponse",
     "MessageResponse",
     "SetupEmailResponse",
-    "VerifyTokenResponse"
+    "VerifyTokenResponse",
+    "NotificationResponse",
+    "NotificationListResponse"
 ]
 

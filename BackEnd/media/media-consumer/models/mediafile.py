@@ -15,7 +15,7 @@ class MediaFile(Base):
     __tablename__ = "media_file"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     project_id : Mapped[int] = mapped_column(Integer, nullable=False)
-    message_id : Mapped[int] = mapped_column(Integer, nullable=False)
+    message_id : Mapped[int] = mapped_column(Integer, nullable=True)
     uploader_id : Mapped[int] = mapped_column(Integer, nullable=False)
     file_name : Mapped[String] = mapped_column(String(255), nullable=False)
     file_url : Mapped[String] = mapped_column(String(255), nullable=False)

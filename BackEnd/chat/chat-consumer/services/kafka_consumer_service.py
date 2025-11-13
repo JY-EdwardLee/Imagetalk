@@ -1203,7 +1203,7 @@ class KafkaConsumerService:
                     logger.error(f"❌ 저장을 건너뜁니다.")
                     return
                 
-                # 기존 데이터와 ID 충돌 확인
+                # 기존 데이터와 ID 충돌 확인 (트랜잭션 내에서)
                 try:
                     existing_check = select(CanvasLayerComment).where(
                         CanvasLayerComment.layer_comment_id == int(layer_comment_id)
@@ -1230,9 +1230,21 @@ class KafkaConsumerService:
                 
                 logger.info(f"🔍 생성된 말풍선: layer_comment_id={canvas_comment.layer_comment_id}, canvas_layer_id={canvas_comment.canvas_layer_id}, profile_image={profile_image}")
                 
-                session.add(canvas_comment)
-                logger.debug(f"🔍 session.add 완료, flush 시도...")
-                await session.flush()
+                try:
+                    session.add(canvas_comment)
+                    logger.debug(f"🔍 session.add 완료, flush 시도...")
+                    await session.flush()
+                except Exception as insert_error:
+                    # 중복 키 에러 처리 (이미 다른 consumer가 처리했을 수 있음)
+                    error_str = str(insert_error)
+                    if "Duplicate entry" in error_str or "1062" in error_str:
+                        logger.warning(f"⚠️ 중복 키 에러 발생 (이미 처리된 메시지일 수 있음): layer_comment_id={layer_comment_id}")
+                        logger.info(f"⏭️ 중복 키 에러이므로 저장 건너뜀: layer_comment_id={layer_comment_id}")
+                        await session.rollback()
+                        return
+                    else:
+                        # 다른 에러는 다시 raise
+                        raise
                 logger.debug(f"🔍 flush 완료!")
                 
                 # 첫 댓글을 thread로 저장 (Redis에서 생성한 thread_id 사용)
