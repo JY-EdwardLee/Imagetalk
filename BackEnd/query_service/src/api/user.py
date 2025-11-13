@@ -237,7 +237,7 @@ async def get_user_bookmarks_handler(
         "bookmarks": bookmarks,
     })
 
-@router.get("{user_id}/notifications", status_code=200)
+@router.get("/{user_id}/notifications", status_code=200)
 async def get_user_notifications_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
