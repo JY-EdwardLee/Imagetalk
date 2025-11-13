@@ -40,7 +40,7 @@ async def make_schedule(payload):
     MCP 서버를 통한 일정 생성
     """
     try:
-        response = client.beta.messages.create(
+        response = await client.beta.messages.create(
             model="claude-sonnet-4-20250514",
             max_tokens=1000,
             messages=payload.get("messages"),
@@ -55,7 +55,7 @@ async def make_schedule(payload):
                 "anthropic-beta": "mcp-client-2025-04-04"
             }
         )
-        result = response.json()
+        result = response.content[0].text if response.content else None
     except requests.exceptions.RequestException as e:
         print(f"요청 실패: {e}")
         result = None
