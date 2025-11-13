@@ -29,5 +29,6 @@ class Settings(BaseSettings):
     DB_USER: str = 'root'
     DB_PASSWORD: str = '!ssafy1304'
     DB_NAME: str = 'local'
+    DB_SSL: str | None = ""
 
 settings = Settings()

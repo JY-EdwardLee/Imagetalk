@@ -14,6 +14,7 @@ COPY ./requirements.txt ./requirements.txt
 
 # 패키지 설치 (캐시 없이)
 RUN pip install --no-cache-dir -r ./requirements.txt
+RUN apt-get update && apt-get install -y ca-certificates && update-ca-certificates
 
 COPY . .
 

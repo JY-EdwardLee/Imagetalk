@@ -23,6 +23,7 @@ class Config(BaseSettings):
     DB_NAME: str = 'local'
     DB_USER: str = 'root'
     DB_PASSWORD: str = '!ssafy1304'
+    DB_SSL: str | None = None
 
 
     def log_config_values(self):

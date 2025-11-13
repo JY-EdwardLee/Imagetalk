@@ -68,7 +68,23 @@ const ChatBubble = ({
               style={{ cursor: onImageClick ? "zoom-in" : "default" }}
             />
           ) : (
-            <div className="bubble__body">{message?.content}</div>
+            <div className="bubble__body">
+              {message?.translatedText ? (
+                <>
+                  <div>{message.translatedText}</div>
+                  <div style={{ 
+                    fontSize: "0.85em", 
+                    color: "#000", 
+                    fontWeight: "bold",
+                    marginTop: 2 
+                  }}>
+                    ({message?.content})
+                  </div>
+                </>
+              ) : (
+                <div>{message?.content}</div>
+              )}
+            </div>
           )}
           {!isMine && (
             <div className="bubble__time">
