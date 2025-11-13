@@ -7,7 +7,7 @@
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Query, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, update, func, and_
+from sqlalchemy import select, desc, update, func, and_, or_
 import sys
 from pathlib import Path
 import httpx
