@@ -7,7 +7,9 @@ import ProfileImage from "../../components/ProfileImage";
 import ListSearchBar from "./ListSearchBar";
 import FriendList from "./FriendList";
 import ProfileDetailModal from "./ProfileDetailModal";
+import AddFriendModal from "./AddFriendModal";
 import "./FriendPage.css";
+import friendAddIcon from "../../assets/friendadd.png";
 import { userApi } from "../../apis/totalGetApi.js";
 import {
   deleteCurrentUser,
@@ -49,6 +51,8 @@ const FriendPage = () => {
   const [myProfile, setMyProfile] = useState(null);
   const [receivedRequests, setReceivedRequests] = useState([]);
   const [sentRequests, setSentRequests] = useState([]);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
   const [addEmail, setAddEmail] = useState("");
   const [addEmailError, setAddEmailError] = useState("");
   const DOMAIN_OPTIONS = [
@@ -101,6 +105,12 @@ const FriendPage = () => {
           nickname: item.nickname ?? item.name,
           profile_image: item.profile_image ?? item.avatarUrl,
         };
+
+  const showToast = (msg) => {
+    try { setToastMessage(String(msg || "")); } catch { setToastMessage(" "); }
+    window.clearTimeout(showToast._t);
+    showToast._t = window.setTimeout(() => setToastMessage(""), 3000);
+  };
       }
       return userObj ? { ...userObj, friend_id: fid } : null;
     },
@@ -388,13 +398,17 @@ const FriendPage = () => {
 
   return (
     <div className="friend-page">
-      <div className="friend-page__header">
-        <h2 className="friend-page__title">친구</h2>
-      </div>
-
       <div className="friend-page__grid">
         <div className="friend-page__col friend-page__col--left">
           <div className="friend-page__me" role="region" aria-label="내 프로필">
+            <button
+              className="friend-page__me__add"
+              aria-label="친구 추가"
+              title="친구 추가"
+              onClick={() => setAddModalOpen(true)}
+            >
+              <img src={friendAddIcon} alt="친구 추가" width={16} height={16} />
+            </button>
             <div className="friend-page__me__avatar">
               <ProfileImage
                 name={myProfile?.nickname || myProfile?.name}
@@ -432,141 +446,7 @@ const FriendPage = () => {
         </div>
 
         <div className="friend-page__col friend-page__col--right">
-          <div className="friend-page__add">
-            <div className="friend-page__add-title">친구 추가</div>
-            <div className="friend-page__add-form">
-              <div style={{ position: "relative", flex: 1, minWidth: 0 }}>
-                <input
-                className="friend-page__add-input"
-                type="email"
-                placeholder="이메일로 친구를 검색해보세요"
-                value={addEmail}
-                style={{ width: "100%" }}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setAddEmail(v);
-                  if (addEmailError) setAddEmailError("");
-                  const at = v.indexOf("@");
-                  const local = at >= 0 ? v.slice(0, at) : v;
-                  const typed = at >= 0 ? v.slice(at) : "";
-                  if (local && !v.endsWith(" ")) {
-                    const items = DOMAIN_OPTIONS.filter((d) =>
-                      typed ? d.startsWith(typed.toLowerCase()) : true,
-                    );
-                    setDomainItems(items);
-                    setShowDomainList(items.length > 0);
-                    setDomainActive(-1);
-                  } else {
-                    setShowDomainList(false);
-                    setDomainActive(-1);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (!showDomainList || domainItems.length === 0) return;
-                  if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    setDomainActive((prev) => {
-                      const next = prev + 1;
-                      return next >= domainItems.length ? 0 : next;
-                    });
-                  } else if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    setDomainActive((prev) => {
-                      const next = prev - 1;
-                      return next < 0 ? domainItems.length - 1 : next;
-                    });
-                  } else if (e.key === "Enter") {
-                    const at = addEmail.indexOf("@");
-                    const local = at >= 0 ? addEmail.slice(0, at) : addEmail;
-                    if (domainActive >= 0 && local) {
-                      e.preventDefault();
-                      const domain = domainItems[domainActive];
-                      setAddEmail(local + domain);
-                      setShowDomainList(false);
-                    } else if (!addEmail.includes("@") && domainItems.length > 0 && local) {
-                      e.preventDefault();
-                      setAddEmail(local + domainItems[0]);
-                      setShowDomainList(false);
-                    }
-                  } else if (e.key === "Escape") {
-                    setShowDomainList(false);
-                  }
-                }}
-                onBlur={() => {
-                  setTimeout(() => setShowDomainList(false), 100);
-                }}
-                onFocus={() => {
-                  const v = addEmail;
-                  const at = v.indexOf("@");
-                  const local = at >= 0 ? v.slice(0, at) : v;
-                  const typed = at >= 0 ? v.slice(at) : "";
-                  if (local) {
-                    const items = DOMAIN_OPTIONS.filter((d) => (typed ? d.startsWith(typed.toLowerCase()) : true));
-                    setDomainItems(items);
-                    setShowDomainList(items.length > 0);
-                  }
-                }}
-                onKeyPress={(e) => e.key === "Enter" && handleAddFriend()}
-              />
-                {showDomainList && domainItems.length > 0 && (
-                  <ul
-                    style={{
-                      position: "absolute",
-                      left: 0,
-                      right: 0,
-                      top: "100%",
-                      marginTop: 4,
-                      background: "#fff",
-                      border: "1px solid #e5e7eb",
-                      borderRadius: 6,
-                      boxShadow: "0 6px 20px rgba(0,0,0,0.08)",
-                      zIndex: 20,
-                      listStyle: "none",
-                      padding: 4,
-                      maxHeight: 200,
-                      overflowY: "auto",
-                      fontSize: 12,
-                    }}
-                  >
-                    {domainItems.map((d, idx) => {
-                      const at = addEmail.indexOf("@");
-                      const local = at >= 0 ? addEmail.slice(0, at) : addEmail;
-                      return (
-                        <li
-                          key={d}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            if (!local) return;
-                            setAddEmail(local + d);
-                            setShowDomainList(false);
-                          }}
-                          style={{
-                            padding: "8px 10px",
-                            borderRadius: 4,
-                            cursor: "pointer",
-                            background: idx === domainActive ? "#f3f4f6" : "transparent",
-                          }}
-                        >
-                          {local}
-                          <span style={{ color: "#6b7280" }}>{d}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-              <button
-                className="friend-page__add-btn"
-                onClick={handleAddFriend}
-                disabled={loadingAdd}
-              >
-                {loadingAdd ? "요청 중..." : "요청"}
-              </button>
-            </div>
-            {addEmailError && (
-              <div className="friend-page__add-error">{addEmailError}</div>
-            )}
-          </div>
+          
 
           <div className="friend-page__requests">
             <div className="friend-page__requests-header">
@@ -737,6 +617,26 @@ const FriendPage = () => {
               window.alert(e?.message || "프로필 저장 실패");
             }
           }}
+          onDeleteSelf={async () => {
+            try {
+              const ok = window.confirm("정말 탈퇴하시겠어요? 이 작업은 되돌릴 수 없어요.");
+              if (!ok) return;
+              await deleteCurrentUser();
+              try {
+                await apiLogout();
+              } catch (e) {
+                // 서버 로그아웃 실패는 무시하고 클라이언트 로그아웃 진행
+                console.error(e);
+              }
+              clientLogout();
+              window.alert("탈퇴가 완료되었어요.");
+              setDetailUser(null);
+              navigate("/login", { replace: true });
+            } catch (e) {
+              console.error(e);
+              window.alert(e?.message || "회원 탈퇴에 실패했어요.");
+            }
+          }}
           onDeleteFriend={async (friend_id) => {
             if (!friend_id) {
               window.alert("삭제할 친구 정보를 찾을 수 없어요.");
@@ -753,6 +653,48 @@ const FriendPage = () => {
             }
           }}
         />
+      )}
+
+      {addModalOpen && (
+        <AddFriendModal
+          onClose={() => setAddModalOpen(false)}
+          onAdd={async ({ email }) => {
+            const e = (email || "").trim();
+            if (!e) throw new Error("이메일을 입력해주세요.");
+            if (!validateEmail(e)) throw new Error("올바른 이메일 형식이 아닙니다.");
+
+            const alreadyFriend = friends.some(
+              (f) => (f.email || "").toLowerCase() === e.toLowerCase(),
+            );
+            if (alreadyFriend) throw new Error("이미 친구입니다");
+
+            const alreadySent = sentRequests.some(
+              (r) => (r?.receiver?.email || "").toLowerCase() === e.toLowerCase(),
+            );
+            if (alreadySent) throw new Error("이미 요청을 보냈습니다");
+
+            const alreadyReceived = receivedRequests.some(
+              (r) => (r?.requester?.email || "").toLowerCase() === e.toLowerCase(),
+            );
+            if (alreadyReceived) throw new Error("받은 요청을 확인해주세요");
+
+            try {
+              await requestFriend(e);
+              await refreshSent();
+              showToast("친구 요청을 보냈습니다!");
+            } catch (err) {
+              const msg = String(err?.message || "").toLowerCase();
+              const isNotFound =
+                msg.includes("존재") ||
+                msg.includes("없") ||
+                (msg.includes("not") && msg.includes("found"));
+              throw new Error(isNotFound ? "존재하지 않는 이메일입니다" : err?.message || "존재하지 않는 이메일입니다");
+            }
+          }}
+        />
+      )}
+      {toastMessage && (
+        <div className="friend-toast" role="status" aria-live="polite">{toastMessage}</div>
       )}
     </div>
   );

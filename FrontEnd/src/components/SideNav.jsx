@@ -1,5 +1,6 @@
 // 세로 아이콘 네비게이션
 import { useNavigate, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { useChatStore } from "../store/chatStore";
 import ChatIcon from "../assets/chat.png";
 import FriendIcon from "../assets/friend.png";
@@ -12,6 +13,21 @@ const SideNav = () => {
   const toggleChatList = useChatStore((s) => s.toggleChatList);
   const setChatListOpen = useChatStore((s) => s.setChatListOpen);
 
+  const [isNarrow, setIsNarrow] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.matchMedia && window.matchMedia("(max-width: 420px)").matches;
+  });
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia("(max-width: 420px)");
+    const handler = (e) => setIsNarrow(e.matches);
+    // initialize
+    setIsNarrow(mq.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
+
   const navItems = [
     { key: "chat", path: "/chatlist", icon: ChatIcon, label: "채널" },
     { key: "friend", path: "/friend", icon: FriendIcon, label: "친구" },
@@ -21,16 +37,37 @@ const SideNav = () => {
 
   return (
     <aside
-      style={{
-        width: 60,
-        background: "#ffffffff",
-        borderRight: "1px solid #e2e8f0",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        paddingTop: 12,
-        gap: 8,
-      }}
+      style={
+        isNarrow
+          ? {
+              position: "fixed",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: 56,
+              width: "100%",
+              background: "#ffffffff",
+              borderTop: "1px solid #e2e8f0",
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-around",
+              paddingTop: 0,
+              paddingBottom: 8,
+              gap: 0,
+              zIndex: 50,
+            }
+          : {
+              width: 60,
+              background: "#ffffffff",
+              borderRight: "1px solid #e2e8f0",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              paddingTop: 12,
+              gap: 8,
+            }
+      }
     >
       {navItems.map((item) => {
         const active =
@@ -63,11 +100,11 @@ const SideNav = () => {
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              gap: 4,
-              padding: "8px 6px",
+              gap: isNarrow ? 2 : 4,
+              padding: isNarrow ? "6px 4px" : "8px 6px",
               borderRadius: 8,
               color: active ? "#4E7AFE" : "#6b7280",
-              width: 48,
+              width: isNarrow ? 64 : 48,
               outline: active ? "2px solid rgba(78,122,254,0.12)" : "none",
             }}
           >
@@ -75,8 +112,8 @@ const SideNav = () => {
               src={item.icon}
               alt={item.label}
               style={{
-                width: 20,
-                height: 20,
+                width: isNarrow ? 22 : 20,
+                height: isNarrow ? 22 : 20,
                 filter: active ? "none" : "grayscale(100%) opacity(0.6)",
               }}
             />

@@ -8,7 +8,7 @@
   z-index: 1000;
 }
 .addfriend-modal {
-  width: 360px;
+  min-width: 360px;
   background: #fff;
   border-radius: 10px;
   padding: 16px;
@@ -19,6 +19,19 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 10px;
+  font-size: 13px;
+}
+.addfriend-close {
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  line-height: 1;
+  cursor: pointer;
+  font-size: 20px;
+  color: #6b7280;
+}
+.addfriend-close:hover {
+  color: #111827;
 }
 .addfriend-field {
   display: flex;
@@ -28,9 +41,21 @@
 }
 .addfriend-input {
   height: 36px;
+  width: 100%;
   border: 1px solid #ddd;
   border-radius: 8px;
   padding: 0 10px;
+  font-size: 12px;
+}
+.addfriend-modal .addfriend-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+.addfriend-error {
+  color: #ef4444;
+  font-size: 11px;
+  margin-left: 4px;
 }
 .addfriend-actions {
   display: flex;
@@ -39,13 +64,19 @@
 }
 .addfriend-btn {
   padding: 8px 12px;
+  font-size: 12px;
   border: 1px solid #ddd;
   border-radius: 8px;
   background: #f7f7f7;
   cursor: pointer;
 }
+
 .addfriend-btn--primary {
-  background: #111;
-  color: #fff;
-  border-color: #111;
+  background: #f0f4ff;
+  color: #4f46e5;
+  border-color: #c7d2fe;
+}
+.addfriend-btn--primary:hover {
+  background: #e0e7ff; /* darker blue */
+  border-color: #a5b4fc;
 }

@@ -84,3 +84,48 @@
   cursor: pointer;
 }
 
+/* Responsive: when width < 810px, show only illustration, text and primary action */
+@media (max-width: 809px) {
+  .landing-root {
+    background: #fff;
+  }
+  .landing-root::before,
+  .landing-root::after {
+    content: none;
+  }
+  .landing-illustration {
+    left: 50%;
+    transform: translate(-50%, -58%);
+    width: min(560px, 90vw);
+    max-height: 42vh;
+    opacity: 1;
+  }
+  .landing-section {
+    position: static;
+    transform: none;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 20px 16px 0;
+    text-align: center;
+  }
+  .landing-title {
+    white-space: normal;
+    font-size: clamp(18px, 5vw, 24px);
+    margin-bottom: 14px;
+  }
+  .landing-desc {
+    font-size: 12px;
+    margin-bottom: 16px;
+  }
+  .landing-actions {
+    justify-content: center;
+  }
+  .landing-actions .btn-secondary,
+  .landing-actions .btn-tertiary {
+    display: none;
+  }
+  .btn-primary {
+    width: min(360px, 88vw);
+  }
+}
+
