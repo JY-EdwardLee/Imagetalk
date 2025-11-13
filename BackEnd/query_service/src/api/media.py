@@ -8,21 +8,21 @@ router = APIRouter(prefix="/medias")
 
 
 @router.get("/{media_id}")
-def get_media_handler(
+async def get_media_handler(
         media_id: int,
         media_repo: MediaRepository = Depends(MediaRepository)
 ) -> MediaFileResponse:
-    media = media_repo.get_media_by_media_id(media_id)
+    media = await media_repo.get_media_by_media_id(media_id)
     if media:
         return MediaFileResponse.model_validate(media)
     raise HTTPException(status_code=404, detail="Media Not Found")
 
 @router.get("/{media_id}/canvas")
-def get_media_layers_handler(
+async def get_media_layers_handler(
         media_id: int,
         media_repo: MediaRepository = Depends(MediaRepository),
 ) -> MediaWithCanvasResponse:
-    media = media_repo.get_media_by_media_id(media_id)
+    media = await media_repo.get_media_canvas_by_media_id(media_id)
     if media:
         return MediaWithCanvasResponse.model_validate(media)
     raise HTTPException(status_code=404, detail="Media Not Found")

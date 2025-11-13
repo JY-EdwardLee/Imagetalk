@@ -26,21 +26,21 @@ router = APIRouter(prefix="/users")
     User가 존재하지 않을 경우 404 반환
 '''
 @router.get("/{user_id}", status_code=200)
-def get_user_handler(
+async def get_user_handler(
     user_id: int,
     user_repo: UserRepository = Depends(UserRepository),
 ) -> UserResponse:
-    user: User | None = user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_by_id(user_id=user_id)
     if user:
         return UserResponse.model_validate(user)
     raise HTTPException(status_code=404, detail="User Not Found")
 
 @router.get("/{user_id}/friends", status_code=200)
-def get_user_friends_handler(
+async def get_user_friends_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserFriendsResponse:
-    user: User | None = user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_friends_by_user_id(user_id=user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
 
@@ -51,27 +51,17 @@ def get_user_friends_handler(
             "friend_count": len(user.friends),
         })
 
-# @router.get("/{user_id}/projects", status_code=200)
-# def get_user_projects_handler(
-#         user_id: int,
-#         user_repo: UserRepository = Depends(UserRepository),
-# ) -> UserProjectsResponse:
-#     user: User | None = user_repo.get_user_by_id(user_id=user_id)
-#     if user:
-#         return UserProjectsResponse.model_validate(user)
-#     raise HTTPException(status_code=404, detail="User Not Found")
 
 @router.get("/{user_id}/projects", status_code=200)
-def get_user_projects_handler(
+async def get_user_projects_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
-        project_repo: ProjectRepository = Depends(ProjectRepository),
         message_repo: MessageRepository = Depends(MessageRepository),
         is_private: bool | None = None,
 ) -> UserProjectsResponse:
     start = time.time()
 
-    user: User | None = user_repo.get_user_projects_by_user_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_projects_by_user_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -84,7 +74,6 @@ def get_user_projects_handler(
     project_responses = []
     for p in projects:
         raw = client.get(f"last_message:{p.project_id}")
-        last_message = None
         has_image: bool | None = None
         content:str | None = None
         last_message_created_at = None
@@ -94,7 +83,7 @@ def get_user_projects_handler(
             content = last_message["content"]
             last_message_created_at = datetime.fromisoformat(last_message["timestamp"])
         else:
-            last_message = message_repo.get_last_message_by_message_project_id(p.project_id)
+            last_message = await message_repo.get_last_message_by_message_project_id(p.project_id)
             if last_message:
                 has_image = last_message and last_message.message_type == MessageType.IMAGE
                 content = last_message.content
@@ -142,22 +131,22 @@ def get_user_projects_handler(
 
 
 @router.get("/{user_id}/schedules", status_code=200)
-def get_user_schedules_handler(
+async def get_user_schedules_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserSchedulesResponse:
-    user: User | None = user_repo.get_user_schedules_by_user_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_schedules_by_user_id(user_id=user_id)
     if user:
         return UserSchedulesResponse.model_validate(user)
     raise HTTPException(status_code=404, detail="User Not Found")
 
 
 @router.get("/{user_id}/friend-requests/received", status_code=200)
-def get_user_received_friends_requests_handler(
+async def get_user_received_friends_requests_handler(
     user_id: int,
     user_repo: UserRepository = Depends(UserRepository),
 ) -> UserReceivedFriendRequestsResponse:
-    user: User | None = user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_by_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -173,11 +162,11 @@ def get_user_received_friends_requests_handler(
     })
 
 @router.get("/{user_id}/friend-requests/requested", status_code=200)
-def get_user_requested_friend_requests_handler(
+async def get_user_requested_friend_requests_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserRequestedFriendRequestsResponse:
-    user: User | None = user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_by_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -194,11 +183,11 @@ def get_user_requested_friend_requests_handler(
 
 
 @router.get("/{user_id}/project_invites/received", status_code=200)
-def get_user_project_invites_received_handler(
+async def get_user_project_invites_received_handler(
         user_id: int,
         project_repo: ProjectRepository = Depends(ProjectRepository),
 ) -> UserReceivedProjectInvitesResponse:
-    invites = project_repo.get_project_invites_by_user_id(user_id=user_id)
+    invites = await project_repo.get_project_invites_by_user_id(user_id=user_id)
     if invites:
         return UserReceivedProjectInvitesResponse.model_validate(
             {"invites": invites, "invite_count": len(invites)}
@@ -206,42 +195,42 @@ def get_user_project_invites_received_handler(
     raise HTTPException(status_code=404, detail="Project Invites Not Found")
 
 @router.get("/{user_id}/dm_invites/received", status_code=200)
-def get_user_dm_invites_received_handler(
+async def get_user_dm_invites_received_handler(
         user_id: int,
         project_repo: ProjectRepository = Depends(ProjectRepository),
 ) -> UserReceivedDmInvitesResponse:
-    invites = project_repo.get_dm_invites_by_user_id(user_id=user_id)
+    invites = await project_repo.get_dm_invites_by_user_id(user_id=user_id)
     return UserReceivedDmInvitesResponse.model_validate(
             {"invites": invites, "invite_count": len(invites)}
     )
 
 @router.get("/{user_id}/medias", status_code=200)
-def get_user_medias_handler(
+async def get_user_medias_handler(
         user_id: int,
         media_repo: MediaRepository = Depends(MediaRepository),
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserWithMediaFileResponse:
-    user = user_repo.get_user_medias_by_user_id(user_id=user_id)
+    user = await user_repo.get_user_medias_by_user_id(user_id=user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
 
     return UserWithMediaFileResponse.model_validate({
         "user_id": user_id,
-        "medias": user.medias,
+        "medias": [media for project in user.projects for media in project.medias],
     })
 
 
 @router.get("/{user_id}/bookmarks", status_code=200)
-def get_user_bookmarks_handler(
+async def get_user_bookmarks_handler(
         user_id: int,
         bookmark_repo: BookmarkRepository = Depends(BookmarkRepository),
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserBookmarksResponse:
-    user = user_repo.get_user_by_id(user_id=user_id)
+    user = await user_repo.get_user_by_id(user_id=user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
 
-    bookmarks = bookmark_repo.get_bookmarks_by_user_id(user_id=user_id)
+    bookmarks = await bookmark_repo.get_bookmarks_by_user_id(user_id=user_id)
     return UserBookmarksResponse.model_validate({
         "user_id": user_id,
         "bookmarks": bookmarks,

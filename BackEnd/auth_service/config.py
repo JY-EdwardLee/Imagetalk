@@ -71,6 +71,7 @@ class Settings(BaseSettings):
         case_sensitive = True
         # 환경변수가 .env 파일보다 우선순위를 가지도록 설정
         env_prefix = ""  # 접두사 없이 직접 환경변수 사용
+        extra="ignore"
 
 
 settings = Settings()
