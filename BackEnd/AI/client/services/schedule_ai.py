@@ -28,6 +28,8 @@ def transform_meeting_transcript(meeting_transcript, project_id, user_id):
     1. 먼저 회의록을 분석
     2. 구조화된 일정 데이터 생성
     3. 각 일정에 대해 MCP 서버를 통한 스케줄 시스템에 등록
+
+    생성할 일정이 없을 시 "일정과 관련된 데이터가 없습니다."를 반환해주세요.
     """
             }
         ]
