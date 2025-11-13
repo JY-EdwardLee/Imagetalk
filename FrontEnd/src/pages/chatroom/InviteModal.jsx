@@ -4,6 +4,7 @@ import { useAuthStore } from "../../store/auth";
 import { useChatStore } from "../../store/chatStore";
 import ProfileImage from "../../components/ProfileImage";
 import "./InviteModal.css";
+import "../chatlist/ProjectCreateModal.css";
 import { getFriendList } from "../../apis/friendApi";
 
 const InviteModal = ({ 
@@ -29,6 +30,7 @@ const InviteModal = ({
     if (open) {
       setEmailInput("");
       setSelectedFriends([]);
+      setParticipantEmails([]);
       setError("");
       // Ensure friends are loaded into the store (so user doesn't have to visit FriendPage first)
       (async () => {
@@ -174,50 +176,13 @@ const InviteModal = ({
     setParticipantEmails((prev) => prev.filter((x) => x !== v));
   };
 
-  const handleEmailInvite = async () => {
-    const email = emailInput.trim();
-    if (!email) {
-      setError("이메일을 입력해주세요.");
-      return;
-    }
-
-    if (!email.includes("@")) {
-      setError("유효한 이메일 주소를 입력해주세요.");
-      return;
-    }
-
-    if (isAlreadyMember(email)) {
-      setError("이미 참여 중인 사용자입니다.");
-      return;
-    }
-
-    if (wouldExceedLimit(1)) {
-      setError("채팅방은 최대 10명까지 참여할 수 있습니다.");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-
-    try {
-      const { inviteUserToProject } = await import("../../apis/chatApi");
-      await inviteUserToProject(projectId, email);
-      // 로컬 SYSTEM 메시지 추가 제거: 서버/API에서 오는 메시지만 표시
-      setEmailInput("");
-      onInviteSuccess?.();
-      onClose?.();
-    } catch (error) {
-      const errorMsg = error.response?.data?.message || "초대에 실패했습니다.";
-      setError(errorMsg);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleFriendInvite = async () => {
+  const handleInviteAll = async () => {
     if (!selectedFriends || selectedFriends.length === 0) {
-      setError("초대할 친구를 선택해주세요.");
-      return;
+      // 이메일만으로 초대하는 경우 허용
+      if (participantEmails.length === 0) {
+        setError("초대할 대상을 추가해주세요.");
+        return;
+      }
     }
 
     if (wouldExceedLimit(0)) {
@@ -262,54 +227,136 @@ const InviteModal = ({
 
   if (!open) return null;
 
+  // step2-like computed flags
+  const totalInviteCount = selectedFriends.length + participantEmails.length;
+  const atLimit = totalInviteCount >= availableSlots;
+  const inviteLimitWarning = totalInviteCount > Math.max(0, availableSlots - 1)
+    ? "채팅방 최대인원은 10명입니다"
+    : null;
+
   return (
-    <div className="invite-modal__overlay" onClick={onClose}>
-      <div className="invite-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="invite-modal__header">
-          <h3>채팅방 초대</h3>
-          <button className="invite-modal__close" onClick={onClose}>
-            ×
-          </button>
+    <div className="project-modal__backdrop" onClick={onClose}>
+      <div className="project-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="project-modal__head">
+          <div style={{ flex: 1 }}>
+            <strong style={{ marginTop: 5, fontSize: 14 }}>멤버를 초대하세요.</strong>
+          </div>
+          <button className="project-modal__close" onClick={onClose} aria-label="닫기">✕</button>
         </div>
 
-        <div className="invite-modal__content">
-          <div className="invite-modal__section">
-            <h4>친구 선택</h4>
+        <div className="project-modal__form">
+          <div className="project-modal__field">
+            <label className="project-modal__label">이메일</label>
             <input
-              className="invite-modal__email-input"
+              className="project-modal__input project-modal__input--step2"
+              placeholder="초대할 멤버의 이메일을 입력해주세요."
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addEmail()}
+              disabled={atLimit || loading}
+            />
+          </div>
+
+          {participantEmails.length > 0 && (
+            <div className="project-modal__field">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <label className="project-modal__label" style={{ margin: 0 }}>초대내역</label>
+                {atLimit && (
+                  <span style={{ fontSize: 12, color: "#ef4444" }}>채팅방 최대인원은 10명입니다</span>
+                )}
+              </div>
+              <div className="invite-list">
+                {participantEmails.map((em) => (
+                  <span key={em} className="invite-chip">
+                    {em}
+                    <button className="chip-x" onClick={() => removeEmail(em)}>✕</button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="project-modal__friends">
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 8,
+              }}
+            >
+              <label className="project-modal__label" style={{ margin: 0 }}>
+                친구 선택
+              </label>
+              {/* <div style={{ fontSize: 12, color: "#666" }}>
+                선택 {selectedFriends.length}명 / 가능 {availableSlots}명
+              </div> */}
+            </div>
+            <input
+              className="project-modal__input project-modal__input--step2"
               placeholder="이름/이메일 검색"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <div className="invite-modal__friends" style={{ padding: 8 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            <div className="project-modal__friends-scroll">
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  marginTop: 10,
+                  overflowY: "auto",
+                  maxHeight: 300,
+                }}
+              >
                 {filteredFriends.map((f) => {
                   const uid = f.user_id || f.id;
                   const sel = selectedFriends.includes(uid);
                   const isMember = isAlreadyMember(f.email);
+                  const disabled = (!sel && atLimit) || isMember;
                   return (
                     <button
                       type="button"
                       key={uid}
-                      onClick={() => !isMember && handleFriendToggle(f)}
-                      className="invite-modal__friend-chip"
+                      onClick={() => {
+                        if (disabled) return;
+                        handleFriendToggle(f);
+                      }}
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        gap: 8,
+                        gap: 10,
                         padding: 8,
                         borderRadius: 10,
                         border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
-                        background: isMember ? "#f3f4f6" : sel ? "#EEF2FF" : "#fff",
-                        cursor: isMember ? "not-allowed" : "pointer",
+                        background: sel ? "#EEF2FF" : isMember ? "#f3f4f6" : "#fff",
+                        cursor: disabled ? "not-allowed" : "pointer",
+                        opacity: disabled ? 0.6 : 1,
+                        textAlign: "left",
                       }}
                     >
                       <ProfileImage name={f.nickname || f.name} src={f.profile_image || ""} size={28} />
                       <div style={{ textAlign: "left", overflow: "hidden" }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                        <div
+                          style={{
+                            fontSize: 13,
+                            fontWeight: 600,
+                            whiteSpace: "nowrap",
+                            textOverflow: "ellipsis",
+                            overflow: "hidden",
+                          }}
+                        >
                           {f.nickname || f.name}
                         </div>
-                        <div style={{ fontSize: 11, color: "#777", whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" }}>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            color: "#777",
+                            whiteSpace: "nowrap",
+                            textOverflow: "ellipsis",
+                            overflow: "hidden",
+                          }}
+                        >
                           {f.email || ""}
                         </div>
                       </div>
@@ -317,62 +364,58 @@ const InviteModal = ({
                   );
                 })}
                 {filteredFriends.length === 0 && (
-                  <div style={{ fontSize: 12, gridColumn: "1 / -1", textAlign: "center", color: "#888", padding: 16 }}>
-                    친구가 없습니다
+                  <div
+                    style={{
+                      fontSize: 12,
+                      textAlign: "center",
+                      color: "#888",
+                      padding: 16,
+                    }}
+                  >
+                    초대 가능한 친구가 없습니다
                   </div>
                 )}
               </div>
             </div>
-            {selectedFriends.length > 0 && (
-              <button className="invite-modal__invite-btn" onClick={handleFriendInvite} disabled={loading}>
-                {loading ? "초대 중..." : `선택된 친구 ${selectedFriends.length}명 초대`}
-              </button>
-            )}
           </div>
 
-          <div className="invite-modal__divider" />
-
-          <div className="invite-modal__section">
-            <h4>이메일로 초대</h4>
-            <div className="invite-modal__email-form">
-              <input
-                type="email"
-                placeholder="초대할 사용자의 이메일을 입력하세요"
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                className="invite-modal__email-input"
-                disabled={loading}
-                onKeyDown={(e) => e.key === "Enter" && addEmail()}
-              />
-              <button className="invite-modal__invite-btn" onClick={addEmail} disabled={loading}>
-                추가
+          <div
+            className="project-modal__actions project-modal__actions--step2"
+            style={{ justifyContent: "space-between" }}
+          >
+            <div>
+              <button className="project-modal__btn" onClick={onClose}>
+                닫기
               </button>
             </div>
-            {participantEmails.length > 0 && (
-              <div style={{ marginTop: 10 }}>
-                <div className="invite-modal__friends" style={{ padding: 8 }}>
-                  {participantEmails.map((em) => (
-                    <span key={em} className="invite-chip" style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, background: "#EEF2FF", border: "1px solid #d3dbf8", margin: 4 }}>
-                      {em}
-                      <button className="chip-x" onClick={() => removeEmail(em)} style={{ border: 0, background: "transparent", cursor: "pointer" }}>✕</button>
-                    </span>
-                  ))}
-                </div>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "flex-end",
+                gap: 6,
+              }}
+            >
+              {inviteLimitWarning && (
+                <div style={{ fontSize: 12, color: "#ef4444" }}>{inviteLimitWarning}</div>
+              )}
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  className="project-modal__btn project-modal__btn--primary"
+                  onClick={handleInviteAll}
+                  disabled={loading || totalInviteCount === 0 || totalInviteCount > availableSlots}
+                >
+                  초대
+                </button>
               </div>
-            )}
+            </div>
           </div>
 
           {error && (
-            <div className="invite-modal__error">
+            <div className="invite-modal__error" style={{ marginTop: 0 }}>
               {error}
             </div>
           )}
-
-          <div className="invite-modal__info">
-            <p>• 현재 참여자: {currentMembers.length}/10명</p>
-            <p>• 남은 초대 가능 인원: {availableSlots}명</p>
-            <p>• DM 채팅방에는 초대할 수 없습니다</p>
-          </div>
         </div>
       </div>
     </div>

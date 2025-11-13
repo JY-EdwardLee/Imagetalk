@@ -109,9 +109,9 @@
 }
 
 .project-modal__btn--primary {
-  background: #111;
-  color: #fff;
-  border-color: #111;
+  background: #f0f4ff;
+  color: #4f46e5;
+  border-color: #c7d2fe;
 }
 
 /* Ghost/secondary button */
