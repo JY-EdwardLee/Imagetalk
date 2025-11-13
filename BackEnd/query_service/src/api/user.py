@@ -2,9 +2,10 @@ import json
 import time
 from datetime import datetime
 
-from fastapi import HTTPException, APIRouter, Depends
+from fastapi import HTTPException, APIRouter, Depends, Header
 
 from db.redis import client
+from dependencies.headers import get_user_id_from_header
 from model.friend import FriendStatus
 from model.message import MessageType, Message
 from model.user import User
@@ -18,6 +19,8 @@ from schema.response import UserResponse, UserProjectsResponse, UserSchedulesRes
     UserReceivedDmInvitesResponse, UserWithMediaFileResponse, UserFriendsResponse, UserBookmarksResponse, \
     UserNotificationsResponse
 
+
+
 router = APIRouter(prefix="/users")
 
 
@@ -29,8 +32,10 @@ router = APIRouter(prefix="/users")
 @router.get("/{user_id}", status_code=200)
 async def get_user_handler(
     user_id: int,
+    x_user_id: int = Depends(get_user_id_from_header),
     user_repo: UserRepository = Depends(UserRepository),
 ) -> UserResponse:
+    print(f"user_id: {user_id} x_user_id: {x_user_id}")
     user: User | None = await user_repo.get_user_by_id(user_id=user_id)
     if user:
         return UserResponse.model_validate(user)
@@ -39,8 +44,12 @@ async def get_user_handler(
 @router.get("/{user_id}/friends", status_code=200)
 async def get_user_friends_handler(
         user_id: int,
+        x_user_id: int = Depends(get_user_id_from_header),
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserFriendsResponse:
+    if user_id != x_user_id:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
     user: User | None = await user_repo.get_user_friends_by_user_id(user_id=user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -62,7 +71,7 @@ async def get_user_projects_handler(
 ) -> UserProjectsResponse:
     start = time.time()
 
-    user: User | None = await user_repo.get_user_projects_by_user_id(user_id=user_id)
+    user: User = await user_repo.get_user_projects_by_user_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -91,7 +100,7 @@ async def get_user_projects_handler(
                 last_message_created_at = last_message.created_at
 
         project_name = p.name
-        profile_images = [pm.user.profile_image for pm in p.project_members]
+        profile_images = [pm.user.profile_image for pm in p.project_members if pm.user and pm.user.profile_image]
         if p.is_private:
             project_name = next((pm.user.nickname for pm in p.project_members if pm.user.nickname != user.nickname), user.nickname)
             profile_images = [pm.user.profile_image for pm in p.project_members if pm.user.profile_image != user.profile_image]
@@ -208,7 +217,6 @@ async def get_user_dm_invites_received_handler(
 @router.get("/{user_id}/medias", status_code=200)
 async def get_user_medias_handler(
         user_id: int,
-        media_repo: MediaRepository = Depends(MediaRepository),
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserWithMediaFileResponse:
     user = await user_repo.get_user_medias_by_user_id(user_id=user_id)
