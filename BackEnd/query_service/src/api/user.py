@@ -15,7 +15,8 @@ from repository.project import ProjectRepository
 from repository.user import UserRepository
 from schema.response import UserResponse, UserProjectsResponse, UserSchedulesResponse, \
     UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse, UserReceivedProjectInvitesResponse, \
-    UserReceivedDmInvitesResponse, UserWithMediaFileResponse, UserFriendsResponse, UserBookmarksResponse
+    UserReceivedDmInvitesResponse, UserWithMediaFileResponse, UserFriendsResponse, UserBookmarksResponse, \
+    UserNotificationsResponse
 
 router = APIRouter(prefix="/users")
 
@@ -236,5 +237,17 @@ async def get_user_bookmarks_handler(
         "bookmarks": bookmarks,
     })
 
-# @router.get("{user_id}/notifications", status_code=200)
-# async def get_user_notifications_handler()
+@router.get("{user_id}/notifications", status_code=200)
+async def get_user_notifications_handler(
+        user_id: int,
+        user_repo: UserRepository = Depends(UserRepository),
+) -> UserNotificationsResponse:
+    user = await user_repo.get_user_notifications_by_user_id(user_id=user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    return UserNotificationsResponse.model_validate({
+        "user_id": user_id,
+        "notifications": user.notifications,
+    })
+

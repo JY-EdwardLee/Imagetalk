@@ -139,4 +139,6 @@ class User(Base):
 
     threads = relationship("CanvasCommentThread", back_populates="user")
 
+    notifications = relationship("Notification", back_populates="user")
+
 
