@@ -15,6 +15,7 @@ class Settings(BaseSettings):
         case_sensitive=True,
         # 환경변수 우선순위: 시스템 환경변수 > .env 파일
         env_prefix='',
+        extra="ignore"
     )
     # Constants Section
     KAFKA_BROKER_URL: str = '3.34.94.22:9092'

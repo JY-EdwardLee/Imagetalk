@@ -11,6 +11,7 @@
 .plan-detail__actions {
   display: flex;
   gap: 12px;
+  pointer-events: auto; /* keep actions clickable when lock wrapper is used */
 }
 .plan-detail__time--hidden {
   visibility: hidden;
@@ -59,4 +60,28 @@
 .plan-detail__assignee-name {
   color: #374151;
   font-weight: 500;
+}
+
+/* Lock the detail body to look identical to create modal without allowing edits */
+.plan-detail__lock {
+  pointer-events: none;
+}
+
+/* In detail modal only: remove textarea resize handle */
+.plan-detail .plan-create__textarea {
+  resize: none;
+}
+
+/* Primary state for '수정 완료' button: slightly darker blue */
+.plan-detail__primary {
+  background: #4E7AFE; /* blue-500 */
+  border-color: #4E7AFE;
+  color: #fff;
+}
+.plan-detail__primary:hover {
+  background: #2563eb; /* blue-600 */
+  border-color: #2563eb;
+}
+.plan-detail__primary:active {
+  transform: translateY(1px);
 }

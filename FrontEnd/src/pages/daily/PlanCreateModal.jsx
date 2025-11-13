@@ -248,7 +248,7 @@ const PlanCreateModal = ({
                       {u.name?.charAt(0) || "U"}
                     </div>
                   )}
-                  <span>{u.name}</span>
+                  <span className="plan-assignee-name">{u.name}</span>
                 </label>
               ))}
             </div>

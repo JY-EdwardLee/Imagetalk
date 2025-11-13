@@ -114,6 +114,18 @@ export const useChatStore = create((set, get) => ({
       set({ chats: next });
    },
 
+   updateMessage: (projectId, messageId, updates) => {
+      const pid = String(projectId);
+      const { messages } = get();
+      const list = messages[pid] || [];
+      const index = list.findIndex(m => m.message_id === messageId);
+      if (index !== -1) {
+         const updatedList = [...list];
+         updatedList[index] = { ...updatedList[index], ...updates };
+         set({ messages: { ...messages, [pid]: updatedList } });
+      }
+   },
+
    // 메시지 관련 액션들
    clearMessages: projectId => {
       const pid = String(projectId);

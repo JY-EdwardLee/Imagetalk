@@ -23,6 +23,7 @@ class MediaFile(Base):
 
     canvas = relationship("CanvasRoom", back_populates="media", lazy="select", uselist=False)
     uploader = relationship("User", back_populates="medias", lazy="select")
+    project = relationship("Project", back_populates="medias", lazy="select")
 
     @property
     def canvas_id(self) -> int | None:

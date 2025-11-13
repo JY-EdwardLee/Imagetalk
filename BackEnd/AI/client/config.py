@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     GMS_API_KEY: str
     ANTHROPIC_API_URL: str
 
-    PAPAGO_API_URL: str = "https://papago.apigw.ntruss.com/nmt/v1/translation"
+    PAPAGO_API_URL: str = "https://papago.apigw.ntruss.com/nmt/v1"
     PAPAGO_SECRET_KEY: str
     PAPAGO_CLIENT_ID: str
 
