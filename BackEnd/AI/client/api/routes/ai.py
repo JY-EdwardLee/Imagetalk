@@ -37,10 +37,11 @@ async def translate(
     
     if result:
         message = TranslateResponse(
+            text=messageRequest.text,
             message=result['translatedText'],
             source=messageRequest.source,
             target=messageRequest.target,
-            message_id=messageRequest.message_id
+            message_id=messageRequest.message_id if messageRequest.message_id else None # optional
         )
         return message
     else:
