@@ -13,6 +13,31 @@ from core.config import settings
 
 logger = logging.getLogger(__name__)
 
+async def update_to_media_producer(
+    message_id: int,
+    file_name: str,
+):
+    try:
+        # MEDIA_BASE_URL에 이미 /api가 포함되어 있는지 확인 (upload_to_media_producer와 동일한 로직)
+        base_url = settings.MEDIA_BASE_URL.rstrip('/')
+        
+        if base_url.endswith('/api'):
+            # 이미 /api로 끝나면 /media/producer/{file_name}만 추가
+            upload_url = base_url + "/media/producer/{}".format(file_name)
+        else:
+            # /api가 없으면 /api/media/producer/{file_name} 추가
+            upload_url = base_url + "/api/media/producer/{}".format(file_name)
+        
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.put(upload_url, params={"message_id": message_id})
+            resp.raise_for_status()
+            response_data = resp.json()
+            logger.info(f"📥 media-producer 응답: {response_data}")
+            return response_data
+    except Exception as e:
+        logger.error(f"❌ media-producer 업로드 실패: {e}")
+        logger.error(f"   요청 URL: {upload_url}")
+        raise
 
 async def upload_to_media_producer(
     project_id: int,

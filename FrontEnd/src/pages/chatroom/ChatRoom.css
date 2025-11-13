@@ -76,6 +76,57 @@
   margin-left: auto;
 }
 
+.chatroom__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.chatroom__translate-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chatroom__toggle-label {
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.toggle-switch {
+  position: relative;
+  width: 46px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background: #f3f4f6;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+  padding: 0;
+}
+
+.toggle-switch__slider {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  transition: transform 0.2s ease;
+}
+
+.toggle-switch.toggle-switch--on {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  border-color: transparent;
+}
+
+.toggle-switch.toggle-switch--on .toggle-switch__slider {
+  transform: translateX(22px);
+}
+
 .chatroom__menu-popover {
   position: absolute;
   right: 12px;

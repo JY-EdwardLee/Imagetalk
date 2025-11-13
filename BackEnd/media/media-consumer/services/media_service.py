@@ -37,7 +37,10 @@ async def process_message(message):
             return
         
         # 데이터베이스 저장
-        await save_to_database(data)
+        if msg_content.get("type") == "update_message_id":
+            await update_message_id(data)
+        else:
+            await save_to_database(data)
 
     except Exception as e:
         print(f"메시지 처리 중 오류: {e}")
@@ -58,7 +61,7 @@ async def save_to_database(data):
             
             media_file = MediaFile(
                 project_id=message_data.get("project_id", 1),  # 기본값 1
-                message_id=message_data.get("message_id", None),  # 기본값 1  
+                message_id=message_data.get("message_id", None),  # 기본값 None
                 uploader_id=message_data.get("uploader_id"),
                 tag=message_data.get("tag", ""),
                 file_name=message_data.get("file_name", "unknown"),
@@ -80,5 +83,30 @@ async def save_to_database(data):
             
         except Exception as e:
             print(f"데이터베이스 저장 중 오류: {e}")
+            await session.rollback()
+            raise  # 에러를 다시 발생시켜서 상위에서 처리할 수 있도록
+
+async def update_message_id(data):
+    """
+    데이터베이스에 filename 동일한 미디어 파일의 message_id 업데이트
+    """
+    from sqlalchemy import select
+    
+    async with async_session_factory() as session:
+        print(f"데이터베이스 업데이트 - {data}")
+        try:
+            message_data = data.get("message", {})
+            # 데이터베이스에서 filename 동일한 미디어 파일 조회 (첫 번째만)
+            result = await session.execute(select(MediaFile).where(MediaFile.file_name == message_data.get("file_name")))
+            media_file = result.scalars().first()
+        
+            if media_file:
+                media_file.message_id = message_data.get("message_id")
+                await session.commit()
+                print(f"데이터베이스 업데이트 완료: {media_file.id}")
+            else:
+                print(f"데이터베이스 업데이트 실패: {message_data.get('file_name')} 파일이 없습니다.")
+        except Exception as e:
+            print(f"데이터베이스 업데이트 중 오류: {e}")
             await session.rollback()
             raise  # 에러를 다시 발생시켜서 상위에서 처리할 수 있도록
