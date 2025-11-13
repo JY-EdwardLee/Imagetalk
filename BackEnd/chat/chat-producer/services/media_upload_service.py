@@ -13,6 +13,22 @@ from core.config import settings
 
 logger = logging.getLogger(__name__)
 
+async def update_to_media_producer(
+    message_id: int,
+    file_name: str,
+):
+    try:
+        upload_url = settings.MEDIA_BASE_URL.rstrip('/') + "/api/media/producer/{}".format(file_name)
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.post(upload_url)
+            resp.raise_for_status()
+            response_data = resp.json()
+            logger.info(f"📥 media-producer 응답: {response_data}")
+            return response_data
+    except Exception as e:
+        logger.error(f"❌ media-producer 업로드 실패: {e}")
+        logger.error(f"   요청 URL: {upload_url}")
+        raise
 
 async def upload_to_media_producer(
     project_id: int,

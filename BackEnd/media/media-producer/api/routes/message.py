@@ -1,5 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, status, HTTPException, Depends, File, UploadFile
-from services.media_producer import produce_media_producer_message
+from services.media_producer import produce_media_producer_message, produce_update_message_id_message
 from schema.message_schema import RequestMessage, ResponseMessage, ProduceMessage
 import os
 import uuid
@@ -77,6 +77,18 @@ async def produce_message(
         file_url=file_url,
         file_name=unique_filename
     )
+
+@router.put("/api/media/producer/{file_name}", summary="미디어에 message_id 업데이트")
+async def update_media_handler(
+        file_name: str,
+        message_id: int,
+        background_tasks: BackgroundTasks = BackgroundTasks(),
+):
+    # message_id 업데이트하는 kafka 메시지 전송
+    background_tasks.add_task(produce_update_message_id_message, file_name=file_name, message_id=message_id)
+    
+    return {"message_id": message_id, "file_name": file_name}
+
 
 @router.post("/api/media/producer/test/", summary="테스트")
 async def test(background_tasks: BackgroundTasks = BackgroundTasks()):
