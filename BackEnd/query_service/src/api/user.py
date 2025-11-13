@@ -32,10 +32,8 @@ router = APIRouter(prefix="/users")
 @router.get("/{user_id}", status_code=200)
 async def get_user_handler(
     user_id: int,
-    x_user_id: int = Depends(get_user_id_from_header),
     user_repo: UserRepository = Depends(UserRepository),
 ) -> UserResponse:
-    print(f"user_id: {user_id} x_user_id: {x_user_id}")
     user: User | None = await user_repo.get_user_by_id(user_id=user_id)
     if user:
         return UserResponse.model_validate(user)
