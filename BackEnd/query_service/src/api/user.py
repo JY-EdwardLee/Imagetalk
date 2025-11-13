@@ -146,7 +146,7 @@ async def get_user_received_friends_requests_handler(
     user_id: int,
     user_repo: UserRepository = Depends(UserRepository),
 ) -> UserReceivedFriendRequestsResponse:
-    user: User | None = await user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_received_friends_requests_by_user_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -166,7 +166,7 @@ async def get_user_requested_friend_requests_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserRequestedFriendRequestsResponse:
-    user: User | None = await user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_requested_friends_requests_by_user_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -235,3 +235,6 @@ async def get_user_bookmarks_handler(
         "user_id": user_id,
         "bookmarks": bookmarks,
     })
+
+# @router.get("{user_id}/notifications", status_code=200)
+# async def get_user_notifications_handler()
