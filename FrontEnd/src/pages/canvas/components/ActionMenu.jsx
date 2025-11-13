@@ -13,6 +13,9 @@ export default function ActionMenu({
    onCloseMobileMenu,
    onSaveImage,
    isSavingImage,
+   onToggleBookmark,
+   isBookmarked,
+   isBookmarkLoading,
    layers,
    layerVisibility,
    currentLayerId,
@@ -49,14 +52,26 @@ export default function ActionMenu({
                         style={{
                            opacity: isSavingImage ? 0.6 : 1,
                            cursor: isSavingImage ? 'wait' : 'pointer',
-                        }}
-                     >
+                        }}>
                         <img src={saveIcon} alt="이미지 저장" className={styles.actionIcon} />
                         <span className={styles.actionLabel}>{isSavingImage ? '저장 중…' : '이미지 저장'}</span>
                      </button>
-                     <button type="button" className={styles.actionButton}>
-                        <img src={bookmarkIcon} alt="북마크 추가" className={styles.actionIcon} />
-                        <span className={styles.actionLabel}>북마크 추가</span>
+                     <button
+                        type="button"
+                        className={styles.actionButton}
+                        onClick={onToggleBookmark}
+                        disabled={isBookmarkLoading || !onToggleBookmark}
+                        aria-pressed={Boolean(isBookmarked)}
+                        style={{
+                           opacity: isBookmarkLoading || !onToggleBookmark ? 0.6 : 1,
+                           cursor: isBookmarkLoading || !onToggleBookmark ? 'not-allowed' : 'pointer',
+                        }}>
+                        <img
+                           src={bookmarkIcon}
+                           alt={isBookmarked ? '북마크 해제' : '북마크 추가'}
+                           className={styles.actionIcon}
+                        />
+                        <span className={styles.actionLabel}>{isBookmarked ? '북마크 해제' : '북마크 추가'}</span>
                      </button>
                      <button type="button" className={styles.actionButton} onClick={onOpenLayerDropdown}>
                         <svg
