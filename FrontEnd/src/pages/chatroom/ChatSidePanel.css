@@ -156,6 +156,7 @@
   width: 160px;
   text-align: left;
   cursor: pointer;
+  font-size: 12px;
 }
 .chatpanel__ctx-item:hover {
   background: #f7f7f9;

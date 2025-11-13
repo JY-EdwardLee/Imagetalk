@@ -213,6 +213,32 @@ const InviteModal = ({
         const now = new Date().toISOString();
       }
 
+      // Optimistic: update participants locally so the list reflects immediately
+      try {
+        const chats = useChatStore.getState().chats || [];
+        const chat = chats.find((c) => Number(c.id) === Number(projectId));
+        const current = Array.isArray(chat?.participants) ? chat.participants : [];
+        const existingEmails = new Set(current.map((p) => (p.email || '').toLowerCase()));
+        const list = Array.isArray(storeFriends) ? storeFriends : [];
+        const toAdd = allEmails
+          .filter((em) => !!em && !existingEmails.has(String(em).toLowerCase()))
+          .map((em) => {
+            const f = list.find((x) => (x.email || '').toLowerCase() === String(em).toLowerCase());
+            return {
+              user_id: f?.user_id ?? f?.id ?? Date.now(),
+              role: 'MEMBER',
+              member_role: 'MEMBER',
+              nickname: f?.nickname || f?.name || em,
+              name: f?.name || f?.nickname || em,
+              email: em,
+              profile_image: f?.profile_image || '',
+            };
+          });
+        if (toAdd.length > 0) {
+          useChatStore.getState().setChatParticipants?.(projectId, [...current, ...toAdd]);
+        }
+      } catch {}
+
       setSelectedFriends([]);
       setParticipantEmails([]);
       onInviteSuccess?.();
