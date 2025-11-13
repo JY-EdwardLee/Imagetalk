@@ -131,10 +131,20 @@ export const useChatStore = create((set, get) => ({
          const nextChats = state.chats.map(c => {
             if (Number(c.id) !== Number(chatId)) return c;
             const prevOwnerId = Number(
-               c.owner_id ?? c.ownerId ?? c.created_by ?? c.creator_id ??
-               (Array.isArray(c.participants)
-                  ? (c.participants.find(p => (p.role === 'OWNER') || (typeof p.role === 'string' && p.role.toLowerCase() === 'owner') || p.isOwner || p.is_owner || p.member_role === 'OWNER')?.user_id)
-                  : undefined)
+               c.owner_id ??
+                  c.ownerId ??
+                  c.created_by ??
+                  c.creator_id ??
+                  (Array.isArray(c.participants)
+                     ? c.participants.find(
+                          p =>
+                             p.role === 'OWNER' ||
+                             (typeof p.role === 'string' && p.role.toLowerCase() === 'owner') ||
+                             p.isOwner ||
+                             p.is_owner ||
+                             p.member_role === 'OWNER',
+                       )?.user_id
+                     : undefined),
             );
             const updatedParticipants = Array.isArray(c.participants)
                ? c.participants.map(p => {
@@ -277,10 +287,11 @@ export const useChatStore = create((set, get) => ({
 
       // 중복 메시지 체크 (WebSocket 실시간 메시지만 체크)
       // DB에서 로드된 메시지는 그대로 추가
-      const isWebSocketMessage = msg.message_id && 
-         (typeof msg.message_id === 'number' || 
-          (typeof msg.message_id === 'string' && !msg.message_id.startsWith('temp_')));
-      
+      const isWebSocketMessage =
+         msg.message_id &&
+         (typeof msg.message_id === 'number' ||
+            (typeof msg.message_id === 'string' && !msg.message_id.startsWith('temp_')));
+
       if (isWebSocketMessage) {
          const existingMessage = list.find(
             m =>
