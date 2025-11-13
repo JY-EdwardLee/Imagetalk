@@ -205,6 +205,26 @@ class SocketIOService:
             'authenticated': user_id is not None
         }
         
+        # 알림 수신을 위해 user_id Room에 자동으로 join (로그인 시)
+        if user_id:
+            try:
+                user_room = str(user_id)
+                await sio.enter_room(sid, user_room)
+                
+                # room_users 관리
+                if user_room not in self.room_users:
+                    self.room_users[user_room] = []
+                if sid not in self.room_users[user_room]:
+                    self.room_users[user_room].append(sid)
+                
+                # connected_users에 user_id Room 추가
+                if user_room not in self.connected_users[sid]['rooms']:
+                    self.connected_users[sid]['rooms'].append(user_room)
+                
+                logger.info(f"✅ 알림 수신을 위해 user_id Room에 자동 join: sid={sid}, user_id={user_id}, room={user_room}")
+            except Exception as e:
+                logger.warning(f"⚠️ user_id Room join 실패 (무시하고 계속): {e}")
+        
         logger.info(f"🔗 클라이언트 연결 완료: sid={sid}, user_id={user_id}, project_id={project_id}, authenticated={user_id is not None}")
         return True  # 연결 허용
         
@@ -332,6 +352,21 @@ class SocketIOService:
             logger.info(f"🎨 캔버스 업데이트 전송: {room}")
         except Exception as e:
             logger.error(f"❌ 캔버스 업데이트 전송 실패: {e}")
+    
+    async def send_notification(self, user_id: str, notification_data: Dict):
+        """
+        알림 전송 (사용자별 Room으로 전송)
+        
+        Args:
+            user_id: 알림을 받을 사용자 ID (문자열)
+            notification_data: 알림 데이터 딕셔너리
+        """
+        try:
+            # 사용자 ID를 Room으로 사용하여 알림 전송
+            await sio.emit('notification', notification_data, room=user_id)
+            logger.info(f"📬 알림 전송: user_id={user_id}, type={notification_data.get('type')}")
+        except Exception as e:
+            logger.error(f"❌ 알림 전송 실패: {e}")
     
     async def send_room_users(self, room: str):
         """방의 사용자 목록 전송"""

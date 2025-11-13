@@ -1963,3 +1963,63 @@ async def test_status():
     except Exception as e:
         logger.error(f"❌ 상태 확인 실패: {e}")
         raise HTTPException(status_code=500, detail=f"상태 확인 실패: {str(e)}")
+
+
+@router.post("/notifications/send")
+async def send_notification(
+    notification_data: dict,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    알림 전송 API (다른 서비스에서 호출)
+    
+    Args:
+        notification_data: 알림 데이터
+            - user_id: 알림을 받을 사용자 ID
+            - type: 알림 타입 (FRIEND_REQUEST, SCHEDULE_ENDING)
+            - title: 알림 제목
+            - content: 알림 내용
+            - related_id: 관련 ID (friend_id 또는 schedule_id)
+            - notification_id: 알림 ID (선택사항)
+    
+    Returns:
+        dict: 전송 결과
+    """
+    try:
+        user_id = notification_data.get("user_id")
+        notification_type = notification_data.get("type")
+        title = notification_data.get("title")
+        content = notification_data.get("content")
+        related_id = notification_data.get("related_id")
+        notification_id = notification_data.get("notification_id")
+        
+        if not user_id:
+            raise HTTPException(status_code=400, detail="user_id가 필요합니다")
+        
+        # Socket.IO로 알림 전송
+        notification_payload = {
+            "notification_id": notification_id,
+            "type": notification_type,
+            "title": title,
+            "content": content,
+            "related_id": related_id,
+            "created_at": datetime.now().isoformat(),
+            "is_read": False
+        }
+        
+        # 사용자별 Room으로 전송 (user_id를 Room으로 사용)
+        await socketio_service.send_notification(str(user_id), notification_payload)
+        
+        logger.info(f"✅ 알림 전송 완료: user_id={user_id}, type={notification_type}")
+        
+        return {
+            "status": "success",
+            "message": "알림이 전송되었습니다",
+            "user_id": user_id
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ 알림 전송 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"알림 전송 실패: {str(e)}")

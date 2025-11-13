@@ -109,10 +109,19 @@ if __name__ == "__main__":
     # print("   - Kafka 서버가 실행 중이어야 합니다.")
     # print("   - 채팅방당 최대 10명까지 입장 가능합니다.")
     
+    import os
+    import platform
+    
+    # Windows에서는 reload 기능이 제대로 작동하지 않으므로 비활성화
+    # Linux/Mac에서는 reload 활성화 가능
+    use_reload = os.getenv("UVICORN_RELOAD", "false").lower() == "true"
+    if platform.system() == "Windows":
+        use_reload = False
+    
     uvicorn.run(
         "main:socketio_app",
         host="0.0.0.0",
         port=8001,
-        reload=True,
+        reload=use_reload,
         log_level="info"
     )
