@@ -10,6 +10,22 @@ export async function getMessages(projectId, cursorCreatedAt = null, cursorMessa
    return data;
 }
 
+// 강퇴 API
+// DELETE /chat/projects/{project_id}/members/{user_id}
+export async function kickMember(projectId, userId) {
+  const pid = Number(projectId);
+  const uid = Number(userId);
+  if (!Number.isFinite(pid)) throw new Error('kickMember requires valid project id');
+  if (!Number.isFinite(uid)) throw new Error('kickMember requires valid user id');
+  try {
+    const response = await api.delete(`/chat/projects/${pid}/members/${uid}`);
+    return response.data;
+  } catch (error) {
+    console.error('강퇴 실패:', error.response?.data || error.message);
+    throw error;
+  }
+}
+
 export async function getMembers(projectId) {
    console.log('[getMembers] projectId:', projectId, typeof projectId);
    const pid = Number(projectId);
@@ -158,4 +174,23 @@ export async function inviteUserToProject(projectId, userEmail) {
       console.error('사용자 초대 실패:', error.response?.data || error.message);
       throw error;
    }
+}
+
+// 방장 위임 API
+// POST /chat/projects/{project_id}/transfer-ownership with payload { new_owner_id }
+export async function transferOwnership(projectId, newOwnerId) {
+  const pid = Number(projectId);
+  const uid = Number(newOwnerId);
+  if (!Number.isFinite(pid)) throw new Error('transferOwnership requires valid project id');
+  if (!Number.isFinite(uid)) throw new Error('transferOwnership requires valid new owner id');
+
+  try {
+    const response = await api.post(`/chat/projects/${pid}/transfer-ownership`, {
+      new_owner_id: uid,
+    });
+    return response.data;
+  } catch (error) {
+    console.error('방장 위임 실패:', error.response?.data || error.message);
+    throw error;
+  }
 }
