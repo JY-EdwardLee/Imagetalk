@@ -179,6 +179,12 @@ class ScheduleNotificationService:
                 schedule_id = schedule.get('schedule_id') or schedule.get('id')
                 schedule_name = schedule.get('name') or "일정"
                 
+                # schedule_name에서 "스케쥴 일정" 텍스트 제거
+                if schedule_name:
+                    schedule_name = schedule_name.replace("스케쥴 일정", "").replace("스케줄 일정", "").strip()
+                    if not schedule_name:
+                        schedule_name = "일정"
+                
                 if not schedule_id or not schedule.get('end_date'):
                     continue
                 
@@ -195,7 +201,7 @@ class ScheduleNotificationService:
                     time_str = "종료"
                 
                 # 알림 내용 생성
-                content = f"{schedule_name} 일정이 오늘 {time_str}에 종료됩니다."
+                content = f"{schedule_name}이 오늘 {time_str}에 종료됩니다."
                 
                 # auth-service API 호출하여 알림 저장
                 notification = await ScheduleNotificationService._save_notification_to_auth_service(
