@@ -14,21 +14,21 @@ const PlanTab = ({ activeTab = "mine", onChangeTab = () => {}, projectId = null 
         className={`plan-tab__item ${activeTab === "mine" ? "is-active" : ""}`}
         onClick={() => onChangeTab("mine")}
       >
-        내 일정만 보기
+        나만의 일정 
       </span>
       <span className="plan-tab__divider">|</span>
       <span
         className={`plan-tab__item ${activeTab === "channel" ? "is-active" : ""}`}
         onClick={() => onChangeTab("channel")}
       >
-        채널 일정 보기
+        채널 일정 
       </span>
       <span className="plan-tab__divider">|</span>
       <span
         className={`plan-tab__item ${activeTab === "all" ? "is-active" : ""}`}
         onClick={() => onChangeTab("all")}
       >
-        전체 일정 보기
+        전체 일정
       </span>
     </div>
   );
