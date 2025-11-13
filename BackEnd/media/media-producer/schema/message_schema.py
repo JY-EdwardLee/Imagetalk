@@ -8,9 +8,9 @@ from uuid import UUID
 class ProduceMessage(BaseModel):
     file_id : UUID = Field(description="file id")
     project_id : int = Field(description="project id")
-    message_id : int = Field(description="message id")
+    message_id : Optional[int] = Field(description="message id")
     uploader_id : int = Field(description="uploader id")
-    tag : str = Field(description="tag")
+    tag : Optional[str] = Field(description="tag")
     file_name : str = Field(description="media type")
     file_url : Optional[str] = Field(default=None, description="media url")
     version : Optional[int] = Field(default=1, description="media version")
@@ -20,17 +20,17 @@ class ProduceMessage(BaseModel):
 # request Schema (메타데이터만)
 class RequestMessage(BaseModel):
     project_id : int
-    message_id : int
+    message_id : Optional[int]
     uploader_id : int
-    tag : str 
+    tag : Optional[str]
 
     @classmethod
     def as_form(
         cls,
         project_id: int = Form(..., description="project id"),
-        message_id: int = Form(..., description="message id"),
+        message_id: Optional[int] = Form(default=None, description="message id"),
         uploader_id: int = Form(..., description="uploader id"),
-        tag: str = Form(..., description="tag")
+        tag: Optional[str] = Form(default=None, description="tag")
     ):
         return cls(
             project_id=project_id,

@@ -98,7 +98,11 @@ async def init_db():
             MediaFile, CanvasRoom, CanvasLayer,
             CanvasLayerObject, CanvasLayerComment, CanvasCommentThread,
             # ObjectType
-            ObjectType
+            ObjectType,
+            # Schedule
+            Schedule,
+            # Notification
+            Notification
         )
         
         logger.info("✅ 데이터베이스 모델 로드 완료")

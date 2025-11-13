@@ -68,6 +68,9 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   }, [step, friends, meIdAuth, meIdStore, setFriends]);
 
   const toggleSelect = (uid) => {
+    if (selected.length + participantEmails.length >= 10 && !selected.includes(uid)) {
+      return; // 이미 최대 인원 도달 시 추가 불가
+    }
     setSelected((prev) =>
       prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid],
     );
@@ -76,6 +79,9 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const addEmail = () => {
     const v = emailInput.trim();
     if (!v) return;
+    if (selected.length + participantEmails.length >= 10) {
+      return; // 이미 최대 인원 도달 시 추가 불가
+    }
     // 이메일 형식 검사
     const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!re.test(v)) {
@@ -104,7 +110,8 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const totalInviteCount = selected.length + participantEmails.length;
   const canInvite = totalInviteCount > 0 && totalInviteCount <= 9;
   const inviteLimitWarning =
-    totalInviteCount > 9 ? "채팅방에 10명까지만 입장할 수 있습니다" : null;
+    totalInviteCount > 8 ? "채팅방 최대인원은 10명입니다" : null;
+  const atLimit = totalInviteCount >= 9;
 
   const submitCreate = async (withInvites) => {
     // 선택된 친구들의 이메일을 수집
@@ -246,16 +253,22 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
               <label className="project-modal__label">이메일</label>
               <input
                 className="project-modal__input project-modal__input--step2"
-                placeholder="멤버의 이메일을 입력해주세요."
+                placeholder="초대할 멤버의 이메일을 입력해주세요."
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && addEmail()}
+                disabled={atLimit}
               />
             </div>
 
             {participantEmails.length > 0 && (
               <div className="project-modal__field">
-                <label className="project-modal__label">초대내역</label>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <label className="project-modal__label" style={{ margin: 0 }}>초대내역</label>
+                  {atLimit && (
+                    <span style={{ fontSize: 12, color: "#ef4444" }}>채팅방에 9명까지만 초대할 수 있습니다.</span>
+                  )}
+                </div>
                 <div className="invite-list">
                   {participantEmails.map((em) => (
                     <span key={em} className="invite-chip">
@@ -297,10 +310,12 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
               <div className="project-modal__friends-scroll">
                 <div
                   style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(3, 1fr)",
-                    gap: 8,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
                     marginTop: 10,
+                    overflowY: "auto",
+                    maxHeight: 300,
                   }}
                 >
                   {filteredFriends.map((f) => {
@@ -309,17 +324,21 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                       <button
                         type="button"
                         key={f.user_id}
-                        onClick={() => toggleSelect(f.user_id)}
-                        className="project-modal__friendchip"
+                        onClick={() => {
+                          if (!sel && atLimit) return; // 최대 인원 시 새 선택 금지
+                          toggleSelect(f.user_id);
+                        }}
                         style={{
                           display: "flex",
                           alignItems: "center",
-                          gap: 8,
+                          gap: 10,
                           padding: 8,
                           borderRadius: 10,
                           border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
                           background: sel ? "#EEF2FF" : "#fff",
-                          cursor: "pointer",
+                          cursor: !sel && atLimit ? "not-allowed" : "pointer",
+                          opacity: !sel && atLimit ? 0.6 : 1,
+                          textAlign: "left",
                         }}
                       >
                         <ProfileImage
@@ -358,7 +377,6 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                     <div
                       style={{
                         fontSize: 12,
-                        gridColumn: "1 / -1",
                         textAlign: "center",
                         color: "#888",
                         padding: 16,
@@ -397,12 +415,6 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    className="project-modal__btn project-modal__btn--ghost"
-                    onClick={() => submitCreate(false)}
-                  >
-                    건너뛰기
-                  </button>
                   <button
                     className="project-modal__btn project-modal__btn--primary"
                     onClick={() => submitCreate(true)}
