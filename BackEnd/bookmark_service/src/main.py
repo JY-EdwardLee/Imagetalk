@@ -1,6 +1,6 @@
 from http.client import HTTPException
 from fastapi import FastAPI, Depends, HTTPException
-
+from fastapi.middleware.cors import CORSMiddleware
 from model import Bookmark
 from repository import BookmarkRepository
 from request import BookmarkCreateRequest
