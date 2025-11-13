@@ -87,3 +87,21 @@ class VerifyTokenResponse(BaseModel):
     valid: bool
     message: str
 
+
+class NotificationResponse(BaseModel):
+    """알림 정보"""
+    notification_id: int
+    user_id: int
+    type: str
+    title: str
+    content: Optional[str]
+    related_id: Optional[int]
+    is_read: bool
+    created_at: datetime
+
+
+class NotificationListResponse(BaseModel):
+    """알림 목록 응답"""
+    notifications: List[NotificationResponse]
+    total_count: int
+    unread_count: int

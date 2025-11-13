@@ -588,18 +588,28 @@ const FriendPage = () => {
           isSelf={detailUser.isSelf}
           onClose={() => setDetailUser(null)}
           onStartDM={handleStartDM}
-          onSaveSelf={async ({ nickname, email, language, profile_image }) => {
+          onSaveSelf={async ({
+            nickname,
+            email,
+            language,
+            profile_image,
+            profileImageFile,
+          }) => {
             try {
-              const updated = await updateCurrentUser({
+              await updateCurrentUser({
                 nickname,
                 email,
                 language,
                 profile_image,
+                profileImageFile,
               });
+              const refreshed = await userApi.getCurrentUser();
               // 스토어 및 로컬 상태 동기화
-              setMeFull(updated);
-              setAuthUser(updated);
-              setMyProfile(updated);
+              if (refreshed) {
+                setMeFull(refreshed);
+                setAuthUser(refreshed);
+                setMyProfile(refreshed);
+              }
               window.alert("프로필이 저장되었어요.");
               setDetailUser(null);
             } catch (e) {

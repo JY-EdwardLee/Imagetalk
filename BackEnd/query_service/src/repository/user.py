@@ -18,6 +18,23 @@ class UserRepository:
     async def get_user_by_id(self, user_id: int) -> User:
         return await self.session.scalar(select(User).where(User.user_id == user_id))
 
+    async def get_user_received_friends_requests_by_user_id(self, user_id: int) -> User:
+        stmt = (
+            select(User)
+            .where(User.user_id == user_id)
+            .options(selectinload(User.friend_requests_received).selectinload(Friend.requester))
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().unique().first()
+
+    async def get_user_requested_friends_requests_by_user_id(self, user_id: int) -> User:
+        stmt = (
+            select(User)
+            .where(User.user_id == user_id)
+            .options(selectinload(User.friend_requests_sent).selectinload(Friend.receiver))
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().unique().first()
 
     async def get_user_friends_by_user_id(self, user_id: int) -> User:
         stmt = (

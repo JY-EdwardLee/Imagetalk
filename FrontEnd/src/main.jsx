@@ -4,6 +4,7 @@ import "./index.css";
 import App from "./App.jsx";
 import { userApi } from "./apis/totalGetApi.js";
 import { useUserStore } from "./store/userStore";
+import { useAuthStore } from "./store/auth";
 
 async function bootstrapAndRender() {
   try {
@@ -17,8 +18,15 @@ async function bootstrapAndRender() {
       const me = await userApi.getCurrentUser();
       if (me) {
         const { setMeFull } = useUserStore.getState();
+        const { setUser, setAuthenticated } = useAuthStore.getState();
         if (typeof setMeFull === "function") {
           setMeFull(me);
+        }
+        if (typeof setUser === "function") {
+          setUser(me);
+        }
+        if (typeof setAuthenticated === "function") {
+          setAuthenticated(true);
         }
       }
     }
