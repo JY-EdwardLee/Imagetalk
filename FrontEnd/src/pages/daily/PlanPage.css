@@ -259,3 +259,30 @@
   background: #eef2ff;
   color: #374151;
 }
+
+/* responsive: stack list under calendar on narrower screens */
+@media (max-width: 1024px) {
+  .plan-page {
+    grid-template-columns: 1fr; /* single column */
+    row-gap: 16px;
+  }
+  .plan-page__left {
+    grid-column: 1;
+    border-right: 0;
+    padding-right: 0;
+    border-bottom: 1px solid #eee; /* subtle separation */
+    padding-bottom: 12px;
+    min-height: auto; /* allow calendar to shrink */
+  }
+  .plan-page__right {
+    grid-column: 1;
+    padding-left: 0;
+  }
+  .plan-tab {
+    grid-column: 1;
+    justify-content: center;
+  }
+  .react-calendar {
+    min-height: 560px; /* reduce min-height for smaller screens */
+  }
+}

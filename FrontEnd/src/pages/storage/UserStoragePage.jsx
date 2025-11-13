@@ -169,9 +169,7 @@ const UserStoragePage = () => {
 
   return (
     <div className="storage-page">
-      <div className="storage-header">
-        <h2 className="storage-title">전체 보관함</h2>
-      </div>
+
       
       <div className="storage-search">
         <input
