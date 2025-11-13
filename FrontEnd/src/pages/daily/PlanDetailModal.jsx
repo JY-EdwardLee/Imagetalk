@@ -147,6 +147,17 @@ const PlanDetailModal = ({
     return `${dateStr}T${timeStr}.000Z`;
   };
 
+  // Validation (edit mode): prevent end earlier than start, same as create modal
+  const startDT_edit = editing && startDateS
+    ? new Date(`${startDateS}T${(startTimeS || "00:00")}:00`)
+    : null;
+  const endDT_edit = editing && endDateS
+    ? new Date(`${endDateS}T${(endTimeS || "00:00")}:00`)
+    : null;
+  const invalidRange = editing && startDT_edit && endDT_edit
+    ? endDT_edit.getTime() < startDT_edit.getTime()
+    : false;
+
   const saveEdit = async () => {
     // originals derived from current data (for no-op and defaults)
     const origSD = start;
@@ -289,6 +300,7 @@ const PlanDetailModal = ({
                 value={editing ? startTimeS : (startTime || "")}
                 onChange={editing ? (e) => setStartTimeS(e.target.value) : undefined}
                 placeholder="시간"
+                disabled={editing ? allDayS : false}
               />
             </div>
           </div>
@@ -317,6 +329,8 @@ const PlanDetailModal = ({
                 className="plan-create__input"
                 value={editing ? endDateS : (end || "")}
                 onChange={editing ? (e) => setEndDateS(e.target.value) : undefined}
+                min={editing ? (startDateS || undefined) : undefined}
+                aria-invalid={invalidRange ? "true" : undefined}
               />
               <input
                 type="time"
@@ -324,8 +338,14 @@ const PlanDetailModal = ({
                 value={editing ? endTimeS : (endTime || "")}
                 onChange={editing ? (e) => setEndTimeS(e.target.value) : undefined}
                 placeholder="시간"
+                min={editing && startDateS && endDateS === startDateS ? (startTimeS || undefined) : undefined}
+                disabled={editing ? allDayS : false}
+                aria-invalid={invalidRange ? "true" : undefined}
               />
             </div>
+            {editing && invalidRange && (
+              <div className="plan-create__error">끝 날짜/시간이 시작보다 빠를 수 없습니다.</div>
+            )}
           </div>
 
           <div className="plan-create__group">
@@ -403,6 +423,7 @@ const PlanDetailModal = ({
             className={`plan-create__submit ${editing ? "plan-detail__primary" : ""}`}
             type="button"
             onClick={() => (editing ? saveEdit() : setEditing(true))}
+            disabled={editing ? invalidRange : false}
           >
             {editing ? "수정 완료" : "수정하기"}
           </button>
