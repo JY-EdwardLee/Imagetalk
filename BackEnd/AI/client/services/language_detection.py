@@ -12,10 +12,20 @@ async def detect_language(text):
     elif language == Language.JAPANESE:
         return "ja"
     elif language == Language.CHINESE:
-        return "zh"
+        return "zh-CN"
     elif language == Language.VIETNAMESE:
         return "vi"
     elif language == Language.TAGALOG:
         return "tl"
+    elif language == Language.FRENCH:
+        return "fr"
+    elif language == Language.SPANISH:
+        return "es"
+    elif language == Language.RUSSIAN:
+        return "ru"
+    elif language == Language.GERMAN:
+        return "de"
+    elif language == Language.ITALIAN:
+        return "it"
     else:
         return "unknown"
