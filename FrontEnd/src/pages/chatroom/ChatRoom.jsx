@@ -117,7 +117,9 @@ const ChatRoom = () => {
             if (!cancelled) setMembershipChecked(true);
          }
       })();
-      return () => { cancelled = true; };
+      return () => {
+         cancelled = true;
+      };
    }, [pid, isDirectId, myUserId]);
 
    // DM helpers (early): decide if DM and compute dmRoom first to avoid TDZ
@@ -165,6 +167,14 @@ const ChatRoom = () => {
          el.scrollTop = el.scrollHeight;
       } catch {
          /* ignore */
+      }
+   }, []);
+
+   const scheduleTranslationApply = useCallback(cb => {
+      if (typeof queueMicrotask === 'function') {
+         queueMicrotask(cb);
+      } else {
+         setTimeout(cb, 0);
       }
    }, []);
 
@@ -293,14 +303,56 @@ const ChatRoom = () => {
                return normalizedMsg;
             });
 
-            // 기존 메시지와 새 메시지 병합 (시간순 정렬)
-            const existingMessages = state.messages[project] || [];
+            // 기존 메시지와 새 메시지 병합
+            const existingMessages = state.messages[pid] || [];
             const allMessages = [...normalized, ...existingMessages].sort(
                (a, b) => new Date(a.created_at) - new Date(b.created_at),
             );
 
-            state.clearMessages(project);
-            allMessages.forEach(m => state.addMessage(project, m));
+            state.clearMessages(pid);
+            allMessages.forEach(m => state.addMessage(pid, m));
+
+            // 새로운 메시지들 바로 번역
+            const textMessages = normalized
+               .filter(m => (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') && m.content)
+               .map(m => m.content);
+            const textMessageIds = normalized
+               .filter(m => (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') && m.content)
+               .map(m => Number(m.message_id));
+
+            if (
+               textMessages.length > 0 &&
+               textMessageIds.length > 0 &&
+               textMessageIds.every(id => !isNaN(id) && id > 0)
+            ) {
+               scheduleTranslationApply(async () => {
+                  try {
+                     const batchResult = await translateBatchWithUserLanguage(
+                        textMessages,
+                        'auto',
+                        textMessageIds,
+                     );
+                     if (batchResult?.messages && Array.isArray(batchResult.messages)) {
+                        batchResult.messages.forEach((translated, idx) => {
+                           const originalMsg = allMessages.find(
+                              m => Number(m.message_id) === textMessageIds[idx],
+                           );
+                           if (originalMsg) {
+                              scheduleTranslationApply(() => {
+                                 state.setTranslation(pid, originalMsg.message_id, translated);
+                                 state.updateMessage(pid, originalMsg.message_id, {
+                                    translatedText: translated,
+                                 });
+                              });
+                           }
+                        });
+                     }
+                  } catch (e) {
+                     console.warn('[batch translate error]', e);
+                     showToast('번역 중 오류가 발생했습니다.');
+                  }
+               });
+            }
 
             // 다음 커서 정보 설정 (가장 오래된 메시지)
             const oldestMessage = normalized[0];
@@ -316,7 +368,7 @@ const ChatRoom = () => {
                setHasMoreMessages(false);
             }
 
-            // 스크롤 위치 조정 (새 메시지가 로드되기 전 위치로 복원)
+            // 스크롤 위치 조정
             setTimeout(() => {
                const newScrollHeight = scrollContainer.scrollHeight;
                const heightDiff = newScrollHeight - scrollHeight;
@@ -329,7 +381,7 @@ const ChatRoom = () => {
       } finally {
          setIsLoadingMore(false);
       }
-   }, [hasMoreMessages, isLoadingMore, isDM, pid, cursorInfo, showToast, isMember, membershipChecked]);
+   }, [hasMoreMessages, isLoadingMore, isDM, pid, cursorInfo, showToast, isMember, membershipChecked, scheduleTranslationApply]);
 
    // 스크롤 이벤트 핸들러
    const handleScroll = useCallback(() => {
@@ -515,42 +567,63 @@ const ChatRoom = () => {
       if (!isDM) return;
       if (!dmRoom) return;
       if (chat) return;
-      try {
-         const st = useChatStore.getState();
-         const myId = Number(myUserId);
-         const otherId = Number(parsedCounterpartId);
-         const resolve = uid => profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || {};
-         const meProfile = resolve(myId);
-         const mePart = meProfile
-            ? {
-                 user_id: myId,
-                 id: myId,
-                 name: meProfile.name,
-                 nickname: meProfile.nickname,
-                 profile_image: meProfile.profile_image,
-              }
-            : { user_id: myId, id: myId };
-         const otherP = otherId ? resolve(otherId) : {};
-         const otherPart = otherId
-            ? {
-                 user_id: otherId,
-                 id: otherId,
-                 name: otherP?.name,
-                 nickname: otherP?.nickname ?? otherP?.name,
-                 profile_image: otherP?.profile_image ?? otherP?.avatarUrl ?? '',
-              }
-            : null;
-         const parts = [mePart, otherPart].filter(Boolean);
-         const name = otherPart?.nickname || otherPart?.name || headerTitle || 'DM';
-         const ensured = st.ensureDMChat(name, String(dmRoom), parts);
-         if (ensured?.id) {
-            useChatStore.getState().setChatParticipants?.(ensured.id, parts);
+      (async () => {
+         try {
+            const st = useChatStore.getState();
+            const myId = Number(myUserId);
+            const otherId = Number(parsedCounterpartId);
+            const resolve = uid => profiles?.[uid] || friends?.find?.(f => Number(f.user_id) === uid) || {};
+            const meProfile = resolve(myId);
+            const mePart = meProfile
+               ? {
+                    user_id: myId,
+                    id: myId,
+                    name: meProfile.name,
+                    nickname: meProfile.nickname,
+                    profile_image: meProfile.profile_image,
+                 }
+               : { user_id: myId, id: myId };
+            const otherP = otherId ? resolve(otherId) : {};
+            const otherPart = otherId
+               ? {
+                    user_id: otherId,
+                    id: otherId,
+                    name: otherP?.name,
+                    nickname: otherP?.nickname ?? otherP?.name,
+                    profile_image: otherP?.profile_image ?? otherP?.avatarUrl ?? '',
+                 }
+               : null;
+            const parts = [mePart, otherPart].filter(Boolean);
+            const name = otherPart?.nickname || otherPart?.name || headerTitle || 'DM';
+            const ensured = st.ensureDMChat(name, String(dmRoom), parts);
+            if (ensured?.id) {
+               useChatStore.getState().setChatParticipants?.(ensured.id, parts);
+            }
+            st.ensureMessages(String(dmRoom));
+         } catch (e) {
+            console.warn('[dm project ensure failed]', e);
+            // Fallback: discover existing DM project by listing and checking members
+            try {
+               const listData = await apiListMyProjects(Number(myUserId));
+               const projects = Array.isArray(listData?.projects) ? listData.projects : [];
+               for (const p of projects) {
+                  if (String(p?.chat_type) !== 'direct') continue;
+                  const mData = await apiGetMembers(Number(p.project_id));
+                  const members = Array.isArray(mData?.project_members) ? mData.project_members : [];
+                  const hasFriend = members.some(m => Number(m?.user?.user_id) === Number(parsedCounterpartId));
+                  const hasMe = members.some(m => Number(m?.user?.user_id) === Number(myUserId));
+                  if (hasFriend && hasMe) {
+                     setDmProjectId(Number(p.project_id));
+                     break;
+                  }
+               }
+               showToast('DM 방을 찾지 못했습니다.');
+            } catch (fallbackError) {
+               console.warn('[DM fallback error]', fallbackError);
+            }
          }
-         st.ensureMessages(String(dmRoom));
-      } catch (e) {
-         console.warn('[ensure dm on mount error]', e);
-      }
-   }, [isDM, dmRoom, chat, parsedCounterpartId, myUserId, profiles, friends, headerTitle]);
+      })();
+   }, [isDM, parsedCounterpartId, myUserId, showToast, chat, dmRoom, friends, headerTitle, profiles]);
 
    const renderItems = useMemo(() => {
       const items = [];
@@ -560,6 +633,7 @@ const ChatRoom = () => {
       for (const it of Array.isArray(projectImages) ? projectImages : []) {
          if (it && it.id != null) imgMap.set(Number(it.id), it);
       }
+      // 메시지를 정순으로 처리 (오래된 메시지가 위에, 최신 메시지가 아래에 오도록)
       for (const m of messages) {
          const baseTs = m?.created_at || m?.updated_at || null;
          const dayKey = formatDateKey(baseTs);
@@ -604,12 +678,14 @@ const ChatRoom = () => {
       return items;
    }, [messages, projectImages, pid]);
 
-   // Scroll to bottom on mount and whenever messages are loaded
+   // socket.io lifecycle effect (depend only on room identity)
    useEffect(() => {
-      if (!messagesLoaded) return;
+      // 멤버십 확인 전에는 아무 것도 하지 않음
+      if (!membershipChecked) return;
+      if (!isMember) return; // 멤버가 아니면 초기화 생략
       // 이미지 로딩을 고려하여 스크롤
       setTimeout(() => scrollToBottomWithImages(), 100);
-   }, [messagesLoaded, scrollToBottomWithImages]);
+   }, [messagesLoaded, scrollToBottomWithImages, isMember, membershipChecked]);
 
    // ResizeObserver를 사용해 채팅방 높이 변화 감지
    useEffect(() => {
@@ -750,40 +826,78 @@ const ChatRoom = () => {
 
                // 채팅방 메시지 초기화 후 서버 메시지로 교체
                state.clearMessages(pid);
-               normalized.forEach(m => state.addMessage(pid, m));
+               // message_id 기준으로 정렬하여 추가
+               const sortedMessages = [...normalized].sort((a, b) => Number(a.message_id) - Number(b.message_id));
+               sortedMessages.forEach(m => state.addMessage(pid, m));
 
-               // 배치 번역 요청 (텍스트 메시지만)
-               const textMessages = normalized
-                  .filter(m => m.message_type === 'TEXT' && m.content && typeof m.content === 'string')
-                  .map(m => m.content);
-               const textMessageIds = normalized
-                  .filter(m => m.message_type === 'TEXT' && m.content && typeof m.content === 'string')
-                  .map(m => Number(m.message_id));
-               console.log('[batch translate debug]', {
-                  textCount: textMessages.length,
-                  idsCount: textMessageIds.length,
-                  sampleIds: textMessageIds.slice(0, 5),
-                  allValid: textMessageIds.every(id => !isNaN(id) && id > 0)
-               });
-               if (textMessages.length > 0 && textMessageIds.length > 0 && textMessageIds.every(id => !isNaN(id) && id > 0)) {
-                  try {
-                     const batchResult = await translateBatchWithUserLanguage(textMessages, 'auto', textMessageIds);
-                     if (batchResult?.messages && Array.isArray(batchResult.messages)) {
-                        // 번역 결과를 메시지에 병합
-                        batchResult.messages.forEach((translated, idx) => {
-                           const originalMsg = normalized.find(m => Number(m.message_id) === textMessageIds[idx]);
-                           if (originalMsg) {
-                              state.updateMessage(pid, originalMsg.message_id, {
-                                 translatedText: translated,
-                              });
-                           }
-                        });
-                     }
-                  } catch (e) {
-                     console.warn('[batch translate error]', e);
-                     // 번역 실패해도 채팅은 계속 표시
+               // 기존 번역 결과 적용
+               sortedMessages.forEach(m => {
+                  if (state.hasTranslation(pid, m.message_id)) {
+                     state.applyTranslation(pid, m.message_id);
                   }
-               }
+               });
+
+               // 지연된 배치 번역 요청 (텍스트 및 시스템 메시지만)
+               setTimeout(() => {
+                 const state = useChatStore.getState();
+                 const textMessages = sortedMessages
+                    .filter(
+                       m =>
+                          (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') &&
+                          m.content &&
+                          typeof m.content === 'string',
+                    )
+                    .filter(m => !state.hasTranslation(pid, m.message_id)) // 이미 번역된 메시지 제외
+                    .map(m => m.content);
+                 const textMessageIds = sortedMessages
+                    .filter(
+                       m =>
+                          (m.message_type === 'TEXT' || m.message_type === 'SYSTEM') &&
+                          m.content &&
+                          typeof m.content === 'string',
+                    )
+                    .filter(m => !state.hasTranslation(pid, m.message_id)) // 이미 번역된 메시지 제외
+                    .map(m => Number(m.message_id));
+                 console.log('[batch translate debug]', {
+                    textCount: textMessages.length,
+                    idsCount: textMessageIds.length,
+                    sampleIds: textMessageIds.slice(0, 5),
+                    allValid: textMessageIds.every(id => !isNaN(id) && id > 0),
+                 });
+                 if (
+                    textMessages.length > 0 &&
+                    textMessageIds.length > 0 &&
+                    textMessageIds.every(id => !isNaN(id) && id > 0)
+                 ) {
+                    scheduleTranslationApply(async () => {
+                       try {
+                          const batchResult = await translateBatchWithUserLanguage(
+                             textMessages,
+                             'auto',
+                             textMessageIds,
+                          );
+                          if (batchResult?.messages && Array.isArray(batchResult.messages)) {
+                             batchResult.messages.forEach((translated, idx) => {
+                                const originalMsg = sortedMessages.find(
+                                   m => Number(m.message_id) === textMessageIds[idx],
+                                );
+                                if (originalMsg) {
+                                   scheduleTranslationApply(() => {
+                                      state.setTranslation(pid, originalMsg.message_id, translated);
+                                      state.updateMessage(pid, originalMsg.message_id, {
+                                         translatedText: translated,
+                                      });
+                                   });
+                                }
+                             });
+                          }
+                       } catch (e) {
+                          console.warn('[batch translate error]', e);
+                          showToast('번역 중 오류가 발생했습니다.');
+                       }
+                    });
+                 }
+              }, 300); // 300ms 지연으로 자연스러운 렌더링
             } catch (e) {
                console.error('[init messages http error]', e);
                console.error('Error details:', {
@@ -888,6 +1002,7 @@ const ChatRoom = () => {
       // Fallback listener: when server omits room_id, append to current room
       const onChatMessage = data => {
          try {
+            console.log('[WebSocket chat_message received]', data);
             if (!data) return;
             if (data.room_id != null) return; // let global handler process
             const key = String(roomKey || pid);
@@ -899,7 +1014,7 @@ const ChatRoom = () => {
                      : buildImageUrl(data.user_id, data.content, MEDIA_BASE) || data.file_url || data.content
                   : data.content;
             const normalized = {
-               message_id: data?.message_id ?? Date.now(),
+               message_id: data?.message_id || data?.id || Date.now(),
                project_id: key,
                sender_id: data.user_id,
                content: url,
@@ -913,15 +1028,52 @@ const ChatRoom = () => {
             st.ensureMessages(key);
             st.addMessage(key, normalized);
 
-            // 신규 메시지 단건 번역 (텍스트 메시지만)
-            if (normalized.message_type === 'TEXT' && normalized.content && typeof normalized.content === 'string') {
+            // 신규 메시지 단건 번역 (텍스트 또는 시스템 메시지만)
+            if (
+               (normalized.message_type === 'TEXT' || normalized.message_type === 'SYSTEM') &&
+               normalized.content &&
+               typeof normalized.content === 'string'
+            ) {
+               console.log('[starting single translation]', {
+                  content: normalized.content,
+                  messageType: normalized.message_type,
+                  messageId: normalized.message_id,
+               });
                (async () => {
                   try {
                      const translated = await translateWithUserLanguage(normalized.content);
-                     if (translated?.message) {
-                        st.updateMessage(key, normalized.message_id, {
-                           translatedText: translated.message,
-                        });
+                     console.log('[translation response]', translated);
+                     if (translated?.message && translated?.text) {
+                       // text와 message가 다를 경우에만 번역 적용
+                        if (translated.text !== translated.message) {
+                           // 먼저 현재 메시지에 번역을 적용
+                           scheduleTranslationApply(() => {
+                              st.setTranslation(key, normalized.message_id, translated.message);
+                              st.applyTranslation(key, normalized.message_id);
+                           });
+
+                           // Response의 text와 일치하는 모든 메시지에도 번역 적용
+                           const targetMessages =
+                              st.messages[key]?.filter(m =>
+                                 typeof m.content === 'string' && m.content.trim() === translated.text.trim(),
+                              ) || [];
+
+                           console.log('[found messages to translate]', {
+                              count: targetMessages.length,
+                              searchText: translated.text,
+                              translateTo: translated.message,
+                           });
+
+                           targetMessages.forEach(targetMessage => {
+                              if (targetMessage.message_id === normalized.message_id) return;
+                              scheduleTranslationApply(() => {
+                                 st.setTranslation(key, targetMessage.message_id, translated.message);
+                                 st.applyTranslation(key, targetMessage.message_id);
+                              });
+                           });
+                        } else {
+                           console.log('[translation skipped - text and message are identical]', translated.text);
+                        }
                      }
                   } catch (e) {
                      console.warn('[single translate error]', e);
@@ -974,7 +1126,7 @@ const ChatRoom = () => {
          }
          socketRef.current = null;
       };
-   }, [roomKey, isDM, pid, dmProjectId, myUserId, navigate, showToast, membershipChecked, isMember]);
+   }, [roomKey, isDM, pid, dmProjectId, myUserId, navigate, showToast, membershipChecked, isMember, scheduleTranslationApply]);
 
    const openImage = async msg => {
       const imageSrc = msg?.file_url || msg?.content || null;
