@@ -35,7 +35,7 @@ class UserRepository:
         stmt = (
             select(User)
             .where(User.user_id == user_id)
-            .options(selectinload(User.medias).selectinload(MediaFile.canvas))
+            .options(selectinload(User.projects).selectinload(Project.medias).selectinload(MediaFile.canvas))
         )
         result = await self.session.execute(stmt)
         return result.scalars().unique().first()
