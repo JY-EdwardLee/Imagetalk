@@ -1,5 +1,8 @@
 import { create } from "zustand";
 
+const STORAGE_KEY_ID = "user_me_id";
+const STORAGE_KEY_DATA = "user_me_data";
+
 // helper: normalize to ERD shape (module scope to avoid TDZ on store init)
 const normalizeUser = (u) => {
   if (!u) return null;
@@ -19,11 +22,47 @@ const normalizeUser = (u) => {
   };
 };
 
+const persistMe = (me) => {
+  try {
+    if (me && me.user_id != null) {
+      localStorage.setItem(STORAGE_KEY_ID, String(me.user_id));
+      localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(me));
+    } else {
+      localStorage.removeItem(STORAGE_KEY_ID);
+      localStorage.removeItem(STORAGE_KEY_DATA);
+    }
+  } catch {
+    // ignore storage failures
+  }
+};
+
+const loadInitialMe = () => {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY_DATA);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      const normalized = normalizeUser(parsed);
+      if (normalized) return normalized;
+    }
+  } catch {
+    // ignore parse failures
+  }
+  try {
+    const userId = localStorage.getItem(STORAGE_KEY_ID);
+    if (userId) {
+      const idNum = parseInt(userId, 10);
+      if (Number.isFinite(idNum)) {
+        return { user_id: idNum };
+      }
+    }
+  } catch {
+    // ignore read failures
+  }
+  return null;
+};
+
 export const useUserStore = create((set, get) => ({
-  me: (() => {
-    const userId = localStorage.getItem("user_me_id");
-    return userId ? { user_id: parseInt(userId) } : null;
-  })(),
+  me: loadInitialMe(),
 
   // 친구 목록
   friends: [],
@@ -35,20 +74,24 @@ export const useUserStore = create((set, get) => ({
   presence: {},
 
   setMe: (partial) => {
-    const base = {
-      ...get().me,
+    const merged = {
+      ...(get().me || {}),
       ...partial,
       updated_at: new Date().toISOString(),
     };
-    const next = normalizeUser(base);
-    set({ me: { user_id: next.user_id } });
-    localStorage.setItem("user_me_id", next.user_id.toString());
+    const next = normalizeUser(merged);
+    set({ me: next });
+    persistMe(next);
   },
 
   setMeFull: (user) => {
-    const next = normalizeUser(user);
-    set({ me: { user_id: next.user_id } });
-    localStorage.setItem("user_me_id", next.user_id.toString());
+    const merged = {
+      ...(get().me || {}),
+      ...(user || {}),
+    };
+    const next = normalizeUser(merged);
+    set({ me: next });
+    persistMe(next);
   },
 
   addFriend: (user) => {
@@ -91,15 +134,11 @@ export const useUserStore = create((set, get) => ({
 
   softDeleteMe: () => {
     set({ me: null });
-    localStorage.removeItem("user_me_id");
+    persistMe(null);
   },
 
   resetAll: () => {
     set({ me: null, friends: [], profiles: {}, presence: {} });
-    try {
-      localStorage.removeItem("user_me_id");
-    } catch {
-      // ignore cleanup errors
-    }
+    persistMe(null);
   },
 }));

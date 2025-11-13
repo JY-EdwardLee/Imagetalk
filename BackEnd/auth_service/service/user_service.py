@@ -39,7 +39,7 @@ class UserService:
             email=temp_email,  # 임시 이메일
             name=name,
             nickname=name,
-            language="Korean",  # 기본값
+            language="ko",  # 기본값
             profile_image=google_user_info.get("picture"),
             social_provider=SocialProvider.google,
             social_id=google_id

@@ -194,3 +194,10 @@ export async function transferOwnership(projectId, newOwnerId) {
     throw error;
   }
 }
+
+// 이미지 업로드 API
+// POST /media/producer/message/ with payload { file }
+export async function uploadImage(mediaFile, projectId, uploaderId) {
+   const res = await api.post('/media/producer/message/', mediaFile, projectId, uploaderId);
+   return res.data;
+}
