@@ -41,6 +41,8 @@ class ProjectRepository:
     async def get_project_invites_by_user_id(self, user_id: int) -> List[ProjectInvite]:
         stmt = (
             select(ProjectInvite)
+            .options(selectinload(ProjectInvite.sender),
+                     selectinload(ProjectInvite.project))
             .join(Project, ProjectInvite.project_id == Project.project_id)
             .where(
                 ProjectInvite.receiver_id == user_id,
@@ -56,6 +58,7 @@ class ProjectRepository:
     async def get_dm_invites_by_user_id(self, user_id: int) -> List[ProjectInvite]:
         stmt = (
             select(ProjectInvite)
+            .options(selectinload(ProjectInvite.sender))
             .join(Project, ProjectInvite.project_id == Project.project_id)
             .where(
                 ProjectInvite.receiver_id == user_id,

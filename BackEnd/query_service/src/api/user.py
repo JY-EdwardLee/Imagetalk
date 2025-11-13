@@ -40,7 +40,7 @@ async def get_user_friends_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserFriendsResponse:
-    user: User | None = await user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_friends_by_user_id(user_id=user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
 

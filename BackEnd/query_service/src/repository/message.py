@@ -19,6 +19,15 @@ class MessageRepository:
     async def get_message_by_message_id(self, message_id: int) -> Message:
         return await self.session.scalar(select(Message).where(Message.message_id == message_id))
 
+    async def get_message_user_media_by_message_id(self, message_id: int) -> Message:
+        stmt = (
+            select(Message)
+            .options(selectinload(Message.media).selectinload(MediaFile.canvas), selectinload(Message.user))
+            .where(Message.message_id == message_id)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().unique().first()
+
     async def get_last_message_by_message_project_id(self, project_id: int) -> Message | None:
         stmt = select(Message).where(Message.project_id == project_id).order_by(Message.created_at.desc()).limit(1)
         result = await self.session.execute(stmt)
