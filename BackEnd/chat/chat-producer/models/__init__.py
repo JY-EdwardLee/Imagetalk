@@ -26,6 +26,12 @@ from .canvas import (
 # 친구 모델
 from .friend import Friend, FriendStatus
 
+# 스케줄 모델
+from .schedule import Schedule
+
+# 알림 모델
+from .notification import Notification, NotificationType
+
 __all__ = [
     # 사용자
     "User",
@@ -48,5 +54,10 @@ __all__ = [
     # 친구
     "Friend",
     "FriendStatus",
+    # 스케줄
+    "Schedule",
+    # 알림
+    "Notification",
+    "NotificationType",
 ]
 

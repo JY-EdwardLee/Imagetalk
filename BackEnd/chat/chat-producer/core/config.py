@@ -51,6 +51,12 @@ class Settings(BaseSettings):
 
     # Media Producer Base URL (이미지 업로드용)
     MEDIA_BASE_URL: Optional[str] = None
+    
+    # Auth Service Base URL (알림 저장용)
+    AUTH_SERVICE_URL: Optional[str] = None
+    
+    # Query Service Base URL (스케줄 조회용)
+    QUERY_SERVICE_URL: Optional[str] = None
 
     # Producer 캐시 토글
     # PRODUCER_CACHE_ENABLED: bool = False

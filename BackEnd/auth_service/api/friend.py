@@ -106,7 +106,13 @@ async def get_friend_requests(
     - PENDING 상태인 요청만 반환
     - 요청자의 정보(이름, 이메일, 프로필 이미지 등) 포함
     """
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info(f"📋 [API] 친구 요청 목록 조회: current_user_id={current_user_id}")
+    
     requests = FriendService.get_friend_requests(db, current_user_id)
+    
+    logger.info(f"📋 [API] 친구 요청 목록 조회 결과: {len(requests)}개")
     
     return FriendRequestListResponse(
         requests=[FriendRequestResponse(**req) for req in requests]
