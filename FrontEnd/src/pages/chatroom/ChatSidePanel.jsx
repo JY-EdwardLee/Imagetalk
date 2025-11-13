@@ -2,6 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useChatStore } from "../../store/chatStore";
 import { useScheduleStore } from "../../store/scheduleStore";
+import { useUserStore } from "../../store/userStore";
+import ProfileDetailModal from "../friend/ProfileDetailModal";
+import { userApi } from "../../apis/totalGetApi";
+import { ensureDirectChat } from "../../apis/chatApi";
+import { requestFriend, getRequestedFriendRequests, getFriendList } from "../../apis/friendApi";
 import { leaveProject, transferOwnership, getMembers, kickMember } from "../../apis/chatApi";
 import ParticipantList from "./ParticipantList";
 import InviteModal from "./InviteModal";
@@ -63,9 +68,110 @@ const ChatSidePanel = ({
     navigate(`/chat/${projectId}/daily`);
   };
 
+  const openUserProfile = async (user) => {
+    try {
+      const uid = Number(user?.user_id ?? user?.id);
+      if (!Number.isFinite(uid)) return;
+      const fresh = await userApi.getUser(uid);
+      const isSelf = Number(me?.user_id) === uid;
+      // Always fetch latest friend list to decide button state accurately
+      let isFriend = Array.isArray(friends) && friends.some((f) => Number(f.user_id) === uid && !f.is_deleted);
+      if (!isSelf && Number.isFinite(me?.user_id)) {
+        try {
+          const res = await getFriendList(me.user_id);
+          const arr = Array.isArray(res?.friends) ? res.friends : [];
+          const uEmail = fresh?.email || fresh?.user_info?.email;
+          isFriend = arr.some((it) => {
+            const cand = it?.user || it?.friend || it?.profile || it?.user_info || it;
+            const cid = Number(cand?.user_id ?? cand?.id);
+            if (Number.isFinite(cid) && cid === uid) return true;
+            const cemail = cand?.email;
+            return cemail && uEmail && String(cemail).toLowerCase() === String(uEmail).toLowerCase();
+          });
+        } catch (e) {
+          // ignore friend list fetch errors and fallback to store-based check
+        }
+      }
+      let isPending = false;
+      if (!isSelf && !isFriend && Number.isFinite(me?.user_id)) {
+        try {
+          const sent = await getRequestedFriendRequests(me.user_id);
+          const arr = Array.isArray(sent?.requested_requests) ? sent.requested_requests : [];
+          isPending = arr.some((r) => {
+            const rec = r?.receiver;
+            const rid = Number(rec?.user_id ?? rec?.id ?? r?.receiver_id);
+            return Number.isFinite(rid) ? rid === uid : (rec?.email && rec.email === (fresh?.email || fresh?.user_info?.email));
+          });
+        } catch (e) {
+          // ignore pending fetch errors
+        }
+      }
+      setProfileState({ open: true, user: fresh, isFriend, isSelf, readOnlySelf: !!isSelf, isPending });
+    } catch (e) {
+      console.error(e);
+      alert(e?.message || "프로필 불러오기 실패");
+    }
+  };
+
+  const handleStartDM = async (user) => {
+    try {
+      const friendId = user?.user_id || user?.id;
+      const myId = me?.user_id;
+      if (!friendId || !myId) {
+        alert("사용자 정보를 찾을 수 없어요.");
+        return;
+      }
+      const result = await ensureDirectChat(myId, friendId);
+      if (result?.project_id) {
+        const friendName = user?.nickname || user?.name || `친구 #${friendId}`;
+        const existing = useChatStore.getState().chats.find((c) => String(c.id) === String(result.project_id));
+        if (existing) updateChatName(result.project_id, friendName);
+        else ensureDMChat(friendName, result.project_id);
+        const myName = me?.nickname || me?.name || "알 수 없음";
+        const participants = [
+          { user_id: Number(myId), name: myName, nickname: myName, isMe: true },
+          { user_id: Number(friendId), name: friendName, nickname: friendName },
+        ];
+        setChatParticipants(result.project_id, participants);
+        navigate(`/chat/${result.project_id}`, { state: { title: friendName } });
+        setProfileState({ open: false, user: null, isFriend: true, isSelf: false, readOnlySelf: false });
+      } else {
+        alert("1:1 채팅방 생성에 실패했어요.");
+      }
+    } catch (e) {
+      console.error(e);
+      alert(e?.message || "1:1 채팅방 생성 실패");
+    }
+  };
+
+  const handleRequestFriend = async (user) => {
+    try {
+      const email = user?.email || user?.user_info?.email;
+      if (!email) {
+        alert("상대방 이메일을 찾을 수 없어 친구 요청을 보낼 수 없어요.");
+        return;
+      }
+      await requestFriend(email);
+      alert("친구 요청을 보냈어요.");
+      setProfileState((s) => ({ ...s, isFriend: false, isPending: true }));
+      try {
+        window.dispatchEvent(new CustomEvent('friend:requested', { detail: { email } }));
+      } catch {}
+    } catch (e) {
+      console.error(e);
+      alert(e?.message || "친구 요청 실패");
+    }
+  };
+
   // Context menu state for participant actions
   const [ctxMenu, setCtxMenu] = useState(null); // {x,y,user}
   const [ctxLoading, setCtxLoading] = useState(false);
+  const friends = useUserStore((s) => s.friends);
+  const me = useUserStore((s) => s.me);
+  const setChatParticipants = useChatStore((s) => s.setChatParticipants);
+  const updateChatName = useChatStore((s) => s.updateChatName);
+  const ensureDMChat = useChatStore((s) => s.ensureDMChat);
+  const [profileState, setProfileState] = useState({ open: false, user: null, isFriend: true, isSelf: false, readOnlySelf: false, isPending: false });
   // Close context menu on outside click / other context menu
   useEffect(() => {
     if (!ctxMenu) return;
@@ -227,6 +333,11 @@ const ChatSidePanel = ({
   };
 
   const handleLeave = async () => {
+    // 방장일 때는 나갈 수 없도록 막고 안내 문구 표시 (DM 방 제외)
+    if (!isDirectMessage && isIamOwner) {
+      alert('방장은 방을 나갈 수 없어요. 참여자에게 방장 위임을 해주세요');
+      return;
+    }
     const ok = window.confirm(
       "방을 나가면 주고받은 대화 내용과 이미지, 일정이 모두 사라집니다. 정말 나가시겠습니까?",
     );
@@ -367,6 +478,7 @@ const ChatSidePanel = ({
             ownerId={effectiveOwnerId}
             isDirectMessage={isDirectMessage}
             myUserId={myUserId}
+            onClickUser={openUserProfile}
           />
         </div>
 
@@ -403,6 +515,21 @@ const ChatSidePanel = ({
           currentMembers={displayedParticipants}
           onInviteSuccess={handleInviteSuccess}
         />
+
+        {profileState.open && (
+          <ProfileDetailModal
+            user={profileState.user}
+            isSelf={profileState.isSelf}
+            isFriend={profileState.isFriend}
+            readOnlySelf={!!profileState.readOnlySelf}
+            hideDeleteFriend={true}
+            onClose={() => setProfileState({ open: false, user: null, isFriend: true, isSelf: false, readOnlySelf: false })}
+            onStartDM={handleStartDM}
+            onRequestFriend={handleRequestFriend}
+            isPending={profileState.isPending}
+            hideDMButton={isDirectMessage}
+          />
+        )}
       </aside>
     </>
   );

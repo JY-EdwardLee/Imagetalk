@@ -290,9 +290,9 @@ export default function Home() {
                      style={{
                         position: 'absolute',
                         right: 16,
-                        bottom: 12,
-                        width: 44,
-                        height: 44,
+                        bottom: 40,
+                        width: 50,
+                        height: 50,
                         borderRadius: 12,
                         border: '1px solid #e2e8f0',
                         background: '#fff',
