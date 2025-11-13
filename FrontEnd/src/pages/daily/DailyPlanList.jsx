@@ -25,6 +25,7 @@ const DailyPlanList = ({
   projectId = null,
   participants = [],
   myUserId,
+  projectName,
 }) => {
   const storeUserId = useUserStore((s) => s.me?.user_id);
   const effectiveMyUserId = storeUserId ?? myUserId;
@@ -248,6 +249,8 @@ const DailyPlanList = ({
               alert(e?.message || "일정 삭제 실패");
             }
           }}
+          participants={participants}
+          projectName={projectName}
         />
       )}
       {editOpen && selected && (

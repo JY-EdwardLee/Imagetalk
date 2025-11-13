@@ -44,7 +44,8 @@ const PlanPage = () => {
     
     return projectMembers.map((member) => ({
       id: member.user?.user_id,
-      name: member.user?.name || member.user?.nickname || "알 수 없음",
+      name: member.user?.name || "",
+      nickname: member.user?.nickname || "",
       profileImage: member.user?.profile_image || null,
     }));
   }, [pid, projectMembers]);
@@ -59,13 +60,8 @@ const PlanPage = () => {
   // activeTab에 따른 최종 표시 목록
   const viewPlans = useMemo(() => {
     if (activeTab === "mine") {
-      return scopedPlans.filter((p) => {
-        const assignedOk =
-          Array.isArray(p.assigned_to) && p.assigned_to.includes(myUserId);
-        const ownerOk =
-          p.user_id != null && Number(p.user_id) === Number(myUserId);
-        return assignedOk || ownerOk;
-      });
+      // Only personal schedules (project_id == null)
+      return scopedPlans.filter((p) => p.project_id == null);
     }
     if (activeTab === "channel") {
       if (pid) return scopedPlans; // 방 페이지는 이미 해당 방으로 제한됨
@@ -351,6 +347,7 @@ const PlanPage = () => {
             projectId={pid}
             participants={participants}
             myUserId={myUserId}
+            projectName={chat?.name || (pid ? `프로젝트 #${pid}` : undefined)}
           />
         </div>
       </div>

@@ -114,6 +114,9 @@ export const useScheduleStore = create((set, get) => ({
       color: req.color,
       start: ymd(req.start_date),
       end: ymd(req.end_date),
+      // if attendees provided, reflect as assigned_to in local list item
+      ...(Array.isArray(req.attendees) ? { assigned_to: req.attendees } : {}),
+      ...(req.project_id != null ? { project_id: req.project_id } : {}),
     };
     const targetId = localId ?? backendId;
     const { schedules } = get();
@@ -143,6 +146,17 @@ export const useScheduleStore = create((set, get) => ({
         const sid = Number(s.schedule_id); // schedule_id를 기본 ID로 사용
         const uid = s.user_id != null ? Number(s.user_id) : null;
         const pid = s.project_id != null ? Number(s.project_id) : null;
+        // Normalize assigned_to as array of numeric user IDs
+        let assigned = [];
+        if (Array.isArray(s.attendees)) {
+          assigned = s.attendees
+            .map((a) => Number(a?.user_id))
+            .filter((n) => Number.isFinite(n));
+        } else if (Array.isArray(s.assigned_to)) {
+          assigned = s.assigned_to
+            .map((id) => Number(id))
+            .filter((n) => Number.isFinite(n));
+        }
         return {
           id: Number.isFinite(sid) ? sid : Date.now(), // schedule_id를 key로 사용
           schedule_id: Number.isFinite(sid) ? sid : undefined,
@@ -153,6 +167,7 @@ export const useScheduleStore = create((set, get) => ({
           project_id: Number.isFinite(pid) ? pid : null,
           start: ymd(s.start_date),
           end: ymd(s.end_date),
+          assigned_to: assigned,
         };
       });
 
