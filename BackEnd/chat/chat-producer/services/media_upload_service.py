@@ -20,7 +20,7 @@ async def update_to_media_producer(
     try:
         upload_url = settings.MEDIA_BASE_URL.rstrip('/') + "/api/media/producer/{}".format(file_name)
         async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(upload_url)
+            resp = await client.put(upload_url, params={"message_id": message_id})
             resp.raise_for_status()
             response_data = resp.json()
             logger.info(f"📥 media-producer 응답: {response_data}")

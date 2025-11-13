@@ -2519,7 +2519,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
         # 1. message_data에서 file_url 추출
         file_url = message_data.get('file_name')
 
-        if not file_name:
+        if not file_url:
             logger.error(f"❌ file_name이 없습니다.")
             logger.error(f"   message_data keys: {list(message_data.keys())}")
             logger.error(f"   message_data: {message_data}")
@@ -2584,7 +2584,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                     #     # file_url에서 파일명 추출 (마지막 경로)
                     #     extracted_filename = file_url.split('/')[-1]
                     
-                    logger.info(f"🔍 MediaFile 중복 체크: file_url={file_url}, filename={extracted_filename}")
+                    logger.info(f"🔍 MediaFile 중복 체크: file_url={file_url}")
                     
                     # 파일명과 프로젝트 ID로 중복 체크 (가장 확실한 방법)
                     existing_media_query = select(MediaFile).where(
