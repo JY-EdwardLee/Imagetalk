@@ -44,12 +44,8 @@ async def get_user_handler(
 @router.get("/{user_id}/friends", status_code=200)
 async def get_user_friends_handler(
         user_id: int,
-        x_user_id: int = Depends(get_user_id_from_header),
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserFriendsResponse:
-    if user_id != x_user_id:
-        raise HTTPException(status_code=404, detail="User Not Found")
-
     user: User | None = await user_repo.get_user_friends_by_user_id(user_id=user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
