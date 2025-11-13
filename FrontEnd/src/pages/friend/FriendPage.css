@@ -78,6 +78,7 @@
   font-size: 12px;
   height: 36px;
   line-height: 1.2;
+  width: 350px;
 }
 .friend-page__add-btn {
   padding: 0 14px;
@@ -94,6 +95,7 @@
   white-space: nowrap;
   line-height: 1;
 }
+
 .friend-page__add-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
