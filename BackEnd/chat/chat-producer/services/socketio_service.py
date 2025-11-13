@@ -222,6 +222,23 @@ class SocketIOService:
                     self.connected_users[sid]['rooms'].append(user_room)
                 
                 logger.info(f"✅ 알림 수신을 위해 user_id Room에 자동 join: sid={sid}, user_id={user_id}, room={user_room}")
+                
+                # Socket.IO 연결 성공 시 스케줄 알림 처리 (비동기로 처리, 실패해도 연결은 계속)
+                if token:
+                    try:
+                        from services.schedule_notification_service import ScheduleNotificationService
+                        # 비동기 태스크로 실행 (연결을 블로킹하지 않음)
+                        import asyncio
+                        asyncio.create_task(
+                            ScheduleNotificationService.check_and_broadcast_schedule_notifications(
+                                user_id=user_id,
+                                token=token,
+                                socketio_service=self
+                            )
+                        )
+                        logger.info(f"📅 [스케줄 알림] 처리 시작: user_id={user_id}")
+                    except Exception as e:
+                        logger.warning(f"⚠️ 스케줄 알림 처리 시작 실패 (연결은 계속 진행): {e}")
             except Exception as e:
                 logger.warning(f"⚠️ user_id Room join 실패 (무시하고 계속): {e}")
         

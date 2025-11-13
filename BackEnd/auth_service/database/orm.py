@@ -2,7 +2,7 @@
 SQLAlchemy ORM 모델
 """
 
-from sqlalchemy import Column, BigInteger, String, DateTime, Boolean, Enum, ForeignKey, UniqueConstraint, Text, Index
+from sqlalchemy import Column, BigInteger, String, DateTime, Boolean, Enum, ForeignKey, UniqueConstraint, Text, Index, Integer
 from sqlalchemy.sql import func
 from sqlalchemy.ext.declarative import declarative_base
 import enum
@@ -137,7 +137,7 @@ class Notification(Base):
     type = Column(Enum(NotificationType), nullable=False)
     title = Column(String(255), nullable=False)
     content = Column(Text, nullable=True)
-    related_id = Column(BigInteger, nullable=True)  # friend_id 또는 schedule_id
+    related_id = Column(BigInteger, nullable=True)  # friend_id 또는 기타 관련 ID
     is_read = Column(Boolean, default=False, nullable=False, index=True)
     created_at = Column(DateTime, default=func.now(), nullable=False, index=True)
     

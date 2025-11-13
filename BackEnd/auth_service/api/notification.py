@@ -12,6 +12,9 @@ from schema import (
 )
 from service.notification_service import NotificationService
 from security import verify_token
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -134,4 +137,69 @@ async def mark_all_notifications_as_read(
     return MessageResponse(
         message=f"{count}개의 알림을 읽음 처리했습니다"
     )
+
+
+@router.post("", response_model=NotificationResponse)
+async def create_notification(
+    notification_data: dict,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id)
+):
+    """
+    알림 생성 (chat-producer에서 호출)
+    
+    - chat-producer에서 스케줄 알림을 생성할 때 사용
+    - DB에 알림 저장
+    """
+    from database.orm import Notification, NotificationType
+    
+    logger.info(f"📝 [API] 알림 생성 요청: user_id={current_user_id}, type={notification_data.get('type')}")
+    
+    try:
+        notification_type = notification_data.get('type')
+        title = notification_data.get('title')
+        content = notification_data.get('content')
+        related_id = notification_data.get('related_id')
+        
+        if not notification_type or not title:
+            raise HTTPException(status_code=400, detail="type과 title은 필수입니다")
+        
+        # NotificationType enum 변환
+        try:
+            notif_type = NotificationType(notification_type)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"유효하지 않은 알림 타입: {notification_type}")
+        
+        # 알림 생성
+        notification = Notification(
+            user_id=current_user_id,
+            type=notif_type,
+            title=title,
+            content=content,
+            related_id=related_id,
+            is_read=False
+        )
+        
+        db.add(notification)
+        db.commit()
+        db.refresh(notification)
+        
+        logger.info(f"✅ [API] 알림 생성 완료: notification_id={notification.notification_id}, user_id={current_user_id}")
+        
+        return NotificationResponse(
+            notification_id=notification.notification_id,
+            user_id=notification.user_id,
+            type=notification.type.value if notification.type else None,
+            title=notification.title,
+            content=notification.content,
+            related_id=notification.related_id,
+            is_read=notification.is_read,
+            created_at=notification.created_at
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        db.rollback()
+        logger.error(f"❌ [API] 알림 생성 실패: user_id={current_user_id}, error={e}")
+        raise HTTPException(status_code=500, detail=f"알림 생성 실패: {str(e)}")
 

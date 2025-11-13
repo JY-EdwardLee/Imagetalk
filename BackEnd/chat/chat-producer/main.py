@@ -77,6 +77,15 @@ try:
             if test_file.exists():
                 return FileResponse(test_file)
             return {"message": "테스트 페이지를 찾을 수 없습니다. static/test-group-chat.html 파일을 확인하세요."}
+        
+        @app.get("/test-schedule-notification")
+        async def test_schedule_notification_page():
+            """스케줄 알림 테스트 페이지"""
+            from fastapi.responses import FileResponse
+            test_file = static_dir / "test-schedule-notification.html"
+            if test_file.exists():
+                return FileResponse(test_file)
+            return {"message": "테스트 페이지를 찾을 수 없습니다. static/test-schedule-notification.html 파일을 확인하세요."}
 except Exception as e:
     pass  # static 디렉토리가 없어도 계속 진행
 
