@@ -30,6 +30,13 @@ def transform_meeting_transcript(meeting_transcript, project_id, user_id):
     3. 각 일정에 대해 MCP 서버를 통한 스케줄 시스템에 등록
 
     생성할 일정이 없을 시 "일정과 관련된 데이터가 없습니다."를 반환해주세요.
+    생성할 일정이 있을 시 "일정 생성이 완료되었습니다."를 반환해주세요.
+    응답 형태는 다음 형식으로 반환해주세요.
+    ```JSON
+    {
+        "message": "일정 생성이 완료되었습니다."
+    }
+    ```
     """
             }
         ]
