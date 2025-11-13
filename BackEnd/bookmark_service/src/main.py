@@ -44,7 +44,7 @@ def delete_bookmark_handler(
 # CORS 설정 (HttpOnly Cookie 사용)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_origins=["*"],
     allow_credentials=True,  # Cookie 전송 허용 
     allow_methods=["*"],
     allow_headers=["*"],
