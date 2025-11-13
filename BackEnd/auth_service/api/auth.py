@@ -415,7 +415,7 @@ async def verify_access_token(
     #         raise HTTPException(status_code=403, detail="Access Denied For This User")
 
     response.status_code = 204
-    response.headers["User-Id"] = user_id
+    response.headers["User-Id"] = str(user_id)
     return
 
     """
