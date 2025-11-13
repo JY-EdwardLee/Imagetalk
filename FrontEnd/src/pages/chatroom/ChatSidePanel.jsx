@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useChatStore } from "../../store/chatStore";
 import { useScheduleStore } from "../../store/scheduleStore";
-import { leaveProject } from "../../apis/chatApi";
+import { leaveProject, transferOwnership, getMembers, kickMember } from "../../apis/chatApi";
 import ParticipantList from "./ParticipantList";
 import InviteModal from "./InviteModal";
 import "./ChatSidePanel.css";
@@ -18,10 +18,11 @@ const ChatSidePanel = ({
 }) => {
   const navigate = useNavigate();
   const removeChat = useChatStore((s) => s.removeChat);
+  const chats = useChatStore((s) => s.chats);
   const removeSchedulesByProject = useScheduleStore(
     (s) => s.removeSchedulesByProject,
   );
-  const ownerId = useMemo(() => {
+  const computedOwnerId = useMemo(() => {
     // 1) 채팅 메타데이터에서 우선 확인
     try {
       const chat = useChatStore.getState().chats?.find?.(
@@ -50,7 +51,10 @@ const ChatSidePanel = ({
     if (Number.isFinite(Number(hinted))) return Number(hinted);
     return undefined;
   }, [participants, projectId]);
-  const isIamOwner = ownerId === myUserId;
+  const [ownerIdOverride, setOwnerIdOverride] = useState(undefined);
+  const [participantsOverride, setParticipantsOverride] = useState(undefined);
+  const effectiveOwnerId = ownerIdOverride ?? computedOwnerId;
+  const isIamOwner = effectiveOwnerId === myUserId;
   const panelRef = useRef(null);
 
   const goStorage = () => navigate(`/chat/${projectId}/storage`);
@@ -61,30 +65,164 @@ const ChatSidePanel = ({
 
   // Context menu state for participant actions
   const [ctxMenu, setCtxMenu] = useState(null); // {x,y,user}
+  const [ctxLoading, setCtxLoading] = useState(false);
+  // Close context menu on outside click / other context menu
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const handleDown = (e) => {
+      const menuEl = document.querySelector('.chatpanel__ctx');
+      if (menuEl && menuEl.contains(e.target)) return;
+      setCtxMenu(null);
+    };
+    const handleContext = (e) => {
+      const menuEl = document.querySelector('.chatpanel__ctx');
+      if (menuEl && menuEl.contains(e.target)) return;
+      setCtxMenu(null);
+    };
+    window.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('contextmenu', handleContext, true);
+    return () => {
+      window.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('contextmenu', handleContext, true);
+    };
+  }, [ctxMenu]);
   
   // Invite modal state
   const [showInviteModal, setShowInviteModal] = useState(false);
 
   const handleParticipantContext = (e, user) => {
     e.preventDefault();
-    if (!isIamOwner || user.id === myUserId) return; // only room owner, not self
+    // DM 방은 컨텍스트 비활성
+    if (isDirectMessage) return;
+    // 방장이 아닐 경우 비활성
+    if (!isIamOwner) return;
+    // 자기 자신은 비활성 (id 또는 user_id 모두 체크)
+    const uid = Number(user?.user_id ?? user?.id);
+    if (Number(myUserId) === uid) return;
     setCtxMenu({ x: e.clientX, y: e.clientY, user });
   };
 
-  const delegateOwner = (user) => {
-    // TODO: hook to API
-    alert(`${user.name}님에게 방장 위임`);
-    setCtxMenu(null);
+  const delegateOwner = async (user) => {
+    if (!user) return;
+    if (ctxLoading) return;
+    const targetId = Number(user.user_id ?? user.id);
+    if (!Number.isFinite(targetId)) return;
+    const ok = window.confirm(`${user.nickname || user.name || '사용자'}님에게 방장 권한을 위임하시겠습니까?`);
+    if (!ok) return;
+    try {
+      setCtxLoading(true);
+      const res = await transferOwnership(projectId, targetId);
+      // 로컬 스토어 업데이트: 방장 변경 반영
+      try {
+        useChatStore.getState().updateOwnership?.(projectId, targetId);
+      } catch {}
+      // 즉시 UI 반영을 위해 로컬 override 설정
+      setOwnerIdOverride(targetId);
+      // 백엔드 최신 상태로 참가자 목록 재동기화 (낙관적 렌더링 후 확인)
+      try {
+        const data = await getMembers(projectId);
+        // 다양한 응답 형태를 보정하여 participants 배열 생성
+        const raw = data?.members || data?.project_members || data?.participants || data || [];
+        const normalized = Array.isArray(raw)
+          ? raw.map((m) => {
+              const u = m.user || m.profile || m.user_info || m;
+              return {
+                user_id: u?.user_id ?? u?.id ?? m.user_id ?? m.id,
+                role: m.role || u?.role || m.member_role,
+                member_role: m.member_role || m.role || u?.member_role,
+                nickname: u?.nickname || u?.name || "",
+                name: u?.name || u?.nickname || "",
+                profile_image: u?.profile_image || u?.avatarUrl || "",
+              };
+            })
+          : [];
+        useChatStore.getState().setChatParticipants?.(projectId, normalized);
+        setParticipantsOverride(normalized);
+      } catch {}
+      const msg = res?.message || "방장 권한이 위임되었습니다.";
+      alert(msg);
+    } catch (error) {
+      const errMsg = error?.response?.data?.message || "방장 위임에 실패했습니다.";
+      alert(errMsg);
+    } finally {
+      setCtxLoading(false);
+      setCtxMenu(null);
+    }
   };
-  const kickUser = (user) => {
-    // TODO: hook to API
-    alert(`${user.name}님 강퇴`);
-    setCtxMenu(null);
+  const kickUser = async (user) => {
+    if (!user) return;
+    if (ctxLoading) return;
+    const targetId = Number(user.user_id ?? user.id);
+    if (!Number.isFinite(targetId)) return;
+    const ok = window.confirm(`${user.nickname || user.name || '사용자'}님을 강퇴하시겠습니까?`);
+    if (!ok) return;
+    try {
+      setCtxLoading(true);
+      const res = await kickMember(projectId, targetId);
+      const msg = res?.message || "강퇴되었습니다.";
+      // 내가 강퇴 대상인 경우: 채팅방 제거 및 이동
+      if (Number(targetId) === Number(myUserId)) {
+        try {
+          useChatStore.getState().removeChat?.(projectId);
+        } catch {}
+        alert(msg);
+        onClose?.();
+        navigate("/chatlist", { replace: true });
+        return;
+      }
+      // 상대 강퇴: 로컬에서 제거 후 서버 멤버 재조회로 정합성 확보
+      try {
+        useChatStore.getState().removeParticipant?.(projectId, targetId);
+      } catch {}
+      try {
+        const data = await getMembers(projectId);
+        const raw = data?.members || data?.project_members || data?.participants || data || [];
+        const normalized = Array.isArray(raw)
+          ? raw.map((m) => {
+              const u = m.user || m.profile || m.user_info || m;
+              return {
+                user_id: u?.user_id ?? u?.id ?? m.user_id ?? m.id,
+                role: m.role || u?.role || m.member_role,
+                member_role: m.member_role || m.role || u?.member_role,
+                nickname: u?.nickname || u?.name || "",
+                name: u?.name || u?.nickname || "",
+                profile_image: u?.profile_image || u?.avatarUrl || "",
+              };
+            })
+          : [];
+        useChatStore.getState().setChatParticipants?.(projectId, normalized);
+      } catch {}
+      alert(msg);
+    } catch (error) {
+      const errMsg = error?.response?.data?.message || "강퇴에 실패했습니다.";
+      alert(errMsg);
+    } finally {
+      setCtxLoading(false);
+      setCtxMenu(null);
+    }
   };
 
-  const handleInviteSuccess = () => {
-    // Show success message and let the parent component handle refresh
-    // This could be enhanced with proper state management
+  const handleInviteSuccess = async () => {
+    // 성공 후 즉시 멤버 재조회로 반영
+    try {
+      const data = await getMembers(projectId);
+      const raw = data?.members || data?.project_members || data?.participants || data || [];
+      const normalized = Array.isArray(raw)
+        ? raw.map((m) => {
+            const u = m.user || m.profile || m.user_info || m;
+            return {
+              user_id: u?.user_id ?? u?.id ?? m.user_id ?? m.id,
+              role: m.role || u?.role || m.member_role,
+              member_role: m.member_role || m.role || u?.member_role,
+              nickname: u?.nickname || u?.name || "",
+              name: u?.name || u?.nickname || "",
+              profile_image: u?.profile_image || u?.avatarUrl || "",
+            };
+          })
+        : [];
+      useChatStore.getState().setChatParticipants?.(projectId, normalized);
+      setParticipantsOverride(normalized);
+    } catch {}
     alert("사용자가 성공적으로 초대되었습니다.");
   };
 
@@ -111,6 +249,17 @@ const ChatSidePanel = ({
       alert(errorMsg);
     }
   };
+
+  // Prefer store participants for immediate UI updates and subscribe to changes
+  const displayedParticipants = useMemo(() => {
+    try {
+      if (Array.isArray(participantsOverride)) return participantsOverride;
+      const chat = (chats || []).find((c) => String(c.id) === String(projectId));
+      return Array.isArray(chat?.participants) ? chat.participants : participants;
+    } catch {
+      return participants;
+    }
+  }, [chats, projectId, participants, participantsOverride]);
 
   return (
     <>
@@ -213,9 +362,9 @@ const ChatSidePanel = ({
             )}
           </div>
           <ParticipantList
-            participants={participants}
+            participants={displayedParticipants}
             onContextMenu={handleParticipantContext}
-            ownerId={ownerId}
+            ownerId={effectiveOwnerId}
             isDirectMessage={isDirectMessage}
             myUserId={myUserId}
           />
@@ -251,7 +400,7 @@ const ChatSidePanel = ({
           open={showInviteModal}
           onClose={() => setShowInviteModal(false)}
           projectId={projectId}
-          currentMembers={participants}
+          currentMembers={displayedParticipants}
           onInviteSuccess={handleInviteSuccess}
         />
       </aside>

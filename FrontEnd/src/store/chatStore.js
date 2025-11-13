@@ -114,7 +114,7 @@ export const useChatStore = create((set, get) => ({
    setChatParticipants: (chatId, participants) => {
       const { chats } = get();
       const next = chats.map(c =>
-         c.id === chatId
+         Number(c.id) === Number(chatId)
             ? {
                  ...c,
                  participants: Array.isArray(participants) ? participants : undefined,
@@ -124,14 +124,49 @@ export const useChatStore = create((set, get) => ({
       set({ chats: next });
    },
 
+   // Update ownership locally after server-side transfer
+   updateOwnership: (chatId, newOwnerId) => {
+      const nid = Number(newOwnerId);
+      set(state => {
+         const nextChats = state.chats.map(c => {
+            if (Number(c.id) !== Number(chatId)) return c;
+            const prevOwnerId = Number(
+               c.owner_id ?? c.ownerId ?? c.created_by ?? c.creator_id ??
+               (Array.isArray(c.participants)
+                  ? (c.participants.find(p => (p.role === 'OWNER') || (typeof p.role === 'string' && p.role.toLowerCase() === 'owner') || p.isOwner || p.is_owner || p.member_role === 'OWNER')?.user_id)
+                  : undefined)
+            );
+            const updatedParticipants = Array.isArray(c.participants)
+               ? c.participants.map(p => {
+                    const pid = p.user_id ?? p.id;
+                    if (Number(pid) === nid) {
+                       return { ...p, role: 'OWNER', member_role: 'OWNER', isOwner: true, is_owner: true };
+                    }
+                    if (Number(pid) === prevOwnerId) {
+                       // demote previous owner to MEMBER
+                       return { ...p, role: 'MEMBER', member_role: 'MEMBER', isOwner: false, is_owner: false };
+                    }
+                    return p;
+                 })
+               : c.participants;
+            return { ...c, owner_id: nid, participants: updatedParticipants };
+         });
+         return { chats: nextChats };
+      });
+   },
+
    // 참가자 제거
    removeParticipant: (chatId, userId) => {
+      const uid = Number(userId);
       const { chats } = get();
       const next = chats.map(c => {
-         if (c.id === chatId && Array.isArray(c.participants)) {
+         if (Number(c.id) === Number(chatId) && Array.isArray(c.participants)) {
             return {
                ...c,
-               participants: c.participants.filter(p => p.user_id !== userId),
+               participants: c.participants.filter(p => {
+                  const pid = Number(p.user_id ?? p.id);
+                  return pid !== uid;
+               }),
             };
          }
          return c;
