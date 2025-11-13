@@ -11,7 +11,22 @@ export const useAuthStore = create(set => ({
    redirectPath: '/',
    loginModalOpen: false,
    setAuthenticated: v => set({ isAuthenticated: v }),
-   setUser: u => set({ user: u }),
+   setUser: u => {
+      set({ user: u });
+      if (u) {
+         try {
+            useUserStore.getState().setMeFull(u);
+         } catch {
+            void 0;
+         }
+      } else {
+         try {
+            useUserStore.getState().softDeleteMe();
+         } catch {
+            void 0;
+         }
+      }
+   },
    setLoading: v => set({ loading: v }),
    setError: e => set({ error: e }),
    setRedirectPath: p => set({ redirectPath: p || '/' }),
