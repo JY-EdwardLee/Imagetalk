@@ -1,6 +1,34 @@
 import { create } from 'zustand';
 import { buildImageUrl, isDataUrl } from '../utils/chatUtils.js';
 
+const TRANSLATION_PREF_KEY = 'chat_translation_preferences';
+
+const loadTranslationPreferences = () => {
+   if (typeof window === 'undefined' || !window?.localStorage) return {};
+   try {
+      const raw = localStorage.getItem(TRANSLATION_PREF_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return {};
+      const normalized = {};
+      for (const key of Object.keys(parsed)) {
+         normalized[String(key)] = Boolean(parsed[key]);
+      }
+      return normalized;
+   } catch {
+      return {};
+   }
+};
+
+const persistTranslationPreferences = prefs => {
+   if (typeof window === 'undefined' || !window?.localStorage) return;
+   try {
+      localStorage.setItem(TRANSLATION_PREF_KEY, JSON.stringify(prefs ?? {}));
+   } catch {
+      /* ignore */
+   }
+};
+
 // 미디어 베이스 URL
 const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || 'https://dev.ssafy-playcon.co.kr/';
 
@@ -11,6 +39,8 @@ export const useChatStore = create((set, get) => ({
    messages: {},
    // 프로젝트별 번역 결과 저장소: { [projectId]: Map<messageId, translatedText> }
    translations: {},
+   // 채팅방별 번역 설정 저장소: { [projectId]: boolean }
+   translationPreferences: loadTranslationPreferences(),
    // 보관함 이미지 저장소 (API 기반으로 변경)
    storageImages: [],
    bookmarkedIds: new Set(), // 북마크된 media_id 집합
@@ -101,10 +131,20 @@ export const useChatStore = create((set, get) => ({
          const nextChats = state.chats.map(c => {
             if (Number(c.id) !== Number(chatId)) return c;
             const prevOwnerId = Number(
-               c.owner_id ?? c.ownerId ?? c.created_by ?? c.creator_id ??
-               (Array.isArray(c.participants)
-                  ? (c.participants.find(p => (p.role === 'OWNER') || (typeof p.role === 'string' && p.role.toLowerCase() === 'owner') || p.isOwner || p.is_owner || p.member_role === 'OWNER')?.user_id)
-                  : undefined)
+               c.owner_id ??
+                  c.ownerId ??
+                  c.created_by ??
+                  c.creator_id ??
+                  (Array.isArray(c.participants)
+                     ? c.participants.find(
+                          p =>
+                             p.role === 'OWNER' ||
+                             (typeof p.role === 'string' && p.role.toLowerCase() === 'owner') ||
+                             p.isOwner ||
+                             p.is_owner ||
+                             p.member_role === 'OWNER',
+                       )?.user_id
+                     : undefined),
             );
             const updatedParticipants = Array.isArray(c.participants)
                ? c.participants.map(p => {
@@ -201,6 +241,25 @@ export const useChatStore = create((set, get) => ({
       }
    },
 
+   setTranslationPreference: (projectId, enabled) => {
+      if (projectId == null) return;
+      const pid = String(projectId);
+      const { translationPreferences } = get();
+      const nextPreferences = {
+         ...translationPreferences,
+         [pid]: Boolean(enabled),
+      };
+      set({ translationPreferences: nextPreferences });
+      persistTranslationPreferences(nextPreferences);
+   },
+
+   getTranslationPreference: projectId => {
+      if (projectId == null) return false;
+      const pid = String(projectId);
+      const { translationPreferences } = get();
+      return Boolean(translationPreferences[pid]);
+   },
+
    // 메시지 관련 액션들
    clearMessages: projectId => {
       const pid = String(projectId);
@@ -228,10 +287,11 @@ export const useChatStore = create((set, get) => ({
 
       // 중복 메시지 체크 (WebSocket 실시간 메시지만 체크)
       // DB에서 로드된 메시지는 그대로 추가
-      const isWebSocketMessage = msg.message_id && 
-         (typeof msg.message_id === 'number' || 
-          (typeof msg.message_id === 'string' && !msg.message_id.startsWith('temp_')));
-      
+      const isWebSocketMessage =
+         msg.message_id &&
+         (typeof msg.message_id === 'number' ||
+            (typeof msg.message_id === 'string' && !msg.message_id.startsWith('temp_')));
+
       if (isWebSocketMessage) {
          const existingMessage = list.find(
             m =>
@@ -354,17 +414,24 @@ export const useChatStore = create((set, get) => ({
    // 방 나가기: 채팅 목록에서 제거하고, 해당 방의 메시지 및 보관함 이미지를 삭제
    removeChat: projectId => {
       const pid = String(projectId);
-      const { chats, messages, storageImages } = get();
+      const { chats, messages, storageImages, translationPreferences } = get();
 
       const nextChats = chats.filter(c => String(c.id) !== pid);
       const nextMessages = { ...messages };
       if (nextMessages[pid]) delete nextMessages[pid];
       const nextStorage = storageImages.filter(img => String(img.project_id) !== pid);
 
+      const nextPreferences = { ...translationPreferences };
+      if (nextPreferences[pid] !== undefined) {
+         delete nextPreferences[pid];
+         persistTranslationPreferences(nextPreferences);
+      }
+
       set({
          chats: nextChats,
          messages: nextMessages,
          storageImages: nextStorage,
+         translationPreferences: nextPreferences,
       });
    },
 
