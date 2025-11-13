@@ -31,6 +31,8 @@ class Project(Base):
     created_at = Column(DateTime, server_default=func.now())
     member_count = Column(Integer, nullable=False, default=0)
 
+    medias = relationship("MediaFile", back_populates="project")
+
     schedules = relationship(
         "Schedule",
         back_populates="project",

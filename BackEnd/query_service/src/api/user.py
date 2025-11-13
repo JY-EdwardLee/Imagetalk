@@ -216,7 +216,7 @@ async def get_user_medias_handler(
 
     return UserWithMediaFileResponse.model_validate({
         "user_id": user_id,
-        "medias": user.medias,
+        "medias": [media for project in user.projects for media in project.medias],
     })
 
 
