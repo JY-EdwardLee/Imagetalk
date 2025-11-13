@@ -15,7 +15,7 @@
   width: min(320px, 92vw);
   background: #ffffff;
   z-index: 901;
-  box-shadow: -10px 0 28px rgba(0, 0, 0, 0.12);
+  box-shadow: -10px 0 28px rgba(0, 0, 0, 0.05);
   border-left: 1px solid #eee;
   transition: right 0.28s ease;
   display: flex;
