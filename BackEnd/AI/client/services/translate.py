@@ -1,8 +1,14 @@
 from config import settings
 import requests
 import httpx
+import asyncio
+from services.language_detection import detect_language
 
-def translate_text(text, source='ko', target='en'):
+async def translate_text(text, source='ko', target='en'):
+    # 언어 감지를 통해 실제 언어 확인
+    detected_language = await detect_language(text)
+    if detected_language != 'unknown' and detected_language == target:
+        return {'translatedText': text}  # 감지된 언어가 target과 같으면 번역하지 않음
     try:
         headers = {
             "x-ncp-apigw-api-key-id": settings.PAPAGO_CLIENT_ID,
@@ -16,7 +22,7 @@ def translate_text(text, source='ko', target='en'):
             'text': text
         }
         
-        response = requests.post(settings.PAPAGO_API_URL, headers=headers, data=data)
+        response = requests.post(settings.PAPAGO_API_URL + '/translation', headers=headers, data=data)
         response.raise_for_status()
         
         result_json = response.json()
@@ -28,6 +34,11 @@ def translate_text(text, source='ko', target='en'):
 
 async def translate_text_async(text, source='ko', target='en'):
     async with httpx.AsyncClient() as client:
+        # 언어 감지를 통해 실제 언어 확인
+        detected_language = await detect_language(text)
+        if detected_language != 'unknown' and detected_language == target:
+            return {'translatedText': text}  # 감지된 언어가 target과 같으면 번역하지 않음
+
         try:
             headers = {
                 "x-ncp-apigw-api-key-id": settings.PAPAGO_CLIENT_ID,
@@ -41,7 +52,7 @@ async def translate_text_async(text, source='ko', target='en'):
                 'text': text
             }
             
-            response = await client.post(settings.PAPAGO_API_URL, headers=headers, data=data)
+            response = await client.post(settings.PAPAGO_API_URL + '/translation', headers=headers, data=data)
             response.raise_for_status()
             
             result_json = response.json()

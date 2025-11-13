@@ -33,7 +33,7 @@ async def ai(
 async def translate(
     messageRequest : TranslateRequest,
 ):
-    result = translate_text(messageRequest.text, messageRequest.source, messageRequest.target)
+    result = await translate_text(messageRequest.text, messageRequest.source, messageRequest.target)
     
     if result:
         message = TranslateResponse(
