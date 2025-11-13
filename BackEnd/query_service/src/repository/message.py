@@ -65,6 +65,7 @@ class MessageRepository:
 
         result = await self.session.execute(stmt)
         result = list(result.scalars().all())
+        result.reverse()
 
         return result
 
