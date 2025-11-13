@@ -2528,21 +2528,16 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                     # media-producer 응답은 상대 경로로 저장되므로 파일명으로 중복 체크
                     # file_url: "/media/1/531b264b-7515-48cd-91a4-ef775ea402b3.png"
                     # file_name: "531b264b-7515-48cd-91a4-ef775ea402b3.png"
-                    extracted_filename = file_name
-                    if not extracted_filename and file_url:
-                        # file_url에서 파일명 추출 (마지막 경로)
-                        extracted_filename = file_url.split('/')[-1]
+                    # if not extracted_filename and file_url:
+                    #     # file_url에서 파일명 추출 (마지막 경로)
+                    #     extracted_filename = file_url.split('/')[-1]
                     
                     logger.info(f"🔍 MediaFile 중복 체크: file_url={file_url}, filename={extracted_filename}")
                     
                     # 파일명과 프로젝트 ID로 중복 체크 (가장 확실한 방법)
                     existing_media_query = select(MediaFile).where(
                         MediaFile.project_id == project_id,
-                        MediaFile.tag == "chat-image",
-                        (
-                            (MediaFile.file_url == file_url) |  # 같은 file_url
-                            (MediaFile.file_name == extracted_filename)  # 같은 파일명
-                        )
+                        MediaFile.file_name == file_url
                     )
                     existing_media_result = await db.execute(existing_media_query)
                     existing_media = existing_media_result.scalar_one_or_none()
@@ -2563,8 +2558,8 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                             project_id=project_id,
                             message_id=int(message_id),  # 명시적으로 int로 변환
                             uploader_id=user_id,
-                            file_name=file_name,
-                            file_url=file_url,
+                            file_name=file_url,
+                            file_url=f"/media/{user_id}/{file_url}",
                             version=1,
                             tag="chat-image",  # chat-producer에서 직접 저장한 것임을 표시
                             created_at=datetime.now(),  # 명시적으로 설정
