@@ -30,6 +30,7 @@ dependencies = [
     "joblib>=1.5.2",
     "kafka-python==2.2.15",
     "kafka-python-ng>=2.2.3",
+    "lingua-language-detector>=2.1.1",
     "mako==1.3.10",
     "markupsafe==3.0.3",
     "msgpack>=1.1.2",

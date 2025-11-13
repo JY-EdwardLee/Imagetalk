@@ -31,6 +31,8 @@ class Project(Base):
     created_at = Column(DateTime, server_default=func.now())
     member_count = Column(Integer, nullable=False, default=0)
 
+    medias = relationship("MediaFile", back_populates="project")
+
     schedules = relationship(
         "Schedule",
         back_populates="project",
@@ -73,3 +75,4 @@ class ProjectInvite(Base):
     created_at = Column(DateTime, server_default=func.now())
 
     project = relationship("Project", back_populates="project_invites", lazy="select")
+    sender = relationship("User", foreign_keys="[ProjectInvite.sender_id]", back_populates="invites_requested", lazy="select")

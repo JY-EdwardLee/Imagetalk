@@ -71,7 +71,7 @@ async def get_project_with_schedules_handler(
         project_id: int,
         project_repo: ProjectRepository = Depends(ProjectRepository),
 ) -> ProjectSchedulesResponse:
-    project: Project = await project_repo.get_project_by_project_id(project_id)
+    project: Project = await project_repo.get_project_schedules_by_project_id(project_id)
     if project:
         return ProjectSchedulesResponse.model_validate(project)
     raise HTTPException(status_code=404, detail="Project Not Found")

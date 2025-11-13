@@ -40,7 +40,7 @@ class User(Base):
         "Friend",
         foreign_keys="[Friend.requester_id]",
         backref=backref("requester", lazy="selectin"),
-        lazy="select",
+        lazy="selectin",
         cascade="all, delete-orphan"
     )
 
@@ -49,7 +49,7 @@ class User(Base):
         "Friend",
         foreign_keys="[Friend.receiver_id]",
         backref=backref("receiver", lazy="selectin"),
-        lazy="select",
+        lazy="selectin",
         cascade="all, delete-orphan"
     )
 
@@ -101,7 +101,7 @@ class User(Base):
     invites_requested = relationship(
         "ProjectInvite",
         foreign_keys="[ProjectInvite.sender_id]",
-        backref="sender",
+        back_populates="sender",
         lazy="select",
     )
 

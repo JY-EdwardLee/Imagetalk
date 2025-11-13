@@ -10,6 +10,7 @@ class Config(BaseSettings):
         env_file='.env',
         env_file_encoding='utf-8',
         case_sensitive=True,
+        extra="ignore"
     )
 
     KAFKA_BROKER_URL: str ='3.34.94.22:9092'

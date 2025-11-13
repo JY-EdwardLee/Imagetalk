@@ -101,7 +101,8 @@ sio = socketio.AsyncServer(
     logger=False,  # 배포 환경에서는 로그 비활성화
     engineio_logger=False,  # 배포 환경에서는 로그 비활성화
     async_mode='asgi',
-    client_manager=None  # Redis 사용 안 함
+    client_manager=None,  # Redis 사용 안 함
+    max_http_buffer_size=1024 * 1024 * 10  # 10MB
 )
 
 class SocketIOService:
