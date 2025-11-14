@@ -421,7 +421,7 @@ const PlanDetailModal = ({
               title={project_id ? (chatName || projectName || `프로젝트 #${(detailData || plan)?.project_id}`) : "내 일정"}
             >
               {project_id
-                ? `${chatName || projectName || `프로젝트 #${(detailData || plan)?.project_id}`}의 일정`
+                ? `채널 '${chatName || projectName || `프로젝트 #${(detailData || plan)?.project_id}`}'의 일정`
                 : "내 일정"}
             </div>
             {project_id && (
