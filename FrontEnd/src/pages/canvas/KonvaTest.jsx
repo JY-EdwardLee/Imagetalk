@@ -20,6 +20,7 @@ import useCanvasSync from '../../hooks/useCanvasSync';
 import { normalizeRect } from '../../utils/canvasUtils';
 import ActionMenu from './components/ActionMenu.jsx';
 import { useToast } from '../../hooks/useToast';
+import commentBubbleCursorSvg from '../../assets/comment_bubble_cursor.svg?raw';
 
 export default function KonvaTest() {
    const { canvasId } = useParams();
@@ -35,6 +36,7 @@ export default function KonvaTest() {
    const [isBookmarked, setIsBookmarked] = useState(false);
    const [bookmarkId, setBookmarkId] = useState(null);
    const [isBookmarkLoading, setIsBookmarkLoading] = useState(false);
+   const [commentCursorData, setCommentCursorData] = useState(null);
 
    // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
    const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : null;
@@ -54,6 +56,8 @@ export default function KonvaTest() {
    const transformerRef = useRef(null);
    const [selectedId, setSelectedId] = useState(null);
    const [isSavingImage, setIsSavingImage] = useState(false);
+   const [threadDrag, setThreadDrag] = useState(null);
+   const threadWasDraggedRef = useRef(false);
 
    // Zustand store - state
    const tool = useDrawingStore(state => state.tool);
@@ -105,6 +109,7 @@ export default function KonvaTest() {
 
    // layer panel state
    const [showLayerPanel, setShowLayerPanel] = useState(false);
+   const [layerPanelPosition, setLayerPanelPosition] = useState({ x: 20, y: 20 });
 
    const { scale, offsetX, offsetY, handleWheel, getPointerPos, imgFitScale } = useCanvasViewport({
       width,
@@ -182,6 +187,27 @@ export default function KonvaTest() {
       CANVAS_W,
       CANVAS_H,
    });
+
+   useEffect(() => {
+      let svgSource = commentBubbleCursorSvg;
+      if (typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+         const parser = new DOMParser();
+         const doc = parser.parseFromString(commentBubbleCursorSvg, 'image/svg+xml');
+         const path = doc.querySelector('path');
+         if (path) {
+            // 내부는 SVG 에셋에서 이미 흰색으로 채워져 있으므로, 여기서는 테두리만 추가
+            path.setAttribute('stroke', '#111827');
+            path.setAttribute('stroke-width', '2');
+            path.setAttribute('stroke-linejoin', 'round');
+         }
+         const serializer = new XMLSerializer();
+         svgSource = serializer.serializeToString(doc);
+      }
+
+      const svgUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svgSource)}`;
+      // SVG 에셋의 width/height(34px)에 맞춰 커서 크기 설정
+      setCommentCursorData({ url: svgUrl, width: 34, height: 34 });
+   }, []);
 
    // 캔버스 데이터 로드
    useCanvasData(
@@ -385,6 +411,103 @@ export default function KonvaTest() {
       }
    }, [selectedId, tool, shapes]);
 
+   const getThreadScreenPosition = useCallback(
+      thread => {
+         if (!thread) return { x: 0, y: 0 };
+         const screenX = (thread.x * scale + offsetX) * canvasScale + canvasX;
+         const screenY = (thread.y * scale + offsetY) * canvasScale + canvasY;
+         return { x: screenX, y: screenY };
+      },
+      [scale, offsetX, offsetY, canvasScale, canvasX, canvasY],
+   );
+
+   const handleThreadMarkerMouseDown = (e, thread) => {
+      e.stopPropagation();
+      e.preventDefault();
+      threadWasDraggedRef.current = false;
+      if (!containerRef.current || !thread) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const pointerX = e.clientX - rect.left;
+      const pointerY = e.clientY - rect.top;
+      const { x: screenX, y: screenY } = getThreadScreenPosition(thread);
+      setThreadDrag({
+         id: thread.id,
+         layerCommentId: thread.layer_comment_id,
+         offsetX: pointerX - screenX,
+         offsetY: pointerY - screenY,
+         lastX: thread.x,
+         lastY: thread.y,
+         startPointerX: pointerX,
+         startPointerY: pointerY,
+      });
+   };
+
+   const handleThreadMarkerTouchStart = (e, thread) => {
+      e.stopPropagation();
+      e.preventDefault();
+      threadWasDraggedRef.current = false;
+      if (!containerRef.current || !thread) return;
+      const touch = e.touches && e.touches[0];
+      if (!touch) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const pointerX = touch.clientX - rect.left;
+      const pointerY = touch.clientY - rect.top;
+      const { x: screenX, y: screenY } = getThreadScreenPosition(thread);
+      setThreadDrag({
+         id: thread.id,
+         layerCommentId: thread.layer_comment_id,
+         offsetX: pointerX - screenX,
+         offsetY: pointerY - screenY,
+         lastX: thread.x,
+         lastY: thread.y,
+         startPointerX: pointerX,
+         startPointerY: pointerY,
+      });
+   };
+
+   const handleContainerPointerMove = e => {
+      if (!threadDrag || !containerRef.current) return;
+      const isTouchEvent = e.type === 'touchmove';
+      const point = isTouchEvent ? e.touches && e.touches[0] : e;
+      if (!point) return;
+
+      const rect = containerRef.current.getBoundingClientRect();
+      const pointerX = point.clientX - rect.left;
+      const pointerY = point.clientY - rect.top;
+
+      if (threadDrag.startPointerX !== undefined && threadDrag.startPointerY !== undefined) {
+         const dx = pointerX - threadDrag.startPointerX;
+         const dy = pointerY - threadDrag.startPointerY;
+         if (!threadWasDraggedRef.current && dx * dx + dy * dy > 4) {
+            threadWasDraggedRef.current = true;
+         }
+      }
+
+      const markerCenterX = pointerX - threadDrag.offsetX;
+      const markerCenterY = pointerY - threadDrag.offsetY;
+
+      let rawX = ((markerCenterX - canvasX) / canvasScale - offsetX) / scale;
+      let rawY = ((markerCenterY - canvasY) / canvasScale - offsetY) / scale;
+
+      const newX = Math.max(0, Math.min(CANVAS_W, rawX));
+      const newY = Math.max(0, Math.min(CANVAS_H, rawY));
+
+      setThreadDrag(prev => (prev ? { ...prev, lastX: newX, lastY: newY } : prev));
+      updateThreadPosition(threadDrag.id, newX, newY);
+   };
+
+   const handleContainerPointerUp = () => {
+      if (!threadDrag) return;
+      if (threadDrag.layerCommentId && Number.isFinite(threadDrag.lastX) && Number.isFinite(threadDrag.lastY)) {
+         sendCanvasCommentMove({
+            layer_comment_id: threadDrag.layerCommentId,
+            new_x: threadDrag.lastX,
+            new_y: threadDrag.lastY,
+         });
+      }
+      setThreadDrag(null);
+   };
+
    if (isLoading) {
       return (
          <div
@@ -424,7 +547,14 @@ export default function KonvaTest() {
    }
 
    return (
-      <div ref={containerRef} style={{ width: '100%', height: '100vh', position: 'relative', overflow: 'hidden' }}>
+      <div
+         ref={containerRef}
+         style={{ width: '100%', height: '100vh', position: 'relative', overflow: 'hidden' }}
+         onMouseMove={handleContainerPointerMove}
+         onMouseUp={handleContainerPointerUp}
+         onMouseLeave={handleContainerPointerUp}
+         onTouchMove={handleContainerPointerMove}
+         onTouchEnd={handleContainerPointerUp}>
          <button
             className="chatroom__back"
             onClick={() => navigate(-1)}
@@ -443,216 +573,8 @@ export default function KonvaTest() {
             }}>
             ←
          </button>
-         <div
-            className={`${styles.actionArea} ${showLayerDropdown ? styles.layerViewMode : ''} ${isMobile && !showMobileMenu && !showLayerDropdown ? styles.mobileCollapsed : ''}`}>
-            <div className={styles.hoverZone} />
-            <div
-               className={`${styles.actionButtons} ${showLayerDropdown ? styles.layerExpanded : ''} ${isMobile && !showMobileMenu ? styles.mobileHidden : ''}`}>
-               {/* 웹에서는 기존 버튼들 표시, 모바일에서는 메뉴 상태에 따라 표시 */}
-               {(!isMobile || showMobileMenu) &&
-                  (showLayerDropdown ? (
-                     <div style={{ width: '100%', padding: isMobile ? '8px' : '12px' }}>
-                        <div
-                           style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              marginBottom: isMobile ? '8px' : '12px',
-                              paddingBottom: isMobile ? '6px' : '8px',
-                              borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-                           }}>
-                           <div
-                              style={{
-                                 fontSize: isMobile ? '13px' : '14px',
-                                 fontWeight: 600,
-                                 color: '#f9fafb',
-                                 display: 'flex',
-                                 alignItems: 'center',
-                                 gap: isMobile ? '6px' : '8px',
-                              }}>
-                              <svg
-                                 width={isMobile ? '16' : '18'}
-                                 height={isMobile ? '16' : '18'}
-                                 viewBox="0 0 24 24"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 strokeWidth="2">
-                                 <rect x="3" y="3" width="18" height="18" rx="2" />
-                                 <rect x="7" y="7" width="10" height="10" rx="1" />
-                              </svg>
-                              레이어 표시
-                           </div>
-                           <button
-                              onClick={() => setShowLayerDropdown(false)}
-                              style={{
-                                 width: isMobile ? '20px' : '24px',
-                                 height: isMobile ? '20px' : '24px',
-                                 border: 'none',
-                                 background: 'none',
-                                 cursor: 'pointer',
-                                 color: '#9ca3af',
-                                 display: 'flex',
-                                 alignItems: 'center',
-                                 justifyContent: 'center',
-                                 borderRadius: '4px',
-                                 transition: 'all 0.2s',
-                              }}
-                              onMouseEnter={e => {
-                                 e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
-                                 e.currentTarget.style.color = '#f9fafb';
-                              }}
-                              onMouseLeave={e => {
-                                 e.currentTarget.style.backgroundColor = 'transparent';
-                                 e.currentTarget.style.color = '#9ca3af';
-                              }}>
-                              <svg
-                                 width="14"
-                                 height="14"
-                                 viewBox="0 0 24 24"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 strokeWidth="2">
-                                 <line x1="18" y1="6" x2="6" y2="18" />
-                                 <line x1="6" y1="6" x2="18" y2="18" />
-                              </svg>
-                           </button>
-                        </div>
-                        <div style={{ maxHeight: isMobile ? '200px' : '300px', overflowY: 'auto' }}>
-                           {layers.length === 0 ? (
-                              <div
-                                 style={{
-                                    padding: isMobile ? '16px' : '20px',
-                                    textAlign: 'center',
-                                    color: '#9ca3af',
-                                    fontSize: isMobile ? '12px' : '13px',
-                                 }}>
-                                 레이어가 없습니다
-                              </div>
-                           ) : (
-                              layers
-                                 .sort((a, b) => b.canvas_layer_id - a.canvas_layer_id)
-                                 .map(layer => {
-                                    const isVisible = layerVisibility[layer.canvas_layer_id] !== false;
-                                    const isCurrentLayer = layer.canvas_layer_id === currentLayerId;
-
-                                    return (
-                                       <div
-                                          key={layer.canvas_layer_id}
-                                          style={{
-                                             padding: isMobile ? '8px 10px' : '10px 12px',
-                                             display: 'flex',
-                                             alignItems: 'center',
-                                             gap: isMobile ? '6px' : '8px',
-                                             cursor: 'pointer',
-                                             transition: 'background 0.2s',
-                                             backgroundColor: isCurrentLayer
-                                                ? 'rgba(59, 130, 246, 0.2)'
-                                                : 'transparent',
-                                             borderRadius: '6px',
-                                             marginBottom: '4px',
-                                          }}
-                                          onClick={() => toggleLayerVisibility(layer.canvas_layer_id)}
-                                          onMouseEnter={e => {
-                                             if (!isCurrentLayer) {
-                                                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
-                                             }
-                                          }}
-                                          onMouseLeave={e => {
-                                             if (!isCurrentLayer) {
-                                                e.currentTarget.style.backgroundColor = 'transparent';
-                                             }
-                                          }}>
-                                          <button
-                                             onClick={e => {
-                                                e.stopPropagation();
-                                                toggleLayerVisibility(layer.canvas_layer_id);
-                                             }}
-                                             style={{
-                                                width: '20px',
-                                                height: '20px',
-                                                border: 'none',
-                                                background: 'none',
-                                                cursor: 'pointer',
-                                                color: isVisible ? '#f9fafb' : '#6b7280',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                             }}>
-                                             {isVisible ? (
-                                                <svg
-                                                   width="16"
-                                                   height="16"
-                                                   viewBox="0 0 24 24"
-                                                   fill="none"
-                                                   stroke="currentColor"
-                                                   strokeWidth="2">
-                                                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                                   <circle cx="12" cy="12" r="3" />
-                                                </svg>
-                                             ) : (
-                                                <svg
-                                                   width="16"
-                                                   height="16"
-                                                   viewBox="0 0 24 24"
-                                                   fill="none"
-                                                   stroke="currentColor"
-                                                   strokeWidth="2">
-                                                   <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                                                   <line x1="1" y1="1" x2="23" y2="23" />
-                                                </svg>
-                                             )}
-                                          </button>
-                                          <div style={{ flex: 1, minWidth: 0 }}>
-                                             <div
-                                                style={{
-                                                   fontSize: isMobile ? '12px' : '13px',
-                                                   fontWeight: isCurrentLayer ? 600 : 500,
-                                                   color: isCurrentLayer ? '#60a5fa' : '#f9fafb',
-                                                   whiteSpace: 'nowrap',
-                                                   overflow: 'hidden',
-                                                   textOverflow: 'ellipsis',
-                                                }}>
-                                                {layer.layer_name || `사용자 ${layer.user_id}`}
-                                             </div>
-                                             {isCurrentLayer && (
-                                                <div
-                                                   style={{
-                                                      fontSize: isMobile ? '10px' : '11px',
-                                                      color: '#60a5fa',
-                                                      marginTop: '2px',
-                                                   }}>
-                                                   현재 레이어
-                                                </div>
-                                             )}
-                                          </div>
-                                       </div>
-                                    );
-                                 })
-                           )}
-                        </div>
-                     </div>
-                  ) : (
-                     <ActionMenu
-                        styles={styles}
-                        isMobile={isMobile}
-                        showMobileMenu={showMobileMenu}
-                        showLayerDropdown={showLayerDropdown}
-                        onOpenLayerDropdown={() => setShowLayerDropdown(true)}
-                        onCloseLayerDropdown={() => setShowLayerDropdown(false)}
-                        onCloseMobileMenu={() => setShowMobileMenu(false)}
-                        layers={layers}
-                        layerVisibility={layerVisibility}
-                        currentLayerId={currentLayerId}
-                        toggleLayerVisibility={toggleLayerVisibility}
-                        onSaveImage={handleSaveImage}
-                        isSavingImage={isSavingImage}
-                        onToggleBookmark={handleToggleBookmark}
-                        isBookmarked={isBookmarked}
-                        isBookmarkLoading={isBookmarkLoading}
-                     />
-                  ))}
-            </div>
-         </div>
+         {/* 상단 ActionMenu는 현재 사용하지 않음 (툴바 케밥 메뉴로 대체됨) */}
+         {/* 현재는 중복 UI를 피하기 위해 비활성화 상태로 둡니다. */}
          <Stage
             ref={stageRef}
             width={width}
@@ -678,7 +600,9 @@ export default function KonvaTest() {
                            : tool === 'circle'
                              ? `url("${circleCursorSvg}") 12 12, crosshair`
                              : tool === 'comment'
-                               ? 'pointer'
+                               ? commentCursorData
+                                  ? `url("${commentCursorData.url}") ${Math.round(commentCursorData.width * 0.5)} ${commentCursorData.height}, pointer`
+                                  : 'pointer'
                                : 'default',
             }}
             onMouseDown={handleMouseDown}
@@ -930,121 +854,120 @@ export default function KonvaTest() {
                         strokeScaleEnabled={false} // ★ NEW
                      />
                   )}
-
-                  {/* Comment Thread Markers */}
-                  {commentThreads.map(thread => (
-                     <Group
-                        key={thread.id}
-                        x={thread.x}
-                        y={thread.y}
-                        draggable
-                        onDragMove={e => {
-                           const rawX = e.target.x();
-                           const rawY = e.target.y();
-                           const newX = Math.max(0, Math.min(CANVAS_W, rawX));
-                           const newY = Math.max(0, Math.min(CANVAS_H, rawY));
-
-                           if (newX !== rawX) e.target.x(newX);
-                           if (newY !== rawY) e.target.y(newY);
-
-                           if (thread.x !== newX || thread.y !== newY) {
-                              updateThreadPosition(thread.id, newX, newY);
-                           }
-                        }}
-                        onClick={() => {
-                           if (thread.comments.length === 0) {
-                              setInlineInputThreadId(thread.id);
-                           } else {
-                              setActiveThreadId(thread.id);
-                           }
-                        }}
-                        onTap={() => {
-                           if (thread.comments.length === 0) {
-                              setInlineInputThreadId(thread.id);
-                           } else {
-                              setActiveThreadId(thread.id);
-                           }
-                        }}
-                        onDragEnd={e => {
-                           const newX = Math.max(0, Math.min(CANVAS_W, e.target.x()));
-                           const newY = Math.max(0, Math.min(CANVAS_H, e.target.y()));
-                           updateThreadPosition(thread.id, newX, newY);
-                           if (thread.layer_comment_id) {
-                              sendCanvasCommentMove({
-                                 layer_comment_id: thread.layer_comment_id,
-                                 new_x: newX,
-                                 new_y: newY,
-                              });
-                           }
-                        }}>
-                        {/* 말풍선 본체 */}
-                        <Rect
-                           x={-20}
-                           y={-25}
-                           width={40}
-                           height={30}
-                           cornerRadius={6}
-                           fill="#3b82f6"
-                           shadowColor="black"
-                           shadowBlur={4}
-                           shadowOpacity={0.3}
-                           shadowOffsetY={2}
-                        />
-                        {/* 프로필 이미지 */}
-                        {thread.profile_image && (
-                           <Group
-                              clipFunc={ctx => {
-                                 ctx.arc(0, -10, 10, 0, Math.PI * 2, false);
-                              }}>
-                              <KonvaImage
-                                 x={-10}
-                                 y={-20}
-                                 width={20}
-                                 height={20}
-                                 src={thread.profile_image}
-                                 listening={false}
-                              />
-                           </Group>
-                        )}
-                        {/* 말풍선 꼬리 */}
-                        <Path data="M -5 5 L 0 12 L 5 5 Z" fill="#3b82f6" />
-                        {/* 댓글 개수 표시 */}
-                        <Circle
-                           x={12}
-                           y={-18}
-                           radius={8}
-                           fill="#ef4444"
-                           stroke="white"
-                           strokeWidth={2}
-                           visible={thread.comments.length > 0}
-                        />
-                        {/* 댓글 아이콘 (3개 점) */}
-                        <Group>
-                           <Circle x={-8} y={-10} radius={2} fill="white" />
-                           <Circle x={0} y={-10} radius={2} fill="white" />
-                           <Circle x={8} y={-10} radius={2} fill="white" />
-                        </Group>
-                     </Group>
-                  ))}
                </Group>
             </Layer>
          </Stage>
+
+         {/* Comment Thread DOM Markers (핀 모양 프로필 아바타 DOM 오버레이) */}
+         {commentThreads.map(thread => {
+            const firstComment =
+               Array.isArray(thread.comments) && thread.comments.length > 0 ? thread.comments[0] : null;
+            const avatarSrc = thread.profile_image || firstComment?.profile_image || null;
+            const { x: screenX, y: screenY } = getThreadScreenPosition(thread);
+            const size = 40;
+            const clipId = `thread-pin-${thread.id}`;
+
+            return (
+               <div
+                  key={thread.id}
+                  style={{
+                     position: 'absolute',
+                     left: screenX - size / 2,
+                     top: screenY - size / 2,
+                     width: size,
+                     height: size,
+                     backgroundColor: 'transparent',
+                     border: 'none',
+                     boxShadow: 'none',
+                     display: 'flex',
+                     alignItems: 'center',
+                     justifyContent: 'center',
+                     cursor: 'pointer',
+                     zIndex: 15,
+                  }}
+                  onMouseDown={e => handleThreadMarkerMouseDown(e, thread)}
+                  onTouchStart={e => handleThreadMarkerTouchStart(e, thread)}
+                  onClick={() => {
+                     if (threadWasDraggedRef.current) return;
+                     if (thread.comments.length === 0) {
+                        setInlineInputThreadId(thread.id);
+                     } else {
+                        setActiveThreadId(thread.id);
+                     }
+                  }}>
+                  {avatarSrc ? (
+                     <svg
+                        width={size}
+                        height={size}
+                        viewBox="0 0 32 32"
+                        style={{ display: 'block', pointerEvents: 'none' }}>
+                        <defs>
+                           <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+                              {/* 핀(마커) 형태 경로 - 이미지 클리핑에 사용 */}
+                              <path d="M16 1 C10 1 5 5.8 5 11.7 C5 18.3 12.4 24.9 15.3 27.2 C15.7 27.6 16.3 27.6 16.7 27.2 C19.6 24.9 27 18.3 27 11.7 C27 5.8 22 1 16 1 Z" />
+                           </clipPath>
+                        </defs>
+                        <image
+                           href={avatarSrc}
+                           width="32"
+                           height="32"
+                           preserveAspectRatio="xMidYMid slice"
+                           clipPath={`url(#${clipId})`}
+                        />
+                        {/* 핀 외곽선 */}
+                        <path
+                           d="M16 1 C10 1 5 5.8 5 11.7 C5 18.3 12.4 24.9 15.3 27.2 C15.7 27.6 16.3 27.6 16.7 27.2 C19.6 24.9 27 18.3 27 11.7 C27 5.8 22 1 16 1 Z"
+                           fill="none"
+                           stroke="#111827"
+                           strokeWidth="1"
+                        />
+                     </svg>
+                  ) : (
+                     <svg
+                        width={size}
+                        height={size}
+                        viewBox="0 0 32 32"
+                        style={{ display: 'block', pointerEvents: 'none' }}>
+                        {/* 채워진 핀 모양 배경 */}
+                        <path
+                           d="M16 1 C10 1 5 5.8 5 11.7 C5 18.3 12.4 24.9 15.3 27.2 C15.7 27.6 16.3 27.6 16.7 27.2 C19.6 24.9 27 18.3 27 11.7 C27 5.8 22 1 16 1 Z"
+                           fill="#3b82f6"
+                        />
+                        {/* 핀 외곽선 */}
+                        <path
+                           d="M16 1 C10 1 5 5.8 5 11.7 C5 18.3 12.4 24.9 15.3 27.2 C15.7 27.6 16.3 27.6 16.7 27.2 C19.6 24.9 27 18.3 27 11.7 C27 5.8 22 1 16 1 Z"
+                           fill="none"
+                           stroke="#111827"
+                           strokeWidth="2"
+                        />
+                     </svg>
+                  )}
+               </div>
+            );
+         })}
 
          <DrawingToolbar
             tool={tool}
             onToolChange={setTool}
             strokeColor={strokeColor}
             onStrokeColorChange={setStrokeColor}
-            onUndo={undo}
-            onRedo={redo}
-            canUndo={canUndo()}
-            canRedo={canRedo()}
-            onLayerToggle={() => setShowLayerPanel(!showLayerPanel)}
+            onLayerToggle={panelPos => {
+               if (panelPos) {
+                  setLayerPanelPosition(panelPos);
+               }
+               setShowLayerPanel(prev => !prev);
+            }}
             showLayerPanel={showLayerPanel}
+            onSaveImage={handleSaveImage}
+            isSavingImage={isSavingImage}
+            onToggleBookmark={handleToggleBookmark}
+            isBookmarked={isBookmarked}
+            isBookmarkLoading={isBookmarkLoading}
+            getContainerRect={() => containerRef.current?.getBoundingClientRect() || null}
          />
 
          {/* Layer Panel */}
-         {showLayerPanel && <LayerPanel position={{ x: 20, y: 20 }} onClose={() => setShowLayerPanel(false)} />}
+         {showLayerPanel && <LayerPanel position={layerPanelPosition} onClose={() => setShowLayerPanel(false)} />}
 
          {/* Inline Comment Input */}
          {inlineInputThreadId &&

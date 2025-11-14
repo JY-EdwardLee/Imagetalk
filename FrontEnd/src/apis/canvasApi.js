@@ -115,7 +115,7 @@ export async function compositeCanvasImage(canvasId, payload) {
 
 // 북마크 추가
 export async function addBookmark(userId, mediaId) {
-   const response = await api.post(`/bookmarks`, { user_id: userId, media_id: mediaId });
+   const response = await api.post(`/bookmarks/`, { user_id: userId, media_id: mediaId });
    return response.data;
 }
 

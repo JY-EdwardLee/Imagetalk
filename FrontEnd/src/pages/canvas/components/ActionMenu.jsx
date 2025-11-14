@@ -1,5 +1,4 @@
 import React from 'react';
-import saveIcon from '../../../assets/save.png';
 import bookmarkIcon from '../../../assets/bookmark.png';
 import LayerDropdown from './LayerDropdown';
 
@@ -40,25 +39,32 @@ export default function ActionMenu({
                      layerVisibility={layerVisibility}
                      currentLayerId={currentLayerId}
                      toggleLayerVisibility={toggleLayerVisibility}
+                     onSaveImage={onSaveImage}
+                     isSavingImage={isSavingImage}
                      onClose={onCloseLayerDropdown}
                   />
                ) : (
                   <>
-                     <button
-                        type="button"
-                        className={styles.actionButton}
-                        onClick={onSaveImage}
-                        disabled={isSavingImage}
-                        style={{
-                           opacity: isSavingImage ? 0.6 : 1,
-                           cursor: isSavingImage ? 'wait' : 'pointer',
-                        }}>
-                        <img src={saveIcon} alt="이미지 저장" className={styles.actionIcon} />
-                        <span className={styles.actionLabel}>{isSavingImage ? '저장 중…' : '이미지 저장'}</span>
+                     {/* 레이어 패널 버튼 (위쪽) */}
+                     <button type="button" className={styles.actionButtonOutline} onClick={onOpenLayerDropdown}>
+                        <svg
+                           width="20"
+                           height="20"
+                           viewBox="0 0 24 24"
+                           fill="none"
+                           stroke="currentColor"
+                           strokeWidth="2"
+                           style={{ color: '#f9fafb' }}>
+                           <rect x="3" y="3" width="18" height="18" rx="2" />
+                           <rect x="7" y="7" width="10" height="10" rx="1" />
+                        </svg>
+                        <span className={styles.actionLabel}>레이어</span>
                      </button>
+
+                     {/* 북마크 버튼 (레이어 버튼 아래) */}
                      <button
                         type="button"
-                        className={styles.actionButton}
+                        className={styles.actionButtonOutline}
                         onClick={onToggleBookmark}
                         disabled={isBookmarkLoading || !onToggleBookmark}
                         aria-pressed={Boolean(isBookmarked)}
@@ -72,20 +78,6 @@ export default function ActionMenu({
                            className={styles.actionIcon}
                         />
                         <span className={styles.actionLabel}>{isBookmarked ? '북마크 해제' : '북마크 추가'}</span>
-                     </button>
-                     <button type="button" className={styles.actionButton} onClick={onOpenLayerDropdown}>
-                        <svg
-                           width="20"
-                           height="20"
-                           viewBox="0 0 24 24"
-                           fill="none"
-                           stroke="currentColor"
-                           strokeWidth="2"
-                           style={{ color: '#f9fafb' }}>
-                           <rect x="3" y="3" width="18" height="18" rx="2" />
-                           <rect x="7" y="7" width="10" height="10" rx="1" />
-                        </svg>
-                        <span className={styles.actionLabel}>레이어</span>
                      </button>
                      {isMobile && (
                         <button
