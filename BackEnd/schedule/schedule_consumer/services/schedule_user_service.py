@@ -41,10 +41,14 @@ async def delete_shedule_attendee(message):
             if user_id is None:
                 logger.warning("유저 ID가 없습니다.")
                 return
-            
-            stmt = delete(ScheduleAttendee).where(ScheduleAttendee.user_id == user_id)
-            await session.execute(stmt)
-            await session.commit()
+            try:
+                stmt = delete(ScheduleAttendee).where(ScheduleAttendee.user_id == user_id)
+                await session.execute(stmt)
+                await session.commit()
+            except Exception as e:
+                logger.error(f"스케줄 참석자 삭제 중 오류: {e}")
+                await session.rollback()
+                raise
             logger.info(f"스케줄 참석자 삭제 완료 - User ID: {user_id}")
         except Exception as e:
             logger.error(f"유저 삭제 이벤트 처리 중 오류: {e}")
