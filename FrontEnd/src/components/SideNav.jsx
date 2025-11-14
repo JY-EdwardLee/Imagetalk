@@ -35,7 +35,7 @@ const SideNav = () => {
     { key: "storage", path: "/storage", icon: FileIcon, label: "보관함" },
   ];
 
-  // 431px 미만 + 채팅방(/chat/:id)에서는 사이드 내비게이션을 숨김
+  // 431px 미만 + 채팅방(/chat/:id...)에서는 사이드 내비게이션을 숨김
   const isChatRoom = location.pathname.startsWith("/chat/");
   if (isNarrow && isChatRoom) {
     return null;
@@ -56,7 +56,7 @@ const SideNav = () => {
               borderTop: "1px solid #e2e8f0",
               display: "flex",
               flexDirection: "row",
-              alignItems: "stretch",
+              alignItems: "center",
               justifyContent: "space-around",
               paddingTop: 4,
               paddingBottom: 4,
@@ -121,8 +121,8 @@ const SideNav = () => {
               padding: isNarrow ? "4px 4px" : "8px 6px",
               borderRadius: 8,
               color: active ? "#4E7AFE" : "#6b7280",
-              width: isNarrow ? 72 : 48,
-              height: isNarrow ? "100%" : "auto",
+              width: isNarrow ? 64 : 45,
+              height: isNarrow ? 52 : "auto",
               outline: active ? "2px solid rgba(78,122,254,0.12)" : "none",
             }}
           >

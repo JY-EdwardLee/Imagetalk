@@ -106,15 +106,14 @@
 
 @media (max-width: 640px) {
    .notification-panel {
-      position: fixed;
-      top: auto;
+      position: fixed; /* 뷰포트 기준으로 위치 고정 */
+      top: 60px; /* 네비게이션바 바로 아래 정도 */
       right: 16px;
-      left: 16px;
-      bottom: 16px;
-      width: auto;
-      max-height: calc(100vh - 120px);
-      border-radius: 20px;
-      padding: 18px 0;
+      left: auto;
+      width: min(280px, 100vw - 32px); /* 더 작게 */
+      max-height: calc(100vh - 88px); /* 화면 안에만 보이게 */
+      border-radius: 16px;
+      padding: 12px 0;
    }
 
    .notification-panel__header {

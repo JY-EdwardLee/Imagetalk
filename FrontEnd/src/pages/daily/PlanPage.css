@@ -23,6 +23,7 @@
   height: 100dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  padding-top: 10px; /* slightly tighter top padding than global daily */
 }
 .plan-page__top {
   grid-column: 1 / -1;
@@ -30,6 +31,13 @@
   align-items: center;
   gap: 20px;
   padding: 4px 0 8px;
+}
+.plan-page--project .plan-page__top {
+  gap: 12px;
+  padding: 0 0 4px; /* reduce space between navbar, header, and calendar */
+}
+.plan-page__top:empty {
+  padding: 0;
 }
 .plan-page__title {
   font-weight: 700;
@@ -51,6 +59,11 @@
   /* 캘린더 레이아웃 흔들림 방지: 가장 큰 달(6주) 기준 최소 높이 확보 */
   min-height: 760px;
 }
+.plan-page__tabs {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
 .plan-page__right {
   padding-left: 10px;
   grid-column: 2;
@@ -58,8 +71,7 @@
 
 /* center tabs relative to calendar column (left column) */
 .plan-tab {
-  grid-column: 1;
-  justify-content: flex-start;
+  justify-content: center;
 }
 
 /* 캘린더 자체 높이 안정화 (달에 따라 주 수가 달라도 높이 유지) */
@@ -267,31 +279,55 @@
     row-gap: 16px;
     position: relative; /* anchor FAB inside card for tablet widths */
   }
+
+  /* channel daily: tighten top spacing between navbar, header, and calendar */
+  .plan-page--project {
+    padding-top: 0;      /* remove extra top padding */
+    margin-top: 15px;   /* pull entire page closer to navbar */
+  }
+  .plan-page--project .plan-page__top {
+    gap: 6px;
+    padding: 0;
+    height: 42px; /* cap header height so it doesn't grow too tall */
+    align-items: center;
+    margin-bottom: -200px; /* reduce gap between header and calendar */
+  }
+  .plan-page--project .react-calendar__navigation {
+    padding: 0; /* remove extra padding above calendar grid */
+  }
+  .plan-page--project .react-calendar {
+    margin-top: -12.65vw; /* ~-150px at 1024px, scales with width on other screens */
+  }
+
+  /* project daily: no SideNav, so open sheet sits flush with bottom */
+  .plan-page--project .plan-page__right--sheet-open {
+    bottom: 0;
+  }
+  .plan-page--project .plan-page__right {
+    bottom: 0; /* flush with bottom when there is no SideNav */
+    margin-top: -12px; /* pull right panel closer to calendar on iPad widths */
+  }
   .plan-page__left {
     grid-column: 1;
     border-right: 0;
     padding-right: 0;
     border-bottom: 1px solid #eee; /* subtle separation */
-    padding-bottom: 12px;
+    padding-bottom: 21.9vw; /* ≈120px when width is 430px; scales with viewport width */
     min-height: auto; /* allow calendar to shrink */
   }
   .plan-page__right {
     grid-column: 1;
     padding-left: 0;
   }
-  .plan-tab {
-    grid-column: 1;
-    justify-content: center;
-  }
   .react-calendar {
     min-height: 560px; /* reduce min-height for smaller screens */
   }
   .daily-list__add {
-    position: absolute;
-    right: 40px;
-    bottom: 45px;
+    position: fixed;
+    right: 24px;
+    bottom: 40px;
     margin-top: 0;
-    z-index: 10;
+    z-index: 20;
     width: 55px;
     height: 55px;
     border-radius: 999px;
@@ -302,15 +338,85 @@
   }
 }
 
-/* very small screens: push FAB above bottom SideNav bar */
+/* tablet/iPad: keep overall page height at least 970px so shorter viewports scroll instead of squashing */
+@media (min-width: 432px) and (max-width: 1024px) {
+  .plan-page {
+    min-height: 970px;
+  }
+  .plan-page--project {
+    min-height: 970px;
+  }
+}
+
+/* iPad widths: pull channel daily right panel closer to calendar only for plan-page--project */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .plan-page--project .plan-page__right {
+    margin-top: -300px; /* stronger lift than the default -12px */
+  }
+}
+
+/* very small screens: show daily list as a bottom sheet above the calendar */
 @media (max-width: 431px) {
   .plan-page {
-    padding-bottom: 80px; /* ensure content can scroll above SideNav */
+    padding-bottom: 80px; /* ensure content can scroll above SideNav on global daily */
+    min-width: 390px;
+    min-height: 780px; /* if viewport shorter, page scrolls instead of shrinking further */
   }
-  .daily-list__add {
+  .plan-page--project {
+    padding: 8px 8px 0;  /* overall tighter padding on project daily */
+    padding-bottom: 0;   /* no SideNav in project daily, so no extra bottom gap */
+    min-height: 780px;
+  }
+  .plan-page--project .plan-page__top {
+    gap: 8px;
+    padding: 0 0 2px; /* further reduce whitespace above calendar */
+  }
+
+  /* bottom sheet: closed = fully off-screen, open = above SideNav (/daily) */
+  .plan-page__right {
     position: fixed;
-    right: 16px;
-    bottom: 80px; /* SideNav ~64px + margin */
-    z-index: 60; /* above fixed SideNav */
+    left: 0;
+    right: 0;
+    bottom: -50vh;              /* closed: hide sheet below viewport */
+    max-height: 45vh;
+    min-height: 33vh;
+    padding: 8px 16px 16px;
+    background: #ffffff;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.16);
+    overflow-y: auto;
+    z-index: 45; /* below SideNav(z=50), above main content */
+    transform: none;
+    transition: bottom 0.25s ease-out;
+  }
+  .plan-page__right--sheet-open {
+    bottom: 64px; /* when open on global /daily, sit just above bottom SideNav */
+  }
+
+  .plan-sheet__handle {
+    display: flex;
+    justify-content: center;
+    padding-bottom: 6px;
+    cursor: grab;
+  }
+  .plan-sheet__handle-bar {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: #e5e7eb;
+  }
+
+  .daily-list__add {
+    position: static;
+    margin-top: 16px;
+    width: 100%;
+  }
+
+  /* project daily: no SideNav, so open sheet sits flush with viewport bottom */
+  .plan-page--project .plan-page__right {
+    bottom: -50vh; /* closed: hide sheet below viewport on channel daily as well */
+  }
+  .plan-page--project .plan-page__right--sheet-open {
+    bottom: 0;
   }
 }
