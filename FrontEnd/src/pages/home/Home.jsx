@@ -34,6 +34,7 @@ export default function Home() {
    const listScrollRef = useRef(null);
    const landingRef = useRef(null);
    const [isNarrowChat, setIsNarrowChat] = useState(false);
+   const [isMobileWidth, setIsMobileWidth] = useState(false);
    const [isEmbeddedLandingNarrow, setIsEmbeddedLandingNarrow] = useState(false);
 
    // Restore scroll position when the list is (re)rendered
@@ -60,6 +61,15 @@ export default function Home() {
       const mq = window.matchMedia('(max-width: 820px)');
       const handler = e => setIsNarrowChat(e.matches);
       setIsNarrowChat(mq.matches);
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+   }, []);
+
+   useEffect(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return;
+      const mq = window.matchMedia('(max-width: 431px)');
+      const handler = e => setIsMobileWidth(e.matches);
+      setIsMobileWidth(mq.matches);
       mq.addEventListener('change', handler);
       return () => mq.removeEventListener('change', handler);
    }, []);
@@ -344,7 +354,7 @@ export default function Home() {
                      style={{
                         position: 'absolute',
                         right: 16,
-                        bottom: 90,
+                        bottom: isMobileWidth ? 90 : 40,
                         width: 50,
                         height: 50,
                         borderRadius: 12,

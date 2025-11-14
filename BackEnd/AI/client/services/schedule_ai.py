@@ -28,12 +28,13 @@ def transform_meeting_transcript(meeting_transcript, project_id, user_id):
     {meeting_transcript}
 
     단계별로 진행해주세요:
-    1. 먼저 회의록을 분석
-    2. 구조화된 일정 데이터 생성
-    3. 각 일정에 대해 MCP 서버를 통한 스케줄 시스템에 등록
+    1. 먼저 대화 내용을 분석
+    2. 꼭 일정만이 아니라도, 일정이 될 수 있는 내용이 있다면 일정으로 생각해주세요. 
+    3. 구조화된 일정 데이터 생성
+    4. 각 일정에 대해 MCP 서버를 통한 스케줄 시스템에 등록
 
-    생성할 일정이 없을 시 "일정과 관련된 데이터가 없습니다."를 반환해주세요.
     생성할 일정이 있을 시 "일정 생성이 완료되었습니다."를 반환해주세요.
+    생성할 일정이 없을 시 "일정과 관련된 데이터가 없습니다."를 반환해주세요.
     응답 형태는 다음 형식으로 반환해주세요.
     ```JSON
     {{
@@ -79,7 +80,7 @@ async def make_schedule(payload):
     try:
         response = await client.beta.messages.create(
             model="claude-sonnet-4-20250514",
-            max_tokens=2024,
+            max_tokens=1024,
             messages=payload.get("messages"),
             mcp_servers=[
                 {
