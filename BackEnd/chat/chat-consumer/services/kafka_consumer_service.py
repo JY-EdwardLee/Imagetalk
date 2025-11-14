@@ -470,7 +470,8 @@ class KafkaConsumerService:
                 if isinstance(data, dict):
                     logger.info(f"📨 [user-events-topic] event={data.get('event')}, event_type={data.get('event_type')}, user_id={data.get('user_id')}")
                 # user-events-topic은 회원 탈퇴 전용 토픽이므로 바로 _handle_user_deleted 호출
-                await self._handle_user_deleted(data)
+                if message.get("event") == "user_deleted":
+                    await self._handle_user_deleted(data)
                 self.stats["user_events"] += 1
             elif topic == KAFKA_TOPIC_CANVAS:
                 logger.info(f"✅ canvas-events 토픽으로 라우팅: message_id={message_id}")
