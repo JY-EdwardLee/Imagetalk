@@ -79,7 +79,7 @@ async def make_schedule(payload):
     try:
         response = await client.beta.messages.create(
             model="claude-sonnet-4-20250514",
-            max_tokens=1000,
+            max_tokens=2024,
             messages=payload.get("messages"),
             mcp_servers=[
                 {
@@ -93,8 +93,11 @@ async def make_schedule(payload):
             }
         )
         raw_text = response.content[0].text if response.content else None
-        parsed = _extract_json_from_markdown(raw_text) if raw_text else None
-
+        try:
+            parsed = _extract_json_from_markdown(raw_text) if raw_text else None
+        except Exception as e:
+            print(f"JSON 파싱 실패: {e}")
+            parsed = None
         return raw_text, parsed
     except requests.exceptions.RequestException as e:
         print(f"요청 실패: {e}")
