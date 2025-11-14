@@ -29,7 +29,7 @@ from models.user import User
 from models.project import ProjectMember, MemberRole, Project
 from models.friend import Friend, FriendStatus
 from models.notification import Notification, NotificationType
-from services.socketio_service import socketio_service
+from services.socketio_service import socketio_service, sio
 from services.kafka_service import get_kafka_service
 from schemas.chat_schemas import Message, CreateGroupChatRequest, InviteMemberRequest, TransferOwnershipRequest
 
@@ -481,19 +481,7 @@ async def leave_chat_room(
                 except Exception as redis_error:
                     logger.warning(f"⚠️ Redis 데이터 삭제 실패 (무시하고 계속 진행): {redis_error}")
                 
-                # 8. Socket.IO로 프로젝트 삭제 알림
-                try:
-                    from services.socketio_service import sio
-                    
-                    await sio.emit('project_deleted', {
-                        'project_id': project_id,
-                        'reason': 'all_members_left',
-                        'timestamp': datetime.now().isoformat()
-                    }, room=str(project_id))
-                    
-                    logger.info(f"✅ 프로젝트 삭제 알림 전송 완료: project_id={project_id}")
-                except Exception as socket_error:
-                    logger.warning(f"⚠️ Socket.IO 알림 실패 (무시하고 계속 진행): {socket_error}")
+                # 프로젝트 삭제 알림은 불필요 (멤버가 없어서 알림을 받을 사람이 없음)
                 
                 return {
                     "status": "success",
@@ -2218,3 +2206,128 @@ async def mark_all_notifications_as_read(
         import traceback
         logger.error(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"전체 알림 읽음 처리 실패: {str(e)}")
+
+
+@router.post("/users/{user_id}/cleanup")
+async def cleanup_user_data(
+    user_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    회원 탈퇴 시 사용자 데이터 정리 (내부 서비스용 API)
+    
+    처리 항목:
+    1. Redis 정리: unread_count 키 삭제
+    2. Socket.IO 연결 해제: 해당 사용자의 모든 세션 disconnect
+    
+    Args:
+        user_id: 탈퇴한 사용자 ID
+        db: 데이터베이스 세션 (사용하지 않지만 Depends를 위해 유지)
+        
+    Returns:
+        dict: 정리 결과
+    """
+    try:
+        logger.info(f"🧹 [사용자 데이터 정리] 시작: user_id={user_id}")
+        
+        # 1. Redis 정리: unread_count 키 삭제
+        redis_cleaned = False
+        try:
+            from redis_service import get_redis_service
+            redis_service = get_redis_service()
+            
+            if redis_service.redis_client:
+                # 패턴 매칭으로 모든 unread_count 키 찾기
+                # 키 패턴: user:{user_id}:project:*:unread_count
+                pattern = f"user:{user_id}:project:*:unread_count"
+                
+                # SCAN을 사용하여 키 찾기 (KEYS는 프로덕션에서 비권장)
+                keys_to_delete = []
+                cursor = 0
+                
+                while True:
+                    cursor, keys = await redis_service.redis_client.scan(
+                        cursor=cursor,
+                        match=pattern,
+                        count=100
+                    )
+                    keys_to_delete.extend(keys)
+                    
+                    if cursor == 0:
+                        break
+                
+                # 키 삭제
+                if keys_to_delete:
+                    deleted_count = await redis_service.redis_client.delete(*keys_to_delete)
+                    logger.info(f"🗑️ [Redis 정리] unread_count 키 삭제: user_id={user_id}, {deleted_count}개 키 삭제")
+                    redis_cleaned = True
+                else:
+                    logger.info(f"ℹ️ [Redis 정리] 삭제할 unread_count 키 없음: user_id={user_id}")
+                    redis_cleaned = True
+            else:
+                logger.warning(f"⚠️ [Redis 정리] Redis 클라이언트가 없습니다: user_id={user_id}")
+        except Exception as e:
+            logger.error(f"❌ [Redis 정리] 실패: user_id={user_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        # 2. Socket.IO 연결 해제: 해당 사용자의 모든 세션 disconnect
+        socketio_disconnected = False
+        disconnected_sessions = []
+        try:
+            # connected_users에서 해당 user_id를 가진 모든 세션 찾기
+            sids_to_disconnect = []
+            for sid, user_info in socketio_service.connected_users.items():
+                if user_info.get('user_id') == user_id:
+                    sids_to_disconnect.append(sid)
+            
+            # 각 세션 disconnect
+            for sid in sids_to_disconnect:
+                try:
+                    # 사용자가 속한 모든 방에서 제거
+                    if sid in socketio_service.connected_users:
+                        user_rooms = socketio_service.connected_users[sid].get('rooms', [])
+                        for room in user_rooms:
+                            await socketio_service.leave_room(sid, room)
+                        
+                        # user_id 룸에서도 제거 (알림 수신용)
+                        user_room = f"user_{user_id}"
+                        if user_room in user_rooms:
+                            await socketio_service.leave_room(sid, user_room)
+                        
+                        # 연결된 사용자 목록에서 제거
+                        del socketio_service.connected_users[sid]
+                    
+                    # Socket.IO disconnect 이벤트 발생
+                    await sio.disconnect(sid)
+                    disconnected_sessions.append(sid)
+                    logger.debug(f"🔌 [Socket.IO] 세션 disconnect: sid={sid}, user_id={user_id}")
+                except Exception as e:
+                    logger.warning(f"⚠️ [Socket.IO] 세션 disconnect 실패: sid={sid}, user_id={user_id}, error={e}")
+            
+            if disconnected_sessions:
+                logger.info(f"🔌 [Socket.IO] 연결 해제 완료: user_id={user_id}, {len(disconnected_sessions)}개 세션")
+                socketio_disconnected = True
+            else:
+                logger.info(f"ℹ️ [Socket.IO] 연결된 세션 없음: user_id={user_id}")
+                socketio_disconnected = True
+        except Exception as e:
+            logger.error(f"❌ [Socket.IO] 연결 해제 실패: user_id={user_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        logger.info(f"✅ [사용자 데이터 정리] 완료: user_id={user_id}, Redis={redis_cleaned}, Socket.IO={socketio_disconnected}")
+        
+        return {
+            "status": "success",
+            "user_id": user_id,
+            "redis_cleaned": redis_cleaned,
+            "socketio_disconnected": socketio_disconnected,
+            "disconnected_sessions_count": len(disconnected_sessions)
+        }
+        
+    except Exception as e:
+        logger.error(f"❌ [사용자 데이터 정리] 전체 실패: user_id={user_id}, error={e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"사용자 데이터 정리 실패: {str(e)}")

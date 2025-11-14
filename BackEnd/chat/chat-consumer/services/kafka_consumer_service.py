@@ -2218,13 +2218,13 @@ class KafkaConsumerService:
                     deleted_invites_count = invites_result.rowcount
                     logger.info(f"🗑️ [회원 탈퇴] 프로젝트 초대 삭제: {deleted_invites_count}개")
                     
-                    logger.info(f"✅ [회원 탈퇴] MySQL 처리 완료: user_id={user_id}")
-                    
                     # 트랜잭션 커밋
                     await session.commit()
                     
-                    # TODO: 다음 단계에서 구현
+                    logger.info(f"✅ [회원 탈퇴] MySQL 처리 완료: user_id={user_id}")
+                    
                     # 6. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
+                    await self._notify_chat_producer_user_deleted(user_id)
                     
                     logger.info(f"✅ [회원 탈퇴] 전체 처리 완료: user_id={user_id}")
                     
@@ -2309,6 +2309,50 @@ class KafkaConsumerService:
             import traceback
             logger.error(traceback.format_exc())
             raise
+    
+    async def _notify_chat_producer_user_deleted(self, user_id: int):
+        """
+        chat-producer에 회원 탈퇴 알림 (Redis 정리 + Socket.IO 연결 해제)
+        
+        Args:
+            user_id: 탈퇴한 사용자 ID
+        """
+        try:
+            # CHAT_PRODUCER_URL 환경 변수 확인
+            chat_producer_url = os.getenv("CHAT_PRODUCER_URL", "http://localhost:8001")
+            base_url = chat_producer_url.rstrip('/')
+            
+            # URL 구성
+            # CHAT_PRODUCER_URL이 이미 /api로 끝나면 /chat/users/{user_id}/cleanup만 추가
+            if base_url.endswith('/api'):
+                cleanup_url = f"{base_url}/chat/users/{user_id}/cleanup"
+            elif base_url.endswith('/api/chat'):
+                cleanup_url = f"{base_url}/users/{user_id}/cleanup"
+            else:
+                # /api가 없으면 /api/chat/users/{user_id}/cleanup 추가
+                cleanup_url = f"{base_url}/api/chat/users/{user_id}/cleanup"
+            
+            logger.info(f"📞 [회원 탈퇴] chat-producer API 호출 시작: user_id={user_id}, URL={cleanup_url}")
+            
+            # HTTP 요청 (타임아웃 10초)
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(cleanup_url)
+                
+                if response.status_code == 200:
+                    result = response.json()
+                    logger.info(f"✅ [회원 탈퇴] chat-producer API 호출 성공: user_id={user_id}, result={result}")
+                else:
+                    logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패: user_id={user_id}, status_code={response.status_code}, response={response.text}")
+                    
+        except httpx.TimeoutException:
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 타임아웃: user_id={user_id}, URL={cleanup_url}")
+        except httpx.RequestError as e:
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패 (네트워크 오류): user_id={user_id}, error={e}")
+        except Exception as e:
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패: user_id={user_id}, error={e}")
+            import traceback
+            logger.warning(traceback.format_exc())
+            # API 호출 실패는 치명적이지 않으므로 로그만 남기고 계속 진행
     
     async def stop_consumer(self):
         """
