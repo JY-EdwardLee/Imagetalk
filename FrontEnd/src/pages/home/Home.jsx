@@ -32,6 +32,9 @@ export default function Home() {
    const [invitedOpen, setInvitedOpen] = useState(true);
    const [dmOpen, setDmOpen] = useState(true);
    const listScrollRef = useRef(null);
+   const landingRef = useRef(null);
+   const [isNarrowChat, setIsNarrowChat] = useState(false);
+   const [isEmbeddedLandingNarrow, setIsEmbeddedLandingNarrow] = useState(false);
 
    // Restore scroll position when the list is (re)rendered
    useEffect(() => {
@@ -51,6 +54,15 @@ export default function Home() {
          console.warn('Failed to restore scroll position:', error);
       }
    }, [chatListOpen, chatListScrollTop, chats.length]);
+
+   useEffect(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return;
+      const mq = window.matchMedia('(max-width: 820px)');
+      const handler = e => setIsNarrowChat(e.matches);
+      setIsNarrowChat(mq.matches);
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+   }, []);
 
    // filter by project name or participant names
    const match = room => {
@@ -153,16 +165,58 @@ export default function Home() {
 
    // 비로그인 상태는 App.jsx에서 처리
 
+   const isChatRoute = location.pathname === '/chatlist' || location.pathname.startsWith('/chat');
+   const hasProjectId = !!projectId;
+   const hideMainForNarrowChatList = isNarrowChat && isChatRoute && chatListOpen && !hasProjectId;
+   const showChatListAside = isChatRoute && chatListOpen && (!isNarrowChat || !hasProjectId);
+
+   const path = location.pathname || '/';
+   const isFriendRoute = path.startsWith('/friend');
+   const isDailyRoute = path.startsWith('/daily');
+   const isStorageRoute = path.startsWith('/storage');
+   const showLandingHome = !projectId && !isFriendRoute && !isDailyRoute && !isStorageRoute;
+   const shouldMeasureLanding = showLandingHome && showChatListAside;
+
+   const updateEmbeddedLandingWidth = useCallback(() => {
+      const el = landingRef.current;
+      if (!el) {
+         setIsEmbeddedLandingNarrow(false);
+         return;
+      }
+      try {
+         const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+         const width = rect ? rect.width : el.offsetWidth;
+         setIsEmbeddedLandingNarrow(width > 0 && width < 1000);
+      } catch {
+         setIsEmbeddedLandingNarrow(false);
+      }
+   }, []);
+
+   useEffect(() => {
+      if (!shouldMeasureLanding) {
+         setIsEmbeddedLandingNarrow(false);
+         return;
+      }
+      updateEmbeddedLandingWidth();
+      if (typeof window === 'undefined') return;
+      const handleResize = () => {
+         updateEmbeddedLandingWidth();
+      };
+      window.addEventListener('resize', handleResize);
+      return () => window.removeEventListener('resize', handleResize);
+   }, [shouldMeasureLanding, updateEmbeddedLandingWidth]);
+
    return (
       <div style={{ display: 'flex', height: isAuthenticated ? 'calc(100vh - 49px)' : '100vh' }}>
          {/* 세로 아이콘 네비게이션 (로그인 시에만) */}
          {isAuthenticated && <SideNav />}
 
          {/* 채팅방 리스트 영역 (채널 선택 시만 표시) */}
-         {(location.pathname === '/chatlist' || location.pathname.startsWith('/chat')) && chatListOpen && (
+         {showChatListAside && (
             <aside
                style={{
-                  width: 320,
+                  width: isNarrowChat ? 'auto' : 320,
+                  flex: isNarrowChat ? 1 : '0 0 auto',
                   background: '#ffffffff',
                   borderRight: '1px solid #e2e8f0',
                   padding: 12,
@@ -290,9 +344,9 @@ export default function Home() {
                      style={{
                         position: 'absolute',
                         right: 16,
-                        bottom: 12,
-                        width: 44,
-                        height: 44,
+                        bottom: 90,
+                        width: 50,
+                        height: 50,
                         borderRadius: 12,
                         border: '1px solid #e2e8f0',
                         background: '#fff',
@@ -309,43 +363,48 @@ export default function Home() {
          )}
 
          {/* 메인 콘텐츠 영역 */}
-         <main style={{ flex: 1, position: 'relative', overflow: 'auto' }}>
-            {(() => {
-               const path = location.pathname || '/';
-               if (projectId) return <ChatRoom />;
-               if (path.startsWith('/friend')) return <FriendPage />;
-               if (path.startsWith('/daily')) return <PlanPage />;
-               if (path.startsWith('/storage')) return <UserStoragePage />;
-               // 채널 홈 (채팅방 선택 안 됨) - 랜딩 페이지와 동일한 UI
-               return (
-                  <div className="landing-root" style={{ flex: 1, height: '100%', position: 'relative' }}>
-                     <img src={Intro} alt="" aria-hidden className="landing-illustration" />
-                     <section className="landing-section">
-                        <div className="landing-title">
-                           <span style={{ color: '#4E7AFE' }}>이미지톡</span>
-                           <span>과 함께 </span>
-                           <span style={{ color: '#4E7AFE' }}>어디서든 피드백</span>
-                           <span>을 시작해보세요.</span>
-                        </div>
-                        <p className="landing-desc">이미지톡은 다국어 번역과 이미지 협업을 지원하는 메신저입니다.</p>
-                        <div className="landing-actions">
-                           <button onClick={() => setProjectOpen(true)} className="btn-primary">
-                              채팅생성
-                           </button>
-                           <button
-                              onClick={() => window.alert('멤버초대 기능은 추후 구현 예정입니다.')}
-                              className="btn-secondary">
-                              멤버초대
-                           </button>
-                           <button onClick={() => navigate('/friend')} className="btn-tertiary">
-                              DM보내기
-                           </button>
-                        </div>
-                     </section>
-                  </div>
-               );
-            })()}
-         </main>
+         {!hideMainForNarrowChatList && (
+            <main style={{ flex: 1, position: 'relative', overflow: 'auto' }}>
+               {(() => {
+                  if (projectId) return <ChatRoom />;
+                  if (path.startsWith('/friend')) return <FriendPage />;
+                  if (path.startsWith('/daily')) return <PlanPage />;
+                  if (path.startsWith('/storage')) return <UserStoragePage />;
+                  // 채널 홈 (채팅방 선택 안 됨) - 랜딩 페이지와 동일한 UI
+                  return (
+                     <div
+                        className={`landing-root ${isEmbeddedLandingNarrow ? 'landing-root--embedded-narrow' : ''}`}
+                        style={{ flex: 1, height: '100%', position: 'relative' }}
+                        ref={landingRef}
+                     >
+                        <img src={Intro} alt="" aria-hidden className="landing-illustration" />
+                        <section className="landing-section">
+                           <div className="landing-title">
+                              <span style={{ color: '#4E7AFE' }}>이미지톡</span>
+                              <span>과 함께 </span>
+                              <span style={{ color: '#4E7AFE' }}>어디서든 피드백</span>
+                              <span>을 시작해보세요.</span>
+                           </div>
+                           <p className="landing-desc">이미지톡은 다국어 번역과 이미지 협업을 지원하는 메신저입니다.</p>
+                           <div className="landing-actions">
+                              <button onClick={() => setProjectOpen(true)} className="btn-primary">
+                                 채팅생성
+                              </button>
+                              <button
+                                 onClick={() => window.alert('멤버초대 기능은 추후 구현 예정입니다.')}
+                                 className="btn-secondary">
+                                 멤버초대
+                              </button>
+                              <button onClick={() => navigate('/friend')} className="btn-tertiary">
+                                 DM보내기
+                              </button>
+                           </div>
+                        </section>
+                     </div>
+                  );
+               })()}
+            </main>
+         )}
 
          {projectOpen && <ProjectCreateModal onClose={() => setProjectOpen(false)} onCreate={handleCreateProject} />}
       </div>

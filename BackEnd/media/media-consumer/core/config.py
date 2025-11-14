@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     KAFKA_BROKER_URL: str = '3.34.94.22:9092'
     KAFKA_TOPIC: str = 'media-producer-topic'
     PRODUCER_CLIENT_ID: str = 'media-consumer-producer-client'
-    CONSUMER_GROUP_ID: str = 'media-consumer-group'
+    CONSUMER_GROUP_ID: str = 'media-consumer-group_dev'
     KAFKA_ADMIN_CLIENT: str = 'media-consumer-admin-client'
 
     DB_HOST: str = 'host.docker.internal'

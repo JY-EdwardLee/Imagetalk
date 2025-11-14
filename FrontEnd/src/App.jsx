@@ -18,6 +18,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from
 import { useEffect } from 'react';
 import { initSocket } from './socket/client';
 import { useAuthStore } from './store/auth';
+import { useNotificationStore } from './store/notificationStore';
 import LoginModal from './components/LoginModal.jsx';
 import AccessError from './components/AccessError.jsx';
 
@@ -30,6 +31,8 @@ function AppContent() {
    const initialized = useAuthStore(s => s.initialized);
    const loading = useAuthStore(s => s.loading);
    const bootstrap = useAuthStore(s => s.bootstrap);
+   const fetchNotifications = useNotificationStore(s => s.fetchNotifications);
+
    const forceOpenLogin = location.pathname === '/login';
    const hideNavbar =
       location.pathname === '/konva-test' ||
@@ -58,6 +61,14 @@ function AppContent() {
          }
       };
    }, [isAuthPage, initialized, bootstrap]);
+
+   useEffect(() => {
+      if (!isAuthenticated || isAuthPage) {
+         return;
+      }
+
+      void fetchNotifications();
+   }, [location.pathname, isAuthenticated, isAuthPage, fetchNotifications]);
 
    const RequireAuth = ({ children }) => {
       const loc = useLocation();

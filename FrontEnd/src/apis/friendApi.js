@@ -42,7 +42,7 @@ export const requestFriend = async (receiver_email) => {
     headers: { "Content-Type": "application/json", ...getAuthHeaders() },
     body: JSON.stringify({ receiver_email }),
   });
-  if (!res.ok) await parseError(res, "친구 요청 실패");
+  if (!res.ok) await parseError(res, "존재하지 않는 이메일입니다");
   return res.json();
 };
 

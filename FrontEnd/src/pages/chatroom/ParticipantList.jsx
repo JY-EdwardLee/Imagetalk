@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useUserStore } from "../../store/userStore";
 import ProfileImage from "../../components/ProfileImage";
 
@@ -8,6 +9,7 @@ const ParticipantList = ({
   ownerId,
   myUserId,
   isDirectMessage = false,
+  onClickUser = () => {},
 }) => {
   const me = useUserStore((s) => s.me);
   const profiles = useUserStore((s) => s.profiles);
@@ -28,8 +30,10 @@ const ParticipantList = ({
   const isOwner = (participant) => {
     const pid = participant.id || participant.user_id;
     const roleStr = typeof participant.role === "string" ? participant.role.toLowerCase() : "";
+    if (Number.isFinite(Number(derivedOwnerId))) {
+      return Number(pid) === Number(derivedOwnerId);
+    }
     return (
-      (Number.isFinite(Number(derivedOwnerId)) && Number(pid) === Number(derivedOwnerId)) ||
       participant.isOwner === true ||
       participant.is_owner === true ||
       roleStr === "owner" ||
@@ -38,9 +42,19 @@ const ParticipantList = ({
     );
   };
 
+  const orderedParticipants = useMemo(() => {
+    const arr = Array.isArray(participants) ? participants : [];
+    const owners = [];
+    const others = [];
+    for (const p of arr) {
+      if (isOwner(p)) owners.push(p); else others.push(p);
+    }
+    return [...owners, ...others];
+  }, [participants, derivedOwnerId]);
+
   return (
     <ul className="participant__list">
-      {participants.map((u) => {
+      {orderedParticipants.map((u) => {
         const isMe = u.id === myUserId || u.user_id === myUserId;
         const uid = u.user_id ?? u.id;
 
@@ -59,6 +73,7 @@ const ParticipantList = ({
             key={uid ?? displayName}
             className="participant__item"
             onContextMenu={(e) => onContextMenu(e, u)}
+            onClick={() => onClickUser(u)}
           >
             <div className="participant__avatar">
               <ProfileImage name={displayName} src={imgSrc || ""} size={30} />

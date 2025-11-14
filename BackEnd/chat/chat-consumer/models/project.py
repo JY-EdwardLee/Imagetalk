@@ -31,6 +31,7 @@ class Project(Base):
     owner_id = Column(BigInteger, nullable=False)
     invite_url = Column(String(255), nullable=True)
     created_at = Column(DateTime, server_default=func.now())
+    member_count = Column(Integer, default=0)  # 멤버 수 (캐시용)
 
 
 class ProjectMember(Base):

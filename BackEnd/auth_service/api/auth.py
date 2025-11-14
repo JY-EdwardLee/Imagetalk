@@ -9,6 +9,7 @@ from database import get_db, UserTokenRepository, UserRepository, User
 from schema import LoginRequest, GoogleCallbackRequest, KakaoCallbackRequest, NaverCallbackRequest, LoginResponse, UserResponse, TokenRefreshResponse, SetupEmailRequest, SetupEmailResponse, UpdateUserRequest, VerifyTokenRequest, VerifyTokenResponse
 from service import AuthService
 from service.google_oauth_service import GoogleOAuthService
+from service.kafka_service import send_kafka_message
 from service.kakao_oauth_service import KakaoOAuthService
 from service.naver_oauth_service import NaverOAuthService
 from service.user_service import UserService
@@ -611,9 +612,10 @@ async def get_user(user_id: int, db: Session = Depends(get_db)):
 @router.delete("/users/me")
 async def delete_user(
     response: Response,
-    current_user: User = Depends(get_current_user), 
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    user_id = current_user.user_id
     """
     회원 탈퇴 (Soft Delete)
     
@@ -623,21 +625,30 @@ async def delete_user(
     3. Refresh Token 삭제
     4. Cookie 삭제 (로그아웃 처리)
     """
-    # 1. 사용자 Hard Delete
+    # 1. 사용자 Soft Delete
     success = UserRepository.delete_by_id(db, current_user.user_id)
-    
+
     if not success:
         raise HTTPException(
             status_code=404, 
             detail="존재하지 않는 유저입니다."
         )
+
+    # friend 삭제
+    UserRepository.delete_user_friends_by_user_id(db=db, user_id=user_id)
     
     # 2. Refresh Token 삭제
     UserTokenRepository.delete_all_user_tokens(db, current_user.user_id)
-    
+
     # 3. Cookie 삭제
     response.delete_cookie(key="access_token", path="/")
     response.delete_cookie(key="refresh_token", path="/")
+
+    # 4. user delete 이벤트 발행
+    await send_kafka_message("user-events-topic", {
+        "event": "user_deleted",
+        "user_id": user_id
+    })
     
     return {"message": "회원 탈퇴가 완료되었습니다."}
 

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from model.friend import FriendStatus
 from model.message import MessageType
+from model.notification import NotificationType
 from model.project import MemberRole, InviteStatus
 from repository.media import MediaRepository
 
@@ -36,6 +37,25 @@ class UserFriendsResponse(BaseModel):
     user_id: int
     friend_count: int
     friends: List[UserFriend]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Notification(BaseModel):
+    notification_id: int
+    user_id: int
+    type: NotificationType
+    title: str
+    content: str
+    related_id: int
+    is_read: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+class UserNotificationsResponse(BaseModel):
+    user_id: int
+    notifications: List[Notification]
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -240,15 +260,15 @@ class UserReceivedDmInvitesResponse(BaseModel):
 
 
 class MediaFileResponse(BaseModel):
-    media_id: int
-    project_id: int
-    message_id: int
-    uploader_id: int
-    file_name: str
-    file_url: str
-    version: int
-    created_at: datetime
-    updated_at: datetime
+    media_id: int | None = None
+    project_id: int | None = None
+    message_id: int | None = None
+    uploader_id: int | None = None
+    file_name: str | None = None
+    file_url: str | None = None
+    version: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
     tag: str | None = None
     canvas_id: int | None = None
 

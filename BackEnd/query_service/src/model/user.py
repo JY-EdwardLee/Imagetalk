@@ -39,8 +39,8 @@ class User(Base):
     friend_requests_sent = relationship(
         "Friend",
         foreign_keys="[Friend.requester_id]",
-        backref=backref("requester", lazy="selectin"),
-        lazy="selectin",
+        back_populates="requester",
+        lazy="select",
         cascade="all, delete-orphan"
     )
 
@@ -48,8 +48,7 @@ class User(Base):
     friend_requests_received = relationship(
         "Friend",
         foreign_keys="[Friend.receiver_id]",
-        backref=backref("receiver", lazy="selectin"),
-        lazy="selectin",
+        back_populates="receiver",
         cascade="all, delete-orphan"
     )
 
@@ -139,5 +138,7 @@ class User(Base):
     layer_comment = relationship("CanvasLayerComment", back_populates="user")
 
     threads = relationship("CanvasCommentThread", back_populates="user")
+
+    notifications = relationship("Notification", back_populates="user")
 
 

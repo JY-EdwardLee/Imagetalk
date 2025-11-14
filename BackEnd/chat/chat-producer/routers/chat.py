@@ -7,10 +7,9 @@
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Query, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, update
+from sqlalchemy import select, desc, update, delete, func, and_, or_
 import sys
 from pathlib import Path
-import httpx
 import json
 
 # BackEnd 디렉토리를 Python path에 추가
@@ -29,7 +28,8 @@ from models.message import Message as MessageModel
 from models.user import User
 from models.project import ProjectMember, MemberRole, Project
 from models.friend import Friend, FriendStatus
-from services.socketio_service import socketio_service
+from models.notification import Notification, NotificationType
+from services.socketio_service import socketio_service, sio
 from services.kafka_service import get_kafka_service
 from schemas.chat_schemas import Message, CreateGroupChatRequest, InviteMemberRequest, TransferOwnershipRequest
 
@@ -40,7 +40,6 @@ get_current_user_id = chat_dependencies.get_current_user_id  # JWT 인증 추가
 from typing import List, Optional
 import logging
 from datetime import datetime
-from sqlalchemy import and_, or_
 
 logger = logging.getLogger(__name__)
 
@@ -482,19 +481,7 @@ async def leave_chat_room(
                 except Exception as redis_error:
                     logger.warning(f"⚠️ Redis 데이터 삭제 실패 (무시하고 계속 진행): {redis_error}")
                 
-                # 8. Socket.IO로 프로젝트 삭제 알림
-                try:
-                    from services.socketio_service import sio
-                    
-                    await sio.emit('project_deleted', {
-                        'project_id': project_id,
-                        'reason': 'all_members_left',
-                        'timestamp': datetime.now().isoformat()
-                    }, room=str(project_id))
-                    
-                    logger.info(f"✅ 프로젝트 삭제 알림 전송 완료: project_id={project_id}")
-                except Exception as socket_error:
-                    logger.warning(f"⚠️ Socket.IO 알림 실패 (무시하고 계속 진행): {socket_error}")
+                # 프로젝트 삭제 알림은 불필요 (멤버가 없어서 알림을 받을 사람이 없음)
                 
                 return {
                     "status": "success",
@@ -1815,151 +1802,403 @@ async def kick_member(
         raise HTTPException(status_code=500, detail=f"멤버 강퇴 실패: {str(e)}")
 
 
-# ============ 테스트 엔드포인트 (Redis/MySQL 확인용) ============
-
-@router.get("/test/redis/{project_id}")
-async def test_get_redis_messages(project_id: int):
-    """
-    Redis에 저장된 메시지 조회 (테스트용)
-    
-    Args:
-        project_id: 프로젝트 ID
-        
-    Returns:
-        dict: Redis에 저장된 메시지 목록
-    """
-    try:
-        from redis_service import get_redis_service
-        
-        redis_service = get_redis_service()
-        messages = await redis_service.get_recent_messages(project_id)
-        
-        return {
-            "status": "success",
-            "project_id": project_id,
-            "redis_connected": redis_service.redis_client is not None,
-            "messages": messages if messages else [],
-            "count": len(messages) if messages else 0
-        }
-        
-    except Exception as e:
-        logger.error(f"❌ Redis 메시지 조회 실패: {e}")
-        raise HTTPException(status_code=500, detail=f"Redis 메시지 조회 실패: {str(e)}")
-
-
-@router.get("/test/mysql/{project_id}")
-async def test_get_mysql_messages(
-    project_id: int,
+@router.post("/notifications/send")
+async def send_notification(
+    notification_data: dict,
     db: AsyncSession = Depends(get_db)
 ):
     """
-    MySQL에 저장된 메시지 조회 (테스트용)
+    알림 전송 API (다른 서비스에서 호출)
     
     Args:
-        project_id: 프로젝트 ID
-        db: 데이터베이스 세션
-        
+        notification_data: 알림 데이터
+            - user_id: 알림을 받을 사용자 ID
+            - type: 알림 타입 (FRIEND_REQUEST, SCHEDULE_ENDING)
+            - title: 알림 제목
+            - content: 알림 내용
+            - related_id: 관련 ID (friend_id 또는 schedule_id)
+            - notification_id: 알림 ID (선택사항)
+    
     Returns:
-        dict: MySQL에 저장된 메시지 목록
+        dict: 전송 결과
     """
     try:
-        # 메시지 조회 (최신순 정렬, 최대 50개)
-        query = select(MessageModel).where(
-            MessageModel.project_id == project_id,
-            MessageModel.is_deleted == False
-        ).order_by(desc(MessageModel.created_at)).limit(50)
+        user_id = notification_data.get("user_id")
+        notification_type = notification_data.get("type")
+        title = notification_data.get("title")
+        content = notification_data.get("content")
+        related_id = notification_data.get("related_id")
+        notification_id = notification_data.get("notification_id")
         
-        result = await db.execute(query)
-        messages = result.scalars().all()
+        if not user_id:
+            raise HTTPException(status_code=400, detail="user_id가 필요합니다")
         
-        # 메시지 데이터 포맷
-        message_list = []
-        for msg in messages:
-            message_data = {
-                "message_id": msg.message_id,
-                "sender_id": msg.sender_id,
-                "content": msg.content,
-                "message_type": msg.message_type.value if msg.message_type else "TEXT",
-                "canvas_id": msg.canvas_id,
-                "is_updated": msg.is_updated,
-                "created_at": msg.created_at.isoformat() if msg.created_at else None,
-                "updated_at": msg.updated_at.isoformat() if msg.updated_at else None
-            }
-            message_list.append(message_data)
+        # Socket.IO로 알림 전송
+        notification_payload = {
+            "notification_id": notification_id,
+            "type": notification_type,
+            "title": title,
+            "content": content,
+            "related_id": related_id,
+            "created_at": datetime.now().isoformat(),
+            "is_read": False
+        }
+        
+        # 사용자별 Room으로 전송 (user_id를 Room으로 사용)
+        await socketio_service.send_notification(str(user_id), notification_payload)
+        
+        logger.info(f"✅ 알림 전송 완료: user_id={user_id}, type={notification_type}")
         
         return {
             "status": "success",
-            "project_id": project_id,
-            "messages": message_list,
-            "count": len(message_list)
+            "message": "알림이 전송되었습니다",
+            "user_id": user_id
         }
         
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"❌ MySQL 메시지 조회 실패: {e}")
-        raise HTTPException(status_code=500, detail=f"MySQL 메시지 조회 실패: {str(e)}")
+        logger.error(f"❌ 알림 전송 실패: {e}")
+        raise HTTPException(status_code=500, detail=f"알림 전송 실패: {str(e)}")
 
 
-@router.get("/test/status")
-async def test_status():
+@router.get("/notifications")
+async def get_notifications(
+    limit: int = Query(50, ge=1, le=100, description="조회할 최대 개수"),
+    offset: int = Query(0, ge=0, description="건너뛸 개수"),
+    is_read: Optional[bool] = Query(None, description="읽음 여부 필터 (None이면 전체)"),
+    db: AsyncSession = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id)
+):
     """
-    테스트 환경 상태 확인
+    알림 목록 조회
     
+    Args:
+        limit: 조회할 최대 개수
+        offset: 건너뛸 개수
+        is_read: 읽음 여부 필터
+        db: 데이터베이스 세션
+        current_user_id: 현재 사용자 ID (JWT에서 추출)
+        
     Returns:
-        dict: Redis, Kafka, MySQL 연결 상태
+        dict: 알림 목록 및 통계
     """
     try:
-        from redis_service import get_redis_service
-        from services.kafka_service import get_kafka_service
-        from db.database import AsyncSessionLocal
-        from sqlalchemy import text
+        logger.info(f"📋 [알림 조회] user_id={current_user_id}, limit={limit}, offset={offset}, is_read={is_read}")
         
-        status = {
-            "status": "running",
-            "redis": {
-                "connected": False,
-                "error": None
-            },
-            "kafka": {
-                "connected": False,
-                "error": None
-            },
-            "mysql": {
-                "connected": False,
-                "error": None
-            }
+        # 알림 조회 쿼리 구성
+        query = select(Notification).where(Notification.user_id == current_user_id)
+        
+        # 읽음 여부 필터
+        if is_read is not None:
+            query = query.where(Notification.is_read == is_read)
+        
+        # 전체 개수 조회
+        count_query = select(func.count(Notification.notification_id)).where(Notification.user_id == current_user_id)
+        if is_read is not None:
+            count_query = count_query.where(Notification.is_read == is_read)
+        
+        total_result = await db.execute(count_query)
+        total_count = total_result.scalar()
+        
+        # 읽지 않은 알림 개수 조회
+        unread_count_query = select(func.count(Notification.notification_id)).where(
+            and_(
+                Notification.user_id == current_user_id,
+                Notification.is_read == False
+            )
+        )
+        unread_result = await db.execute(unread_count_query)
+        unread_count = unread_result.scalar()
+        
+        # 알림 목록 조회 (정렬 및 페이징)
+        query = query.order_by(Notification.created_at.desc()).limit(limit).offset(offset)
+        result = await db.execute(query)
+        notifications = result.scalars().all()
+        
+        # ORM 객체를 딕셔너리로 변환
+        notification_list = []
+        for notif in notifications:
+            notification_list.append({
+                "notification_id": notif.notification_id,
+                "user_id": notif.user_id,
+                "type": notif.type.value if notif.type else None,
+                "title": notif.title,
+                "content": notif.content,
+                "related_id": notif.related_id,
+                "is_read": notif.is_read,
+                "created_at": notif.created_at.isoformat() if notif.created_at else None,
+            })
+        
+        logger.info(f"✅ [알림 조회] user_id={current_user_id}, 전체 {total_count}개, 읽지 않음 {unread_count}개, 반환 {len(notification_list)}개")
+        
+        return {
+            "notifications": notification_list,
+            "total_count": total_count,
+            "unread_count": unread_count,
+            "limit": limit,
+            "offset": offset
         }
         
-        # Redis 상태 확인
-        try:
-            redis_service = get_redis_service()
-            if redis_service.redis_client:
-                await redis_service.redis_client.ping()
-                status["redis"]["connected"] = True
-            else:
-                status["redis"]["error"] = "Redis 클라이언트가 연결되지 않았습니다."
-        except Exception as e:
-            status["redis"]["error"] = str(e)
+    except Exception as e:
+        logger.error(f"❌ [알림 조회] 실패: user_id={current_user_id}, error={e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"알림 조회 실패: {str(e)}")
+
+
+@router.patch("/notifications/{notification_id}/read")
+async def mark_notification_as_read(
+    notification_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id)
+):
+    """
+    알림 읽음 처리
+    
+    Args:
+        notification_id: 알림 ID
+        db: 데이터베이스 세션
+        current_user_id: 현재 사용자 ID (JWT에서 추출)
         
-        # Kafka 상태 확인
-        try:
-            kafka_service = get_kafka_service()
-            if kafka_service.producer:
-                status["kafka"]["connected"] = True
-            else:
-                status["kafka"]["error"] = "Kafka Producer가 초기화되지 않았습니다."
-        except Exception as e:
-            status["kafka"]["error"] = str(e)
+    Returns:
+        dict: 처리 결과
+    """
+    try:
+        logger.info(f"📖 [알림 읽음 처리] user_id={current_user_id}, notification_id={notification_id}")
         
-        # MySQL 상태 확인
-        try:
-            async with AsyncSessionLocal() as db:
-                await db.execute(text("SELECT 1"))
-                status["mysql"]["connected"] = True
-        except Exception as e:
-            status["mysql"]["error"] = str(e)
+        # 알림 조회 및 소유자 확인
+        query = select(Notification).where(
+            and_(
+                Notification.notification_id == notification_id,
+                Notification.user_id == current_user_id
+            )
+        )
+        result = await db.execute(query)
+        notification = result.scalar_one_or_none()
         
-        return status
+        if not notification:
+            raise HTTPException(status_code=404, detail="알림을 찾을 수 없습니다")
+        
+        # 이미 읽음 처리된 경우
+        if notification.is_read:
+            logger.info(f"ℹ️ [알림 읽음 처리] 이미 읽음 처리됨: notification_id={notification_id}")
+            return {
+                "message": "이미 읽음 처리된 알림입니다",
+                "notification_id": notification_id,
+                "is_read": True
+            }
+        
+        # 읽음 처리
+        notification.is_read = True
+        await db.commit()
+        await db.refresh(notification)
+        
+        logger.info(f"✅ [알림 읽음 처리] 성공: notification_id={notification_id}")
+        
+        return {
+            "message": "알림이 읽음 처리되었습니다",
+            "notification_id": notification_id,
+            "is_read": True
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ [알림 읽음 처리] 실패: notification_id={notification_id}, error={e}")
+        await db.rollback()
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"알림 읽음 처리 실패: {str(e)}")
+
+
+@router.patch("/notifications/read-all")
+async def mark_all_notifications_as_read(
+    db: AsyncSession = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id)
+):
+    """
+    전체 알림 읽음 처리
+    
+    Args:
+        db: 데이터베이스 세션
+        current_user_id: 현재 사용자 ID (JWT에서 추출)
+        
+    Returns:
+        dict: 처리 결과
+    """
+    try:
+        logger.info(f"📖 [전체 알림 읽음 처리] user_id={current_user_id}")
+        
+        # 읽지 않은 알림 모두 읽음 처리
+        update_stmt = update(Notification).where(
+            and_(
+                Notification.user_id == current_user_id,
+                Notification.is_read == False
+            )
+        ).values(is_read=True)
+        
+        result = await db.execute(update_stmt)
+        await db.commit()
+        
+        updated_count = result.rowcount
+        
+        logger.info(f"✅ [전체 알림 읽음 처리] 성공: user_id={current_user_id}, {updated_count}개 처리")
+        
+        return {
+            "message": f"{updated_count}개의 알림이 읽음 처리되었습니다",
+            "updated_count": updated_count
+        }
         
     except Exception as e:
-        logger.error(f"❌ 상태 확인 실패: {e}")
-        raise HTTPException(status_code=500, detail=f"상태 확인 실패: {str(e)}")
+        logger.error(f"❌ [전체 알림 읽음 처리] 실패: user_id={current_user_id}, error={e}")
+        await db.rollback()
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"전체 알림 읽음 처리 실패: {str(e)}")
+
+
+@router.post("/users/{user_id}/cleanup")
+async def cleanup_user_data(
+    user_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    회원 탈퇴 시 사용자 데이터 정리 (내부 서비스용 API)
+    
+    처리 항목:
+    1. Redis 정리: unread_count 키 삭제
+    2. 알림 삭제: 해당 사용자의 모든 알림 삭제
+    3. Socket.IO 연결 해제: 해당 사용자의 모든 세션 disconnect
+    
+    Args:
+        user_id: 탈퇴한 사용자 ID
+        db: 데이터베이스 세션
+        
+    Returns:
+        dict: 정리 결과
+    """
+    try:
+        logger.info(f"🧹 [사용자 데이터 정리] 시작: user_id={user_id}")
+        
+        # 1. Redis 정리: unread_count 키 삭제
+        redis_cleaned = False
+        try:
+            from redis_service import get_redis_service
+            redis_service = get_redis_service()
+            
+            if redis_service.redis_client:
+                # 패턴 매칭으로 모든 unread_count 키 찾기
+                # 키 패턴: user:{user_id}:project:*:unread_count
+                pattern = f"user:{user_id}:project:*:unread_count"
+                
+                # SCAN을 사용하여 키 찾기 (KEYS는 프로덕션에서 비권장)
+                keys_to_delete = []
+                cursor = 0
+                
+                while True:
+                    cursor, keys = await redis_service.redis_client.scan(
+                        cursor=cursor,
+                        match=pattern,
+                        count=100
+                    )
+                    keys_to_delete.extend(keys)
+                    
+                    if cursor == 0:
+                        break
+                
+                # 키 삭제
+                if keys_to_delete:
+                    deleted_count = await redis_service.redis_client.delete(*keys_to_delete)
+                    logger.info(f"🗑️ [Redis 정리] unread_count 키 삭제: user_id={user_id}, {deleted_count}개 키 삭제")
+                    redis_cleaned = True
+                else:
+                    logger.info(f"ℹ️ [Redis 정리] 삭제할 unread_count 키 없음: user_id={user_id}")
+                    redis_cleaned = True
+            else:
+                logger.warning(f"⚠️ [Redis 정리] Redis 클라이언트가 없습니다: user_id={user_id}")
+        except Exception as e:
+            logger.error(f"❌ [Redis 정리] 실패: user_id={user_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        # 2. 알림 삭제: 해당 사용자의 모든 알림 삭제
+        notifications_deleted = False
+        deleted_notifications_count = 0
+        try:
+            delete_notifications_query = delete(Notification).where(
+                Notification.user_id == user_id
+            )
+            result = await db.execute(delete_notifications_query)
+            await db.commit()
+            deleted_notifications_count = result.rowcount
+            logger.info(f"🗑️ [알림 삭제] 완료: user_id={user_id}, {deleted_notifications_count}개 알림 삭제")
+            notifications_deleted = True
+        except Exception as e:
+            await db.rollback()
+            logger.error(f"❌ [알림 삭제] 실패: user_id={user_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        # 3. Socket.IO 연결 해제: 해당 사용자의 모든 세션 disconnect
+        socketio_disconnected = False
+        disconnected_sessions = []
+        try:
+            # connected_users에서 해당 user_id를 가진 모든 세션 찾기
+            sids_to_disconnect = []
+            for sid, user_info in socketio_service.connected_users.items():
+                if user_info.get('user_id') == user_id:
+                    sids_to_disconnect.append(sid)
+            
+            # 각 세션 disconnect
+            for sid in sids_to_disconnect:
+                try:
+                    # 사용자가 속한 모든 방에서 제거
+                    if sid in socketio_service.connected_users:
+                        user_rooms = socketio_service.connected_users[sid].get('rooms', [])
+                        for room in user_rooms:
+                            await socketio_service.leave_room(sid, room)
+                        
+                        # user_id 룸에서도 제거 (알림 수신용)
+                        user_room = f"user_{user_id}"
+                        if user_room in user_rooms:
+                            await socketio_service.leave_room(sid, user_room)
+                        
+                        # 연결된 사용자 목록에서 제거
+                        del socketio_service.connected_users[sid]
+                    
+                    # Socket.IO disconnect 이벤트 발생
+                    await sio.disconnect(sid)
+                    disconnected_sessions.append(sid)
+                    logger.debug(f"🔌 [Socket.IO] 세션 disconnect: sid={sid}, user_id={user_id}")
+                except Exception as e:
+                    logger.warning(f"⚠️ [Socket.IO] 세션 disconnect 실패: sid={sid}, user_id={user_id}, error={e}")
+            
+            if disconnected_sessions:
+                logger.info(f"🔌 [Socket.IO] 연결 해제 완료: user_id={user_id}, {len(disconnected_sessions)}개 세션")
+                socketio_disconnected = True
+            else:
+                logger.info(f"ℹ️ [Socket.IO] 연결된 세션 없음: user_id={user_id}")
+                socketio_disconnected = True
+        except Exception as e:
+            logger.error(f"❌ [Socket.IO] 연결 해제 실패: user_id={user_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        logger.info(f"✅ [사용자 데이터 정리] 완료: user_id={user_id}, Redis={redis_cleaned}, 알림={notifications_deleted}, Socket.IO={socketio_disconnected}")
+        
+        return {
+            "status": "success",
+            "user_id": user_id,
+            "redis_cleaned": redis_cleaned,
+            "notifications_deleted": notifications_deleted,
+            "deleted_notifications_count": deleted_notifications_count,
+            "socketio_disconnected": socketio_disconnected,
+            "disconnected_sessions_count": len(disconnected_sessions)
+        }
+        
+    except Exception as e:
+        logger.error(f"❌ [사용자 데이터 정리] 전체 실패: user_id={user_id}, error={e}")
+        import traceback
+        logger.error(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"사용자 데이터 정리 실패: {str(e)}")

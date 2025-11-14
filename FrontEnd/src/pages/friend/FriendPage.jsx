@@ -7,7 +7,9 @@ import ProfileImage from "../../components/ProfileImage";
 import ListSearchBar from "./ListSearchBar";
 import FriendList from "./FriendList";
 import ProfileDetailModal from "./ProfileDetailModal";
+import AddFriendModal from "./AddFriendModal";
 import "./FriendPage.css";
+import friendAddIcon from "../../assets/friendadd.png";
 import { userApi } from "../../apis/totalGetApi.js";
 import {
   deleteCurrentUser,
@@ -49,8 +51,23 @@ const FriendPage = () => {
   const [myProfile, setMyProfile] = useState(null);
   const [receivedRequests, setReceivedRequests] = useState([]);
   const [sentRequests, setSentRequests] = useState([]);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
   const [addEmail, setAddEmail] = useState("");
   const [addEmailError, setAddEmailError] = useState("");
+  const DOMAIN_OPTIONS = [
+    "@naver.com",
+    "@gmail.com",
+    "@daum.net",
+    "@hanmail.net",
+    "@yahoo.com",
+    "@outlook.com",
+    "@nate.com",
+    "@kakao.com",
+  ];
+  const [showDomainList, setShowDomainList] = useState(false);
+  const [domainItems, setDomainItems] = useState(DOMAIN_OPTIONS);
+  const [domainActive, setDomainActive] = useState(-1);
 
   // friends API 응답을 평탄화하여 사용자 객체에 friend_id를 주입
   const flattenFriend = useCallback(
@@ -88,6 +105,12 @@ const FriendPage = () => {
           nickname: item.nickname ?? item.name,
           profile_image: item.profile_image ?? item.avatarUrl,
         };
+
+  const showToast = (msg) => {
+    try { setToastMessage(String(msg || "")); } catch { setToastMessage(" "); }
+    window.clearTimeout(showToast._t);
+    showToast._t = window.setTimeout(() => setToastMessage(""), 3000);
+  };
       }
       return userObj ? { ...userObj, friend_id: fid } : null;
     },
@@ -241,15 +264,13 @@ const FriendPage = () => {
     } catch (e) {
       console.error(e);
       // 서버 에러 메시지를 사용자 친화적으로 매핑
-      if (
-        e?.message?.includes("존재하지") ||
-        e?.message?.includes("없는") ||
-        e?.status === 404
-      ) {
-        setAddEmailError("없는 이메일입니다");
-      } else {
-        setAddEmailError(e?.message || "존재하지 않는 이메일입니다");
-      }
+      const msg = String(e?.message || "").toLowerCase();
+      const isNotFound =
+        msg.includes("존재") ||
+        msg.includes("없") ||
+        (msg.includes("not") && msg.includes("found"));
+      if (isNotFound) setAddEmailError("존재하지 않는 이메일입니다");
+      else setAddEmailError(e?.message || "존재하지 않는 이메일입니다");
     } finally {
       setLoadingAdd(false);
     }
@@ -377,13 +398,17 @@ const FriendPage = () => {
 
   return (
     <div className="friend-page">
-      <div className="friend-page__header">
-        <h2 className="friend-page__title">친구</h2>
-      </div>
-
       <div className="friend-page__grid">
         <div className="friend-page__col friend-page__col--left">
           <div className="friend-page__me" role="region" aria-label="내 프로필">
+            <button
+              className="friend-page__me__add"
+              aria-label="친구 추가"
+              title="친구 추가"
+              onClick={() => setAddModalOpen(true)}
+            >
+              <img src={friendAddIcon} alt="친구 추가" width={16} height={16} />
+            </button>
             <div className="friend-page__me__avatar">
               <ProfileImage
                 name={myProfile?.nickname || myProfile?.name}
@@ -421,32 +446,7 @@ const FriendPage = () => {
         </div>
 
         <div className="friend-page__col friend-page__col--right">
-          <div className="friend-page__add">
-            <div className="friend-page__add-title">친구 추가</div>
-            <div className="friend-page__add-form">
-              <input
-                className="friend-page__add-input"
-                type="email"
-                placeholder="이메일로 친구를 검색해보세요"
-                value={addEmail}
-                onChange={(e) => {
-                  setAddEmail(e.target.value);
-                  if (addEmailError) setAddEmailError("");
-                }}
-                onKeyPress={(e) => e.key === "Enter" && handleAddFriend()}
-              />
-              <button
-                className="friend-page__add-btn"
-                onClick={handleAddFriend}
-                disabled={loadingAdd}
-              >
-                {loadingAdd ? "요청 중..." : "요청"}
-              </button>
-            </div>
-            {addEmailError && (
-              <div className="friend-page__add-error">{addEmailError}</div>
-            )}
-          </div>
+          
 
           <div className="friend-page__requests">
             <div className="friend-page__requests-header">
@@ -588,23 +588,53 @@ const FriendPage = () => {
           isSelf={detailUser.isSelf}
           onClose={() => setDetailUser(null)}
           onStartDM={handleStartDM}
-          onSaveSelf={async ({ nickname, email, language, profile_image }) => {
+          onSaveSelf={async ({
+            nickname,
+            email,
+            language,
+            profile_image,
+            profileImageFile,
+          }) => {
             try {
-              const updated = await updateCurrentUser({
+              await updateCurrentUser({
                 nickname,
                 email,
                 language,
                 profile_image,
+                profileImageFile,
               });
+              const refreshed = await userApi.getCurrentUser();
               // 스토어 및 로컬 상태 동기화
-              setMeFull(updated);
-              setAuthUser(updated);
-              setMyProfile(updated);
+              if (refreshed) {
+                setMeFull(refreshed);
+                setAuthUser(refreshed);
+                setMyProfile(refreshed);
+              }
               window.alert("프로필이 저장되었어요.");
               setDetailUser(null);
             } catch (e) {
               console.error(e);
               window.alert(e?.message || "프로필 저장 실패");
+            }
+          }}
+          onDeleteSelf={async () => {
+            try {
+              const ok = window.confirm("정말 탈퇴하시겠어요? 이 작업은 되돌릴 수 없어요.");
+              if (!ok) return;
+              await deleteCurrentUser();
+              try {
+                await apiLogout();
+              } catch (e) {
+                // 서버 로그아웃 실패는 무시하고 클라이언트 로그아웃 진행
+                console.error(e);
+              }
+              clientLogout();
+              window.alert("탈퇴가 완료되었어요.");
+              setDetailUser(null);
+              navigate("/login", { replace: true });
+            } catch (e) {
+              console.error(e);
+              window.alert(e?.message || "회원 탈퇴에 실패했어요.");
             }
           }}
           onDeleteFriend={async (friend_id) => {
@@ -623,6 +653,48 @@ const FriendPage = () => {
             }
           }}
         />
+      )}
+
+      {addModalOpen && (
+        <AddFriendModal
+          onClose={() => setAddModalOpen(false)}
+          onAdd={async ({ email }) => {
+            const e = (email || "").trim();
+            if (!e) throw new Error("이메일을 입력해주세요.");
+            if (!validateEmail(e)) throw new Error("올바른 이메일 형식이 아닙니다.");
+
+            const alreadyFriend = friends.some(
+              (f) => (f.email || "").toLowerCase() === e.toLowerCase(),
+            );
+            if (alreadyFriend) throw new Error("이미 친구입니다");
+
+            const alreadySent = sentRequests.some(
+              (r) => (r?.receiver?.email || "").toLowerCase() === e.toLowerCase(),
+            );
+            if (alreadySent) throw new Error("이미 요청을 보냈습니다");
+
+            const alreadyReceived = receivedRequests.some(
+              (r) => (r?.requester?.email || "").toLowerCase() === e.toLowerCase(),
+            );
+            if (alreadyReceived) throw new Error("받은 요청을 확인해주세요");
+
+            try {
+              await requestFriend(e);
+              await refreshSent();
+              showToast("친구 요청을 보냈습니다!");
+            } catch (err) {
+              const msg = String(err?.message || "").toLowerCase();
+              const isNotFound =
+                msg.includes("존재") ||
+                msg.includes("없") ||
+                (msg.includes("not") && msg.includes("found"));
+              throw new Error(isNotFound ? "존재하지 않는 이메일입니다" : err?.message || "존재하지 않는 이메일입니다");
+            }
+          }}
+        />
+      )}
+      {toastMessage && (
+        <div className="friend-toast" role="status" aria-live="polite">{toastMessage}</div>
       )}
     </div>
   );

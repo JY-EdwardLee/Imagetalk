@@ -25,6 +25,9 @@
     background-color 0.15s ease,
     box-shadow 0.15s ease,
     border-color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .daily-list__add:hover {
@@ -35,4 +38,30 @@
 
 .daily-list__add:active {
   background: #f4f7ff;
+}
+
+/* Icon and label inside add button */
+.daily-list__add-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+.daily-list__add-label {
+  white-space: nowrap;
+}
+
+/* stacked layout (list under calendar): use icon-only FAB */
+@media (max-width: 1024px) {
+  .daily-list__add-icon {
+    font-size: 20px;
+  }
+  .daily-list__add-label {
+    display: none;
+  }
+}
+
+/* very small screens: slightly larger icon */
+@media (max-width: 431px) {
+  .daily-list__add-icon {
+    font-size: 22px;
+  }
 }

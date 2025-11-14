@@ -11,7 +11,8 @@ import { useUserStore } from '../../store/userStore';
 import { useContainerSize } from '../../hooks/useContainerSize';
 import { useHTMLImage } from '../../hooks/useHTMLImage';
 import { useCanvasData } from '../../hooks/useCanvasData';
-import { compositeCanvasImage } from '../../apis/canvasApi';
+import { compositeCanvasImage, getCanvasRoom, addBookmark, removeBookmark } from '../../apis/canvasApi';
+import { getUserBookmarks } from '../../apis/storageApi';
 import useCanvasMenu from '../../hooks/useCanvasMenu';
 import useCanvasViewport, { CANVAS_W, CANVAS_H } from '../../hooks/useCanvasViewport';
 import useDrawingHandlers from '../../hooks/useDrawingHandlers';
@@ -30,6 +31,10 @@ export default function KonvaTest() {
    const canvasImageUrl = useDrawingStore(state => state.canvasImageUrl);
    const [isLoading, setIsLoading] = useState(true);
    const [error, setError] = useState(null);
+   const [mediaId, setMediaId] = useState(null);
+   const [isBookmarked, setIsBookmarked] = useState(false);
+   const [bookmarkId, setBookmarkId] = useState(null);
+   const [isBookmarkLoading, setIsBookmarkLoading] = useState(false);
 
    // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
    const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : null;
@@ -101,14 +106,7 @@ export default function KonvaTest() {
    // layer panel state
    const [showLayerPanel, setShowLayerPanel] = useState(false);
 
-   const {
-      scale,
-      offsetX,
-      offsetY,
-      handleWheel,
-      getPointerPos,
-      imgFitScale,
-   } = useCanvasViewport({
+   const { scale, offsetX, offsetY, handleWheel, getPointerPos, imgFitScale } = useCanvasViewport({
       width,
       height,
       image,
@@ -120,13 +118,7 @@ export default function KonvaTest() {
       stageRef,
    });
 
-   const {
-      isMobile,
-      showMobileMenu,
-      showLayerDropdown,
-      setShowLayerDropdown,
-      setShowMobileMenu,
-   } = useCanvasMenu();
+   const { isMobile, showMobileMenu, showLayerDropdown, setShowLayerDropdown, setShowMobileMenu } = useCanvasMenu();
 
    const {
       sendCanvasUpdate,
@@ -205,20 +197,98 @@ export default function KonvaTest() {
       clearCommentThreads,
    );
 
-   // 로딩 상태 관리
+   // 로딩 및 북마크 상태 초기화
    useEffect(() => {
-      if (canvasId) {
-         // canvasId가 있으면 API 로딩을 기다림
-         if (canvasImageUrl !== null) {
+      const loadBookmarkState = async () => {
+         const idNum = Number(canvasId);
+         if (!Number.isFinite(idNum) || idNum <= 0) return;
+
+         try {
+            const [canvasInfoResponse, bookmarkResponse] = await Promise.all([
+               getCanvasRoom(idNum),
+               getUserBookmarks(myUserId),
+            ]);
+
+            const canvasInfo = canvasInfoResponse?.data || canvasInfoResponse;
+            const canvasMediaId = canvasInfo?.media_id ?? canvasInfo?.media?.media_id ?? null;
+            setMediaId(canvasMediaId);
+
+            const bookmarks = bookmarkResponse?.bookmarks || [];
+            const matchedBookmark = bookmarks.find(item => {
+               const bookmarkMediaId = item?.media?.media_id ?? item?.media_id;
+               const bookmarkIdValue = item?.bookmark_id ?? item?.id;
+               if (!Number.isFinite(Number(bookmarkMediaId))) return false;
+               return Number(bookmarkMediaId) === Number(canvasMediaId) && Number.isFinite(Number(bookmarkIdValue));
+            });
+
+            if (matchedBookmark) {
+               setIsBookmarked(true);
+               setBookmarkId(Number(matchedBookmark.bookmark_id ?? matchedBookmark.id));
+            } else {
+               setIsBookmarked(false);
+               setBookmarkId(null);
+            }
+
             setIsLoading(false);
             setError(null);
+         } catch (err) {
+            console.error('[bookmark load error]', err);
+            setError(err?.response?.data?.message || err?.message || '캔버스 정보를 불러오지 못했습니다.');
+            setIsLoading(false);
          }
-      } else {
-         // canvasId가 없으면 테스트 모드로 즉시 로딩 완료
+      };
+
+      if (!canvasId) {
          setIsLoading(false);
          setError(null);
+         return;
       }
-   }, [canvasId, canvasImageUrl]);
+
+      if (canvasImageUrl !== null) {
+         loadBookmarkState();
+      }
+   }, [canvasId, canvasImageUrl, myUserId]);
+
+   const handleToggleBookmark = useCallback(async () => {
+      if (!mediaId || !Number.isFinite(Number(mediaId))) {
+         showToast('북마크할 미디어를 찾을 수 없습니다.');
+         return;
+      }
+
+      const uid = Number(myUserId);
+      if (!Number.isFinite(uid)) {
+         showToast('로그인 정보가 필요합니다.');
+         return;
+      }
+
+      setIsBookmarkLoading(true);
+      try {
+         if (isBookmarked && Number.isFinite(Number(bookmarkId))) {
+            await removeBookmark(Number(bookmarkId));
+            setIsBookmarked(false);
+            setBookmarkId(null);
+            showToast('북마크를 해제했습니다.');
+         } else {
+            const response = await addBookmark(uid, Number(mediaId));
+            const newBookmarkId = response?.bookmark_id ?? response?.data?.bookmark_id;
+            setIsBookmarked(true);
+            if (Number.isFinite(Number(newBookmarkId))) {
+               setBookmarkId(Number(newBookmarkId));
+            }
+            showToast('북마크에 추가했습니다.');
+         }
+      } catch (err) {
+         console.error('[toggle bookmark error]', err);
+         const message =
+            err?.response?.data?.detail ||
+            err?.response?.data?.message ||
+            err?.message ||
+            '북마크 처리에 실패했습니다.';
+         showToast(message);
+      } finally {
+         setIsBookmarkLoading(false);
+      }
+   }, [isBookmarked, bookmarkId, mediaId, myUserId, showToast]);
 
    // 페이지 이탈 시 말풍선 등 상태 초기화
    useEffect(() => {
@@ -239,9 +309,7 @@ export default function KonvaTest() {
       const visibleLayers = Array.isArray(layers)
          ? layers
               .map(layer => layer?.canvas_layer_id)
-              .filter(layerId =>
-                 Number.isFinite(layerId) && layerVisibility?.[layerId] !== false,
-              )
+              .filter(layerId => Number.isFinite(layerId) && layerVisibility?.[layerId] !== false)
          : [];
 
       if (visibleLayers.length === 0) {
@@ -274,8 +342,7 @@ export default function KonvaTest() {
          showToast('이미지를 저장했습니다.');
       } catch (error) {
          console.error('[canvas composite error]', error);
-         const message =
-            error?.response?.data?.message || error?.message || '이미지 저장에 실패했습니다.';
+         const message = error?.response?.data?.message || error?.message || '이미지 저장에 실패했습니다.';
          showToast(message);
       } finally {
          setIsSavingImage(false);
@@ -376,12 +443,14 @@ export default function KonvaTest() {
             }}>
             ←
          </button>
-         <div className={`${styles.actionArea} ${showLayerDropdown ? styles.layerViewMode : ''} ${isMobile && !showMobileMenu && !showLayerDropdown ? styles.mobileCollapsed : ''}`}>
+         <div
+            className={`${styles.actionArea} ${showLayerDropdown ? styles.layerViewMode : ''} ${isMobile && !showMobileMenu && !showLayerDropdown ? styles.mobileCollapsed : ''}`}>
             <div className={styles.hoverZone} />
-            <div className={`${styles.actionButtons} ${showLayerDropdown ? styles.layerExpanded : ''} ${isMobile && !showMobileMenu ? styles.mobileHidden : ''}`}>
+            <div
+               className={`${styles.actionButtons} ${showLayerDropdown ? styles.layerExpanded : ''} ${isMobile && !showMobileMenu ? styles.mobileHidden : ''}`}>
                {/* 웹에서는 기존 버튼들 표시, 모바일에서는 메뉴 상태에 따라 표시 */}
-               {(!isMobile || showMobileMenu) && (
-                  showLayerDropdown ? (
+               {(!isMobile || showMobileMenu) &&
+                  (showLayerDropdown ? (
                      <div style={{ width: '100%', padding: isMobile ? '8px' : '12px' }}>
                         <div
                            style={{
@@ -476,7 +545,9 @@ export default function KonvaTest() {
                                              gap: isMobile ? '6px' : '8px',
                                              cursor: 'pointer',
                                              transition: 'background 0.2s',
-                                             backgroundColor: isCurrentLayer ? 'rgba(59, 130, 246, 0.2)' : 'transparent',
+                                             backgroundColor: isCurrentLayer
+                                                ? 'rgba(59, 130, 246, 0.2)'
+                                                : 'transparent',
                                              borderRadius: '6px',
                                              marginBottom: '4px',
                                           }}
@@ -575,9 +646,11 @@ export default function KonvaTest() {
                         toggleLayerVisibility={toggleLayerVisibility}
                         onSaveImage={handleSaveImage}
                         isSavingImage={isSavingImage}
+                        onToggleBookmark={handleToggleBookmark}
+                        isBookmarked={isBookmarked}
+                        isBookmarkLoading={isBookmarkLoading}
                      />
-                  )
-               )}
+                  ))}
             </div>
          </div>
          <Stage

@@ -2,9 +2,10 @@ import json
 import time
 from datetime import datetime
 
-from fastapi import HTTPException, APIRouter, Depends
+from fastapi import HTTPException, APIRouter, Depends, Header
 
 from db.redis import client
+from dependencies.headers import get_user_id_from_header
 from model.friend import FriendStatus
 from model.message import MessageType, Message
 from model.user import User
@@ -15,7 +16,10 @@ from repository.project import ProjectRepository
 from repository.user import UserRepository
 from schema.response import UserResponse, UserProjectsResponse, UserSchedulesResponse, \
     UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse, UserReceivedProjectInvitesResponse, \
-    UserReceivedDmInvitesResponse, UserWithMediaFileResponse, UserFriendsResponse, UserBookmarksResponse
+    UserReceivedDmInvitesResponse, UserWithMediaFileResponse, UserFriendsResponse, UserBookmarksResponse, \
+    UserNotificationsResponse
+
+
 
 router = APIRouter(prefix="/users")
 
@@ -61,7 +65,7 @@ async def get_user_projects_handler(
 ) -> UserProjectsResponse:
     start = time.time()
 
-    user: User | None = await user_repo.get_user_projects_by_user_id(user_id=user_id)
+    user: User = await user_repo.get_user_projects_by_user_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -90,7 +94,7 @@ async def get_user_projects_handler(
                 last_message_created_at = last_message.created_at
 
         project_name = p.name
-        profile_images = [pm.user.profile_image for pm in p.project_members]
+        profile_images = [pm.user.profile_image for pm in p.project_members if pm.user and pm.user.profile_image]
         if p.is_private:
             project_name = next((pm.user.nickname for pm in p.project_members if pm.user.nickname != user.nickname), user.nickname)
             profile_images = [pm.user.profile_image for pm in p.project_members if pm.user.profile_image != user.profile_image]
@@ -146,7 +150,7 @@ async def get_user_received_friends_requests_handler(
     user_id: int,
     user_repo: UserRepository = Depends(UserRepository),
 ) -> UserReceivedFriendRequestsResponse:
-    user: User | None = await user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_received_friends_requests_by_user_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -166,7 +170,7 @@ async def get_user_requested_friend_requests_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserRequestedFriendRequestsResponse:
-    user: User | None = await user_repo.get_user_by_id(user_id=user_id)
+    user: User | None = await user_repo.get_user_requested_friends_requests_by_user_id(user_id=user_id)
 
     if not user:
         raise HTTPException(status_code=404, detail="User Not Found")
@@ -207,7 +211,6 @@ async def get_user_dm_invites_received_handler(
 @router.get("/{user_id}/medias", status_code=200)
 async def get_user_medias_handler(
         user_id: int,
-        media_repo: MediaRepository = Depends(MediaRepository),
         user_repo: UserRepository = Depends(UserRepository),
 ) -> UserWithMediaFileResponse:
     user = await user_repo.get_user_medias_by_user_id(user_id=user_id)
@@ -235,3 +238,18 @@ async def get_user_bookmarks_handler(
         "user_id": user_id,
         "bookmarks": bookmarks,
     })
+
+@router.get("/{user_id}/notifications", status_code=200)
+async def get_user_notifications_handler(
+        user_id: int,
+        user_repo: UserRepository = Depends(UserRepository),
+) -> UserNotificationsResponse:
+    user = await user_repo.get_user_notifications_by_user_id(user_id=user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    return UserNotificationsResponse.model_validate({
+        "user_id": user_id,
+        "notifications": user.notifications,
+    })
+

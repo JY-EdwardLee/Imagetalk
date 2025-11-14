@@ -1,6 +1,6 @@
 from http.client import HTTPException
 from fastapi import FastAPI, Depends, HTTPException
-
+from fastapi.middleware.cors import CORSMiddleware
 from model import Bookmark
 from repository import BookmarkRepository
 from request import BookmarkCreateRequest
@@ -14,7 +14,7 @@ def health_check_handler():
 
 
 
-@app.post("", status_code=201)
+@app.post("/", status_code=201)
 def create_bookmark_handler(
     request: BookmarkCreateRequest,
     bookmark_repo: BookmarkRepository = Depends(BookmarkRepository),
@@ -40,3 +40,13 @@ def delete_bookmark_handler(
         bookmark_repo: BookmarkRepository = Depends(BookmarkRepository),
 ):
     bookmark_repo.delete_bookmark_by_bookmark_id(bookmark_id=bookmark_id)
+
+# CORS 설정 (HttpOnly Cookie 사용)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,  # Cookie 전송 허용 
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Set-Cookie"]  # Cookie 헤더 노출
+)

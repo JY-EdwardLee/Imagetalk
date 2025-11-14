@@ -3,7 +3,7 @@ pipeline {
 
     environment {
         REGISTRY = "hyobin96"
-        DEPLOY_HOST = "ubuntu@3.34.94.22"
+        DEPLOY_HOST = "ubuntu@dev.ssafy-playcon.co.kr"
         ENV_PATH = "/home/ubuntu/env.dev"
         FRONT_DEPLOY_PATH = "/home/ubuntu/gateway/share/nginx/react"
     }

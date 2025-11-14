@@ -5,7 +5,7 @@ import { useUserStore } from "../../store/userStore";
 import { useAuthStore } from "../../store/auth";
 import ProfileImage from "../../components/ProfileImage";
 import "./ProjectCreateModal.css";
-import { getFriendList } from "../../apis/friendApi";
+import { getFriendList, searchUserByEmail } from "../../apis/friendApi";
 
 const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const navigate = useNavigate();
@@ -23,6 +23,21 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const [selected, setSelected] = useState([]); // user_id[]
   const [emailInput, setEmailInput] = useState("");
   const [participantEmails, setParticipantEmails] = useState([]); // string[]
+  const [emailError, setEmailError] = useState("");
+  // email autocomplete
+  const DOMAIN_OPTIONS = [
+    "@naver.com",
+    "@gmail.com",
+    "@daum.net",
+    "@hanmail.net",
+    "@yahoo.com",
+    "@outlook.com",
+    "@nate.com",
+    "@kakao.com",
+  ];
+  const [showDomainList, setShowDomainList] = useState(false);
+  const [domainItems, setDomainItems] = useState(DOMAIN_OPTIONS);
+  const [domainActive, setDomainActive] = useState(-1);
 
   const filteredFriends = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -68,32 +83,46 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   }, [step, friends, meIdAuth, meIdStore, setFriends]);
 
   const toggleSelect = (uid) => {
+    if (selected.length + participantEmails.length >= 10 && !selected.includes(uid)) {
+      return; // 이미 최대 인원 도달 시 추가 불가
+    }
     setSelected((prev) =>
       prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid],
     );
   };
 
-  const addEmail = () => {
+  const addEmail = async () => {
     const v = emailInput.trim();
     if (!v) return;
+    if (selected.length + participantEmails.length >= 10) {
+      return; // 이미 최대 인원 도달 시 추가 불가
+    }
     // 이메일 형식 검사
     const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!re.test(v)) {
-      alert("올바른 이메일 형식이 아닙니다.");
+      setEmailError("올바른 이메일 형식이 아닙니다.");
       return;
     }
     // 친구 리스트에 이미 있는 이메일인지 검사
     if (friends.some((f) => f.email?.toLowerCase() === v.toLowerCase())) {
-      alert("친구 목록에 이미 있는 이메일입니다.");
+      setEmailError("친구 목록에 이미 있는 이메일입니다.");
       return;
     }
     // 이미 추가된 이메일인지 검사
     if (participantEmails.includes(v)) {
-      alert("이미 추가된 이메일입니다.");
+      setEmailError("이미 추가된 이메일입니다.");
+      return;
+    }
+    // 실제 존재하는 이메일인지 검사
+    try {
+      await searchUserByEmail(v);
+    } catch (e) {
+      setEmailError("존재하지 않는 이메일입니다");
       return;
     }
     setParticipantEmails((prev) => [...prev, v]);
     setEmailInput("");
+    setEmailError("");
   };
 
   const removeEmail = (v) => {
@@ -104,7 +133,8 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
   const totalInviteCount = selected.length + participantEmails.length;
   const canInvite = totalInviteCount > 0 && totalInviteCount <= 9;
   const inviteLimitWarning =
-    totalInviteCount > 9 ? "채팅방에 10명까지만 입장할 수 있습니다" : null;
+    totalInviteCount > 8 ? "채팅방 최대인원은 10명입니다" : null;
+  const atLimit = totalInviteCount >= 9;
 
   const submitCreate = async (withInvites) => {
     // 선택된 친구들의 이메일을 수집
@@ -244,18 +274,135 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
           <div className="project-modal__form">
             <div className="project-modal__field">
               <label className="project-modal__label">이메일</label>
-              <input
-                className="project-modal__input project-modal__input--step2"
-                placeholder="멤버의 이메일을 입력해주세요."
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && addEmail()}
-              />
+              <div style={{ position: "relative" }}>
+                <input
+                  className="project-modal__input project-modal__input--step2"
+                  placeholder="초대할 멤버의 이메일을 입력해주세요."
+                  value={emailInput}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setEmailInput(v);
+                    if (emailError) setEmailError("");
+                    const at = v.indexOf("@");
+                    const local = at >= 0 ? v.slice(0, at) : v;
+                    const typed = at >= 0 ? v.slice(at) : "";
+                    if (local && !v.endsWith(" ")) {
+                      const items = DOMAIN_OPTIONS.filter((d) =>
+                        typed ? d.startsWith(typed.toLowerCase()) : true,
+                      );
+                      setDomainItems(items);
+                      setShowDomainList(items.length > 0);
+                      setDomainActive(-1);
+                    } else {
+                      setShowDomainList(false);
+                      setDomainActive(-1);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (!showDomainList || domainActive < 0)) {
+                      addEmail();
+                      return;
+                    }
+                    if (!showDomainList || domainItems.length === 0) return;
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setDomainActive((prev) => {
+                        const next = prev + 1;
+                        return next >= domainItems.length ? 0 : next;
+                      });
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setDomainActive((prev) => {
+                        const next = prev - 1;
+                        return next < 0 ? domainItems.length - 1 : next;
+                      });
+                    } else if (e.key === "Enter") {
+                      const at = emailInput.indexOf("@");
+                      const local = at >= 0 ? emailInput.slice(0, at) : emailInput;
+                      if (domainActive >= 0 && local) {
+                        e.preventDefault();
+                        const domain = domainItems[domainActive];
+                        setEmailInput(local + domain);
+                        setShowDomainList(false);
+                      }
+                    } else if (e.key === "Escape") {
+                      setShowDomainList(false);
+                    }
+                  }}
+                  onBlur={() => setTimeout(() => setShowDomainList(false), 100)}
+                  onFocus={() => {
+                    const v = emailInput;
+                    const at = v.indexOf("@");
+                    const local = at >= 0 ? v.slice(0, at) : v;
+                    const typed = at >= 0 ? v.slice(at) : "";
+                    if (local) {
+                      const items = DOMAIN_OPTIONS.filter((d) => (typed ? d.startsWith(typed.toLowerCase()) : true));
+                      setDomainItems(items);
+                      setShowDomainList(items.length > 0);
+                    }
+                  }}
+                  disabled={atLimit}
+                />
+                {showDomainList && domainItems.length > 0 && (
+                  <ul
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      right: 0,
+                      top: "100%",
+                      marginTop: 4,
+                      background: "#fff",
+                      border: "1px solid #e5e7eb",
+                      borderRadius: 6,
+                      boxShadow: "0 6px 20px rgba(0,0,0,0.08)",
+                      zIndex: 20,
+                      listStyle: "none",
+                      padding: 4,
+                      maxHeight: 200,
+                      overflowY: "auto",
+                      fontSize: 12,
+                    }}
+                  >
+                    {domainItems.map((d, idx) => {
+                      const at = emailInput.indexOf("@");
+                      const local = at >= 0 ? emailInput.slice(0, at) : emailInput;
+                      return (
+                        <li
+                          key={d}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            if (!local) return;
+                            setEmailInput(local + d);
+                            setShowDomainList(false);
+                          }}
+                          style={{
+                            padding: "8px 10px",
+                            borderRadius: 4,
+                            cursor: "pointer",
+                            background: idx === domainActive ? "#f3f4f6" : "transparent",
+                          }}
+                        >
+                          {local}
+                          <span style={{ color: "#6b7280" }}>{d}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+              {emailError && (
+                <div style={{ color: "#ef4444", fontSize: 12, marginTop: 0, marginLeft: 5 }}>{emailError}</div>
+              )}
             </div>
 
             {participantEmails.length > 0 && (
               <div className="project-modal__field">
-                <label className="project-modal__label">초대내역</label>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <label className="project-modal__label" style={{ margin: 0 }}>초대내역</label>
+                  {atLimit && (
+                    <span style={{ fontSize: 12, color: "#ef4444" }}>채팅방에 9명까지만 초대할 수 있습니다.</span>
+                  )}
+                </div>
                 <div className="invite-list">
                   {participantEmails.map((em) => (
                     <span key={em} className="invite-chip">
@@ -297,10 +444,12 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
               <div className="project-modal__friends-scroll">
                 <div
                   style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(3, 1fr)",
-                    gap: 8,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
                     marginTop: 10,
+                    overflowY: "auto",
+                    maxHeight: 300,
                   }}
                 >
                   {filteredFriends.map((f) => {
@@ -309,17 +458,21 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                       <button
                         type="button"
                         key={f.user_id}
-                        onClick={() => toggleSelect(f.user_id)}
-                        className="project-modal__friendchip"
+                        onClick={() => {
+                          if (!sel && atLimit) return; // 최대 인원 시 새 선택 금지
+                          toggleSelect(f.user_id);
+                        }}
                         style={{
                           display: "flex",
                           alignItems: "center",
-                          gap: 8,
+                          gap: 10,
                           padding: 8,
                           borderRadius: 10,
                           border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
                           background: sel ? "#EEF2FF" : "#fff",
-                          cursor: "pointer",
+                          cursor: !sel && atLimit ? "not-allowed" : "pointer",
+                          opacity: !sel && atLimit ? 0.6 : 1,
+                          textAlign: "left",
                         }}
                       >
                         <ProfileImage
@@ -358,7 +511,6 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                     <div
                       style={{
                         fontSize: 12,
-                        gridColumn: "1 / -1",
                         textAlign: "center",
                         color: "#888",
                         padding: 16,
@@ -397,12 +549,6 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                   </div>
                 )}
                 <div style={{ display: "flex", gap: 8 }}>
-                  <button
-                    className="project-modal__btn project-modal__btn--ghost"
-                    onClick={() => submitCreate(false)}
-                  >
-                    건너뛰기
-                  </button>
                   <button
                     className="project-modal__btn project-modal__btn--primary"
                     onClick={() => submitCreate(true)}

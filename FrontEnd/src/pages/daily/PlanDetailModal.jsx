@@ -1,7 +1,10 @@
 import PlanTextField from "./PlanTextField";
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useScheduleStore } from "../../store/scheduleStore";
-import { getScheduleDetail } from "../../apis/scheduleApi";
+import { useUserStore } from "../../store/userStore";
+import { useChatStore } from "../../store/chatStore";
+import { getScheduleDetail, getProjectMembers } from "../../apis/scheduleApi";
 import "./PlanCreateModal.css";
 import "./PlanDetailModal.css";
 
@@ -11,7 +14,10 @@ const PlanDetailModal = ({
   onClose = () => {},
   onEdit = () => {},
   onDelete = () => {},
+  participants = [], // 프로젝트(채널) 참여자 목록
+  projectName,
 }) => {
+  const navigate = useNavigate();
   const [detailData, setDetailData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -25,6 +31,8 @@ const PlanDetailModal = ({
   const [descriptionS, setDescriptionS] = useState("");
   const [colorS, setColorS] = useState("#de6969");
   const [attendeesS, setAttendeesS] = useState([]);
+  const [fetchedParticipants, setFetchedParticipants] = useState([]);
+  const [loadingParticipants, setLoadingParticipants] = useState(false);
   const updateScheduleRemote = useScheduleStore((s) => s.updateScheduleRemote);
   
   // 일정 상세 정보 조회
@@ -95,14 +103,20 @@ const PlanDetailModal = ({
     setAllDayS(!!all);
     setDescriptionS(description || "");
     setColorS(color || "#de6969");
-    setAttendeesS(Array.isArray(attendees) ? attendees.map(a => a.user_id) : []);
+    // 개인 일정(project_id == null)에서는 항상 본인만 담당자
+    const uidNum = Number(data.user_id);
+    if (data.project_id == null) {
+      setAttendeesS(Number.isFinite(uidNum) ? [uidNum] : []);
+    } else {
+      setAttendeesS(Array.isArray(attendees) ? attendees.map(a => a.user_id) : []);
+    }
   }, [detailData, plan]);
   
   if (!isOpen || !plan) return null;
   
   // API 데이터가 있으면 사용, 없으면 기존 plan 데이터 사용
   const currentData = detailData || plan;
-  const { name, start_date, end_date, description, attendees } = currentData;
+  const { name, start_date, end_date, description, attendees, project_id } = currentData;
   
   // 날짜 포맷 변환 (YYYY-MM-DD)
   const formatDate = (dateString) => {
@@ -139,6 +153,111 @@ const PlanDetailModal = ({
   const isAllDay = sameDay && startTime === "00:00" && (endTime === "23:59" || endTime === "00:00");
   const color = currentData.color || "#de6969";
   const label = (t) => <div className="plan-detail__label">{t}</div>;
+  // Try to resolve project name from chat store as well
+  const chatName = useChatStore((s) => {
+    const pid = (detailData || plan)?.project_id;
+    if (!pid) return undefined;
+    const chat = s.chats?.find?.((c) => Number(c.id) === Number(pid));
+    return chat?.name;
+  });
+
+  // Participants source: prefer prop, else fetched by project_id
+  const participantOptions = (Array.isArray(participants) && participants.length > 0)
+    ? participants
+    : fetchedParticipants;
+  // Augment: ensure nickname exists by falling back to name when missing
+  const participantOptionsAug = (Array.isArray(participantOptions) ? participantOptions : []).map((p) => ({
+    ...p,
+    nickname: p.nickname || p.name || "",
+  }));
+  // In edit mode, if participants not ready yet, fall back to current attendees mapped to {id,name,profileImage}
+  const editAssigneeOptions = (editing && project_id)
+    ? (
+        Array.isArray(participantOptionsAug) && participantOptionsAug.length > 0
+          ? participantOptionsAug
+          : (Array.isArray(attendees)
+              ? attendees
+                  .map((a) => ({ id: Number(a.user_id), nickname: a.nickname || a.name || "", profileImage: a.profile_image || "" }))
+                  .filter((u) => Number.isFinite(u.id))
+              : [])
+      )
+    : [];
+
+  const makeTwoCols = (a = []) => [a.slice(0, 5), a.slice(5, 10)];
+  const displayNickname = (u) => (u?.nickname || "");
+  const [editCol1, editCol2] = makeTwoCols(editAssigneeOptions);
+  // Personal schedule fallback attendee from current user store (latest nickname)
+  const me = useUserStore((s) => s.me);
+  const myId = Number(me?.user_id || me?.user?.user_id);
+  const myName = me?.nickname || me?.name || me?.user?.nickname || me?.user?.name || "";
+  const myAvatar = me?.profile_image || me?.user?.profile_image || "";
+  const myNickname = myName; // alias to avoid undefined when referenced elsewhere
+  const personalAttendees = project_id == null
+    ? [
+        {
+          user_id: myId,
+          name: myName,
+          nickname: myName,
+          profile_image: myAvatar,
+        },
+      ]
+    : [];
+  // Enrich project attendees with latest nickname/profile from participantOptions for view mode
+  const participantMap = new Map(
+    (Array.isArray(participantOptionsAug) ? participantOptionsAug : []).map((p) => [
+      Number(p.id),
+      { nickname: p.nickname || p.name || "", name: p.name || "", profileImage: p.profileImage || "" },
+    ]),
+  );
+  const enrichedAttendees =
+    project_id != null && Array.isArray(attendees)
+      ? attendees.map((u) => {
+          const pid = Number(u.user_id);
+          const pm = participantMap.get(pid);
+          return pm
+            ? {
+                ...u,
+                nickname: u.nickname || pm.nickname || "",
+                profile_image: u.profile_image || pm.profileImage || "",
+              }
+            : u;
+        })
+      : attendees;
+  const viewSource = project_id == null ? personalAttendees : (Array.isArray(enrichedAttendees) ? enrichedAttendees : []);
+  const [viewCol1, viewCol2] = makeTwoCols(viewSource);
+
+  // Fetch project participants on open if project schedule and none provided via props
+  useEffect(() => {
+    if (!isOpen) return;
+    const pid = (detailData || plan)?.project_id;
+    if (!pid) {
+      setFetchedParticipants([]);
+      return;
+    }
+    if (Array.isArray(participants) && participants.length > 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoadingParticipants(true);
+        const res = await getProjectMembers(pid);
+        const members = Array.isArray(res?.project_members) ? res.project_members : [];
+        const mapped = members.map((m) => {
+          const u = m?.user || {};
+          const id = Number(u.user_id);
+          return {
+            id: id,
+            nickname: u.nickname || "",
+            profileImage: u.profile_image || "",
+          };
+        }).filter((u) => Number.isFinite(u.id));
+        if (!cancelled) setFetchedParticipants(mapped);
+      } catch (e) {
+        if (!cancelled) setFetchedParticipants([]);
+      }
+      finally { if (!cancelled) setLoadingParticipants(false); }
+    })();
+    return () => { cancelled = true; };
+  }, [isOpen, detailData, plan, participants]);
 
   // Build ISO string from date+time like create/edit modals do
   const toIso = (d, t) => {
@@ -203,8 +322,24 @@ const PlanDetailModal = ({
       const nextName = (nameS?.trim() ?? "") || (name || "일정");
       const nextDesc = descriptionS ?? (description || "");
       const nextColor = colorS || color || "#de6969";
+      const existingPid = (detailData || plan)?.project_id;
+      const origAttendeeIds = existingPid != null
+        ? (Array.isArray((detailData || plan)?.attendees)
+            ? (detailData || plan).attendees.map((a) => a.user_id)
+            : [])
+        : [Number(userId)];
+      const nextAttendees = existingPid != null
+        ? (Array.isArray(attendeesS) ? attendeesS : origAttendeeIds)
+        : [Number(userId)];
 
       // no-op guard: if nothing changed, just exit edit mode without API call
+      const arraysEqual = (a = [], b = []) => {
+        if (a.length !== b.length) return false;
+        const sa = [...a].sort();
+        const sb = [...b].sort();
+        for (let i = 0; i < sa.length; i++) if (sa[i] !== sb[i]) return false;
+        return true;
+      };
       const noChange =
         nextName === (name || "일정") &&
         nextDesc === (description || "") &&
@@ -212,23 +347,52 @@ const PlanDetailModal = ({
         sD === (origSD || "") &&
         eD === (origED || "") &&
         sT === (origST || "") &&
-        eT === (origET || "");
+        eT === (origET || "") &&
+        arraysEqual(nextAttendees, origAttendeeIds);
       if (noChange) {
         setEditing(false);
         return;
       }
 
+      const unchangedDateTime =
+        sD === (origSD || "") &&
+        eD === (origED || "") &&
+        sT === (origST || "") &&
+        eT === (origET || "");
+      const origStartISO = (detailData || plan)?.start_date;
+      const origEndISO = (detailData || plan)?.end_date;
       const req = {
         name: nextName,
         description: nextDesc,
-        start_date: toIso(sD, sT),
-        end_date: toIso(eD, eT),
+        start_date: unchangedDateTime && origStartISO ? origStartISO : toIso(sD, sT),
+        end_date: unchangedDateTime && origEndISO ? origEndISO : toIso(eD, eT),
         color: nextColor,
         user_id: Number(userId),
+        attendees: nextAttendees,
       };
+      if (existingPid != null) req.project_id = existingPid;
       await updateScheduleRemote(backendId, req, (detailData || plan)?.id);
       // reflect locally and exit edit mode
-      setDetailData({ ...(detailData || plan), ...req });
+      // rebuild attendees objects preserving known info and enriching from participant sources
+      const prevAttObjs = Array.isArray((detailData || plan)?.attendees)
+        ? (detailData || plan).attendees
+        : [];
+      const byId = new Map(prevAttObjs.map((u) => [Number(u.user_id), u]));
+      // Build lookup from participant sources (props or fetched) used in edit
+      const srcPeople = Array.isArray(participants) && participants.length > 0
+        ? participants.map(p => ({ user_id: Number(p.id), nickname: p.nickname || "", profile_image: p.profileImage || "" }))
+        : fetchedParticipants.map(p => ({ user_id: Number(p.id), nickname: p.nickname || "", profile_image: p.profileImage || "" }));
+      const peopleMap = new Map(srcPeople.filter(p => Number.isFinite(p.user_id)).map(p => [p.user_id, p]));
+      const nextAttObjs = existingPid != null
+        ? nextAttendees.map((id) => byId.get(Number(id)) || peopleMap.get(Number(id)) || { user_id: Number(id) })
+        : [
+            {
+              user_id: Number(userId),
+              nickname: myNickname,
+              profile_image: myAvatar,
+            },
+          ];
+      setDetailData({ ...(detailData || plan), ...req, project_id: existingPid, attendees: nextAttObjs });
       setEditing(false);
     } catch (e) {
       alert(e?.message || "일정 수정 실패");
@@ -239,7 +403,7 @@ const PlanDetailModal = ({
     return (
       <div className="plan-create__overlay" onClick={onClose}>
         <div className="plan-create__modal" onClick={(e) => e.stopPropagation()}>
-          <div className="plan-create__header">
+          <div className="plan-create__header" style={{ position: 'relative', paddingRight: 28 }}>
             <div className="plan-create__title">일정 정보를 불러오는 중...</div>
           </div>
         </div>
@@ -251,13 +415,40 @@ const PlanDetailModal = ({
     <div className="plan-create__overlay" onClick={onClose}>
       <div className="plan-create__modal plan-detail" onClick={(e) => e.stopPropagation()}>
         <div className="plan-create__header">
-          <div className="plan-create__title" title={name}>
-            {name || "일정"}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div
+              className="plan-create__title"
+              title={project_id ? (chatName || projectName || `프로젝트 #${(detailData || plan)?.project_id}`) : "내 일정"}
+            >
+              {project_id
+                ? `채널 '${chatName || projectName || `프로젝트 #${(detailData || plan)?.project_id}`}'의 일정`
+                : "내 일정"}
+            </div>
+            {project_id && (
+              <button
+                className="plan-detail__to-channel"
+                type="button"
+                onClick={() => navigate(`/chat/${(detailData || plan)?.project_id}`)}
+                style={{
+                  marginLeft: 0,
+                  border: "1px solid #e5e7eb",
+                  background: "#fff",
+                  borderRadius: 6,
+                  padding: "2px 6px",
+                  fontSize: 11,
+                  cursor: "pointer",
+                  color: "#374151",
+                }}
+              >
+                채널로 이동
+              </button>
+            )}
           </div>
           <button
             className="plan-create__close"
             onClick={onClose}
             aria-label="close"
+            style={{ position: 'absolute', top: 15, right: 20, lineHeight: 1 }}
           >
             ×
           </button>
@@ -357,64 +548,117 @@ const PlanDetailModal = ({
             />
           </div>
 
-          {Array.isArray(attendees) && attendees.length > 0 && (
+          {(editing && project_id) ? (
             <div className="plan-create__group">
               <div className="plan-create__label">담당자</div>
-              <div
-                className="plan-create__controls"
-                style={{ display: "flex", flexDirection: "column", gap: 6 }}
-              >
-                {attendees.map((u) => (
-                  <label
-                    key={u.user_id}
-                    style={{ display: "flex", alignItems: "center", gap: 8 }}
-                  >
-                    {editing && (
+              <div className="plan-create__controls" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                {loadingParticipants && participantOptions.length === 0 && (
+                  <div className="plan-create__hint" style={{ color: '#6b7280', fontSize: 12 }}>
+                    방 참여자 목록을 불러오는 중...
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 190px' }}>
+                  {editCol1.map((u) => (
+                    <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <input
                         type="checkbox"
-                        checked={attendeesS.includes(u.user_id)}
-                        onChange={() =>
-                          setAttendeesS((prev) =>
-                            prev.includes(u.user_id)
-                              ? prev.filter((id) => id !== u.user_id)
-                              : [...prev, u.user_id]
-                          )
-                        }
+                        checked={attendeesS.includes(u.id)}
+                        onChange={() => setAttendeesS((prev) => prev.includes(u.id) ? prev.filter((id) => id !== u.id) : [...prev, u.id])}
                       />
-                    )}
-                    {u.profile_image ? (
-                      <img
-                        src={u.profile_image}
-                        alt={u.name}
-                        style={{
-                          width: "24px",
-                          height: "24px",
-                          borderRadius: "50%",
-                          objectFit: "cover",
-                        }}
-                      />
-                    ) : (
-                      <div
-                        style={{
-                          width: "24px",
-                          height: "24px",
-                          borderRadius: "50%",
-                          backgroundColor: "#e5e7eb",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: "12px",
-                          color: "#6b7280",
-                        }}
-                      >
-                        {u.name?.charAt(0) || "U"}
-                      </div>
-                    )}
-                    <span className="plan-assignee-name">{u.name || u.nickname || "알 수 없음"}</span>
-                  </label>
-                ))}
+                      {u.profileImage ? (
+                        <img src={u.profileImage} alt={u.name} style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }} />
+                      ) : (
+                        <div style={{ width: 24, height: 24, borderRadius: '50%', backgroundColor: '#e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#6b7280' }}>
+                          {u.nickname?.charAt(0) || 'U'}
+                        </div>
+                      )}
+                      <span className="plan-assignee-name">{u.nickname}</span>
+                    </label>
+                  ))}
+                </div>
+                {editCol2.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 220px' }}>
+                    {editCol2.map((u) => (
+                      <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <input
+                          type="checkbox"
+                          checked={attendeesS.includes(u.id)}
+                          onChange={() => setAttendeesS((prev) => prev.includes(u.id) ? prev.filter((id) => id !== u.id) : [...prev, u.id])}
+                        />
+                        {u.profileImage ? (
+                          <img src={u.profileImage} alt={u.name} style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }} />
+                        ) : (
+                          <div style={{ width: 24, height: 24, borderRadius: '50%', backgroundColor: '#e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#6b7280' }}>
+                            {u.nickname?.charAt(0) || 'U'}
+                          </div>
+                        )}
+                        <span className="plan-assignee-name">{u.nickname}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
+          ) : (
+            (project_id != null && Array.isArray(attendees) && attendees.length > 0) && (
+              <div className="plan-create__group">
+                <div className="plan-create__label">담당자</div>
+                <div className="plan-create__controls" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 220px' }}>
+                    {viewCol1.map((u) => (
+                      <label key={u.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        {editing && project_id != null && (
+                          <input
+                            type="checkbox"
+                            checked={attendeesS.includes(u.user_id)}
+                            onChange={() => setAttendeesS((prev) => prev.includes(u.user_id) ? prev.filter((id) => id !== u.user_id) : [...prev, u.user_id])}
+                          />
+                        )}
+                        {(project_id == null ? (me?.profile_image) : u.profile_image) ? (
+                          <img
+                            src={project_id == null ? (me?.profile_image || '') : (u.profile_image || '')}
+                            alt={project_id == null ? (me?.nickname || me?.name || 'me') : (u.name || u.nickname || 'user')}
+                            style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <div style={{ width: 24, height: 24, borderRadius: '50%', backgroundColor: '#e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#6b7280' }}>
+                            {(project_id == null ? (me?.nickname || me?.name || '') : (u.name || u.nickname || 'U'))?.charAt(0) || 'U'}
+                          </div>
+                        )}
+                        <span className="plan-assignee-name">{project_id == null ? (me?.nickname || me?.name || u.name || u.nickname || '나') : (u.nickname || u.name || '알 수 없음')}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {viewCol2.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 220px' }}>
+                      {viewCol2.map((u) => (
+                        <label key={u.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          {editing && project_id != null && (
+                            <input
+                              type="checkbox"
+                              checked={attendeesS.includes(u.user_id)}
+                              onChange={() => setAttendeesS((prev) => prev.includes(u.user_id) ? prev.filter((id) => id !== u.user_id) : [...prev, u.user_id])}
+                            />
+                          )}
+                          {(project_id == null ? (me?.profile_image) : u.profile_image) ? (
+                            <img
+                              src={project_id == null ? (me?.profile_image || '') : (u.profile_image || '')}
+                              alt={project_id == null ? (me?.nickname || me?.name || 'me') : (u.name || u.nickname || 'user')}
+                              style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }}
+                            />
+                          ) : (
+                            <div style={{ width: 24, height: 24, borderRadius: '50%', backgroundColor: '#e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: '#6b7280' }}>
+                              {(project_id == null ? (me?.nickname || me?.name || '') : (u.name || u.nickname || 'U'))?.charAt(0) || 'U'}
+                            </div>
+                          )}
+                          <span className="plan-assignee-name">{project_id == null ? (me?.nickname || me?.name || u.name || u.nickname || '나') : (u.nickname || u.name || '알 수 없음')}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )
           )}
         </div>
 

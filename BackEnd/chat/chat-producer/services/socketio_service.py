@@ -11,7 +11,7 @@ import logging
 from typing import Dict, List, Optional
 from datetime import datetime
 from services.kafka_service import get_kafka_service
-from services.media_upload_service import upload_to_media_producer
+from services.media_upload_service import upload_to_media_producer, update_to_media_producer
 from db.database import AsyncSessionLocal
 from models.message import Message, MessageType
 from models.user import User
@@ -206,6 +206,43 @@ class SocketIOService:
             'authenticated': user_id is not None
         }
         
+        # 알림 수신을 위해 user_id Room에 자동으로 join (로그인 시)
+        if user_id:
+            try:
+                user_room = str(user_id)
+                await sio.enter_room(sid, user_room)
+                
+                # room_users 관리
+                if user_room not in self.room_users:
+                    self.room_users[user_room] = []
+                if sid not in self.room_users[user_room]:
+                    self.room_users[user_room].append(sid)
+                
+                # connected_users에 user_id Room 추가
+                if user_room not in self.connected_users[sid]['rooms']:
+                    self.connected_users[sid]['rooms'].append(user_room)
+                
+                logger.info(f"✅ 알림 수신을 위해 user_id Room에 자동 join: sid={sid}, user_id={user_id}, room={user_room}")
+                
+                # Socket.IO 연결 성공 시 스케줄 알림 처리 (비동기로 처리, 실패해도 연결은 계속)
+                if token:
+                    try:
+                        from services.schedule_notification_service import ScheduleNotificationService
+                        # 비동기 태스크로 실행 (연결을 블로킹하지 않음)
+                        import asyncio
+                        asyncio.create_task(
+                            ScheduleNotificationService.check_and_broadcast_schedule_notifications(
+                                user_id=user_id,
+                                token=token,
+                                socketio_service=self
+                            )
+                        )
+                        logger.info(f"📅 [스케줄 알림] 처리 시작: user_id={user_id}")
+                    except Exception as e:
+                        logger.warning(f"⚠️ 스케줄 알림 처리 시작 실패 (연결은 계속 진행): {e}")
+            except Exception as e:
+                logger.warning(f"⚠️ user_id Room join 실패 (무시하고 계속): {e}")
+        
         logger.info(f"🔗 클라이언트 연결 완료: sid={sid}, user_id={user_id}, project_id={project_id}, authenticated={user_id is not None}")
         return True  # 연결 허용
         
@@ -333,6 +370,21 @@ class SocketIOService:
             logger.info(f"🎨 캔버스 업데이트 전송: {room}")
         except Exception as e:
             logger.error(f"❌ 캔버스 업데이트 전송 실패: {e}")
+    
+    async def send_notification(self, user_id: str, notification_data: Dict):
+        """
+        알림 전송 (사용자별 Room으로 전송)
+        
+        Args:
+            user_id: 알림을 받을 사용자 ID (문자열)
+            notification_data: 알림 데이터 딕셔너리
+        """
+        try:
+            # 사용자 ID를 Room으로 사용하여 알림 전송
+            await sio.emit('notification', notification_data, room=user_id)
+            logger.info(f"📬 알림 전송: user_id={user_id}, type={notification_data.get('type')}")
+        except Exception as e:
+            logger.error(f"❌ 알림 전송 실패: {e}")
     
     async def send_room_users(self, room: str):
         """방의 사용자 목록 전송"""
@@ -2414,63 +2466,78 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
         }, room=room)
         
         # 1. media-producer 직접 호출 (동기)
-        try:
-            # 프론트엔드 API 명세서에 따르면 content에 base64 데이터를 전송
-            # message_data 구조: { content: base64Data, file_name: "image.png", file_extension: "png", message_type: "IMAGE" }
-            logger.info(f"📥 받은 message_data keys: {list(message_data.keys())}")
+        # try:
+        #     # 프론트엔드 API 명세서에 따르면 content에 base64 데이터를 전송
+        #     # message_data 구조: { content: base64Data, file_name: "image.png", file_extension: "png", message_type: "IMAGE" }
+        #     logger.info(f"📥 받은 message_data keys: {list(message_data.keys())}")
             
-            image_data = message_data.get('content')  # 프론트엔드 명세서: content에 base64 데이터
+        #     image_data = message_data.get('content')  # 프론트엔드 명세서: content에 base64 데이터
             
-            if not image_data:
-                logger.error(f"❌ 이미지 데이터가 없습니다.")
-                logger.error(f"   message_data keys: {list(message_data.keys())}")
-                logger.error(f"   message_data: {message_data}")
-                raise ValueError("이미지 데이터(content)가 필요합니다.")
+        #     if not image_data:
+        #         logger.error(f"❌ 이미지 데이터가 없습니다.")
+        #         logger.error(f"   message_data keys: {list(message_data.keys())}")
+        #         logger.error(f"   message_data: {message_data}")
+        #         raise ValueError("이미지 데이터(content)가 필요합니다.")
             
-            logger.info(f"📤 이미지 업로드 시작: user_id={user_id}, project_id={project_id}, file_name={message_data.get('file_name')}, image_data 길이: {len(image_data) if image_data else 0}")
+        #     logger.info(f"📤 이미지 업로드 시작: user_id={user_id}, project_id={project_id}, file_name={message_data.get('file_name')}, image_data 길이: {len(image_data) if image_data else 0}")
             
-            media_response = await upload_to_media_producer(
-                project_id=project_id,
-                user_id=user_id,
-                image_data=image_data,
-                file_name=message_data.get('file_name'),
-                file_extension=message_data.get('file_extension')
-            )
+        #     media_response = await upload_to_media_producer(
+        #         project_id=project_id,
+        #         user_id=user_id,
+        #         image_data=image_data,
+        #         file_name=message_data.get('file_name'),
+        #         file_extension=message_data.get('file_extension')
+        #     )
             
-            # media_id, file_url 받음
-            media_id = media_response.get('file_id') or media_response.get('media_id')  # media-producer 응답 형식에 맞게
-            file_url_response = media_response.get('file_url')  # media-producer 응답: "/media/1/xxx.png"
-            file_name = media_response.get('file_name') or message_data.get('file_name') or 'image.png'
+        #     # media_id, file_url 받음
+        #     media_id = media_response.get('file_id') or media_response.get('media_id')  # media-producer 응답 형식에 맞게
+        #     file_url_response = media_response.get('file_url')  # media-producer 응답: "/media/1/xxx.png"
+        #     file_name = media_response.get('file_name') or message_data.get('file_name') or 'image.png'
             
-            if not media_id or not file_url_response:
-                raise ValueError("media-producer 응답에 media_id 또는 file_url이 없습니다")
+        #     if not media_id or not file_url_response:
+        #         raise ValueError("media-producer 응답에 media_id 또는 file_url이 없습니다")
             
-            # ⚠️ 파일명만 저장 (경로 제거)
-            # media-producer 응답: "/media/1/a23844ad-xxx.png" -> "a23844ad-xxx.png"만 저장
-            # file_name이 이미 있으면 사용, 없으면 file_url에서 추출
-            if not file_name or file_name == 'image.png':
-                # file_url에서 파일명 추출 (마지막 경로)
-                file_name = file_url_response.split('/')[-1] if file_url_response else 'image.png'
+        #     # ⚠️ 파일명만 저장 (경로 제거)
+        #     # media-producer 응답: "/media/1/a23844ad-xxx.png" -> "a23844ad-xxx.png"만 저장
+        #     # file_name이 이미 있으면 사용, 없으면 file_url에서 추출
+        #     if not file_name or file_name == 'image.png':
+        #         # file_url에서 파일명 추출 (마지막 경로)
+        #         file_name = file_url_response.split('/')[-1] if file_url_response else 'image.png'
             
-            # DB에 저장할 때는 파일명만 사용
-            file_url = file_name  # 파일명만 저장
+        #     # DB에 저장할 때는 파일명만 사용
+        #     file_url = file_name  # 파일명만 저장
             
-            logger.info(f"✅ media-producer 업로드 완료: media_id={media_id}, file_url_original={file_url_response}, file_name={file_name}, file_url_stored={file_url}")
+        #     logger.info(f"✅ media-producer 업로드 완료: media_id={media_id}, file_url_original={file_url_response}, file_name={file_name}, file_url_stored={file_url}")
             
-        except Exception as e:
-            logger.error(f"❌ media-producer 업로드 실패: {e}")
-            await sio.emit('image_error', {
-                'message': '이미지 업로드 실패',
-                'timestamp': datetime.now().isoformat()
-            }, room=sid)
-            return
-        
+        # except Exception as e:
+        #     logger.error(f"❌ media-producer 업로드 실패: {e}")
+        #     await sio.emit('image_error', {
+        #         'message': '이미지 업로드 실패',
+        #         'timestamp': datetime.now().isoformat()
+        #     }, room=sid)
+        #     return
+        # 1. message_data에서 file_url 추출
+        file_url = message_data.get('file_name')
+
+        if not file_url:
+            logger.error(f"❌ file_name이 없습니다.")
+            logger.error(f"   message_data keys: {list(message_data.keys())}")
+            logger.error(f"   message_data: {message_data}")
+            raise ValueError("file_name이 필요합니다.")
+
         # 2. Redis에서 message_id 생성 (MySQL 저장 전, 중복 저장 방지용)
         logger.info(f"🆔 이미지 메시지 message_id 생성 시작")
         message_id = await generate_message_id()
         logger.info(f"🆔 이미지 메시지 message_id 생성 완료: message_id={message_id}")
         
-        # 3. 직접 MySQL 저장 (Message, MediaFile, CanvasRoom, CanvasLayer)
+        # 3. media-producer 호출해서 message_id 업데이트 (동기)
+        media_response = await update_to_media_producer(
+            message_id=message_id,
+            file_name=file_url,
+        )
+        logger.info(f"✅ media-producer 업데이트 완료: {media_response}")
+
+        # 4. 직접 MySQL 저장 (Message, MediaFile, CanvasRoom, CanvasLayer)
         saved_message_id = None
         saved_canvas_id = None
         saved_file_url = file_url
@@ -2513,21 +2580,16 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                     # media-producer 응답은 상대 경로로 저장되므로 파일명으로 중복 체크
                     # file_url: "/media/1/531b264b-7515-48cd-91a4-ef775ea402b3.png"
                     # file_name: "531b264b-7515-48cd-91a4-ef775ea402b3.png"
-                    extracted_filename = file_name
-                    if not extracted_filename and file_url:
-                        # file_url에서 파일명 추출 (마지막 경로)
-                        extracted_filename = file_url.split('/')[-1]
+                    # if not extracted_filename and file_url:
+                    #     # file_url에서 파일명 추출 (마지막 경로)
+                    #     extracted_filename = file_url.split('/')[-1]
                     
-                    logger.info(f"🔍 MediaFile 중복 체크: file_url={file_url}, filename={extracted_filename}")
+                    logger.info(f"🔍 MediaFile 중복 체크: file_url={file_url}")
                     
                     # 파일명과 프로젝트 ID로 중복 체크 (가장 확실한 방법)
                     existing_media_query = select(MediaFile).where(
                         MediaFile.project_id == project_id,
-                        MediaFile.tag == "chat-image",
-                        (
-                            (MediaFile.file_url == file_url) |  # 같은 file_url
-                            (MediaFile.file_name == extracted_filename)  # 같은 파일명
-                        )
+                        MediaFile.file_name == file_url
                     )
                     existing_media_result = await db.execute(existing_media_query)
                     existing_media = existing_media_result.scalar_one_or_none()
@@ -2548,8 +2610,8 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                             project_id=project_id,
                             message_id=int(message_id),  # 명시적으로 int로 변환
                             uploader_id=user_id,
-                            file_name=file_name,
-                            file_url=file_url,
+                            file_name=file_url,
+                            file_url=f"/media/{user_id}/{file_url}",
                             version=1,
                             tag="chat-image",  # chat-producer에서 직접 저장한 것임을 표시
                             created_at=datetime.now(),  # 명시적으로 설정

@@ -25,7 +25,7 @@ else:
 
 engine = create_async_engine(
     SQLALCHEMY_DATABASE_URL,
-    echo=False,
+    echo=True,  # SQL 로그 활성화
     future=True,
     )
 

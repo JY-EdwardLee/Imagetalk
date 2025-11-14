@@ -59,67 +59,52 @@ export const updateCurrentUser = async ({
   nickname,
   language,
   profile_image,
+  profileImageFile,
 } = {}) => {
-  const isString = typeof profile_image === "string";
-  const isDataUrl = isString && /^data:image\//.test(profile_image);
-  const isFileLike =
-    profile_image instanceof File || profile_image instanceof Blob;
-
-  const send = async (method, body, headers) => {
-    if (method === "PATCH")
-      return api.patch("/auth/users/me", body, { headers });
-    if (method === "PUT") return api.put("/auth/users/me", body, { headers });
-    return api.request({ url: "/auth/users/me", method, data: body, headers });
-  };
-
   try {
-    // 1) 파일 또는 Blob인 경우: 그냥 multipart로
-    if (isFileLike || isDataUrl) {
-      const fd = new FormData();
+    const appendFields = formData => {
+      if (email !== undefined) formData.append("email", email);
+      if (nickname !== undefined) formData.append("nickname", nickname);
+      if (language !== undefined) formData.append("language", language);
+    };
 
-      if (email != null) fd.append("email", email);
-      if (nickname != null) fd.append("nickname", nickname);
-      if (language != null) fd.append("language", language);
-
-      let blob = profile_image;
-      let filename = "avatar.png";
-
-      if (isDataUrl) {
-        // data URL -> Blob
-        const res = await fetch(profile_image);
-        blob = await res.blob();
-        const mime = blob.type || "image/png";
-        const ext = mime.split("/")[1] || "png";
-        filename = `avatar.${ext}`;
-      } else if (profile_image instanceof File) {
-        filename = profile_image.name || "avatar.png";
-      }
-
-      fd.append("file", blob, filename);
-
-      let res = await send("PATCH", fd, {});
-      if (res.status === 405) {
-        res = await send("PUT", fd, {});
-      }
-      return res.data;
-    }
-
-    // 2) 파일이 아니라 URL 문자열이거나 이미지 미변경: JSON
-    const payload = {};
-    if (email != null) payload.email = email;
-    if (nickname != null) payload.nickname = nickname;
-    if (language != null) payload.language = language;
-    if (profile_image != null) payload.profile_image = profile_image;
-
-    let res = await send("PATCH", payload, {
-      "Content-Type": "application/json",
-    });
-    if (res.status === 405) {
-      res = await send("PUT", payload, {
-        "Content-Type": "application/json",
+    const sendMultipart = async fileBlob => {
+      const formData = new FormData();
+      appendFields(formData);
+      const filename =
+        (profileImageFile && profileImageFile.name) || fileBlob.name || "avatar";
+      formData.append("file", fileBlob, filename);
+      const { data } = await api.patch("/auth/users/me", formData, {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
       });
+      return data;
+    };
+
+    if (profileImageFile instanceof File || profileImageFile instanceof Blob) {
+      return await sendMultipart(profileImageFile);
     }
-    return res.data;
+
+    const isDataUrl =
+      typeof profile_image === "string" && /^data:image\//i.test(profile_image);
+    if (isDataUrl) {
+      const response = await fetch(profile_image);
+      const blob = await response.blob();
+      const mime = blob.type || "image/png";
+      const ext = mime.split("/")[1] || "png";
+      const file = new File([blob], `avatar.${ext}`, { type: mime });
+      return await sendMultipart(file);
+    }
+
+    const payload = {};
+    if (email !== undefined) payload.email = email;
+    if (nickname !== undefined) payload.nickname = nickname;
+    if (language !== undefined) payload.language = language;
+    if (profile_image !== undefined) payload.profile_image = profile_image;
+
+    const { data } = await api.patch("/auth/users/me", payload);
+    return data;
   } catch (error) {
     console.error("내 프로필 수정 API 오류:", error);
     throw error;

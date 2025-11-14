@@ -12,6 +12,7 @@ from core.kafka_config import (
     KAFKA_TOPIC_CHAT,
     KAFKA_TOPIC_USER_EVENTS,
     KAFKA_TOPIC_CANVAS,
+    KAFKA_TOPIC_USER_EVENTS_TOPIC,
     KAFKA_CONSUMER_GROUP_ID,
     KAFKA_CONSUMER_CLIENT_ID,
     KAFKA_CONSUMER_AUTO_OFFSET_RESET,
@@ -31,9 +32,9 @@ from db.database import AsyncSessionLocal
 from models.message import Message as MessageModel
 # ⚠️ 이미지 메시지는 chat-producer에서 직접 처리하므로 더 이상 필요 없음
 # from models.canvas import MediaFile, CanvasRoom, CanvasLayer
-from models.project import ProjectMember
+from models.project import ProjectMember, Project, ProjectInvite, MemberRole
 from models.user import User
-from sqlalchemy import select, update
+from sqlalchemy import select, update, delete, and_, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 import json
 import asyncio
@@ -130,6 +131,7 @@ class KafkaConsumerService:
                         KAFKA_TOPIC_CHAT,
                         KAFKA_TOPIC_USER_EVENTS,
                         KAFKA_TOPIC_CANVAS,
+                        KAFKA_TOPIC_USER_EVENTS_TOPIC,
                         bootstrap_servers=KAFKA_BROKER_URL,
                         group_id=KAFKA_CONSUMER_GROUP_ID,
                         client_id=KAFKA_CONSUMER_CLIENT_ID,
@@ -160,7 +162,7 @@ class KafkaConsumerService:
                 raise Exception("Kafka Consumer 생성 실패: 최대 재시도 횟수 초과")
             
             logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
-            logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}")
+            logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}, {KAFKA_TOPIC_USER_EVENTS_TOPIC}")
             logger.info(f"📡 Consumer Group ID: {KAFKA_CONSUMER_GROUP_ID}")
             logger.info(f"📡 Client ID: {KAFKA_CONSUMER_CLIENT_ID}")
             logger.info(f"📡 Instance ID: {self.instance_id}")
@@ -455,7 +457,20 @@ class KafkaConsumerService:
                 self.stats["chat_messages"] += 1
             elif topic == KAFKA_TOPIC_USER_EVENTS:
                 logger.info(f"✅ user-events 토픽으로 라우팅")
+                logger.info(f"📨 [user-events] 수신 데이터: {data}")
+                logger.info(f"📨 [user-events] 데이터 타입: {type(data)}")
+                if isinstance(data, dict):
+                    logger.info(f"📨 [user-events] event_type={data.get('event_type')}, event={data.get('event')}, user_id={data.get('user_id')}")
                 await self._handle_user_event(data)
+                self.stats["user_events"] += 1
+            elif topic == KAFKA_TOPIC_USER_EVENTS_TOPIC:
+                logger.info(f"✅ user-events-topic 토픽으로 라우팅 (회원 탈퇴 전용)")
+                logger.info(f"📨 [user-events-topic] 수신 데이터: {data}")
+                logger.info(f"📨 [user-events-topic] 데이터 타입: {type(data)}")
+                if isinstance(data, dict):
+                    logger.info(f"📨 [user-events-topic] event={data.get('event')}, event_type={data.get('event_type')}, user_id={data.get('user_id')}")
+                # user-events-topic은 회원 탈퇴 전용 토픽이므로 바로 _handle_user_deleted 호출
+                await self._handle_user_deleted(data)
                 self.stats["user_events"] += 1
             elif topic == KAFKA_TOPIC_CANVAS:
                 logger.info(f"✅ canvas-events 토픽으로 라우팅: message_id={message_id}")
@@ -1203,7 +1218,7 @@ class KafkaConsumerService:
                     logger.error(f"❌ 저장을 건너뜁니다.")
                     return
                 
-                # 기존 데이터와 ID 충돌 확인
+                # 기존 데이터와 ID 충돌 확인 (트랜잭션 내에서)
                 try:
                     existing_check = select(CanvasLayerComment).where(
                         CanvasLayerComment.layer_comment_id == int(layer_comment_id)
@@ -1230,9 +1245,21 @@ class KafkaConsumerService:
                 
                 logger.info(f"🔍 생성된 말풍선: layer_comment_id={canvas_comment.layer_comment_id}, canvas_layer_id={canvas_comment.canvas_layer_id}, profile_image={profile_image}")
                 
-                session.add(canvas_comment)
-                logger.debug(f"🔍 session.add 완료, flush 시도...")
-                await session.flush()
+                try:
+                    session.add(canvas_comment)
+                    logger.debug(f"🔍 session.add 완료, flush 시도...")
+                    await session.flush()
+                except Exception as insert_error:
+                    # 중복 키 에러 처리 (이미 다른 consumer가 처리했을 수 있음)
+                    error_str = str(insert_error)
+                    if "Duplicate entry" in error_str or "1062" in error_str:
+                        logger.warning(f"⚠️ 중복 키 에러 발생 (이미 처리된 메시지일 수 있음): layer_comment_id={layer_comment_id}")
+                        logger.info(f"⏭️ 중복 키 에러이므로 저장 건너뜀: layer_comment_id={layer_comment_id}")
+                        await session.rollback()
+                        return
+                    else:
+                        # 다른 에러는 다시 raise
+                        raise
                 logger.debug(f"🔍 flush 완료!")
                 
                 # 첫 댓글을 thread로 저장 (Redis에서 생성한 thread_id 사용)
@@ -2054,22 +2081,28 @@ class KafkaConsumerService:
     
     async def _handle_user_event(self, data: Dict[str, Any]):
         """
-        사용자 이벤트 처리 (입장/퇴장 등)
+        사용자 이벤트 처리 (입장/퇴장) - user-events 토픽 전용
+        
+        참고: user_deleted는 user-events-topic 토픽에서 직접 처리
         
         Args:
             data: 이벤트 데이터
         """
         try:
+            # event_type 필드 사용 (user-events 토픽은 event_type 사용)
             event_type = data.get("event_type", "unknown")
             user_id = data.get("user_id", "unknown")
             project_id = data.get("room_id", "unknown")
             
-            logger.info(f"📨 사용자 이벤트 처리: {event_type} - {user_id} ({project_id})")
+            logger.info(f"📨 사용자 이벤트 처리: event_type={event_type}, user_id={user_id}, project_id={project_id}")
+            logger.debug(f"📨 전체 이벤트 데이터: {data}")
             
             if event_type == "user_joined":
                 await self._process_user_joined(data)
             elif event_type == "user_left":
                 await self._process_user_left(data)
+            else:
+                logger.warning(f"⚠️ 알 수 없는 이벤트 타입: {event_type}, data={data}")
             
         except Exception as e:
             logger.error(f"❌ 사용자 이벤트 처리 실패: {e}")
@@ -2105,6 +2138,241 @@ class KafkaConsumerService:
             logger.error(f"❌ 사용자 퇴장 처리 실패: {e}")
             pass
     
+    async def _handle_user_deleted(self, data: Dict[str, Any]):
+        """
+        회원 탈퇴 이벤트 처리
+        
+        처리 항목:
+        1. 방장인 프로젝트 조회 및 처리 (권한 위임 또는 프로젝트 삭제)
+        2. 프로젝트 멤버 삭제
+        3. 프로젝트 초대 삭제
+        4. 프로젝트 member_count 감소
+        5. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
+        
+        참고: users.is_deleted는 auth-service에서 처리
+        
+        Args:
+            data: 이벤트 데이터 {
+                "event": "user_deleted",
+                "user_id": int
+            }
+        """
+        try:
+            user_id = data.get("user_id")
+            
+            if not user_id:
+                logger.error("❌ [회원 탈퇴] user_id가 없습니다.")
+                return
+            
+            # user_id를 정수로 변환
+            try:
+                user_id = int(user_id)
+            except (ValueError, TypeError):
+                logger.error(f"❌ [회원 탈퇴] 유효하지 않은 user_id: {user_id}")
+                return
+            
+            logger.info(f"🗑️ [회원 탈퇴] 처리 시작: user_id={user_id}")
+            
+            # 트랜잭션 시작
+            async with AsyncSessionLocal() as session:
+                try:
+                    # 1. 해당 사용자가 방장인 프로젝트 조회
+                    owner_projects_query = select(Project).where(
+                        Project.owner_id == user_id
+                    )
+                    owner_projects_result = await session.execute(owner_projects_query)
+                    owner_projects = owner_projects_result.scalars().all()
+                    
+                    logger.info(f"🔍 [회원 탈퇴] 방장인 프로젝트 개수: {len(owner_projects)}개")
+                    
+                    # 2. 방장인 프로젝트 처리 (권한 위임 또는 삭제)
+                    for project in owner_projects:
+                        await self._handle_owner_project_deletion(session, project, user_id)
+                    
+                    # 3. 프로젝트 member_count 감소 (해당 사용자가 멤버였던 모든 프로젝트)
+                    # 먼저 해당 사용자가 멤버였던 프로젝트 ID 목록 조회 (멤버 삭제 전에 조회해야 함)
+                    member_projects_query = select(ProjectMember.project_id).where(
+                        ProjectMember.user_id == user_id
+                    ).distinct()
+                    member_projects_result = await session.execute(member_projects_query)
+                    member_project_ids = [row[0] for row in member_projects_result.all()]
+                    
+                    # 각 프로젝트의 member_count 감소
+                    if member_project_ids:
+                        for project_id in member_project_ids:
+                            # 현재 member_count 조회
+                            project_query = select(Project).where(
+                                Project.project_id == project_id
+                            )
+                            project_result = await session.execute(project_query)
+                            project = project_result.scalar_one_or_none()
+                            
+                            if project:
+                                # member_count가 0보다 크면 감소
+                                new_count = max(0, (project.member_count or 0) - 1)
+                                update_count_query = update(Project).where(
+                                    Project.project_id == project_id
+                                ).values(member_count=new_count)
+                                await session.execute(update_count_query)
+                                logger.debug(f"📊 [회원 탈퇴] 프로젝트 member_count 감소: project_id={project_id}, {project.member_count} -> {new_count}")
+                        
+                        logger.info(f"📊 [회원 탈퇴] 프로젝트 member_count 감소 완료: {len(member_project_ids)}개 프로젝트")
+                    
+                    # 4. 프로젝트 멤버 삭제
+                    delete_members_query = delete(ProjectMember).where(
+                        ProjectMember.user_id == user_id
+                    )
+                    members_result = await session.execute(delete_members_query)
+                    deleted_members_count = members_result.rowcount
+                    logger.info(f"🗑️ [회원 탈퇴] 프로젝트 멤버 삭제: {deleted_members_count}개")
+                    
+                    # 5. 프로젝트 초대 삭제 (sender_id 또는 receiver_id가 해당 사용자인 경우)
+                    delete_invites_query = delete(ProjectInvite).where(
+                        or_(
+                            ProjectInvite.sender_id == user_id,
+                            ProjectInvite.receiver_id == user_id
+                        )
+                    )
+                    invites_result = await session.execute(delete_invites_query)
+                    deleted_invites_count = invites_result.rowcount
+                    logger.info(f"🗑️ [회원 탈퇴] 프로젝트 초대 삭제: {deleted_invites_count}개")
+                    
+                    # 트랜잭션 커밋
+                    await session.commit()
+                    
+                    logger.info(f"✅ [회원 탈퇴] MySQL 처리 완료: user_id={user_id}")
+                    
+                    # 6. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
+                    await self._notify_chat_producer_user_deleted(user_id)
+                    
+                    logger.info(f"✅ [회원 탈퇴] 전체 처리 완료: user_id={user_id}")
+                    
+                except Exception as e:
+                    await session.rollback()
+                    logger.error(f"❌ [회원 탈퇴] 처리 실패: user_id={user_id}, error={e}")
+                    import traceback
+                    logger.error(traceback.format_exc())
+                    raise
+                    
+        except Exception as e:
+            logger.error(f"❌ [회원 탈퇴] 전체 처리 실패: user_id={data.get('user_id')}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            self.stats["errors"] += 1
+    
+    async def _handle_owner_project_deletion(self, session: AsyncSession, project: Project, deleted_user_id: int):
+        """
+        방장인 프로젝트 처리 (권한 위임 또는 프로젝트 삭제)
+        
+        Args:
+            session: 데이터베이스 세션
+            project: 방장인 프로젝트
+            deleted_user_id: 탈퇴한 사용자 ID
+        """
+        try:
+            project_id = project.project_id
+            
+            # 프로젝트의 다른 멤버 조회 (탈퇴 사용자 제외)
+            other_members_query = select(ProjectMember).where(
+                and_(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.user_id != deleted_user_id
+                )
+            ).order_by(ProjectMember.joined_at.asc())  # 가장 오래된 멤버부터
+            
+            other_members_result = await session.execute(other_members_query)
+            other_members = other_members_result.scalars().all()
+            
+            if other_members:
+                # 다른 멤버가 있으면 가장 오래된 멤버에게 권한 위임
+                new_owner = other_members[0]
+                new_owner_id = new_owner.user_id
+                
+                # 새 방장의 role을 OWNER로 변경
+                update_owner_query = update(ProjectMember).where(
+                    ProjectMember.project_member_id == new_owner.project_member_id
+                ).values(role=MemberRole.OWNER)
+                await session.execute(update_owner_query)
+                
+                # 프로젝트의 owner_id 업데이트
+                update_project_query = update(Project).where(
+                    Project.project_id == project_id
+                ).values(owner_id=new_owner_id)
+                await session.execute(update_project_query)
+                
+                logger.info(f"👑 [회원 탈퇴] 방장 권한 위임: project_id={project_id}, 기존 방장={deleted_user_id}, 새 방장={new_owner_id}")
+            else:
+                # 다른 멤버가 없으면 프로젝트 삭제
+                # 프로젝트 멤버 먼저 삭제 (외래키 제약조건)
+                delete_project_members_query = delete(ProjectMember).where(
+                    ProjectMember.project_id == project_id
+                )
+                await session.execute(delete_project_members_query)
+                
+                # 프로젝트 초대 삭제
+                delete_project_invites_query = delete(ProjectInvite).where(
+                    ProjectInvite.project_id == project_id
+                )
+                await session.execute(delete_project_invites_query)
+                
+                # 프로젝트 삭제
+                delete_project_query = delete(Project).where(
+                    Project.project_id == project_id
+                )
+                await session.execute(delete_project_query)
+                
+                logger.info(f"🗑️ [회원 탈퇴] 프로젝트 삭제: project_id={project_id} (멤버 없음)")
+                
+        except Exception as e:
+            logger.error(f"❌ [회원 탈퇴] 방장 프로젝트 처리 실패: project_id={project.project_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            raise
+    
+    async def _notify_chat_producer_user_deleted(self, user_id: int):
+        """
+        chat-producer에 회원 탈퇴 알림 (Redis 정리 + Socket.IO 연결 해제)
+        
+        Args:
+            user_id: 탈퇴한 사용자 ID
+        """
+        try:
+            # CHAT_PRODUCER_URL 환경 변수 확인
+            chat_producer_url = os.getenv("CHAT_PRODUCER_URL", "http://localhost:8001")
+            base_url = chat_producer_url.rstrip('/')
+            
+            # URL 구성
+            # CHAT_PRODUCER_URL이 이미 /api로 끝나면 /chat/users/{user_id}/cleanup만 추가
+            if base_url.endswith('/api'):
+                cleanup_url = f"{base_url}/chat/users/{user_id}/cleanup"
+            elif base_url.endswith('/api/chat'):
+                cleanup_url = f"{base_url}/users/{user_id}/cleanup"
+            else:
+                # /api가 없으면 /api/chat/users/{user_id}/cleanup 추가
+                cleanup_url = f"{base_url}/api/chat/users/{user_id}/cleanup"
+            
+            logger.info(f"📞 [회원 탈퇴] chat-producer API 호출 시작: user_id={user_id}, URL={cleanup_url}")
+            
+            # HTTP 요청 (타임아웃 10초)
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(cleanup_url)
+                
+                if response.status_code == 200:
+                    result = response.json()
+                    logger.info(f"✅ [회원 탈퇴] chat-producer API 호출 성공: user_id={user_id}, result={result}")
+                else:
+                    logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패: user_id={user_id}, status_code={response.status_code}, response={response.text}")
+                    
+        except httpx.TimeoutException:
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 타임아웃: user_id={user_id}, URL={cleanup_url}")
+        except httpx.RequestError as e:
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패 (네트워크 오류): user_id={user_id}, error={e}")
+        except Exception as e:
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패: user_id={user_id}, error={e}")
+            import traceback
+            logger.warning(traceback.format_exc())
+            # API 호출 실패는 치명적이지 않으므로 로그만 남기고 계속 진행
+    
     async def stop_consumer(self):
         """
         Kafka Consumer 중지
@@ -2135,7 +2403,7 @@ class KafkaConsumerService:
             "status": "running" if self.running else "stopped",
             "stats": self.stats,
             "kafka_broker": KAFKA_BROKER_URL,
-            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_CANVAS]
+            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_CANVAS, KAFKA_TOPIC_USER_EVENTS_TOPIC]
         }
 
 # 전역 Consumer 인스턴스

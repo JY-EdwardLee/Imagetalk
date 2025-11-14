@@ -17,7 +17,6 @@ API: http://localhost:8001/chat/*
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from routers import chat, canvas
 from services.socketio_service import sio, socketio_service
 from core.config import lifespan
@@ -53,32 +52,6 @@ app.add_middleware(
 app.include_router(chat.router, prefix="/api/chat")
 app.include_router(canvas.router, prefix="/api/canvas")
 
-# 정적 파일 서빙 (테스트 페이지)
-try:
-    static_dir = Path(__file__).parent / "static"
-    if static_dir.exists():
-        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-        
-        # 테스트 페이지 라우트
-        @app.get("/test")
-        async def test_page():
-            """채팅 테스트 페이지"""
-            from fastapi.responses import FileResponse
-            test_file = static_dir / "test.html"
-            if test_file.exists():
-                return FileResponse(test_file)
-            return {"message": "테스트 페이지를 찾을 수 없습니다. static/test.html 파일을 확인하세요."}
-        
-        @app.get("/test-group-chat")
-        async def test_group_chat_page():
-            """그룹 채팅방 생성 테스트 페이지"""
-            from fastapi.responses import FileResponse
-            test_file = static_dir / "test-group-chat.html"
-            if test_file.exists():
-                return FileResponse(test_file)
-            return {"message": "테스트 페이지를 찾을 수 없습니다. static/test-group-chat.html 파일을 확인하세요."}
-except Exception as e:
-    pass  # static 디렉토리가 없어도 계속 진행
 
 # Socket.IO를 특정 경로에만 마운트 (FastAPI 앱은 그대로 사용)
 # Socket.IO는 /socket.io/ 경로에서만 동작하도록 설정
@@ -109,10 +82,19 @@ if __name__ == "__main__":
     # print("   - Kafka 서버가 실행 중이어야 합니다.")
     # print("   - 채팅방당 최대 10명까지 입장 가능합니다.")
     
+    import os
+    import platform
+    
+    # Windows에서는 reload 기능이 제대로 작동하지 않으므로 비활성화
+    # Linux/Mac에서는 reload 활성화 가능
+    use_reload = os.getenv("UVICORN_RELOAD", "false").lower() == "true"
+    if platform.system() == "Windows":
+        use_reload = False
+    
     uvicorn.run(
         "main:socketio_app",
         host="0.0.0.0",
         port=8001,
-        reload=True,
+        reload=use_reload,
         log_level="info"
     )
