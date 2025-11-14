@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import commentBubbleIcon from '../../assets/comment_bubble.png';
+import bookmarkIcon from '../../assets/bookmark.png';
+import saveIcon from '../../assets/save.png';
 
 const ToolButton = ({ active, onClick, children, title, style = {}, size = 44 }) => (
    <button
@@ -27,6 +29,14 @@ const ToolButton = ({ active, onClick, children, title, style = {}, size = 44 })
       }}>
       {children}
    </button>
+);
+
+const KebabIcon = () => (
+   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="12" cy="5" r="1.5" />
+      <circle cx="12" cy="12" r="1.5" />
+      <circle cx="12" cy="19" r="1.5" />
+   </svg>
 );
 
 const HandIcon = () => (
@@ -121,6 +131,14 @@ export default function DrawingToolbar({
    onToolChange,
    strokeColor,
    onStrokeColorChange,
+   onLayerToggle,
+   showLayerPanel,
+   onSaveImage,
+   isSavingImage,
+   onToggleBookmark,
+   isBookmarked,
+   isBookmarkLoading,
+   getContainerRect,
    // Undo/Redo props - 현재 비활성화
    // onUndo,
    // onRedo,
@@ -132,6 +150,7 @@ export default function DrawingToolbar({
    const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
    const [showDrawMenu, setShowDrawMenu] = useState(false);
    const [showNavMenu, setShowNavMenu] = useState(false);
+   const [showKebabMenu, setShowKebabMenu] = useState(false);
 
    useEffect(() => {
       const handleResize = () => {
@@ -149,10 +168,13 @@ export default function DrawingToolbar({
          if (showNavMenu && !e.target.closest('.nav-menu-container')) {
             setShowNavMenu(false);
          }
+         if (showKebabMenu && !e.target.closest('.kebab-menu-container')) {
+            setShowKebabMenu(false);
+         }
       };
       document.addEventListener('mousedown', handleClickOutside);
       return () => document.removeEventListener('mousedown', handleClickOutside);
-   }, [showDrawMenu, showNavMenu]);
+   }, [showDrawMenu, showNavMenu, showKebabMenu]);
 
    const buttonSize = isMobile ? 36 : 44;
    const padding = isMobile ? '8px 12px' : '12px 16px';
@@ -363,7 +385,7 @@ export default function DrawingToolbar({
                type="color"
                value={strokeColor}
                onChange={e => onStrokeColorChange(e.target.value)}
-               disabled={tool === 'eraser'}
+               disabled={tool === 'eraser' || tool === 'comment'}
                title="Color"
                style={{
                   width: buttonSize,
@@ -371,7 +393,7 @@ export default function DrawingToolbar({
                   border: 'none',
                   borderRadius: 8,
                   cursor: tool === 'eraser' ? 'not-allowed' : 'pointer',
-                  opacity: tool === 'eraser' ? 0.5 : 1,
+                  opacity: tool === 'eraser' || tool === 'comment' ? 0.5 : 1,
                }}
             />
          </div>
@@ -386,6 +408,149 @@ export default function DrawingToolbar({
                }}
             />
          )}
+
+         {/* Kebab menu for 기타 액션들 (레이어 / 북마크 / 저장) */}
+         <div className="kebab-menu-container" style={{ position: 'relative' }}>
+            <ToolButton
+               active={showKebabMenu}
+               onClick={() => setShowKebabMenu(!showKebabMenu)}
+               title="More actions"
+               size={buttonSize}
+               style={{ backgroundColor: '#f3f4f6' }}>
+               <KebabIcon />
+            </ToolButton>
+            {showKebabMenu && (
+               <div
+                  className="kebab-menu-container"
+                  style={{
+                     position: 'absolute',
+                     bottom: '100%',
+                     right: 0,
+                     marginBottom: 8,
+                     backgroundColor: '#fff',
+                     borderRadius: 8,
+                     boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                     padding: 6,
+                     minWidth: 160,
+                     display: 'flex',
+                     flexDirection: 'column',
+                     gap: 4,
+                  }}>
+                  {onLayerToggle && (
+                     <button
+                        type="button"
+                        onClick={e => {
+                           let panelPos = null;
+                           if (typeof getContainerRect === 'function') {
+                              const containerRect = getContainerRect();
+                              if (containerRect) {
+                                 // 케밥 드롭다운 패널 요소 자체의 위치를 기준으로 레이어 패널 위치 계산
+                                 const menuEl = e.currentTarget.closest('.kebab-menu-container');
+                                 const menuRect = menuEl?.getBoundingClientRect();
+                                 const panelWidth = isMobile ? 220 : 260;
+                                 const panelHeight = isMobile ? 220 : 320;
+
+                                 let x = menuRect ? menuRect.left - containerRect.left : 20;
+                                 let y = menuRect ? menuRect.top - containerRect.top : 20;
+
+                                 // 화면 밖으로 나가지 않도록 클램프
+                                 x = Math.max(8, Math.min(containerRect.width - panelWidth - 8, x));
+                                 y = Math.max(8, Math.min(containerRect.height - panelHeight - 8, y));
+
+                                 panelPos = { x, y };
+                              }
+                           }
+
+                           onLayerToggle(panelPos);
+                           setShowKebabMenu(false);
+                        }}
+                        style={{
+                           display: 'flex',
+                           alignItems: 'center',
+                           gap: 8,
+                           padding: '6px 8px',
+                           borderRadius: 6,
+                           border: 'none',
+                           background: 'transparent',
+                           cursor: 'pointer',
+                           fontSize: 13,
+                           color: '#111827',
+                           textAlign: 'left',
+                        }}>
+                        <svg
+                           width="18"
+                           height="18"
+                           viewBox="0 0 24 24"
+                           fill="none"
+                           stroke="currentColor"
+                           strokeWidth="2">
+                           <rect x="3" y="3" width="18" height="18" rx="2" />
+                           <rect x="7" y="7" width="10" height="10" rx="1" />
+                        </svg>
+                        <span>{showLayerPanel ? '레이어 패널 닫기' : '레이어 패널 열기'}</span>
+                     </button>
+                  )}
+
+                  {onToggleBookmark && (
+                     <button
+                        type="button"
+                        onClick={() => {
+                           if (isBookmarkLoading) return;
+                           onToggleBookmark();
+                           setShowKebabMenu(false);
+                        }}
+                        disabled={isBookmarkLoading}
+                        style={{
+                           display: 'flex',
+                           alignItems: 'center',
+                           gap: 8,
+                           padding: '6px 8px',
+                           borderRadius: 6,
+                           border: 'none',
+                           background: 'transparent',
+                           cursor: isBookmarkLoading ? 'not-allowed' : 'pointer',
+                           fontSize: 13,
+                           color: isBookmarked ? '#1d4ed8' : '#111827',
+                           textAlign: 'left',
+                        }}>
+                        <img
+                           src={bookmarkIcon}
+                           alt={isBookmarked ? '북마크 해제' : '북마크 추가'}
+                           style={{ width: 16, height: 16, objectFit: 'contain' }}
+                        />
+                        <span>{isBookmarked ? '북마크 해제' : '북마크 추가'}</span>
+                     </button>
+                  )}
+
+                  {onSaveImage && (
+                     <button
+                        type="button"
+                        onClick={() => {
+                           if (isSavingImage) return;
+                           onSaveImage();
+                           setShowKebabMenu(false);
+                        }}
+                        disabled={isSavingImage}
+                        style={{
+                           display: 'flex',
+                           alignItems: 'center',
+                           gap: 8,
+                           padding: '6px 8px',
+                           borderRadius: 6,
+                           border: 'none',
+                           background: 'transparent',
+                           cursor: isSavingImage ? 'wait' : 'pointer',
+                           fontSize: 13,
+                           color: '#111827',
+                           textAlign: 'left',
+                        }}>
+                        <img src={saveIcon} alt="이미지 저장" style={{ width: 16, height: 16, objectFit: 'contain' }} />
+                        <span>{isSavingImage ? '저장 중…' : '이미지 저장'}</span>
+                     </button>
+                  )}
+               </div>
+            )}
+         </div>
 
          {/* Undo/Redo 버튼 - 현재 비활성화
          <ToolButton

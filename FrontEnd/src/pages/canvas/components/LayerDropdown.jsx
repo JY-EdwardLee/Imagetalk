@@ -1,4 +1,5 @@
 import React from 'react';
+import saveIcon from '../../../assets/save.png';
 
 export default function LayerDropdown({
    isMobile,
@@ -6,6 +7,8 @@ export default function LayerDropdown({
    layerVisibility,
    currentLayerId,
    toggleLayerVisibility,
+   onSaveImage,
+   isSavingImage,
    onClose,
 }) {
    return (
@@ -63,18 +66,43 @@ export default function LayerDropdown({
                   e.currentTarget.style.backgroundColor = 'transparent';
                   e.currentTarget.style.color = '#9ca3af';
                }}>
-               <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2">
+               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />
                </svg>
             </button>
          </div>
+         {/* 이미지 저장 버튼 - 레이어 패널 내부 */}
+         {onSaveImage && (
+            <div
+               style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  marginBottom: isMobile ? '8px' : '10px',
+               }}>
+               <button
+                  type="button"
+                  onClick={onSaveImage}
+                  disabled={isSavingImage}
+                  style={{
+                     display: 'flex',
+                     alignItems: 'center',
+                     gap: 6,
+                     padding: isMobile ? '6px 10px' : '8px 12px',
+                     borderRadius: 9999,
+                     border: '1px solid rgba(59, 130, 246, 0.8)',
+                     background: 'rgba(37, 99, 235, 0.18)',
+                     color: '#dbeafe',
+                     fontSize: isMobile ? 11 : 12,
+                     fontWeight: 500,
+                     cursor: isSavingImage ? 'wait' : 'pointer',
+                     opacity: isSavingImage ? 0.7 : 1,
+                  }}>
+                  <img src={saveIcon} alt="이미지 저장" style={{ width: 16, height: 16, objectFit: 'contain' }} />
+                  <span>{isSavingImage ? '저장 중…' : '이미지 저장'}</span>
+               </button>
+            </div>
+         )}
          <div style={{ maxHeight: isMobile ? '200px' : '300px', overflowY: 'auto' }}>
             {layers.length === 0 ? (
                <div

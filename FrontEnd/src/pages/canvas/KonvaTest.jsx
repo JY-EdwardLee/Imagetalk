@@ -109,6 +109,7 @@ export default function KonvaTest() {
 
    // layer panel state
    const [showLayerPanel, setShowLayerPanel] = useState(false);
+   const [layerPanelPosition, setLayerPanelPosition] = useState({ x: 20, y: 20 });
 
    const { scale, offsetX, offsetY, handleWheel, getPointerPos, imgFitScale } = useCanvasViewport({
       width,
@@ -572,216 +573,8 @@ export default function KonvaTest() {
             }}>
             ←
          </button>
-         <div
-            className={`${styles.actionArea} ${showLayerDropdown ? styles.layerViewMode : ''} ${isMobile && !showMobileMenu && !showLayerDropdown ? styles.mobileCollapsed : ''}`}>
-            <div className={styles.hoverZone} />
-            <div
-               className={`${styles.actionButtons} ${showLayerDropdown ? styles.layerExpanded : ''} ${isMobile && !showMobileMenu ? styles.mobileHidden : ''}`}>
-               {/* 웹에서는 기존 버튼들 표시, 모바일에서는 메뉴 상태에 따라 표시 */}
-               {(!isMobile || showMobileMenu) &&
-                  (showLayerDropdown ? (
-                     <div style={{ width: '100%', padding: isMobile ? '8px' : '12px' }}>
-                        <div
-                           style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              marginBottom: isMobile ? '8px' : '12px',
-                              paddingBottom: isMobile ? '6px' : '8px',
-                              borderBottom: '1px solid rgba(255, 255, 255, 0.1)',
-                           }}>
-                           <div
-                              style={{
-                                 fontSize: isMobile ? '13px' : '14px',
-                                 fontWeight: 600,
-                                 color: '#f9fafb',
-                                 display: 'flex',
-                                 alignItems: 'center',
-                                 gap: isMobile ? '6px' : '8px',
-                              }}>
-                              <svg
-                                 width={isMobile ? '16' : '18'}
-                                 height={isMobile ? '16' : '18'}
-                                 viewBox="0 0 24 24"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 strokeWidth="2">
-                                 <rect x="3" y="3" width="18" height="18" rx="2" />
-                                 <rect x="7" y="7" width="10" height="10" rx="1" />
-                              </svg>
-                              레이어 표시
-                           </div>
-                           <button
-                              onClick={() => setShowLayerDropdown(false)}
-                              style={{
-                                 width: isMobile ? '20px' : '24px',
-                                 height: isMobile ? '20px' : '24px',
-                                 border: 'none',
-                                 background: 'none',
-                                 cursor: 'pointer',
-                                 color: '#9ca3af',
-                                 display: 'flex',
-                                 alignItems: 'center',
-                                 justifyContent: 'center',
-                                 borderRadius: '4px',
-                                 transition: 'all 0.2s',
-                              }}
-                              onMouseEnter={e => {
-                                 e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
-                                 e.currentTarget.style.color = '#f9fafb';
-                              }}
-                              onMouseLeave={e => {
-                                 e.currentTarget.style.backgroundColor = 'transparent';
-                                 e.currentTarget.style.color = '#9ca3af';
-                              }}>
-                              <svg
-                                 width="14"
-                                 height="14"
-                                 viewBox="0 0 24 24"
-                                 fill="none"
-                                 stroke="currentColor"
-                                 strokeWidth="2">
-                                 <line x1="18" y1="6" x2="6" y2="18" />
-                                 <line x1="6" y1="6" x2="18" y2="18" />
-                              </svg>
-                           </button>
-                        </div>
-                        <div style={{ maxHeight: isMobile ? '200px' : '300px', overflowY: 'auto' }}>
-                           {layers.length === 0 ? (
-                              <div
-                                 style={{
-                                    padding: isMobile ? '16px' : '20px',
-                                    textAlign: 'center',
-                                    color: '#9ca3af',
-                                    fontSize: isMobile ? '12px' : '13px',
-                                 }}>
-                                 레이어가 없습니다
-                              </div>
-                           ) : (
-                              layers
-                                 .sort((a, b) => b.canvas_layer_id - a.canvas_layer_id)
-                                 .map(layer => {
-                                    const isVisible = layerVisibility[layer.canvas_layer_id] !== false;
-                                    const isCurrentLayer = layer.canvas_layer_id === currentLayerId;
-
-                                    return (
-                                       <div
-                                          key={layer.canvas_layer_id}
-                                          style={{
-                                             padding: isMobile ? '8px 10px' : '10px 12px',
-                                             display: 'flex',
-                                             alignItems: 'center',
-                                             gap: isMobile ? '6px' : '8px',
-                                             cursor: 'pointer',
-                                             transition: 'background 0.2s',
-                                             backgroundColor: isCurrentLayer
-                                                ? 'rgba(59, 130, 246, 0.2)'
-                                                : 'transparent',
-                                             borderRadius: '6px',
-                                             marginBottom: '4px',
-                                          }}
-                                          onClick={() => toggleLayerVisibility(layer.canvas_layer_id)}
-                                          onMouseEnter={e => {
-                                             if (!isCurrentLayer) {
-                                                e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.05)';
-                                             }
-                                          }}
-                                          onMouseLeave={e => {
-                                             if (!isCurrentLayer) {
-                                                e.currentTarget.style.backgroundColor = 'transparent';
-                                             }
-                                          }}>
-                                          <button
-                                             onClick={e => {
-                                                e.stopPropagation();
-                                                toggleLayerVisibility(layer.canvas_layer_id);
-                                             }}
-                                             style={{
-                                                width: '20px',
-                                                height: '20px',
-                                                border: 'none',
-                                                background: 'none',
-                                                cursor: 'pointer',
-                                                color: isVisible ? '#f9fafb' : '#6b7280',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                             }}>
-                                             {isVisible ? (
-                                                <svg
-                                                   width="16"
-                                                   height="16"
-                                                   viewBox="0 0 24 24"
-                                                   fill="none"
-                                                   stroke="currentColor"
-                                                   strokeWidth="2">
-                                                   <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                                   <circle cx="12" cy="12" r="3" />
-                                                </svg>
-                                             ) : (
-                                                <svg
-                                                   width="16"
-                                                   height="16"
-                                                   viewBox="0 0 24 24"
-                                                   fill="none"
-                                                   stroke="currentColor"
-                                                   strokeWidth="2">
-                                                   <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                                                   <line x1="1" y1="1" x2="23" y2="23" />
-                                                </svg>
-                                             )}
-                                          </button>
-                                          <div style={{ flex: 1, minWidth: 0 }}>
-                                             <div
-                                                style={{
-                                                   fontSize: isMobile ? '12px' : '13px',
-                                                   fontWeight: isCurrentLayer ? 600 : 500,
-                                                   color: isCurrentLayer ? '#60a5fa' : '#f9fafb',
-                                                   whiteSpace: 'nowrap',
-                                                   overflow: 'hidden',
-                                                   textOverflow: 'ellipsis',
-                                                }}>
-                                                {layer.layer_name || `사용자 ${layer.user_id}`}
-                                             </div>
-                                             {isCurrentLayer && (
-                                                <div
-                                                   style={{
-                                                      fontSize: isMobile ? '10px' : '11px',
-                                                      color: '#60a5fa',
-                                                      marginTop: '2px',
-                                                   }}>
-                                                   현재 레이어
-                                                </div>
-                                             )}
-                                          </div>
-                                       </div>
-                                    );
-                                 })
-                           )}
-                        </div>
-                     </div>
-                  ) : (
-                     <ActionMenu
-                        styles={styles}
-                        isMobile={isMobile}
-                        showMobileMenu={showMobileMenu}
-                        showLayerDropdown={showLayerDropdown}
-                        onOpenLayerDropdown={() => setShowLayerDropdown(true)}
-                        onCloseLayerDropdown={() => setShowLayerDropdown(false)}
-                        onCloseMobileMenu={() => setShowMobileMenu(false)}
-                        layers={layers}
-                        layerVisibility={layerVisibility}
-                        currentLayerId={currentLayerId}
-                        toggleLayerVisibility={toggleLayerVisibility}
-                        onSaveImage={handleSaveImage}
-                        isSavingImage={isSavingImage}
-                        onToggleBookmark={handleToggleBookmark}
-                        isBookmarked={isBookmarked}
-                        isBookmarkLoading={isBookmarkLoading}
-                     />
-                  ))}
-            </div>
-         </div>
+         {/* 상단 ActionMenu는 현재 사용하지 않음 (툴바 케밥 메뉴로 대체됨) */}
+         {/* 현재는 중복 UI를 피하기 위해 비활성화 상태로 둡니다. */}
          <Stage
             ref={stageRef}
             width={width}
@@ -1158,16 +951,23 @@ export default function KonvaTest() {
             onToolChange={setTool}
             strokeColor={strokeColor}
             onStrokeColorChange={setStrokeColor}
-            onUndo={undo}
-            onRedo={redo}
-            canUndo={canUndo()}
-            canRedo={canRedo()}
-            onLayerToggle={() => setShowLayerPanel(!showLayerPanel)}
+            onLayerToggle={panelPos => {
+               if (panelPos) {
+                  setLayerPanelPosition(panelPos);
+               }
+               setShowLayerPanel(prev => !prev);
+            }}
             showLayerPanel={showLayerPanel}
+            onSaveImage={handleSaveImage}
+            isSavingImage={isSavingImage}
+            onToggleBookmark={handleToggleBookmark}
+            isBookmarked={isBookmarked}
+            isBookmarkLoading={isBookmarkLoading}
+            getContainerRect={() => containerRef.current?.getBoundingClientRect() || null}
          />
 
          {/* Layer Panel */}
-         {showLayerPanel && <LayerPanel position={{ x: 20, y: 20 }} onClose={() => setShowLayerPanel(false)} />}
+         {showLayerPanel && <LayerPanel position={layerPanelPosition} onClose={() => setShowLayerPanel(false)} />}
 
          {/* Inline Comment Input */}
          {inlineInputThreadId &&
