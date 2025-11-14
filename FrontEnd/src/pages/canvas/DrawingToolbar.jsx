@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import commentBubbleIcon from '../../assets/comment_bubble.png';
 import bookmarkIcon from '../../assets/bookmark.png';
+import bookmarkedIcon from '../../assets/bookmarked.png';
 import saveIcon from '../../assets/save.png';
 
 const ToolButton = ({ active, onClick, children, title, style = {}, size = 44 }) => (
@@ -514,7 +515,7 @@ export default function DrawingToolbar({
                            textAlign: 'left',
                         }}>
                         <img
-                           src={bookmarkIcon}
+                           src={isBookmarked ? bookmarkedIcon : bookmarkIcon}
                            alt={isBookmarked ? '북마크 해제' : '북마크 추가'}
                            style={{ width: 16, height: 16, objectFit: 'contain' }}
                         />
