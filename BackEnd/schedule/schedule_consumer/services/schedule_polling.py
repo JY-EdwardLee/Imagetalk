@@ -5,6 +5,7 @@ import json
 import asyncio
 from core.config import settings
 from services.schedule_service import process_message
+from services.schedule_user_service import process_user_event
 
 # serializer
 def json_deserializer(message):
@@ -18,15 +19,16 @@ def json_deserializer(message):
 
 def create_kafka_consumer():
     print(f"Creating Kafka Consumer:")
-    print(f"  Topic: {settings.KAFKA_TOPIC}")
+    print(f"  Topic: {settings.KAFKA_TOPIC}, {settings.KAFKA_TOPIC_USER_EVENT}")
     print(f"  Broker: {settings.KAFKA_BROKER_URL}")
     print(f"  Group ID: {settings.CONSUMER_GROUP_ID}")
     
     consumer = KafkaConsumer(
         settings.KAFKA_TOPIC,
+        settings.KAFKA_TOPIC_USER_EVENT,
         bootstrap_servers=[settings.KAFKA_BROKER_URL],
         auto_offset_reset='earliest', # 가장 앞에서부터 메시지를 가져온다.
-        enable_auto_commit=True,
+        enable_auto_commit=False,
         group_id=settings.CONSUMER_GROUP_ID,  # Using proper consumer group ID
         value_deserializer=json_deserializer
     )
@@ -50,7 +52,20 @@ async def poll_consumer(consumer: KafkaConsumer, stop_event: asyncio.Event = Non
                     # process_message 함수 호출로 메시지 처리
                     print(f"Topic: {message.topic}, Partition: {message.partition}, Offset: {message.offset}")
                     print(f"Key: {message.key}, Value: {message.value}")
-                    await process_message(message)
+
+                    try:
+                        if message.topic == settings.KAFKA_TOPIC:
+                            await process_message(message)
+                        elif message.topic == settings.KAFKA_TOPIC_USER_EVENT:
+                            await process_user_event(message.value)
+
+                        # 처리 성공 시에만 오프셋 커밋
+                        consumer.commit()
+                    except Exception as msg_err:
+                        # 에러를 로깅하고, 커밋하지 않아 동일 메시지가 다시 시도되도록 함
+                        print(f"메시지 처리 중 오류 발생 (topic={message.topic}, offset={message.offset}): {msg_err}")
+                        continue
+                    
     except Exception as e:
         print(f"에러가 발생했습니다 : {e}")
     finally:
