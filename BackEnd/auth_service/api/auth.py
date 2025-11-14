@@ -746,6 +746,18 @@ async def update_user(
     if not updated_user:
         raise HTTPException(status_code=404, detail="존재하지 않는 유저입니다.")
 
+    # kafka에 update 메시지 발행
+    await send_kafka_message("user-events-topic", {
+        "event": "user_updated",
+        "user_id": updated_user.user_id,
+        "email": updated_user.email,
+        "name": updated_user.name,
+        "nickname": updated_user.nickname,
+        "language": updated_user.language,
+        "profile_image": updated_user.profile_image,
+        "social_provider": updated_user.social_provider,
+    })
+
     return UserResponse(
         user_id=updated_user.user_id,
         email=updated_user.email,

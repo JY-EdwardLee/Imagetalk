@@ -29,6 +29,9 @@ const PlanPage = () => {
   const [value, setValue] = useState(new Date());
   const [loading, setLoading] = useState(true);
   const [projectMembers, setProjectMembers] = useState([]);
+  const [isMobile, setIsMobile] = useState(false);
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [sheetDragStartY, setSheetDragStartY] = useState(null);
   const navigate = useNavigate();
   const chat = useChatStore((s) =>
     pid ? s.chats.find((c) => c.id === pid) : null,
@@ -152,6 +155,15 @@ const PlanPage = () => {
     
     fetchProjectMembers();
   }, [pid]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(max-width: 431px)");
+    const handler = (e) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
 
   // 프로젝트 일정 페이지를 직접 새로고침했을 때 방 메타(제목)가 비어있는 경우 채팅 목록을 불러와 스토어를 보강
   useEffect(() => {
@@ -279,14 +291,42 @@ const PlanPage = () => {
   // 범위 클래스는 사용하지 않음 (색상 띠로 대체)
   const tileClassName = () => null;
 
-  if (loading) {
-    return (
-      <div className={`plan-page ${pid ? "plan-page--project" : ""}`}>
-        <div className="plan-loading">일정을 불러오는 중...</div>
-      </div>
-    );
-  }
-  
+  // 모바일: 날짜를 탭했을 때만 바텀시트 열기
+  const handleDateClick = (nextDate) => {
+    setValue(nextDate);
+    if (isMobile) {
+      setIsSheetOpen(true);
+    }
+  };
+
+  const handleSheetDragStart = (e) => {
+    const touch = e.touches?.[0];
+    const clientY = touch?.clientY ?? e.clientY;
+    if (typeof clientY === "number") {
+      setSheetDragStartY(clientY);
+    }
+  };
+
+  const handleSheetDragEnd = (e) => {
+    if (sheetDragStartY == null) return;
+    const touch = e.changedTouches?.[0];
+    const clientY = touch?.clientY ?? e.clientY;
+    if (typeof clientY === "number") {
+      const delta = clientY - sheetDragStartY;
+      if (delta > 40) {
+        setIsSheetOpen(false);
+      }
+    }
+    setSheetDragStartY(null);
+  };
+
+  // 프로젝트 / 경로가 바뀔 때마다(전역/채널 이동) 모바일 바텀시트는 항상 닫힌 상태에서 시작
+  useEffect(() => {
+    if (isMobile) {
+      setIsSheetOpen(false);
+    }
+  }, [pid, isMobile]);
+
   return (
     <div className={`plan-page ${pid ? "plan-page--project" : ""}`}>
       <div className="plan-page__top">
@@ -322,25 +362,44 @@ const PlanPage = () => {
             {(chat?.name || `프로젝트 #${pid}`)} 방의 일정
           </div>
         )}
-        {!pid && (
-          <PlanTab 
-            activeTab={activeTab} 
-            onChangeTab={setActiveTab} 
-            projectId={pid}
-          />
-        )}
       </div>
       <div className="plan-page__grid">
         <div className="plan-page__left">
+          {!pid && (
+            <div className="plan-page__tabs">
+              <PlanTab
+                activeTab={activeTab}
+                onChangeTab={setActiveTab}
+                projectId={pid}
+              />
+            </div>
+          )}
           <RcCalendar
             onChange={setValue}
+            onClickDay={handleDateClick}
             value={value}
             tileContent={tileContent}
             tileClassName={tileClassName}
             locale="en-US"
           />
         </div>
-        <div className="plan-page__right">
+        <div
+          className={`plan-page__right ${
+            isMobile ? "plan-page__right--sheet" : ""
+          } ${isMobile && isSheetOpen ? "plan-page__right--sheet-open" : ""}`}
+        >
+          {isMobile && (
+            <div
+              className="plan-sheet__handle"
+              onTouchStart={handleSheetDragStart}
+              onTouchEnd={handleSheetDragEnd}
+              onMouseDown={handleSheetDragStart}
+              onMouseUp={handleSheetDragEnd}
+              onClick={() => setIsSheetOpen(false)}
+            >
+              <div className="plan-sheet__handle-bar" />
+            </div>
+          )}
           <DailyPlanList
             date={value}
             items={dayPlans}
