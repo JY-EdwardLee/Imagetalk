@@ -4,7 +4,7 @@ from fastapi import status
 from services.schedule_ai import make_schedule, transform_meeting_transcript
 import asyncio
 from services.translate import translate_text, translate_text_async
-import logging
+import json
 
 router = APIRouter()
 
@@ -18,11 +18,12 @@ async def ai(
 ):
 
     payload = transform_meeting_transcript(messageRequest.dialogue, messageRequest.project_id, messageRequest.user_id)
-    result = await make_schedule(payload)
-    print(result)
-    logging.info(result)
+    result, parsed = await make_schedule(payload)
+    response = ResponseMessage(
+        message = parsed['message']
+    )
     if result:
-        return ResponseMessage(message="일정 생성이 완료되었습니다.")
+        return response
     else:
         return ResponseMessage(message="일정 생성에 실패했습니다.")
 

@@ -1,11 +1,14 @@
 from config import settings
 import anthropic
 import requests
+import json
+import re
 
 client = anthropic.AsyncAnthropic(
     api_key=settings.GMS_API_KEY,
     base_url=settings.ANTHROPIC_API_URL
 )
+
 
 def transform_meeting_transcript(meeting_transcript, project_id, user_id):
     """
@@ -33,16 +36,41 @@ def transform_meeting_transcript(meeting_transcript, project_id, user_id):
     생성할 일정이 있을 시 "일정 생성이 완료되었습니다."를 반환해주세요.
     응답 형태는 다음 형식으로 반환해주세요.
     ```JSON
-    {
+    {{
         "message": "일정 생성이 완료되었습니다."
-    }
-    ```
+    }}
     """
             }
         ]
     }
 
     return payload
+
+
+def _extract_json_from_markdown(text: str):
+    """Claude 응답에서 마지막 ```json ... ``` 블록만 파싱해서 dict로 반환"""
+    if not text:
+        return None
+
+    try:
+        pattern = r"```json\s*(\{.*?\})\s*```"
+        matches = re.findall(pattern, text, flags=re.IGNORECASE | re.DOTALL)
+        json_str = None
+        if matches:
+            json_str = matches[-1]
+        else:
+            start = text.find("{")
+            end = text.rfind("}")
+            if start != -1 and end != -1 and end > start:
+                json_str = text[start:end + 1]
+
+        if not json_str:
+            return None
+
+        return json.loads(json_str)
+    except Exception:
+        return None
+
 
 async def make_schedule(payload):
     """
@@ -64,9 +92,10 @@ async def make_schedule(payload):
                 "anthropic-beta": "mcp-client-2025-04-04"
             }
         )
-        result = response.content[0].text if response.content else None
+        raw_text = response.content[0].text if response.content else None
+        parsed = _extract_json_from_markdown(raw_text) if raw_text else None
+
+        return raw_text, parsed
     except requests.exceptions.RequestException as e:
         print(f"요청 실패: {e}")
-        result = None
-
-    return result
+        return None
