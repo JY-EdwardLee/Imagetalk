@@ -43,6 +43,17 @@ KAFKA_TOPIC_USER_EVENTS = 'user-events'
 # - 소비자: chat-consumer (MySQL canvas_layer_objects 테이블에 저장)
 KAFKA_TOPIC_CANVAS = 'canvas-events'
 
+# 4. 사용자 이벤트 토픽 (회원 탈퇴 등)
+# - 용도: 회원 탈퇴 등 사용자 관련 이벤트
+# - 소비자: chat-consumer (회원 탈퇴 처리)
+# - 이벤트 타입:
+#   * user_deleted: "사용자가 탈퇴했습니다"
+KAFKA_TOPIC_USER_EVENTS_TOPIC = 'user-events-topic'
+
+
+
+
+
 # Mock 모드 설정 (Kafka가 없을 때 사용)
 USE_MOCK_KAFKA = False  # False로 설정하면 실제 Kafka 사용
 

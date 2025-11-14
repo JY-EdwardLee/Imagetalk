@@ -12,6 +12,7 @@ from core.kafka_config import (
     KAFKA_TOPIC_CHAT,
     KAFKA_TOPIC_USER_EVENTS,
     KAFKA_TOPIC_CANVAS,
+    KAFKA_TOPIC_USER_EVENTS_TOPIC,
     KAFKA_CONSUMER_GROUP_ID,
     KAFKA_CONSUMER_CLIENT_ID,
     KAFKA_CONSUMER_AUTO_OFFSET_RESET,
@@ -130,6 +131,7 @@ class KafkaConsumerService:
                         KAFKA_TOPIC_CHAT,
                         KAFKA_TOPIC_USER_EVENTS,
                         KAFKA_TOPIC_CANVAS,
+                        KAFKA_TOPIC_USER_EVENTS_TOPIC,
                         bootstrap_servers=KAFKA_BROKER_URL,
                         group_id=KAFKA_CONSUMER_GROUP_ID,
                         client_id=KAFKA_CONSUMER_CLIENT_ID,
@@ -160,7 +162,7 @@ class KafkaConsumerService:
                 raise Exception("Kafka Consumer 생성 실패: 최대 재시도 횟수 초과")
             
             logger.info(f"✅ Kafka Consumer 시작 성공: {KAFKA_BROKER_URL}")
-            logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}")
+            logger.info(f"📡 구독 토픽: {KAFKA_TOPIC_CHAT}, {KAFKA_TOPIC_USER_EVENTS}, {KAFKA_TOPIC_CANVAS}, {KAFKA_TOPIC_USER_EVENTS_TOPIC}")
             logger.info(f"📡 Consumer Group ID: {KAFKA_CONSUMER_GROUP_ID}")
             logger.info(f"📡 Client ID: {KAFKA_CONSUMER_CLIENT_ID}")
             logger.info(f"📡 Instance ID: {self.instance_id}")
@@ -455,7 +457,20 @@ class KafkaConsumerService:
                 self.stats["chat_messages"] += 1
             elif topic == KAFKA_TOPIC_USER_EVENTS:
                 logger.info(f"✅ user-events 토픽으로 라우팅")
+                logger.info(f"📨 [user-events] 수신 데이터: {data}")
+                logger.info(f"📨 [user-events] 데이터 타입: {type(data)}")
+                if isinstance(data, dict):
+                    logger.info(f"📨 [user-events] event_type={data.get('event_type')}, event={data.get('event')}, user_id={data.get('user_id')}")
                 await self._handle_user_event(data)
+                self.stats["user_events"] += 1
+            elif topic == KAFKA_TOPIC_USER_EVENTS_TOPIC:
+                logger.info(f"✅ user-events-topic 토픽으로 라우팅 (회원 탈퇴 전용)")
+                logger.info(f"📨 [user-events-topic] 수신 데이터: {data}")
+                logger.info(f"📨 [user-events-topic] 데이터 타입: {type(data)}")
+                if isinstance(data, dict):
+                    logger.info(f"📨 [user-events-topic] event={data.get('event')}, event_type={data.get('event_type')}, user_id={data.get('user_id')}")
+                # user-events-topic은 회원 탈퇴 전용 토픽이므로 바로 _handle_user_deleted 호출
+                await self._handle_user_deleted(data)
                 self.stats["user_events"] += 1
             elif topic == KAFKA_TOPIC_CANVAS:
                 logger.info(f"✅ canvas-events 토픽으로 라우팅: message_id={message_id}")
@@ -2066,24 +2081,28 @@ class KafkaConsumerService:
     
     async def _handle_user_event(self, data: Dict[str, Any]):
         """
-        사용자 이벤트 처리 (입장/퇴장/탈퇴 등)
+        사용자 이벤트 처리 (입장/퇴장) - user-events 토픽 전용
+        
+        참고: user_deleted는 user-events-topic 토픽에서 직접 처리
         
         Args:
             data: 이벤트 데이터
         """
         try:
+            # event_type 필드 사용 (user-events 토픽은 event_type 사용)
             event_type = data.get("event_type", "unknown")
             user_id = data.get("user_id", "unknown")
             project_id = data.get("room_id", "unknown")
             
-            logger.info(f"📨 사용자 이벤트 처리: {event_type} - {user_id} ({project_id})")
+            logger.info(f"📨 사용자 이벤트 처리: event_type={event_type}, user_id={user_id}, project_id={project_id}")
+            logger.debug(f"📨 전체 이벤트 데이터: {data}")
             
             if event_type == "user_joined":
                 await self._process_user_joined(data)
             elif event_type == "user_left":
                 await self._process_user_left(data)
-            elif event_type == "user_deleted":
-                await self._handle_user_deleted(data)
+            else:
+                logger.warning(f"⚠️ 알 수 없는 이벤트 타입: {event_type}, data={data}")
             
         except Exception as e:
             logger.error(f"❌ 사용자 이벤트 처리 실패: {e}")
@@ -2384,7 +2403,7 @@ class KafkaConsumerService:
             "status": "running" if self.running else "stopped",
             "stats": self.stats,
             "kafka_broker": KAFKA_BROKER_URL,
-            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_CANVAS]
+            "topics": [KAFKA_TOPIC_CHAT, KAFKA_TOPIC_USER_EVENTS, KAFKA_TOPIC_CANVAS, KAFKA_TOPIC_USER_EVENTS_TOPIC]
         }
 
 # 전역 Consumer 인스턴스
