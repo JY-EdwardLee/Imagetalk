@@ -14,7 +14,7 @@ def health_check_handler():
 
 
 
-@app.post("", status_code=201)
+@app.post("/", status_code=201)
 def create_bookmark_handler(
     request: BookmarkCreateRequest,
     bookmark_repo: BookmarkRepository = Depends(BookmarkRepository),

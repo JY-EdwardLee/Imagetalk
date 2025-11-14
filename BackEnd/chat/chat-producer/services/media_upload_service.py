@@ -19,15 +19,12 @@ async def update_to_media_producer(
 ):
     try:
         # MEDIA_BASE_URL에 이미 /api가 포함되어 있는지 확인 (upload_to_media_producer와 동일한 로직)
-        base_url = settings.MEDIA_BASE_URL.rstrip('/')
+        base_url = f'http://media-producer:8080/api'
         
         if base_url.endswith('/api'):
             # 이미 /api로 끝나면 /media/producer/{file_name}만 추가
             upload_url = base_url + "/media/producer/{}".format(file_name)
-        else:
-            # /api가 없으면 /api/media/producer/{file_name} 추가
-            upload_url = base_url + "/api/media/producer/{}".format(file_name)
-        
+
         async with httpx.AsyncClient(timeout=30) as client:
             resp = await client.put(upload_url, params={"message_id": message_id})
             resp.raise_for_status()

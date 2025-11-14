@@ -9,6 +9,10 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from pathlib import Path
 import sys
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # 프로젝트 루트를 Python path에 추가
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -16,17 +20,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # media 서비스의 모델들을 먼저 import하여 Base.metadata에 등록
 # ============== media ==============
 from media.models import *
-from media.db.database import SQLALCHEMY_DATABASE_URL, Base as MediaBase
+from media.db.database import Base as MediaBase
 # ============== auth_service ==============
 # auth_service의 Base와 config import
 from auth_service.database.orm import Base as AuthBase
 from auth_service.database import *
-# ============== chat_service ==============
-# chat 서비스의 모델들을 먼저 import하여 Base.metadata에 등록
-# chat-consumer 디렉토리를 Python path에 추가 (하이픈 때문에 직접 import 불가)
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "chat" / "chat-consumer"))
-from models import *
-from db.database import Base as ChatBase
 
 # ============== schedule_service ==============
 # schedule 서비스의 모델들을 먼저 import하여 Base.metadata에 등록
@@ -37,6 +35,13 @@ from schedule.schedule_consumer.db.database import Base as ScheduleBase
 # bookmark 서비스의 모델들을 먼저 import하여 Base.metadata에 등록
 from bookmark_service.src.model import Bookmark
 from bookmark_service.src.model import Base as BookmarkBase
+
+# ============== chat_service ==============
+# chat 서비스의 모델들을 먼저 import하여 Base.metadata에 등록
+# chat-consumer 디렉토리를 Python path에 추가 (하이픈 때문에 직접 import 불가)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "chat" / "chat-consumer"))
+from models import *
+from db.database import Base as ChatBase
 
 # 모든 서비스의 metadata 병합
 from sqlalchemy import MetaData
@@ -51,6 +56,8 @@ for base in service_bases:
         table.to_metadata(combined_metadata)
 
 print(f"Combined metadata tables: {list(combined_metadata.tables.keys())}")
+
+SQLALCHEMY_DATABASE_URL = os.getenv("SQLALCHEMY_DATABASE_URL")
 
 # target_metadata 설정 (병합된 metadata 사용)
 target_metadata = combined_metadata

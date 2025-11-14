@@ -16,12 +16,12 @@ class UserRepository:
         self.session = session
 
     async def get_user_by_id(self, user_id: int) -> User:
-        return await self.session.scalar(select(User).where(User.user_id == user_id))
+        return await self.session.scalar(select(User).where(User.user_id == user_id, User.is_deleted == False))
 
     async def get_user_received_friends_requests_by_user_id(self, user_id: int) -> User:
         stmt = (
             select(User)
-            .where(User.user_id == user_id)
+            .where(User.user_id == user_id, User.is_deleted == False)
             .options(selectinload(User.friend_requests_received).selectinload(Friend.requester))
         )
         result = await self.session.execute(stmt)
@@ -30,7 +30,7 @@ class UserRepository:
     async def get_user_requested_friends_requests_by_user_id(self, user_id: int) -> User:
         stmt = (
             select(User)
-            .where(User.user_id == user_id)
+            .where(User.user_id == user_id, User.is_deleted == False)
             .options(selectinload(User.friend_requests_sent).selectinload(Friend.receiver))
         )
         result = await self.session.execute(stmt)
@@ -39,7 +39,7 @@ class UserRepository:
     async def get_user_friends_by_user_id(self, user_id: int) -> User:
         stmt = (
             select(User)
-            .where(User.user_id == user_id)
+            .where(User.user_id == user_id, User.is_deleted == False)
             .options(
                 selectinload(User.friend_requests_sent).selectinload(Friend.receiver),
                 selectinload(User.friend_requests_received).selectinload(Friend.requester)
@@ -51,7 +51,7 @@ class UserRepository:
     async def get_user_medias_by_user_id(self, user_id: int) -> User:
         stmt = (
             select(User)
-            .where(User.user_id == user_id)
+            .where(User.user_id == user_id, User.is_deleted == False)
             .options(selectinload(User.projects).selectinload(Project.medias).selectinload(MediaFile.canvas))
         )
         result = await self.session.execute(stmt)
@@ -60,7 +60,7 @@ class UserRepository:
     async def get_user_schedules_by_user_id(self, user_id: int) -> User:
         stmt = (
             select(User)
-            .where(User.user_id == user_id)
+            .where(User.user_id == user_id, User.is_deleted == False)
             .options(selectinload(User.schedules))
         )
         result = await self.session.execute(stmt)
@@ -69,7 +69,7 @@ class UserRepository:
     async def get_user_projects_by_user_id(self, user_id: int) -> User:
         stmt = (
             select(User)
-            .where(User.user_id == user_id)
+            .where(User.user_id == user_id, User.is_deleted == False)
             .options(
                 selectinload(User.projects)
                 .selectinload(Project.project_members)
@@ -83,7 +83,7 @@ class UserRepository:
     async def get_user_notifications_by_user_id(self, user_id: int) -> User:
         stmt = (
             select(User)
-            .where(User.user_id == user_id)
+            .where(User.user_id == user_id, User.is_deleted == False)
             .options(
                 selectinload(User.notifications)
             )

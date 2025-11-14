@@ -43,6 +43,9 @@ class Settings(BaseSettings):
 
     # Media Producer Base URL (REST 업로드 용)
     MEDIA_BASE_URL: Optional[str] = None
+    
+    # Chat Producer Base URL (회원 탈퇴 시 데이터 정리용)
+    CHAT_PRODUCER_URL: Optional[str] = None
 
     # Consumer 캐시 토글 (현재 기본 비활성화)
     # CONSUMER_CACHE_ENABLED: bool = False

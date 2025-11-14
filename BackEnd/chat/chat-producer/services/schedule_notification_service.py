@@ -8,7 +8,6 @@ Socket.IO 연결 성공 시 스케줄 알림을 처리하는 서비스입니다.
 - Socket.IO로 실시간 브로드캐스트
 """
 
-import httpx
 import logging
 from typing import Dict, List, Optional
 from datetime import datetime, date
@@ -32,31 +31,6 @@ from models.notification import Notification, NotificationType
 
 class ScheduleNotificationService:
     """스케줄 알림 관련 서비스 (chat-producer)"""
-    
-    @staticmethod
-    def _get_auth_service_url() -> str:
-        """
-        auth-service URL 가져오기 (알림 저장용)
-        
-        Returns:
-            str: auth-service API URL
-        """
-        if settings.AUTH_SERVICE_URL:
-            auth_service_url = settings.AUTH_SERVICE_URL
-        else:
-            # 로컬 개발 환경용 기본값
-            auth_service_url = "http://localhost:8000"
-            logger.warning(f"⚠️ AUTH_SERVICE_URL이 설정되지 않아 로컬 개발용 기본값 사용: {auth_service_url}")
-        
-        base_url = auth_service_url.rstrip('/')
-        
-        # AUTH_SERVICE_URL에 이미 /api가 포함되어 있는지 확인
-        if base_url.endswith('/api'):
-            return base_url + "/auth"
-        elif base_url.endswith('/api/auth'):
-            return base_url
-        else:
-            return base_url + "/api/auth"
     
     @staticmethod
     async def get_user_schedules(user_id: int, token: str) -> Dict:

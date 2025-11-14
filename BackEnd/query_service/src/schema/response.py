@@ -14,90 +14,90 @@ from repository.media import MediaRepository
 
 class UserResponse(BaseModel):
     """사용자 정보 응답"""
-    user_id: int
-    email: str
-    name: str
-    nickname: str
-    language: str
+    user_id: int | None = None
+    email: str | None = None
+    name: str | None = None
+    nickname: str | None = None
+    language: str | None = None
     profile_image: str | None = None
-    social_provider: str
+    social_provider: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 class UserFriend(BaseModel):
-    friend_id: int
-    status: FriendStatus
-    created_at: datetime
-    friend: UserResponse | None
+    friend_id: int | None = None
+    status: FriendStatus | None = None
+    created_at: datetime | None = None
+    friend: UserResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class UserFriendsResponse(BaseModel):
-    user_id: int
-    friend_count: int
-    friends: List[UserFriend]
+    user_id: int | None = None
+    friend_count: int | None = None
+    friends: List[UserFriend] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class Notification(BaseModel):
-    notification_id: int
-    user_id: int
-    type: NotificationType
-    title: str
-    content: str
-    related_id: int
-    is_read: bool
-    created_at: datetime
+    notification_id: int | None = None
+    user_id: int | None = None
+    type: NotificationType | None = None
+    title: str | None = None
+    content: str | None = None
+    related_id: int | None = None
+    is_read: bool | None = None
+    created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 class UserNotificationsResponse(BaseModel):
-    user_id: int
-    notifications: List[Notification]
+    user_id: int | None = None
+    notifications: List[Notification] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 class ProjectMembershipInfo(BaseModel):
-    role: MemberRole
-    joined_at: datetime
+    role: MemberRole | None = None
+    joined_at: datetime | None = None
 
 class ProjectResponse(BaseModel):
-    project_id: int
-    name: str
-    description: str
-    is_private: bool
-    max_members: int
-    owner_id: int
+    project_id: int | None = None
+    name: str | None = None
+    description: str | None = None
+    is_private: bool | None = None
+    max_members: int | None = None
+    owner_id: int | None = None
     invite_url: str | None = None
-    created_at: datetime
+    created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ProjectSummaryResponse(BaseModel):
-    project_id: int
-    project_name: str
-    project_description: str
-    is_private: bool
-    max_members: int
-    owner_id: int
-    member_count: int
+    project_id: int | None = None
+    project_name: str | None = None
+    project_description: str | None = None
+    is_private: bool | None = None
+    max_members: int | None = None
+    owner_id: int | None = None
+    member_count: int | None = None
     last_message : str | None = None
     last_message_created_at: datetime | None = None
-    has_image : bool
+    has_image : bool | None = None
     unread_count : int | None = None
-    joined_at: datetime
+    joined_at: datetime | None = None
     profile_images: List[str] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class UserProjectsResponse(BaseModel):
-    user_id: int
-    projects: List[ProjectSummaryResponse]
-    total_count: int
+    user_id: int | None = None
+    projects: List[ProjectSummaryResponse] | None = None
+    total_count: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -118,17 +118,17 @@ class ScheduleResponse(BaseModel):
 
 
 class ProjectSchedulesResponse(BaseModel):
-    project_id: int
+    project_id: int | None = None
     schedules: List[ScheduleResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ScheduleAttendeeResponse(BaseModel):
-    schedule_id: int
-    user_id: int
-    created_at: datetime
-    updated_at: datetime
+    schedule_id: int | None = None
+    user_id: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -142,133 +142,133 @@ class ScheduleWithAttendeesResponse(ScheduleResponse):
 
 
 class UserSchedulesResponse(BaseModel):
-    user_id: int
-    schedules: List[ScheduleResponse]
+    user_id: int | None = None
+    schedules: List[ScheduleResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 # 사용할 일이 있을지는 모르겠으나 일단 만들어 둠.
 class FriendResponse(BaseModel):
-    friend_id: int
-    requester_id: int
-    receiver_id: int
-    status: FriendStatus
-    created_at: datetime
+    friend_id: int | None = None
+    requester_id: int | None = None
+    receiver_id: int | None = None
+    status: FriendStatus | None = None
+    created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class FriendWithUserInfoResponse(BaseModel):
-    user_id: int
-    email: str
-    name: str
-    nickname: str
-    language: str
+    user_id: int | None = None
+    email: str | None = None
+    name: str | None = None
+    nickname: str | None = None
+    language: str | None = None
     profile_image: str | None = None
-    social_provider: str
+    social_provider: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
 class ReceivedFriendRequestResponse(BaseModel):
-    requester: FriendWithUserInfoResponse
-    friend_id: int
-    status: FriendStatus
-    created_at: datetime
+    requester: FriendWithUserInfoResponse | None = None
+    friend_id: int | None = None
+    status: FriendStatus | None = None
+    created_at: datetime | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
 class UserReceivedFriendRequestsResponse(BaseModel):
-    user_id: int
-    received_requests: List[ReceivedFriendRequestResponse]
+    user_id: int | None = None
+    received_requests: List[ReceivedFriendRequestResponse] | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
 class RequestedFriendRequestResponse(BaseModel):
-    receiver: FriendWithUserInfoResponse
-    friend_id: int
-    status: FriendStatus
-    created_at: datetime
+    receiver: FriendWithUserInfoResponse | None = None
+    friend_id: int | None = None
+    status: FriendStatus | None = None
+    created_at: datetime | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
 class UserRequestedFriendRequestsResponse(BaseModel):
-    user_id: int
-    requested_requests: List[RequestedFriendRequestResponse]
+    user_id: int | None = None
+    requested_requests: List[RequestedFriendRequestResponse] | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
 class ProjectMemberResponse(BaseModel):
     user: UserResponse | None = None
-    role: MemberRole
-    joined_at: datetime
+    role: MemberRole | None = None
+    joined_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ProjectWithMembersResponse(BaseModel):
-    project_id : int
-    member_count: int
-    project_members: List[ProjectMemberResponse]
+    project_id : int | None = None
+    member_count: int | None = None
+    project_members: List[ProjectMemberResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class ProjectSummary(BaseModel):
-    project_id: int
-    name: str
+    project_id: int | None = None
+    name: str | None = None
     description: str | None = None
-    is_private: bool
-    max_members: int
-    owner_id: int
+    is_private: bool | None = None
+    max_members: int | None = None
+    owner_id: int | None = None
     invite_url: str | None = None
-    member_count: int
-    created_at: datetime
+    member_count: int | None = None
+    created_at: datetime | None = None
     model_config = ConfigDict(from_attributes=True)
 
 class SenderSummary(BaseModel):
-    user_id: int
-    email: str
-    name: str
-    nickname: str
-    language: str
+    user_id: int | None = None
+    email: str | None = None
+    name: str | None = None
+    nickname: str | None = None
+    language: str | None = None
     profile_image: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
 class ProjectInvitesResponse(BaseModel):
-    invite_id: int
-    project: ProjectSummary
+    invite_id: int | None = None
+    project: ProjectSummary | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 class UserReceivedProjectInvitesResponse(BaseModel):
-    invites: List[ProjectInvitesResponse]
-    invite_count: int
+    invites: List[ProjectInvitesResponse] | None = None
+    invite_count: int | None = None
     model_config = ConfigDict(from_attributes=True)
 
 class DmInvitesResponse(BaseModel):
-    invite_id: int
-    sender: SenderSummary
+    invite_id: int | None = None
+    sender: SenderSummary | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
 class UserReceivedDmInvitesResponse(BaseModel):
-    invites: List[DmInvitesResponse]
-    invite_count: int
+    invites: List[DmInvitesResponse] | None = None
+    invite_count: int | None = None
     model_config = ConfigDict(from_attributes=True)
 
 
 
 class MediaFileResponse(BaseModel):
-    media_id: int
-    project_id: int
-    message_id: int
-    uploader_id: int
-    file_name: str
-    file_url: str
-    version: int
-    created_at: datetime
-    updated_at: datetime
+    media_id: int | None = None
+    project_id: int | None = None
+    message_id: int | None = None
+    uploader_id: int | None = None
+    file_name: str | None = None
+    file_url: str | None = None
+    version: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
     tag: str | None = None
     canvas_id: int | None = None
 
@@ -276,15 +276,15 @@ class MediaFileResponse(BaseModel):
 
 
 class ProjectWithMediaFileResponse(BaseModel):
-    project_id: int
-    medias: List[MediaFileResponse]
+    project_id: int | None = None
+    medias: List[MediaFileResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class UserWithMediaFileResponse(BaseModel):
-    user_id: int
-    medias: List[MediaFileResponse]
+    user_id: int | None = None
+    medias: List[MediaFileResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -298,16 +298,16 @@ class MediaFileWithCanvasRoomResponse(MediaFileResponse):
 class MessageResponse(BaseModel):
     user: UserResponse | None = None
     media: MediaFileResponse | None = None
-    message_id: int
-    project_id: int
-    sender_id: int
-    content: str
-    message_type: MessageType
+    message_id: int | None = None
+    project_id: int | None = None
+    sender_id: int | None = None
+    content: str | None = None
+    message_type: MessageType | None = None
     reply_to: int | None = None
-    is_deleted: bool
-    is_updated: bool
-    created_at: datetime
-    updated_at: datetime
+    is_deleted: bool | None = None
+    is_updated: bool | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
     canvas_id: int | None = None
     is_schedule: bool | None = None
 
@@ -315,7 +315,7 @@ class MessageResponse(BaseModel):
 
 
 class ProjectMessagesResponse(BaseModel):
-    project_id: int
+    project_id: int | None = None
     messages: List[MessageResponse] | None = None
 
     model_config = ConfigDict(from_attributes=True)
@@ -335,12 +335,12 @@ class CanvasRoomResponse(BaseModel):
 
 class LayerResponse(BaseModel):
     """레이어 응답 스키마"""
-    canvas_layer_id: int
-    canvas_id: int
-    user_id: int
-    layer_name: str
-    is_visible: bool
-    created_at: datetime
+    canvas_layer_id: int | None = None
+    canvas_id: int | None = None
+    user_id: int | None = None
+    layer_name: str | None = None
+    is_visible: bool | None = None
+    created_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -373,25 +373,25 @@ class LayerObject(BaseModel):
 
 
 class LayerCommentThread(BaseModel):
-    thread_id: int
-    layer_comment_id: int
-    user_id: int
+    thread_id: int | None = None
+    layer_comment_id: int | None = None
+    user_id: int | None = None
     profile_image: str | None = None
     nickname: str | None = None
-    content: str
-    created_at: datetime
-    updated_at: datetime
+    content: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class LayerComment(BaseModel):
-    layer_comment_id: int
-    canvas_layer_id: int
-    x: float
-    y: float
-    creator_id: int
-    created_at: datetime
+    layer_comment_id: int | None = None
+    canvas_layer_id: int | None = None
+    x: float | None = None
+    y: float | None = None
+    creator_id: int | None = None
+    created_at: datetime | None = None
     profile_image: str | None = None
     nickname: str | None = None
 
@@ -418,18 +418,18 @@ class CanvasRoomWithLayersResponse(BaseModel):
 
 
 class MediaWithCanvasResponse(BaseModel):
-    media_id: int
-    project_id: int
-    message_id: int
-    uploader_id: int
+    media_id: int | None = None
+    project_id: int | None = None
+    message_id: int | None = None
+    uploader_id: int | None = None
     canvas: CanvasRoomWithLayersResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 class MediaSummary(BaseModel):
-    media_id: int
-    project_id: int
-    uploader_id: int
+    media_id: int | None = None
+    project_id: int | None = None
+    uploader_id: int | None = None
     file_name: str | None = None
     file_url: str | None = None
     tag: str | None = None
@@ -437,11 +437,11 @@ class MediaSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class BookmarkWithMedia(BaseModel):
-    bookmark_id: int
-    media: MediaSummary
+    bookmark_id: int | None = None
+    media: MediaSummary | None = None
     model_config = ConfigDict(from_attributes=True)
 
 class UserBookmarksResponse(BaseModel):
-    user_id: int
+    user_id: int | None = None
     bookmarks: List[BookmarkWithMedia] | None = None
     model_config = ConfigDict(from_attributes=True)
