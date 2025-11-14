@@ -11,6 +11,7 @@ import os
 
 from core.config import settings
 from services.media_polling import create_kafka_consumer, poll_consumer
+from core.logger import logger
 
 # 전역 변수로 consumer 관리
 consumer = None
@@ -26,7 +27,7 @@ KAFKA_ADMIN_CLIENT: str = settings.KAFKA_ADMIN_CLIENT
 def signal_handler(signum, frame):
     """Graceful shutdown handler"""
     global running, consumer
-    print(f"\n신호 {signum} 수신. 컨슈머를 종료합니다...")
+    logger.info(f"\n신호 {signum} 수신. 컨슈머를 종료합니다...")
     running = False
     if consumer:
         consumer.close()
@@ -41,9 +42,9 @@ async def main():
     # signal.signal(signal.SIGINT, signal_handler)
     # signal.signal(signal.SIGTERM, signal_handler)
     
-    print("Kafka Consumer 시작...")
-    print(f"토픽: {KAFKA_TOPIC}")
-    print(f"브로커: {KAFKA_BROKER_URL}")
+    logger.info("Kafka Consumer 시작...")
+    logger.info(f"토픽: {KAFKA_TOPIC}")
+    logger.info(f"브로커: {KAFKA_BROKER_URL}")
 
     try:
         consumer = create_kafka_consumer()
@@ -53,10 +54,10 @@ async def main():
         await task
                 
     except Exception as e:
-        print(f"Consumer 실행 중 오류: {e}")
+        logger.error(f"Consumer 실행 중 오류: {e}")
     finally:
         if consumer:
-            print("Consumer 연결을 종료합니다.")
+            logger.info("Consumer 연결을 종료합니다.")
             consumer.close()
 
 if __name__ == "__main__":

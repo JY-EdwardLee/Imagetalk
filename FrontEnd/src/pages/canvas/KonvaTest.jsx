@@ -106,14 +106,7 @@ export default function KonvaTest() {
    // layer panel state
    const [showLayerPanel, setShowLayerPanel] = useState(false);
 
-   const {
-      scale,
-      offsetX,
-      offsetY,
-      handleWheel,
-      getPointerPos,
-      imgFitScale,
-   } = useCanvasViewport({
+   const { scale, offsetX, offsetY, handleWheel, getPointerPos, imgFitScale } = useCanvasViewport({
       width,
       height,
       image,
@@ -125,13 +118,7 @@ export default function KonvaTest() {
       stageRef,
    });
 
-   const {
-      isMobile,
-      showMobileMenu,
-      showLayerDropdown,
-      setShowLayerDropdown,
-      setShowMobileMenu,
-   } = useCanvasMenu();
+   const { isMobile, showMobileMenu, showLayerDropdown, setShowLayerDropdown, setShowMobileMenu } = useCanvasMenu();
 
    const {
       sendCanvasUpdate,
@@ -292,7 +279,11 @@ export default function KonvaTest() {
          }
       } catch (err) {
          console.error('[toggle bookmark error]', err);
-         const message = err?.response?.data?.detail || err?.response?.data?.message || err?.message || '북마크 처리에 실패했습니다.';
+         const message =
+            err?.response?.data?.detail ||
+            err?.response?.data?.message ||
+            err?.message ||
+            '북마크 처리에 실패했습니다.';
          showToast(message);
       } finally {
          setIsBookmarkLoading(false);
@@ -318,9 +309,7 @@ export default function KonvaTest() {
       const visibleLayers = Array.isArray(layers)
          ? layers
               .map(layer => layer?.canvas_layer_id)
-              .filter(layerId =>
-                 Number.isFinite(layerId) && layerVisibility?.[layerId] !== false,
-              )
+              .filter(layerId => Number.isFinite(layerId) && layerVisibility?.[layerId] !== false)
          : [];
 
       if (visibleLayers.length === 0) {
@@ -353,8 +342,7 @@ export default function KonvaTest() {
          showToast('이미지를 저장했습니다.');
       } catch (error) {
          console.error('[canvas composite error]', error);
-         const message =
-            error?.response?.data?.message || error?.message || '이미지 저장에 실패했습니다.';
+         const message = error?.response?.data?.message || error?.message || '이미지 저장에 실패했습니다.';
          showToast(message);
       } finally {
          setIsSavingImage(false);
@@ -455,12 +443,14 @@ export default function KonvaTest() {
             }}>
             ←
          </button>
-         <div className={`${styles.actionArea} ${showLayerDropdown ? styles.layerViewMode : ''} ${isMobile && !showMobileMenu && !showLayerDropdown ? styles.mobileCollapsed : ''}`}>
+         <div
+            className={`${styles.actionArea} ${showLayerDropdown ? styles.layerViewMode : ''} ${isMobile && !showMobileMenu && !showLayerDropdown ? styles.mobileCollapsed : ''}`}>
             <div className={styles.hoverZone} />
-            <div className={`${styles.actionButtons} ${showLayerDropdown ? styles.layerExpanded : ''} ${isMobile && !showMobileMenu ? styles.mobileHidden : ''}`}>
+            <div
+               className={`${styles.actionButtons} ${showLayerDropdown ? styles.layerExpanded : ''} ${isMobile && !showMobileMenu ? styles.mobileHidden : ''}`}>
                {/* 웹에서는 기존 버튼들 표시, 모바일에서는 메뉴 상태에 따라 표시 */}
-               {(!isMobile || showMobileMenu) && (
-                  showLayerDropdown ? (
+               {(!isMobile || showMobileMenu) &&
+                  (showLayerDropdown ? (
                      <div style={{ width: '100%', padding: isMobile ? '8px' : '12px' }}>
                         <div
                            style={{
@@ -555,7 +545,9 @@ export default function KonvaTest() {
                                              gap: isMobile ? '6px' : '8px',
                                              cursor: 'pointer',
                                              transition: 'background 0.2s',
-                                             backgroundColor: isCurrentLayer ? 'rgba(59, 130, 246, 0.2)' : 'transparent',
+                                             backgroundColor: isCurrentLayer
+                                                ? 'rgba(59, 130, 246, 0.2)'
+                                                : 'transparent',
                                              borderRadius: '6px',
                                              marginBottom: '4px',
                                           }}
@@ -658,8 +650,7 @@ export default function KonvaTest() {
                         isBookmarked={isBookmarked}
                         isBookmarkLoading={isBookmarkLoading}
                      />
-                  )
-               )}
+                  ))}
             </div>
          </div>
          <Stage
