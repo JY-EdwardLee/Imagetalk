@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc, update, func, and_, or_
 import sys
 from pathlib import Path
-import httpx
 import json
 
 # BackEnd 디렉토리를 Python path에 추가

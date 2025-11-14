@@ -31,9 +31,9 @@ from db.database import AsyncSessionLocal
 from models.message import Message as MessageModel
 # ⚠️ 이미지 메시지는 chat-producer에서 직접 처리하므로 더 이상 필요 없음
 # from models.canvas import MediaFile, CanvasRoom, CanvasLayer
-from models.project import ProjectMember
+from models.project import ProjectMember, Project, ProjectInvite, MemberRole
 from models.user import User
-from sqlalchemy import select, update
+from sqlalchemy import select, update, delete, and_, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 import json
 import asyncio
@@ -2066,7 +2066,7 @@ class KafkaConsumerService:
     
     async def _handle_user_event(self, data: Dict[str, Any]):
         """
-        사용자 이벤트 처리 (입장/퇴장 등)
+        사용자 이벤트 처리 (입장/퇴장/탈퇴 등)
         
         Args:
             data: 이벤트 데이터
@@ -2082,6 +2082,8 @@ class KafkaConsumerService:
                 await self._process_user_joined(data)
             elif event_type == "user_left":
                 await self._process_user_left(data)
+            elif event_type == "user_deleted":
+                await self._handle_user_deleted(data)
             
         except Exception as e:
             logger.error(f"❌ 사용자 이벤트 처리 실패: {e}")
@@ -2116,6 +2118,197 @@ class KafkaConsumerService:
         except Exception as e:
             logger.error(f"❌ 사용자 퇴장 처리 실패: {e}")
             pass
+    
+    async def _handle_user_deleted(self, data: Dict[str, Any]):
+        """
+        회원 탈퇴 이벤트 처리
+        
+        처리 항목:
+        1. 방장인 프로젝트 조회 및 처리 (권한 위임 또는 프로젝트 삭제)
+        2. 프로젝트 멤버 삭제
+        3. 프로젝트 초대 삭제
+        4. 프로젝트 member_count 감소
+        5. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
+        
+        참고: users.is_deleted는 auth-service에서 처리
+        
+        Args:
+            data: 이벤트 데이터 {
+                "event": "user_deleted",
+                "user_id": int
+            }
+        """
+        try:
+            user_id = data.get("user_id")
+            
+            if not user_id:
+                logger.error("❌ [회원 탈퇴] user_id가 없습니다.")
+                return
+            
+            # user_id를 정수로 변환
+            try:
+                user_id = int(user_id)
+            except (ValueError, TypeError):
+                logger.error(f"❌ [회원 탈퇴] 유효하지 않은 user_id: {user_id}")
+                return
+            
+            logger.info(f"🗑️ [회원 탈퇴] 처리 시작: user_id={user_id}")
+            
+            # 트랜잭션 시작
+            async with AsyncSessionLocal() as session:
+                try:
+                    # 1. 해당 사용자가 방장인 프로젝트 조회
+                    owner_projects_query = select(Project).where(
+                        Project.owner_id == user_id
+                    )
+                    owner_projects_result = await session.execute(owner_projects_query)
+                    owner_projects = owner_projects_result.scalars().all()
+                    
+                    logger.info(f"🔍 [회원 탈퇴] 방장인 프로젝트 개수: {len(owner_projects)}개")
+                    
+                    # 2. 방장인 프로젝트 처리 (권한 위임 또는 삭제)
+                    for project in owner_projects:
+                        await self._handle_owner_project_deletion(session, project, user_id)
+                    
+                    # 3. 프로젝트 member_count 감소 (해당 사용자가 멤버였던 모든 프로젝트)
+                    # 먼저 해당 사용자가 멤버였던 프로젝트 ID 목록 조회 (멤버 삭제 전에 조회해야 함)
+                    member_projects_query = select(ProjectMember.project_id).where(
+                        ProjectMember.user_id == user_id
+                    ).distinct()
+                    member_projects_result = await session.execute(member_projects_query)
+                    member_project_ids = [row[0] for row in member_projects_result.all()]
+                    
+                    # 각 프로젝트의 member_count 감소
+                    if member_project_ids:
+                        for project_id in member_project_ids:
+                            # 현재 member_count 조회
+                            project_query = select(Project).where(
+                                Project.project_id == project_id
+                            )
+                            project_result = await session.execute(project_query)
+                            project = project_result.scalar_one_or_none()
+                            
+                            if project:
+                                # member_count가 0보다 크면 감소
+                                new_count = max(0, (project.member_count or 0) - 1)
+                                update_count_query = update(Project).where(
+                                    Project.project_id == project_id
+                                ).values(member_count=new_count)
+                                await session.execute(update_count_query)
+                                logger.debug(f"📊 [회원 탈퇴] 프로젝트 member_count 감소: project_id={project_id}, {project.member_count} -> {new_count}")
+                        
+                        logger.info(f"📊 [회원 탈퇴] 프로젝트 member_count 감소 완료: {len(member_project_ids)}개 프로젝트")
+                    
+                    # 4. 프로젝트 멤버 삭제
+                    delete_members_query = delete(ProjectMember).where(
+                        ProjectMember.user_id == user_id
+                    )
+                    members_result = await session.execute(delete_members_query)
+                    deleted_members_count = members_result.rowcount
+                    logger.info(f"🗑️ [회원 탈퇴] 프로젝트 멤버 삭제: {deleted_members_count}개")
+                    
+                    # 5. 프로젝트 초대 삭제 (sender_id 또는 receiver_id가 해당 사용자인 경우)
+                    delete_invites_query = delete(ProjectInvite).where(
+                        or_(
+                            ProjectInvite.sender_id == user_id,
+                            ProjectInvite.receiver_id == user_id
+                        )
+                    )
+                    invites_result = await session.execute(delete_invites_query)
+                    deleted_invites_count = invites_result.rowcount
+                    logger.info(f"🗑️ [회원 탈퇴] 프로젝트 초대 삭제: {deleted_invites_count}개")
+                    
+                    logger.info(f"✅ [회원 탈퇴] MySQL 처리 완료: user_id={user_id}")
+                    
+                    # 트랜잭션 커밋
+                    await session.commit()
+                    
+                    # TODO: 다음 단계에서 구현
+                    # 6. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
+                    
+                    logger.info(f"✅ [회원 탈퇴] 전체 처리 완료: user_id={user_id}")
+                    
+                except Exception as e:
+                    await session.rollback()
+                    logger.error(f"❌ [회원 탈퇴] 처리 실패: user_id={user_id}, error={e}")
+                    import traceback
+                    logger.error(traceback.format_exc())
+                    raise
+                    
+        except Exception as e:
+            logger.error(f"❌ [회원 탈퇴] 전체 처리 실패: user_id={data.get('user_id')}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            self.stats["errors"] += 1
+    
+    async def _handle_owner_project_deletion(self, session: AsyncSession, project: Project, deleted_user_id: int):
+        """
+        방장인 프로젝트 처리 (권한 위임 또는 프로젝트 삭제)
+        
+        Args:
+            session: 데이터베이스 세션
+            project: 방장인 프로젝트
+            deleted_user_id: 탈퇴한 사용자 ID
+        """
+        try:
+            project_id = project.project_id
+            
+            # 프로젝트의 다른 멤버 조회 (탈퇴 사용자 제외)
+            other_members_query = select(ProjectMember).where(
+                and_(
+                    ProjectMember.project_id == project_id,
+                    ProjectMember.user_id != deleted_user_id
+                )
+            ).order_by(ProjectMember.joined_at.asc())  # 가장 오래된 멤버부터
+            
+            other_members_result = await session.execute(other_members_query)
+            other_members = other_members_result.scalars().all()
+            
+            if other_members:
+                # 다른 멤버가 있으면 가장 오래된 멤버에게 권한 위임
+                new_owner = other_members[0]
+                new_owner_id = new_owner.user_id
+                
+                # 새 방장의 role을 OWNER로 변경
+                update_owner_query = update(ProjectMember).where(
+                    ProjectMember.project_member_id == new_owner.project_member_id
+                ).values(role=MemberRole.OWNER)
+                await session.execute(update_owner_query)
+                
+                # 프로젝트의 owner_id 업데이트
+                update_project_query = update(Project).where(
+                    Project.project_id == project_id
+                ).values(owner_id=new_owner_id)
+                await session.execute(update_project_query)
+                
+                logger.info(f"👑 [회원 탈퇴] 방장 권한 위임: project_id={project_id}, 기존 방장={deleted_user_id}, 새 방장={new_owner_id}")
+            else:
+                # 다른 멤버가 없으면 프로젝트 삭제
+                # 프로젝트 멤버 먼저 삭제 (외래키 제약조건)
+                delete_project_members_query = delete(ProjectMember).where(
+                    ProjectMember.project_id == project_id
+                )
+                await session.execute(delete_project_members_query)
+                
+                # 프로젝트 초대 삭제
+                delete_project_invites_query = delete(ProjectInvite).where(
+                    ProjectInvite.project_id == project_id
+                )
+                await session.execute(delete_project_invites_query)
+                
+                # 프로젝트 삭제
+                delete_project_query = delete(Project).where(
+                    Project.project_id == project_id
+                )
+                await session.execute(delete_project_query)
+                
+                logger.info(f"🗑️ [회원 탈퇴] 프로젝트 삭제: project_id={project_id} (멤버 없음)")
+                
+        except Exception as e:
+            logger.error(f"❌ [회원 탈퇴] 방장 프로젝트 처리 실패: project_id={project.project_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            raise
     
     async def stop_consumer(self):
         """
