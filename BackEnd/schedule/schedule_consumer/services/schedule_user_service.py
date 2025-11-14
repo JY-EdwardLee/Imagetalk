@@ -1,7 +1,7 @@
 from core.logger import logger
 from db.database import async_session_factory
 from models.schedule import ScheduleAttendee
-from sqlalchemy import select, delete
+from sqlalchemy import delete
 
 async def process_user_event(message):
     """
@@ -28,7 +28,7 @@ async def process_user_event(message):
             return 
 
     except Exception as e:
-        logger.error(f"메시지 처리 중 오류: {e}")
+        logger.info(f"메시지 처리 중 오류: {e}")
 
 async def delete_shedule_attendee(message):
     """
@@ -46,11 +46,11 @@ async def delete_shedule_attendee(message):
                 await session.execute(stmt)
                 await session.commit()
             except Exception as e:
-                logger.error(f"스케줄 참석자 삭제 중 오류: {e}")
+                logger.info(f"스케줄 참석자 삭제 중 오류: {e}")
                 await session.rollback()
                 raise
             logger.info(f"스케줄 참석자 삭제 완료 - User ID: {user_id}")
         except Exception as e:
-            logger.error(f"유저 삭제 이벤트 처리 중 오류: {e}")
+            logger.info(f"유저 삭제 이벤트 처리 중 오류: {e}")
             await session.rollback()
             raise
