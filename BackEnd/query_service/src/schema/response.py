@@ -260,15 +260,15 @@ class UserReceivedDmInvitesResponse(BaseModel):
 
 
 class MediaFileResponse(BaseModel):
-    media_id: int
-    project_id: int
-    message_id: int
-    uploader_id: int
-    file_name: str
-    file_url: str
-    version: int
-    created_at: datetime
-    updated_at: datetime
+    media_id: int | None = None
+    project_id: int | None = None
+    message_id: int | None = None
+    uploader_id: int | None = None
+    file_name: str | None = None
+    file_url: str | None = None
+    version: int | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
     tag: str | None = None
     canvas_id: int | None = None
 
