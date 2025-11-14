@@ -42,11 +42,6 @@ avatar_dir = Path(settings.AVATAR_DIR)
 avatar_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/api/auth/static/avatars", StaticFiles(directory=str(avatar_dir)), name="avatars")
 
-# 정적 파일 서빙 (테스트 페이지)
-static_dir = Path(__file__).parent / "static"
-static_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/api/auth/static", StaticFiles(directory=str(static_dir)), name="static")
-
 
 if __name__ == "__main__":
     import uvicorn

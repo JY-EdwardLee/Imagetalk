@@ -17,7 +17,6 @@ API: http://localhost:8001/chat/*
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from routers import chat, canvas
 from services.socketio_service import sio, socketio_service
 from core.config import lifespan
@@ -53,41 +52,6 @@ app.add_middleware(
 app.include_router(chat.router, prefix="/api/chat")
 app.include_router(canvas.router, prefix="/api/canvas")
 
-# 정적 파일 서빙 (테스트 페이지)
-try:
-    static_dir = Path(__file__).parent / "static"
-    if static_dir.exists():
-        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
-        
-        # 테스트 페이지 라우트
-        @app.get("/test")
-        async def test_page():
-            """채팅 테스트 페이지"""
-            from fastapi.responses import FileResponse
-            test_file = static_dir / "test.html"
-            if test_file.exists():
-                return FileResponse(test_file)
-            return {"message": "테스트 페이지를 찾을 수 없습니다. static/test.html 파일을 확인하세요."}
-        
-        @app.get("/test-group-chat")
-        async def test_group_chat_page():
-            """그룹 채팅방 생성 테스트 페이지"""
-            from fastapi.responses import FileResponse
-            test_file = static_dir / "test-group-chat.html"
-            if test_file.exists():
-                return FileResponse(test_file)
-            return {"message": "테스트 페이지를 찾을 수 없습니다. static/test-group-chat.html 파일을 확인하세요."}
-        
-        @app.get("/test-schedule-notification")
-        async def test_schedule_notification_page():
-            """스케줄 알림 테스트 페이지"""
-            from fastapi.responses import FileResponse
-            test_file = static_dir / "test-schedule-notification.html"
-            if test_file.exists():
-                return FileResponse(test_file)
-            return {"message": "테스트 페이지를 찾을 수 없습니다. static/test-schedule-notification.html 파일을 확인하세요."}
-except Exception as e:
-    pass  # static 디렉토리가 없어도 계속 진행
 
 # Socket.IO를 특정 경로에만 마운트 (FastAPI 앱은 그대로 사용)
 # Socket.IO는 /socket.io/ 경로에서만 동작하도록 설정
