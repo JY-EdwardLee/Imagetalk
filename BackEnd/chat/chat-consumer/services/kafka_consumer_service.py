@@ -32,7 +32,7 @@ from db.database import AsyncSessionLocal
 from models.message import Message as MessageModel
 # ⚠️ 이미지 메시지는 chat-producer에서 직접 처리하므로 더 이상 필요 없음
 # from models.canvas import MediaFile, CanvasRoom, CanvasLayer
-from models.project import ProjectMember, Project, ProjectInvite, MemberRole
+from models.project import ProjectMember, Project, MemberRole
 from models.user import User
 from sqlalchemy import select, update, delete, and_, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -2144,10 +2144,9 @@ class KafkaConsumerService:
         
         처리 항목:
         1. 방장인 프로젝트 조회 및 처리 (권한 위임 또는 프로젝트 삭제)
-        2. 프로젝트 멤버 삭제
-        3. 프로젝트 초대 삭제
-        4. 프로젝트 member_count 감소
-        5. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
+        2. 프로젝트 member_count 감소
+        3. 프로젝트 멤버 삭제
+        4. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
         
         참고: users.is_deleted는 auth-service에서 처리
         
@@ -2226,23 +2225,11 @@ class KafkaConsumerService:
                     deleted_members_count = members_result.rowcount
                     logger.info(f"🗑️ [회원 탈퇴] 프로젝트 멤버 삭제: {deleted_members_count}개")
                     
-                    # 5. 프로젝트 초대 삭제 (sender_id 또는 receiver_id가 해당 사용자인 경우)
-                    delete_invites_query = delete(ProjectInvite).where(
-                        or_(
-                            ProjectInvite.sender_id == user_id,
-                            ProjectInvite.receiver_id == user_id
-                        )
-                    )
-                    invites_result = await session.execute(delete_invites_query)
-                    deleted_invites_count = invites_result.rowcount
-                    logger.info(f"🗑️ [회원 탈퇴] 프로젝트 초대 삭제: {deleted_invites_count}개")
-                    
-                    # 트랜잭션 커밋
+                    # 트랜잭션 커밋 (MySQL 작업 완료 후)
                     await session.commit()
-                    
                     logger.info(f"✅ [회원 탈퇴] MySQL 처리 완료: user_id={user_id}")
                     
-                    # 6. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
+                    # 5. chat-producer에 HTTP API 호출 (Redis 정리 + Socket.IO 연결 해제)
                     await self._notify_chat_producer_user_deleted(user_id)
                     
                     logger.info(f"✅ [회원 탈퇴] 전체 처리 완료: user_id={user_id}")
@@ -2309,12 +2296,6 @@ class KafkaConsumerService:
                 )
                 await session.execute(delete_project_members_query)
                 
-                # 프로젝트 초대 삭제
-                delete_project_invites_query = delete(ProjectInvite).where(
-                    ProjectInvite.project_id == project_id
-                )
-                await session.execute(delete_project_invites_query)
-                
                 # 프로젝트 삭제
                 delete_project_query = delete(Project).where(
                     Project.project_id == project_id
@@ -2336,9 +2317,12 @@ class KafkaConsumerService:
         Args:
             user_id: 탈퇴한 사용자 ID
         """
+        # cleanup_url 변수를 try 블록 밖에서 초기화 (에러 처리에서 사용하기 위해)
+        cleanup_url = None
+        
         try:
-            # CHAT_PRODUCER_URL 환경 변수 확인
-            chat_producer_url = os.getenv("CHAT_PRODUCER_URL", "http://localhost:8001")
+            # CHAT_PRODUCER_URL 환경 변수 확인 (settings 사용)
+            chat_producer_url = settings.CHAT_PRODUCER_URL or os.getenv("CHAT_PRODUCER_URL", "http://localhost:8001")
             base_url = chat_producer_url.rstrip('/')
             
             # URL 구성
@@ -2364,11 +2348,11 @@ class KafkaConsumerService:
                     logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패: user_id={user_id}, status_code={response.status_code}, response={response.text}")
                     
         except httpx.TimeoutException:
-            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 타임아웃: user_id={user_id}, URL={cleanup_url}")
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 타임아웃: user_id={user_id}, URL={cleanup_url or 'N/A'}")
         except httpx.RequestError as e:
-            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패 (네트워크 오류): user_id={user_id}, error={e}")
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패 (네트워크 오류): user_id={user_id}, URL={cleanup_url or 'N/A'}, error={e}")
         except Exception as e:
-            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패: user_id={user_id}, error={e}")
+            logger.warning(f"⚠️ [회원 탈퇴] chat-producer API 호출 실패: user_id={user_id}, URL={cleanup_url or 'N/A'}, error={e}")
             import traceback
             logger.warning(traceback.format_exc())
             # API 호출 실패는 치명적이지 않으므로 로그만 남기고 계속 진행

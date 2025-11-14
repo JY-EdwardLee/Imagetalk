@@ -65,23 +65,6 @@ if __name__ == "__main__":
     채팅 서비스 Producer 실행
     포트: 8001
     """
-    # print("🚀 채팅 서비스 Producer 시작 중...")
-    # print("📍 서비스 정보:")
-    # print(f"   - URL: http://localhost:8001")
-    # print(f"   - WebSocket: ws://localhost:8001/ws")
-    # print(f"   - API: http://localhost:8001/api/chat/*")
-    # print(f"   - Kafka Broker: localhost:9092")
-    # print(f"   - Kafka Topics: chat-messages, user-events, system-events")
-    # print("\n🔗 테스트 URL:")
-    # print("   - http://localhost:8001/ (서비스 상태)")
-    # print("   - http://localhost:8001/health (헬스 체크)")
-    # print("   - http://localhost:8001/api/chat/rooms (채팅방 목록)")
-    # print("\n💬 웹소켓 연결 예시:")
-    # print("   ws://localhost:8001/ws?user_id=123&project_id=456")
-    # print("\n⚠️  주의사항:")
-    # print("   - Kafka 서버가 실행 중이어야 합니다.")
-    # print("   - 채팅방당 최대 10명까지 입장 가능합니다.")
-    
     import os
     import platform
     
