@@ -11,8 +11,8 @@ class Bookmark(Base):
     __tablename__ = "bookmarks"
 
     bookmark_id = Column(BigInteger, primary_key=True, autoincrement=True)
-    user_id = Column(BigInteger, ForeignKey("users.user_id"))
-    media_id = Column(BigInteger, ForeignKey("media_file.id"))
+    user_id = Column(BigInteger)
+    media_id = Column(BigInteger)
     created_at = Column(DateTime, default=func.now())
 
     # @classmethod
