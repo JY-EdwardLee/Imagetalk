@@ -633,6 +633,9 @@ async def delete_user(
             status_code=404, 
             detail="존재하지 않는 유저입니다."
         )
+
+    # friend 삭제
+    UserRepository.delete_user_friends_by_user_id(db=db, user_id=user_id)
     
     # 2. Refresh Token 삭제
     UserTokenRepository.delete_all_user_tokens(db, current_user.user_id)

@@ -6,7 +6,7 @@ SQLAlchemy 모델들
 """
 
 # 채팅 모델
-from .chat import ChatMessage, ChatRoom
+# from .chat import ChatMessage, ChatRoom
 
 # 사용자 모델
 from .user import User, UserToken, Friend
@@ -25,9 +25,9 @@ from .canvas import (
 )
 
 __all__ = [
-    # 채팅
-    "ChatMessage", 
-    "ChatRoom",
+    # # 채팅
+    # "ChatMessage", 
+    # "ChatRoom",
     # 사용자
     "User",
     "UserToken", 
