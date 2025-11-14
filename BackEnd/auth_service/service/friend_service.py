@@ -11,6 +11,7 @@ from datetime import datetime
 import httpx
 import os
 import logging
+from config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +121,7 @@ class FriendService:
             # 6. Socket.IO로 실시간 알림 전송 (chat-producer API 호출)
             logger.info(f"🔗 [친구 요청] 5단계: Socket.IO 알림 전송 시작...")
             try:
-                chat_producer_url = os.getenv("CHAT_PRODUCER_URL", "http://localhost:8001")
+                chat_producer_url = settings.CHAT_PRODUCER_URL or os.getenv("CHAT_PRODUCER_URL") or "http://localhost:8001"
                 base_url = chat_producer_url.rstrip('/')
                 
                 # CHAT_PRODUCER_URL에 이미 /api가 포함되어 있는지 확인
@@ -304,7 +305,7 @@ class FriendService:
             # 6. Socket.IO로 실시간 알림 전송 (chat-producer API 호출)
             logger.info(f"🔗 [친구 요청 수락] 4단계: Socket.IO 알림 전송 시작...")
             try:
-                chat_producer_url = os.getenv("CHAT_PRODUCER_URL", "http://localhost:8001")
+                chat_producer_url = settings.CHAT_PRODUCER_URL or os.getenv("CHAT_PRODUCER_URL") or "http://localhost:8001"
                 base_url = chat_producer_url.rstrip('/')
                 
                 # CHAT_PRODUCER_URL에 이미 /api가 포함되어 있는지 확인
