@@ -153,11 +153,17 @@ class UserRepository:
         
         if not user:
             return False
-        
-        # Hard Delete (FK ondelete='CASCADE'에 따라 연관 레코드 정리)
-        db.delete(user)
+
+        # Soft Delete
+        user.is_deleted = True
         db.commit()
+        db.refresh(user)
         return True
+
+        # Hard Delete (FK ondelete='CASCADE'에 따라 연관 레코드 정리)
+        # db.delete(user)
+        # db.commit()
+        # return True
 
 
 class UserTokenRepository:

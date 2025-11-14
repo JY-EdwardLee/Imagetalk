@@ -19,9 +19,14 @@ async def ai(
 
     payload = transform_meeting_transcript(messageRequest.dialogue, messageRequest.project_id, messageRequest.user_id)
     result, parsed = await make_schedule(payload)
-    response = ResponseMessage(
-        message = parsed['message']
-    )
+    if parsed:
+        response = ResponseMessage(
+            message = parsed['message']
+        )
+    else:
+        response = ResponseMessage(
+            message = "일정 생성이 완료되었습니다."
+        )
     if result:
         return response
     else:
