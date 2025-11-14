@@ -1531,8 +1531,7 @@ const ChatRoom = () => {
                   } catch {
                      /* ignore */
                   }
-               }}
-            >
+               }}>
                ←
             </Link>
             <div className="chatroom__header-info">
