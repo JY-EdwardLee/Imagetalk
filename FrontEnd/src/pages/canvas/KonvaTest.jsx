@@ -56,6 +56,8 @@ export default function KonvaTest() {
    const transformerRef = useRef(null);
    const [selectedId, setSelectedId] = useState(null);
    const [isSavingImage, setIsSavingImage] = useState(false);
+   const [threadDrag, setThreadDrag] = useState(null);
+   const threadWasDraggedRef = useRef(false);
 
    // Zustand store - state
    const tool = useDrawingStore(state => state.tool);
@@ -408,6 +410,103 @@ export default function KonvaTest() {
       }
    }, [selectedId, tool, shapes]);
 
+   const getThreadScreenPosition = useCallback(
+      thread => {
+         if (!thread) return { x: 0, y: 0 };
+         const screenX = (thread.x * scale + offsetX) * canvasScale + canvasX;
+         const screenY = (thread.y * scale + offsetY) * canvasScale + canvasY;
+         return { x: screenX, y: screenY };
+      },
+      [scale, offsetX, offsetY, canvasScale, canvasX, canvasY],
+   );
+
+   const handleThreadMarkerMouseDown = (e, thread) => {
+      e.stopPropagation();
+      e.preventDefault();
+      threadWasDraggedRef.current = false;
+      if (!containerRef.current || !thread) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const pointerX = e.clientX - rect.left;
+      const pointerY = e.clientY - rect.top;
+      const { x: screenX, y: screenY } = getThreadScreenPosition(thread);
+      setThreadDrag({
+         id: thread.id,
+         layerCommentId: thread.layer_comment_id,
+         offsetX: pointerX - screenX,
+         offsetY: pointerY - screenY,
+         lastX: thread.x,
+         lastY: thread.y,
+         startPointerX: pointerX,
+         startPointerY: pointerY,
+      });
+   };
+
+   const handleThreadMarkerTouchStart = (e, thread) => {
+      e.stopPropagation();
+      e.preventDefault();
+      threadWasDraggedRef.current = false;
+      if (!containerRef.current || !thread) return;
+      const touch = e.touches && e.touches[0];
+      if (!touch) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const pointerX = touch.clientX - rect.left;
+      const pointerY = touch.clientY - rect.top;
+      const { x: screenX, y: screenY } = getThreadScreenPosition(thread);
+      setThreadDrag({
+         id: thread.id,
+         layerCommentId: thread.layer_comment_id,
+         offsetX: pointerX - screenX,
+         offsetY: pointerY - screenY,
+         lastX: thread.x,
+         lastY: thread.y,
+         startPointerX: pointerX,
+         startPointerY: pointerY,
+      });
+   };
+
+   const handleContainerPointerMove = e => {
+      if (!threadDrag || !containerRef.current) return;
+      const isTouchEvent = e.type === 'touchmove';
+      const point = isTouchEvent ? e.touches && e.touches[0] : e;
+      if (!point) return;
+
+      const rect = containerRef.current.getBoundingClientRect();
+      const pointerX = point.clientX - rect.left;
+      const pointerY = point.clientY - rect.top;
+
+      if (threadDrag.startPointerX !== undefined && threadDrag.startPointerY !== undefined) {
+         const dx = pointerX - threadDrag.startPointerX;
+         const dy = pointerY - threadDrag.startPointerY;
+         if (!threadWasDraggedRef.current && dx * dx + dy * dy > 4) {
+            threadWasDraggedRef.current = true;
+         }
+      }
+
+      const markerCenterX = pointerX - threadDrag.offsetX;
+      const markerCenterY = pointerY - threadDrag.offsetY;
+
+      let rawX = ((markerCenterX - canvasX) / canvasScale - offsetX) / scale;
+      let rawY = ((markerCenterY - canvasY) / canvasScale - offsetY) / scale;
+
+      const newX = Math.max(0, Math.min(CANVAS_W, rawX));
+      const newY = Math.max(0, Math.min(CANVAS_H, rawY));
+
+      setThreadDrag(prev => (prev ? { ...prev, lastX: newX, lastY: newY } : prev));
+      updateThreadPosition(threadDrag.id, newX, newY);
+   };
+
+   const handleContainerPointerUp = () => {
+      if (!threadDrag) return;
+      if (threadDrag.layerCommentId && Number.isFinite(threadDrag.lastX) && Number.isFinite(threadDrag.lastY)) {
+         sendCanvasCommentMove({
+            layer_comment_id: threadDrag.layerCommentId,
+            new_x: threadDrag.lastX,
+            new_y: threadDrag.lastY,
+         });
+      }
+      setThreadDrag(null);
+   };
+
    if (isLoading) {
       return (
          <div
@@ -447,7 +546,14 @@ export default function KonvaTest() {
    }
 
    return (
-      <div ref={containerRef} style={{ width: '100%', height: '100vh', position: 'relative', overflow: 'hidden' }}>
+      <div
+         ref={containerRef}
+         style={{ width: '100%', height: '100vh', position: 'relative', overflow: 'hidden' }}
+         onMouseMove={handleContainerPointerMove}
+         onMouseUp={handleContainerPointerUp}
+         onMouseLeave={handleContainerPointerUp}
+         onTouchMove={handleContainerPointerMove}
+         onTouchEnd={handleContainerPointerUp}>
          <button
             className="chatroom__back"
             onClick={() => navigate(-1)}
@@ -955,105 +1061,97 @@ export default function KonvaTest() {
                         strokeScaleEnabled={false} // ★ NEW
                      />
                   )}
-
-                  {/* Comment Thread Markers */}
-                  {commentThreads.map(thread => (
-                     <Group
-                        key={thread.id}
-                        x={thread.x}
-                        y={thread.y}
-                        draggable
-                        onDragMove={e => {
-                           const rawX = e.target.x();
-                           const rawY = e.target.y();
-                           const newX = Math.max(0, Math.min(CANVAS_W, rawX));
-                           const newY = Math.max(0, Math.min(CANVAS_H, rawY));
-
-                           if (newX !== rawX) e.target.x(newX);
-                           if (newY !== rawY) e.target.y(newY);
-
-                           if (thread.x !== newX || thread.y !== newY) {
-                              updateThreadPosition(thread.id, newX, newY);
-                           }
-                        }}
-                        onClick={() => {
-                           if (thread.comments.length === 0) {
-                              setInlineInputThreadId(thread.id);
-                           } else {
-                              setActiveThreadId(thread.id);
-                           }
-                        }}
-                        onTap={() => {
-                           if (thread.comments.length === 0) {
-                              setInlineInputThreadId(thread.id);
-                           } else {
-                              setActiveThreadId(thread.id);
-                           }
-                        }}
-                        onDragEnd={e => {
-                           const newX = Math.max(0, Math.min(CANVAS_W, e.target.x()));
-                           const newY = Math.max(0, Math.min(CANVAS_H, e.target.y()));
-                           updateThreadPosition(thread.id, newX, newY);
-                           if (thread.layer_comment_id) {
-                              sendCanvasCommentMove({
-                                 layer_comment_id: thread.layer_comment_id,
-                                 new_x: newX,
-                                 new_y: newY,
-                              });
-                           }
-                        }}>
-                        {/* 말풍선 본체 */}
-                        <Rect
-                           x={-20}
-                           y={-25}
-                           width={40}
-                           height={30}
-                           cornerRadius={6}
-                           fill="#3b82f6"
-                           shadowColor="black"
-                           shadowBlur={4}
-                           shadowOpacity={0.3}
-                           shadowOffsetY={2}
-                        />
-                        {/* 프로필 이미지 */}
-                        {thread.profile_image && (
-                           <Group
-                              clipFunc={ctx => {
-                                 ctx.arc(0, -10, 10, 0, Math.PI * 2, false);
-                              }}>
-                              <KonvaImage
-                                 x={-10}
-                                 y={-20}
-                                 width={20}
-                                 height={20}
-                                 src={thread.profile_image}
-                                 listening={false}
-                              />
-                           </Group>
-                        )}
-                        {/* 말풍선 꼬리 */}
-                        <Path data="M -5 5 L 0 12 L 5 5 Z" fill="#3b82f6" />
-                        {/* 댓글 개수 표시 */}
-                        <Circle
-                           x={12}
-                           y={-18}
-                           radius={8}
-                           fill="#ef4444"
-                           stroke="white"
-                           strokeWidth={2}
-                           visible={thread.comments.length > 0}
-                        />
-                        {/* 댓글 아이콘 (3개 점) */}
-                        <Group>
-                           <Circle x={-8} y={-10} radius={2} fill="white" />
-                           <Circle x={0} y={-10} radius={2} fill="white" />
-                           <Circle x={8} y={-10} radius={2} fill="white" />
-                        </Group>
-                     </Group>
-                  ))}
                </Group>
             </Layer>
          </Stage>
+
+         {/* Comment Thread DOM Markers (핀 모양 프로필 아바타 DOM 오버레이) */}
+         {commentThreads.map(thread => {
+            const firstComment =
+               Array.isArray(thread.comments) && thread.comments.length > 0 ? thread.comments[0] : null;
+            const avatarSrc = thread.profile_image || firstComment?.profile_image || null;
+            const { x: screenX, y: screenY } = getThreadScreenPosition(thread);
+            const size = 40;
+            const clipId = `thread-pin-${thread.id}`;
+
+            return (
+               <div
+                  key={thread.id}
+                  style={{
+                     position: 'absolute',
+                     left: screenX - size / 2,
+                     top: screenY - size / 2,
+                     width: size,
+                     height: size,
+                     backgroundColor: 'transparent',
+                     border: 'none',
+                     boxShadow: 'none',
+                     display: 'flex',
+                     alignItems: 'center',
+                     justifyContent: 'center',
+                     cursor: 'pointer',
+                     zIndex: 15,
+                  }}
+                  onMouseDown={e => handleThreadMarkerMouseDown(e, thread)}
+                  onTouchStart={e => handleThreadMarkerTouchStart(e, thread)}
+                  onClick={() => {
+                     if (threadWasDraggedRef.current) return;
+                     if (thread.comments.length === 0) {
+                        setInlineInputThreadId(thread.id);
+                     } else {
+                        setActiveThreadId(thread.id);
+                     }
+                  }}>
+                  {avatarSrc ? (
+                     <svg
+                        width={size}
+                        height={size}
+                        viewBox="0 0 32 32"
+                        style={{ display: 'block', pointerEvents: 'none' }}>
+                        <defs>
+                           <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
+                              {/* 핀(마커) 형태 경로 - 이미지 클리핑에 사용 */}
+                              <path d="M16 1 C10 1 5 5.8 5 11.7 C5 18.3 12.4 24.9 15.3 27.2 C15.7 27.6 16.3 27.6 16.7 27.2 C19.6 24.9 27 18.3 27 11.7 C27 5.8 22 1 16 1 Z" />
+                           </clipPath>
+                        </defs>
+                        <image
+                           href={avatarSrc}
+                           width="32"
+                           height="32"
+                           preserveAspectRatio="xMidYMid slice"
+                           clipPath={`url(#${clipId})`}
+                        />
+                        {/* 핀 외곽선 */}
+                        <path
+                           d="M16 1 C10 1 5 5.8 5 11.7 C5 18.3 12.4 24.9 15.3 27.2 C15.7 27.6 16.3 27.6 16.7 27.2 C19.6 24.9 27 18.3 27 11.7 C27 5.8 22 1 16 1 Z"
+                           fill="none"
+                           stroke="#111827"
+                           strokeWidth="1"
+                        />
+                     </svg>
+                  ) : (
+                     <svg
+                        width={size}
+                        height={size}
+                        viewBox="0 0 32 32"
+                        style={{ display: 'block', pointerEvents: 'none' }}>
+                        {/* 채워진 핀 모양 배경 */}
+                        <path
+                           d="M16 1 C10 1 5 5.8 5 11.7 C5 18.3 12.4 24.9 15.3 27.2 C15.7 27.6 16.3 27.6 16.7 27.2 C19.6 24.9 27 18.3 27 11.7 C27 5.8 22 1 16 1 Z"
+                           fill="#3b82f6"
+                        />
+                        {/* 핀 외곽선 */}
+                        <path
+                           d="M16 1 C10 1 5 5.8 5 11.7 C5 18.3 12.4 24.9 15.3 27.2 C15.7 27.6 16.3 27.6 16.7 27.2 C19.6 24.9 27 18.3 27 11.7 C27 5.8 22 1 16 1 Z"
+                           fill="none"
+                           stroke="#111827"
+                           strokeWidth="2"
+                        />
+                     </svg>
+                  )}
+               </div>
+            );
+         })}
 
          <DrawingToolbar
             tool={tool}
