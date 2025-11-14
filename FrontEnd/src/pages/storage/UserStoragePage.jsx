@@ -7,6 +7,7 @@ import { getStorageData } from "../../apis/storageApi";
 import { createCanvas } from "../../apis/chatApi";
 import ImageList from "./ImageList";
 import "./StoragePage.css";
+import FilterIcon from "../../assets/filter.png";
 
 const UserStoragePage = () => {
   const images = useChatStore((s) => s.storageImages);
@@ -21,6 +22,8 @@ const UserStoragePage = () => {
   const [query, setQuery] = useState("");
   const [topTab, setTopTab] = useState("ALL"); // ALL | MINE | BOOKMARK
   const [selectedPids, setSelectedPids] = useState([]); // multi-select
+  const [isMobile, setIsMobile] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   // 이미지 클릭 시 캔버스로 라우팅
   const handleImageClick = async (img) => {
@@ -91,6 +94,15 @@ const UserStoragePage = () => {
 
     loadStorageData();
   }, [me?.user_id, setStorageData, setStorageLoading, setStorageError]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(max-width: 431px)");
+    const handler = (e) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener("change", handler);
+    return () => mq.removeEventListener("change", handler);
+  }, []);
 
   // If route has pid, that takes precedence; otherwise use multi-selected list
   const effectivePids = useMemo(() => {
@@ -172,13 +184,59 @@ const UserStoragePage = () => {
 
       
       <div className="storage-search">
-        <input
-          type="text"
-          placeholder="해시태그나 프로젝트 이름을 검색해보세요."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="search-input"
-        />
+        <div className="storage-search-inner">
+          <input
+            type="text"
+            placeholder="해시태그나 프로젝트 이름을 검색해보세요."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="search-input"
+          />
+          {isMobile && (
+            <button
+              type="button"
+              className={`storage-filter-btn ${selectedPids.length > 0 ? "is-active" : ""}`}
+              onClick={() => setFilterOpen((v) => !v)}
+            >
+              <img src={FilterIcon} alt="채팅방 필터" className="storage-filter-icon" />
+            </button>
+          )}
+        </div>
+        {isMobile && filterOpen && (
+          <div className="storage-filter-dropdown">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPids([]);
+                setFilterOpen(false);
+              }}
+              className={`storage-filter-option ${selectedPids.length === 0 ? "is-active" : ""}`}
+            >
+              전체 채팅방
+            </button>
+            {chats.map((c) => {
+              const idStr = String(c.id);
+              const active = selectedPids.includes(idStr);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPids((prev) => {
+                      if (prev.includes(idStr)) {
+                        return prev.filter((p) => p !== idStr);
+                      }
+                      return [...prev, idStr];
+                    });
+                  }}
+                  className={`storage-filter-option ${active ? "is-active" : ""}`}
+                >
+                  {c.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="storage-top-tabs">
@@ -197,34 +255,36 @@ const UserStoragePage = () => {
         ))}
       </div>
 
-      <div className="storage-chatbar">
-        <h4 style={{ margin: 0, fontSize: "12px", color: "#666", marginBottom: "8px" }}>
-          채팅방 필터
-        </h4>
-        <button
-          onClick={() => setSelectedPids([])}
-          className={`chat-btn ${selectedPids.length === 0 ? "is-active" : ""}`}
-        >
-          전체 채팅방
-        </button>
-        {chats.map((c) => (
+      {!isMobile && (
+        <div className="storage-chatbar">
+          <h4 style={{ margin: 0, fontSize: "12px", color: "#666", marginBottom: "8px" }}>
+            채팅방 필터
+          </h4>
           <button
-            key={c.id}
-            onClick={() => {
-              if (selectedPids.includes(String(c.id))) {
-                setSelectedPids(selectedPids.filter((p) => p !== String(c.id)));
-              } else {
-                setSelectedPids([...selectedPids, String(c.id)]);
-              }
-            }}
-            className={`chat-btn ${
-              selectedPids.includes(String(c.id)) ? "is-active" : ""
-            }`}
+            onClick={() => setSelectedPids([])}
+            className={`chat-btn ${selectedPids.length === 0 ? "is-active" : ""}`}
           >
-            {c.name}
+            전체 채팅방
           </button>
-        ))}
-      </div>
+          {chats.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => {
+                if (selectedPids.includes(String(c.id))) {
+                  setSelectedPids(selectedPids.filter((p) => p !== String(c.id)));
+                } else {
+                  setSelectedPids([...selectedPids, String(c.id)]);
+                }
+              }}
+              className={`chat-btn ${
+                selectedPids.includes(String(c.id)) ? "is-active" : ""
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="storage-content">
         <ImageList items={filtered} onClickItem={handleImageClick} />

@@ -33,18 +33,18 @@
   grid-row: 2;
   padding: 8px 8px;
 }
+.storage-search-inner {
+  position: relative;
+}
 .search-input {
   width: 100%;
   height: 40px;
   font-size: 12px;
-  border: 1px solid #ececec;
-  border-radius: 16px;
-  padding: 14px 44px 14px 16px;
-  background: #f0f0f0;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
+  border: 1px solid #d0d7e2;
+  border-radius: 10px;
+  padding: 10px 40px 10px 12px; /* leave room for filter icon on the right */
+  background: #ffffff;
+  box-shadow: none;
 }
 .storage-top-tabs {
   display: flex;
@@ -109,4 +109,69 @@
   grid-row: 4;
   overflow: auto; /* its own scroll */
   min-height: 0;
+}
+
+/* Mobile: collapse to single column and move search to full width */
+@media (max-width: 431px) {
+  .storage-page {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto 1fr;
+  }
+  .storage-search {
+    grid-column: 1;
+  }
+  .storage-top-tabs {
+    grid-column: 1;
+  }
+  .storage-content {
+    grid-column: 1;
+  }
+  .storage-chatbar {
+    display: none;
+  }
+
+  .storage-filter-btn {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: 0;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+  }
+  .storage-filter-btn.is-active {
+    filter: drop-shadow(0 0 4px rgba(79, 70, 229, 0.5));
+  }
+
+  .storage-filter-icon {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
+
+  .storage-filter-dropdown {
+    margin-top: 6px;
+    padding: 6px 0;
+    background: #ffffff;
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  .storage-filter-option {
+    width: 100%;
+    text-align: left;
+    padding: 8px 12px;
+    border: 0;
+    background: transparent;
+    font-size: 12px;
+    color: #4b5563;
+    cursor: pointer;
+  }
+  .storage-filter-option.is-active {
+    background: #eef2ff;
+    font-weight: 600;
+    color: #3730a3;
+  }
 }
