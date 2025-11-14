@@ -1521,18 +1521,38 @@ const ChatRoom = () => {
    return (
       <div className="chatroom">
          <div className="chatroom__header">
-            <Link to="/" state={{ openSidebar: true }} aria-label="back" className="chatroom__back">
+            <Link
+               to="/chatlist"
+               aria-label="back"
+               className="chatroom__back"
+               onClick={() => {
+                  try {
+                     useChatStore.getState().setChatListOpen(true);
+                  } catch {
+                     /* ignore */
+                  }
+               }}
+            >
                ←
             </Link>
             <div className="chatroom__header-info">
                <div className="chatroom__avatar">
                   <ProjectImage
                      type={chat?.is_private ? 'dm' : 'project'}
-                     participants={participants?.map(p => ({
-                        id: p.id,
-                        profile_image: p.profile_image,
-                     }))}
                      name={headerTitle}
+                     myUserId={numericMyUserId}
+                     participants={
+                        Array.isArray(participants)
+                           ? participants.map(p => ({
+                                user_id: p.id,
+                                id: p.id,
+                                name: p.name,
+                                nickname: p.nickname,
+                                profile_image: p.profile_image || p.avatarUrl || '',
+                             }))
+                           : []
+                     }
+                     profile_images={Array.isArray(chat?.profile_images) ? chat.profile_images : []}
                      size={36}
                   />
                </div>

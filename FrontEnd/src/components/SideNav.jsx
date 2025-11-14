@@ -15,12 +15,12 @@ const SideNav = () => {
 
   const [isNarrow, setIsNarrow] = useState(() => {
     if (typeof window === "undefined") return false;
-    return window.matchMedia && window.matchMedia("(max-width: 420px)").matches;
+    return window.matchMedia && window.matchMedia("(max-width: 431px)").matches;
   });
 
   useEffect(() => {
     if (!window.matchMedia) return;
-    const mq = window.matchMedia("(max-width: 420px)");
+    const mq = window.matchMedia("(max-width: 431px)");
     const handler = (e) => setIsNarrow(e.matches);
     // initialize
     setIsNarrow(mq.matches);
@@ -35,6 +35,12 @@ const SideNav = () => {
     { key: "storage", path: "/storage", icon: FileIcon, label: "보관함" },
   ];
 
+  // 431px 미만 + 채팅방(/chat/:id)에서는 사이드 내비게이션을 숨김
+  const isChatRoom = location.pathname.startsWith("/chat/");
+  if (isNarrow && isChatRoom) {
+    return null;
+  }
+
   return (
     <aside
       style={
@@ -44,16 +50,16 @@ const SideNav = () => {
               bottom: 0,
               left: 0,
               right: 0,
-              height: 56,
+              height: 64,
               width: "100%",
               background: "#ffffffff",
               borderTop: "1px solid #e2e8f0",
               display: "flex",
               flexDirection: "row",
-              alignItems: "center",
+              alignItems: "stretch",
               justifyContent: "space-around",
-              paddingTop: 0,
-              paddingBottom: 8,
+              paddingTop: 4,
+              paddingBottom: 4,
               gap: 0,
               zIndex: 50,
             }
@@ -74,6 +80,16 @@ const SideNav = () => {
           item.key === "chat"
             ? location.pathname === "/chatlist" || location.pathname.startsWith("/chat")
             : location.pathname.startsWith(item.path);
+
+        const baseIconSize = isNarrow ? 22 : 20;
+        let iconSize = baseIconSize;
+        if (item.key === "friend") {
+          iconSize = baseIconSize;            // 친구 아이콘: 기준 크기 유지
+        } else if (item.key === "storage") {
+          iconSize = baseIconSize - 4;        // 보관함 아이콘: 한 단계 더 작게
+        } else {
+          iconSize = baseIconSize - 2;        // 채널/캘린더: 살짝 작게
+        }
 
         return (
           <button
@@ -100,11 +116,13 @@ const SideNav = () => {
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
+              justifyContent: isNarrow ? "center" : "flex-start",
               gap: isNarrow ? 2 : 4,
-              padding: isNarrow ? "6px 4px" : "8px 6px",
+              padding: isNarrow ? "4px 4px" : "8px 6px",
               borderRadius: 8,
               color: active ? "#4E7AFE" : "#6b7280",
-              width: isNarrow ? 64 : 48,
+              width: isNarrow ? 72 : 48,
+              height: isNarrow ? "100%" : "auto",
               outline: active ? "2px solid rgba(78,122,254,0.12)" : "none",
             }}
           >
@@ -112,8 +130,8 @@ const SideNav = () => {
               src={item.icon}
               alt={item.label}
               style={{
-                width: isNarrow ? 22 : 20,
-                height: isNarrow ? 22 : 20,
+                width: iconSize,
+                height: iconSize,
                 filter: active ? "none" : "grayscale(100%) opacity(0.6)",
               }}
             />

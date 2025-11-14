@@ -265,6 +265,7 @@
   .plan-page {
     grid-template-columns: 1fr; /* single column */
     row-gap: 16px;
+    position: relative; /* anchor FAB inside card for tablet widths */
   }
   .plan-page__left {
     grid-column: 1;
@@ -284,5 +285,32 @@
   }
   .react-calendar {
     min-height: 560px; /* reduce min-height for smaller screens */
+  }
+  .daily-list__add {
+    position: absolute;
+    right: 40px;
+    bottom: 45px;
+    margin-top: 0;
+    z-index: 10;
+    width: 55px;
+    height: 55px;
+    border-radius: 999px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+/* very small screens: push FAB above bottom SideNav bar */
+@media (max-width: 431px) {
+  .plan-page {
+    padding-bottom: 80px; /* ensure content can scroll above SideNav */
+  }
+  .daily-list__add {
+    position: fixed;
+    right: 16px;
+    bottom: 80px; /* SideNav ~64px + margin */
+    z-index: 60; /* above fixed SideNav */
   }
 }

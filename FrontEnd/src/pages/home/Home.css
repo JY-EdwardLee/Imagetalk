@@ -85,7 +85,7 @@
 }
 
 /* Responsive: when width < 810px, show only illustration, text and primary action */
-@media (max-width: 809px) {
+@media (max-width: 999px) {
   .landing-root {
     background: #fff;
   }
@@ -127,5 +127,48 @@
   .btn-primary {
     width: min(360px, 88vw);
   }
+}
+
+/* Embedded landing (홈 우측 영역)에서만 작게 보이도록 하는 변형 클래스 */
+.landing-root--embedded-narrow {
+  background: #fff;
+}
+.landing-root--embedded-narrow::before,
+.landing-root--embedded-narrow::after {
+  content: none;
+}
+.landing-root--embedded-narrow .landing-illustration {
+  left: 50%;
+  transform: translate(-50%, -58%);
+  width: min(560px, 90vw);
+  max-height: 42vh;
+  opacity: 1;
+}
+.landing-root--embedded-narrow .landing-section {
+  position: static;
+  transform: none;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 16px 0;
+  text-align: center;
+}
+.landing-root--embedded-narrow .landing-title {
+  white-space: normal;
+  font-size: clamp(18px, 5vw, 24px);
+  margin-bottom: 14px;
+}
+.landing-root--embedded-narrow .landing-desc {
+  font-size: 12px;
+  margin-bottom: 16px;
+}
+.landing-root--embedded-narrow .landing-actions {
+  justify-content: center;
+}
+.landing-root--embedded-narrow .landing-actions .btn-secondary,
+.landing-root--embedded-narrow .landing-actions .btn-tertiary {
+  display: none;
+}
+.landing-root--embedded-narrow .btn-primary {
+  width: min(360px, 88vw);
 }
 
