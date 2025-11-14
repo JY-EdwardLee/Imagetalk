@@ -229,7 +229,7 @@ export default function SetupEmail() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+            className="w-full py-3 bg-[#4E7AFE] text-white rounded-lg font-semibold hover:bg-[#4E7AFE] disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
           >
             {isSubmitting ? "설정 중..." : "이메일 설정"}
           </button>
