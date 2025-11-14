@@ -20,6 +20,7 @@ import useCanvasSync from '../../hooks/useCanvasSync';
 import { normalizeRect } from '../../utils/canvasUtils';
 import ActionMenu from './components/ActionMenu.jsx';
 import { useToast } from '../../hooks/useToast';
+import commentBubbleCursorSvg from '../../assets/comment_bubble_cursor.svg?raw';
 
 export default function KonvaTest() {
    const { canvasId } = useParams();
@@ -35,6 +36,7 @@ export default function KonvaTest() {
    const [isBookmarked, setIsBookmarked] = useState(false);
    const [bookmarkId, setBookmarkId] = useState(null);
    const [isBookmarkLoading, setIsBookmarkLoading] = useState(false);
+   const [commentCursorData, setCommentCursorData] = useState(null);
 
    // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
    const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : null;
@@ -182,6 +184,27 @@ export default function KonvaTest() {
       CANVAS_W,
       CANVAS_H,
    });
+
+   useEffect(() => {
+      let svgSource = commentBubbleCursorSvg;
+      if (typeof DOMParser !== 'undefined' && typeof XMLSerializer !== 'undefined') {
+         const parser = new DOMParser();
+         const doc = parser.parseFromString(commentBubbleCursorSvg, 'image/svg+xml');
+         const path = doc.querySelector('path');
+         if (path) {
+            // 내부는 SVG 에셋에서 이미 흰색으로 채워져 있으므로, 여기서는 테두리만 추가
+            path.setAttribute('stroke', '#111827');
+            path.setAttribute('stroke-width', '2');
+            path.setAttribute('stroke-linejoin', 'round');
+         }
+         const serializer = new XMLSerializer();
+         svgSource = serializer.serializeToString(doc);
+      }
+
+      const svgUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svgSource)}`;
+      // SVG 에셋의 width/height(34px)에 맞춰 커서 크기 설정
+      setCommentCursorData({ url: svgUrl, width: 34, height: 34 });
+   }, []);
 
    // 캔버스 데이터 로드
    useCanvasData(
@@ -678,7 +701,9 @@ export default function KonvaTest() {
                            : tool === 'circle'
                              ? `url("${circleCursorSvg}") 12 12, crosshair`
                              : tool === 'comment'
-                               ? 'pointer'
+                               ? commentCursorData
+                                  ? `url("${commentCursorData.url}") ${Math.round(commentCursorData.width * 0.5)} ${commentCursorData.height}, pointer`
+                                  : 'pointer'
                                : 'default',
             }}
             onMouseDown={handleMouseDown}
