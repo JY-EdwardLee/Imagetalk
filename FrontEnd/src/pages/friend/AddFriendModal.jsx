@@ -1,11 +1,13 @@
 // 친구 추가 모달
 import { useState, useEffect } from "react";
+import { useToast } from "../../hooks/useToast";
 import "./AddFriendModal.css";
 
 const AddFriendModal = ({ onClose = () => {}, onAdd = () => {} }) => {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const { showToast } = useToast();
   const DOMAIN_OPTIONS = [
     "@naver.com",
     "@gmail.com",
@@ -37,7 +39,10 @@ const AddFriendModal = ({ onClose = () => {}, onAdd = () => {} }) => {
     setLoading(true);
     try {
       await onAdd({ email });
-      onClose();
+      showToast("친구 요청을 보냈습니다!");
+      setEmail("");
+      setShowDomainList(false);
+      setDomainActive(-1);
     } catch (e) {
       const msg = e?.message || "요청에 실패했어요.";
       setError(msg);
