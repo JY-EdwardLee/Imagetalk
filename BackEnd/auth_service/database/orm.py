@@ -78,8 +78,8 @@ class Friend(Base):
     __tablename__ = "friends"
     
     friend_id = Column(BigInteger, primary_key=True, autoincrement=True)
-    requester_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), nullable=False)
-    receiver_id = Column(BigInteger, ForeignKey('users.user_id', ondelete='CASCADE'), nullable=False)
+    requester_id = Column(BigInteger, ForeignKey('users.user_id'), nullable=False)
+    receiver_id = Column(BigInteger, ForeignKey('users.user_id'), nullable=False)
     status = Column(Enum(FriendStatus), default=FriendStatus.PENDING, nullable=False)
     created_at = Column(DateTime, default=func.now())
     
