@@ -375,8 +375,7 @@ export default function Home() {
                      <div
                         className={`landing-root ${isEmbeddedLandingNarrow ? 'landing-root--embedded-narrow' : ''}`}
                         style={{ flex: 1, height: '100%', position: 'relative' }}
-                        ref={landingRef}
-                     >
+                        ref={landingRef}>
                         <img src={Intro} alt="" aria-hidden className="landing-illustration" />
                         <section className="landing-section">
                            <div className="landing-title">

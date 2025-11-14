@@ -20,7 +20,7 @@ const StoragePage = () => {
    const [selectedPids, setSelectedPids] = useState([]); // multi-select when not in project route
 
    // 이미지 클릭 시 캔버스로 라우팅
-   const handleImageClick = async (img) => {
+   const handleImageClick = async img => {
       const imageSrc = img?.dataUrl || img?.file_url || null;
       if (!imageSrc) return;
       const project = Number(img?.project_id);
