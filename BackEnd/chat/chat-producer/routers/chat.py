@@ -7,7 +7,7 @@
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Query, UploadFile, File, Form
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, update, func, and_, or_
+from sqlalchemy import select, desc, update, delete, func, and_, or_
 import sys
 from pathlib import Path
 import json
@@ -2218,11 +2218,12 @@ async def cleanup_user_data(
     
     처리 항목:
     1. Redis 정리: unread_count 키 삭제
-    2. Socket.IO 연결 해제: 해당 사용자의 모든 세션 disconnect
+    2. 알림 삭제: 해당 사용자의 모든 알림 삭제
+    3. Socket.IO 연결 해제: 해당 사용자의 모든 세션 disconnect
     
     Args:
         user_id: 탈퇴한 사용자 ID
-        db: 데이터베이스 세션 (사용하지 않지만 Depends를 위해 유지)
+        db: 데이터베이스 세션
         
     Returns:
         dict: 정리 결과
@@ -2271,7 +2272,25 @@ async def cleanup_user_data(
             import traceback
             logger.error(traceback.format_exc())
         
-        # 2. Socket.IO 연결 해제: 해당 사용자의 모든 세션 disconnect
+        # 2. 알림 삭제: 해당 사용자의 모든 알림 삭제
+        notifications_deleted = False
+        deleted_notifications_count = 0
+        try:
+            delete_notifications_query = delete(Notification).where(
+                Notification.user_id == user_id
+            )
+            result = await db.execute(delete_notifications_query)
+            await db.commit()
+            deleted_notifications_count = result.rowcount
+            logger.info(f"🗑️ [알림 삭제] 완료: user_id={user_id}, {deleted_notifications_count}개 알림 삭제")
+            notifications_deleted = True
+        except Exception as e:
+            await db.rollback()
+            logger.error(f"❌ [알림 삭제] 실패: user_id={user_id}, error={e}")
+            import traceback
+            logger.error(traceback.format_exc())
+        
+        # 3. Socket.IO 연결 해제: 해당 사용자의 모든 세션 disconnect
         socketio_disconnected = False
         disconnected_sessions = []
         try:
@@ -2316,12 +2335,14 @@ async def cleanup_user_data(
             import traceback
             logger.error(traceback.format_exc())
         
-        logger.info(f"✅ [사용자 데이터 정리] 완료: user_id={user_id}, Redis={redis_cleaned}, Socket.IO={socketio_disconnected}")
+        logger.info(f"✅ [사용자 데이터 정리] 완료: user_id={user_id}, Redis={redis_cleaned}, 알림={notifications_deleted}, Socket.IO={socketio_disconnected}")
         
         return {
             "status": "success",
             "user_id": user_id,
             "redis_cleaned": redis_cleaned,
+            "notifications_deleted": notifications_deleted,
+            "deleted_notifications_count": deleted_notifications_count,
             "socketio_disconnected": socketio_disconnected,
             "disconnected_sessions_count": len(disconnected_sessions)
         }
