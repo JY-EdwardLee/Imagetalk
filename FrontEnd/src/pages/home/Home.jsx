@@ -221,14 +221,19 @@ export default function Home() {
    const mainStyle = {
       flex: 1,
       position: 'relative',
-      overflow: isChatRoomRoute ? 'hidden' : 'auto',
+      overflow: isChatRoomRoute || isMobileWidth ? 'visible' : 'auto',
       display: isChatRoomRoute ? 'flex' : 'block',
       flexDirection: isChatRoomRoute ? 'column' : 'initial',
       paddingBottom: needsMainBottomPadding ? '4.5rem' : 0,
    };
 
+   const containerStyle = {
+      display: 'flex',
+      minHeight: isAuthenticated ? 'calc(100dvh - 3.0625rem)' : '100dvh',
+   };
+
    return (
-      <div style={{ display: 'flex', height: isAuthenticated ? 'calc(100vh - 3.0625rem)' : '100vh' }}>
+      <div style={containerStyle}>
          {/* 세로 아이콘 네비게이션 (로그인 시에만) */}
          {isAuthenticated && <SideNav />}
 
