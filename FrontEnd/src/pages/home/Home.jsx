@@ -29,7 +29,6 @@ export default function Home() {
    const [q, setQ] = useState('');
    const [projectOpen, setProjectOpen] = useState(false);
    const [channelOpen, setChannelOpen] = useState(true);
-   const [invitedOpen, setInvitedOpen] = useState(true);
    const [dmOpen, setDmOpen] = useState(true);
    const listScrollRef = useRef(null);
    const landingRef = useRef(null);
@@ -217,7 +216,7 @@ export default function Home() {
    }, [shouldMeasureLanding, updateEmbeddedLandingWidth]);
 
    return (
-      <div style={{ display: 'flex', height: isAuthenticated ? 'calc(100vh - 49px)' : '100vh' }}>
+      <div style={{ display: 'flex', height: isAuthenticated ? 'calc(100vh - 3.0625rem)' : '100vh' }}>
          {/* 세로 아이콘 네비게이션 (로그인 시에만) */}
          {isAuthenticated && <SideNav />}
 
@@ -228,7 +227,7 @@ export default function Home() {
                   width: isNarrowChat ? 'auto' : 320,
                   flex: isNarrowChat ? 1 : '0 0 auto',
                   background: '#ffffffff',
-                  borderRight: '1px solid #e2e8f0',
+                  borderRight: '0.0625rem solid #e2e8f0',
                   padding: 12,
                   display: 'flex',
                   flexDirection: 'column',
@@ -244,17 +243,17 @@ export default function Home() {
                      flex: 1,
                      minHeight: 0,
                   }}>
-                  <div style={{ position: 'relative', margin: '4px 8px 12px' }}>
+                  <div style={{ position: 'relative', margin: '0.25rem 0.5rem 0.75rem' }}>
                      <input
                         value={q}
                         onChange={e => setQ(e.target.value)}
                         placeholder="채팅방을 검색해보세요."
                         style={{
                            width: '100%',
-                           border: '1px solid #d0d7e2',
+                           border: '0.0625rem solid #d0d7e2',
                            background: '#ffffffff',
                            borderRadius: 10,
-                           padding: '10px 12px',
+                           padding: '0.625rem 0.75rem',
                            outline: 'none',
                         }}
                      />
@@ -283,7 +282,7 @@ export default function Home() {
                               width: '100%',
                               border: 0,
                               background: 'transparent',
-                              padding: '8px 4px',
+                              padding: '0.5rem 0.25rem',
                               display: 'flex',
                               alignItems: 'center',
                               gap: 6,
@@ -305,7 +304,7 @@ export default function Home() {
                            (projects.length > 0 ? (
                               <ChatList items={projects} />
                            ) : (
-                              <div style={{ padding: '12px 8px', fontSize: 11, color: '#999' }}>
+                              <div style={{ padding: '0.75rem 0.5rem', fontSize: 11, color: '#999' }}>
                                  참여하고 있는 채널이 없습니다.
                               </div>
                            ))}
@@ -319,7 +318,7 @@ export default function Home() {
                               width: '100%',
                               border: 0,
                               background: 'transparent',
-                              padding: '8px 4px',
+                              padding: '0.5rem 0.25rem',
                               display: 'flex',
                               alignItems: 'center',
                               gap: 6,
@@ -341,7 +340,7 @@ export default function Home() {
                            (dms.length > 0 ? (
                               <ChatList items={dms} />
                            ) : (
-                              <div style={{ padding: '12px 8px', fontSize: 11, color: '#999' }}>
+                              <div style={{ padding: '0.75rem 0.5rem', fontSize: 11, color: '#999' }}>
                                  참여하고 있는 DM이 없습니다.
                               </div>
                            ))}
@@ -358,9 +357,9 @@ export default function Home() {
                         width: 50,
                         height: 50,
                         borderRadius: 12,
-                        border: '1px solid #e2e8f0',
+                        border: '0.0625rem solid #e2e8f0',
                         background: '#fff',
-                        boxShadow: '0 6px 24px rgba(0,0,0,0.08)',
+                        boxShadow: '0 0.375rem 1.5rem rgba(0,0,0,0.08)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',

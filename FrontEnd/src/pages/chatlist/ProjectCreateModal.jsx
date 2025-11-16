@@ -116,7 +116,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
     // 실제 존재하는 이메일인지 검사
     try {
       await searchUserByEmail(v);
-    } catch (e) {
+    } catch {
       setEmailError("존재하지 않는 이메일입니다");
       return;
     }
@@ -352,9 +352,9 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                       top: "100%",
                       marginTop: 4,
                       background: "#fff",
-                      border: "1px solid #e5e7eb",
+                      border: "0.0625rem solid #e5e7eb",
                       borderRadius: 6,
-                      boxShadow: "0 6px 20px rgba(0,0,0,0.08)",
+                      boxShadow: "0 0.375rem 1.25rem rgba(0,0,0,0.08)",
                       zIndex: 20,
                       listStyle: "none",
                       padding: 4,
@@ -376,7 +376,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                             setShowDomainList(false);
                           }}
                           style={{
-                            padding: "8px 10px",
+                            padding: "0.5rem 0.625rem",
                             borderRadius: 4,
                             cursor: "pointer",
                             background: idx === domainActive ? "#f3f4f6" : "transparent",
@@ -468,7 +468,7 @@ const ProjectCreateModal = ({ onClose = () => {}, onCreate = () => {} }) => {
                           gap: 10,
                           padding: 8,
                           borderRadius: 10,
-                          border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
+                          border: sel ? "0.125rem solid #d3dbf8" : "0.0625rem solid #ddd",
                           background: sel ? "#EEF2FF" : "#fff",
                           cursor: !sel && atLimit ? "not-allowed" : "pointer",
                           opacity: !sel && atLimit ? 0.6 : 1,

@@ -1,31 +1,39 @@
 .error-page {
   position: relative;
-  min-height: calc(100vh - 49px);
+  min-height: calc(100vh - 3.0625rem);
   overflow: hidden;
   background: #fff;
 }
 
 .error-page__blur-1 {
   position: absolute;
-  width: 520px;
-  height: 520px;
+  width: 32.5rem;
+  height: 32.5rem;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(78,122,254,0.25), rgba(78,122,254,0));
-  filter: blur(30px);
-  top: -120px;
-  left: -120px;
+  background: radial-gradient(
+    closest-side,
+    rgba(78, 122, 254, 0.25),
+    rgba(78, 122, 254, 0)
+  );
+  filter: blur(1.875rem);
+  top: -7.5rem;
+  left: -7.5rem;
   pointer-events: none;
 }
 
 .error-page__blur-2 {
   position: absolute;
-  width: 560px;
-  height: 560px;
+  width: 35rem;
+  height: 35rem;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(255,153,102,0.2), rgba(255,153,102,0));
-  filter: blur(30px);
-  bottom: -160px;
-  right: -140px;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 153, 102, 0.2),
+    rgba(255, 153, 102, 0)
+  );
+  filter: blur(1.875rem);
+  bottom: -10rem;
+  right: -8.75rem;
   pointer-events: none;
 }
 
@@ -35,7 +43,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 1.5rem;
 }
 
 .error-page__error {
@@ -43,24 +51,28 @@
 }
 
 .error-page__title {
-  font-size: 20px;
+  font-size: 1.25rem;
   font-weight: 700;
-  margin-bottom: 16px;
+  margin-bottom: 1rem;
 }
 
-.error-page__actions { display: flex; gap: 10px; justify-content: center; }
+.error-page__actions {
+  display: flex;
+  gap: 0.625rem;
+  justify-content: center;
+}
 
 /* button (shared) */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 14px;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.625rem;
+  border: 0.0625rem solid #e2e8f0;
   background: #fff;
   color: #111;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-decoration: none;
 }

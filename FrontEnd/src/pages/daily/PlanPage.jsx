@@ -335,10 +335,10 @@ const PlanPage = () => {
             onClick={() => navigate(-1)}
             aria-label="뒤로가기"
             style={{
-              border: "1px solid #e0e0e0",
+              border: "0.0625rem solid #e0e0e0",
               background: "#fff",
               borderRadius: 6,
-              padding: "6px 10px",
+              padding: "0.375rem 0.625rem",
               cursor: "pointer",
             }}
           >
