@@ -290,13 +290,13 @@
     padding: 0;
     height: 2.625rem; /* cap header height so it doesn't grow too tall */
     align-items: center;
-    margin-bottom: -12.5rem; /* reduce gap between header and calendar */
+    margin-bottom: 0.5rem; /* reduce gap between header and calendar */
   }
   .plan-page--project .react-calendar__navigation {
     padding: 0; /* remove extra padding above calendar grid */
   }
   .plan-page--project .react-calendar {
-    margin-top: -12.65vw; /* ~-150px at 1024px, scales with width on other screens */
+    margin-top: 0; /* ~-150px at 1024px, scales with width on other screens */
   }
 
   /* project daily: no SideNav, so open sheet sits flush with bottom */
@@ -358,7 +358,7 @@
 /* very small screens: show daily list as a bottom sheet above the calendar */
 @media (max-width: 431px) {
   .plan-page {
-    padding-bottom: 5rem; /* ensure content can scroll above SideNav on global daily */
+    padding-bottom: 6rem; /* ensure content can scroll above SideNav on global daily */
     min-width: 24.375rem;
     min-height: 48.75rem; /* if viewport shorter, page scrolls instead of shrinking further */
   }

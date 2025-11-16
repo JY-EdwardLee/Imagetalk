@@ -175,7 +175,7 @@ const UserStoragePage = () => {
    }
 
    return (
-      <div className="storage-page">
+      <div className="storage-page storage-page--global">
          <div className="storage-search">
             <div className="storage-search-inner">
                <input

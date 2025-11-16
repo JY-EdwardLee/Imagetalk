@@ -246,3 +246,9 @@
 }
 
 .btn + .btn { margin-left: 0.625rem; }
+
+@media (max-width: 431px) {
+  .chatroom__field {
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  }
+}

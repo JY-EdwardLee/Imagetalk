@@ -130,6 +130,10 @@
     display: none;
   }
 
+  .storage-page--global .storage-content {
+    padding-bottom: 4.5rem;
+  }
+
   .storage-filter-btn {
     position: absolute;
     right: 0.5rem;
