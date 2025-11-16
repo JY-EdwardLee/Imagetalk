@@ -1,8 +1,9 @@
 .landing-root {
   position: relative;
-  height: 100%;
+  min-height: 100%;
   background: #fff;
-  overflow: hidden; /* 넘치는 요소 숨김 */
+  overflow-x: hidden;
+  overflow-y: auto; /* 세로 스크롤 허용 */
 }
 
 /* Blurred background blobs (left side) */
