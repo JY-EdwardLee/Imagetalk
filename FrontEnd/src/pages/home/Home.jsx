@@ -215,6 +215,18 @@ export default function Home() {
       return () => window.removeEventListener('resize', handleResize);
    }, [shouldMeasureLanding, updateEmbeddedLandingWidth]);
 
+   const isChatRoomRoute = isChatRoute && !!projectId;
+   const hasBottomNav = isMobileWidth;
+   const needsMainBottomPadding = hasBottomNav && !isChatRoomRoute && !isDailyRoute && !isStorageRoute;
+   const mainStyle = {
+      flex: 1,
+      position: 'relative',
+      overflow: isChatRoomRoute ? 'hidden' : 'auto',
+      display: isChatRoomRoute ? 'flex' : 'block',
+      flexDirection: isChatRoomRoute ? 'column' : 'initial',
+      paddingBottom: needsMainBottomPadding ? '4.5rem' : 0,
+   };
+
    return (
       <div style={{ display: 'flex', height: isAuthenticated ? 'calc(100vh - 3.0625rem)' : '100vh' }}>
          {/* 세로 아이콘 네비게이션 (로그인 시에만) */}
@@ -224,7 +236,7 @@ export default function Home() {
          {showChatListAside && (
             <aside
                style={{
-                  width: isNarrowChat ? 'auto' : 320,
+                  width: isNarrowChat ? '100%' : 320,
                   flex: isNarrowChat ? 1 : '0 0 auto',
                   background: '#ffffffff',
                   borderRight: '0.0625rem solid #e2e8f0',
@@ -264,6 +276,7 @@ export default function Home() {
                         overflowY: 'auto',
                         paddingRight: 2,
                         flex: 1,
+                        paddingBottom: isMobileWidth ? '4.5rem' : 0,
                      }}
                      ref={listScrollRef}
                      onScroll={e => {
@@ -373,7 +386,7 @@ export default function Home() {
 
          {/* 메인 콘텐츠 영역 */}
          {!hideMainForNarrowChatList && (
-            <main style={{ flex: 1, position: 'relative', overflow: 'auto' }}>
+            <main style={mainStyle}>
                {(() => {
                   if (projectId) return <ChatRoom />;
                   if (path.startsWith('/friend')) return <FriendPage />;
