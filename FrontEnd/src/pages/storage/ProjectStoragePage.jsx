@@ -12,8 +12,6 @@ const ProjectStoragePage = () => {
    const [projectImages, setProjectImages] = useState([]);
    const [loading, setLoading] = useState(false);
    const [error, setError] = useState(null);
-   const [bookmarkedIds, setBookmarkedIds] = useState(new Set());
-   const toggleBookmark = useChatStore(s => s.toggleBookmark);
    const chats = useChatStore(s => s.chats);
    const me = useUserStore(s => s.me);
    const { projectId } = useParams();
@@ -80,7 +78,6 @@ const ProjectStoragePage = () => {
             setError(null);
             const data = await getProjectStorageData(pid, me.user_id);
             setProjectImages(data.items);
-            setBookmarkedIds(data.bookmarkedIds);
          } catch (error) {
             console.error('프로젝트 보관함 데이터 로드 실패:', error);
             setError('데이터를 불러오는데 실패했습니다.');
@@ -137,7 +134,7 @@ const ProjectStoragePage = () => {
                   display: 'flex',
                   justifyContent: 'center',
                   alignItems: 'center',
-                  height: '200px',
+                  height: '12.5rem',
                   color: '#666',
                }}>
                로딩 중...
@@ -172,7 +169,7 @@ const ProjectStoragePage = () => {
                   display: 'flex',
                   justifyContent: 'center',
                   alignItems: 'center',
-                  height: '200px',
+                  height: '12.5rem',
                   color: '#e74c3c',
                }}>
                {error}

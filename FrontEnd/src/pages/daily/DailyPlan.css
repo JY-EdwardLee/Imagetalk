@@ -1,9 +1,9 @@
 .daily-plan {
   display: flex;
   align-items: stretch;
-  gap: 10px;
-  padding: 8px 6px;
-  border-radius: 8px;
+  gap: 0.625rem;
+  padding: 0.5rem 0.375rem;
+  border-radius: 0.5rem;
   transition:
     background-color 0.15s ease,
     box-shadow 0.15s ease;
@@ -12,26 +12,26 @@
 .daily-plan__main {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.125rem;
 }
 
 .daily-plan__title {
   font-weight: 600;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .daily-plan__date {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: #666;
 }
 
 /* vertical color bar */
 .daily-plan__colorbar {
-  width: 4px;
-  min-width: 4px;
+  width: 0.25rem;
+  min-width: 0.25rem;
   height: auto;
   align-self: stretch;
-  border-radius: 2px;
+  border-radius: 0.125rem;
   background: var(--plan-color, #111);
   transition:
     width 0.15s ease,
@@ -41,10 +41,10 @@
 .daily-plan:hover {
   /* subtle tint using plan color; fallbacks gracefully if color-mix unsupported */
   background: color-mix(in srgb, var(--plan-color, #3b82f6) 8%, #ffffff);
-  box-shadow: inset 0 0 0 1px
+  box-shadow: inset 0 0 0 0.0625rem
     color-mix(in srgb, var(--plan-color, #3b82f6) 18%, transparent);
 }
 
 .daily-plan:hover .daily-plan__colorbar {
-  width: 6px;
+  width: 0.375rem;
 }

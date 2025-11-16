@@ -1,8 +1,8 @@
 .bubble {
-   display: flex;
-   gap: 8px;
-   margin-bottom: 7px;
-   width: 100%;
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.4375rem;
+  width: 100%;
 }
 
 .bubble--left {
@@ -16,9 +16,9 @@
 }
 
 .bubble__avatar {
-   width: 32px;
-   height: 32px;
-   border-radius: 50%;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
    overflow: hidden;
    background: #ddd;
    display: flex;
@@ -27,25 +27,25 @@
 }
 
 .bubble__meta {
-   font-size: 12px;
-   color: #888;
-   margin-bottom: 4px;
+  font-size: 0.75rem;
+  color: #888;
+  margin-bottom: 0.25rem;
 }
 
 .bubble__body {
-   display: inline-block;
-   width: fit-content;
-   max-width: min(62ch, 70vw);
-   border-radius: 12px;
-   padding: 6px 8px;
-   background: #fff;
-   border: none;
-   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  display: inline-block;
+  width: fit-content;
+  max-width: min(62ch, 70vw);
+  border-radius: 0.75rem;
+  padding: 0.375rem 0.5rem;
+  background: #fff;
+  border: none;
+  box-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.04);
    white-space: normal;
    word-break: break-all;
    writing-mode: horizontal-tb;
    text-orientation: mixed;
-   font-size: 13px;
+   font-size: 0.8125rem;
    line-height: 1.35;
 }
 
@@ -62,21 +62,21 @@
 }
 
 .bubble__time {
-   font-size: 11px;
-   color: #9aa0a6;
-   line-height: 1;
-   padding: 0 2px;
-   user-select: none;
+  font-size: 0.6875rem;
+  color: #9aa0a6;
+  line-height: 1;
+  padding: 0 0.125rem;
+  user-select: none;
 }
 
 /* Standalone image (no bubble background) */
 .bubble__image {
-   display: block;
-   max-width: min(320px, 70vw);
-   max-height: 320px;
-   border-radius: 10px;
-   object-fit: cover;
-   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  display: block;
+  max-width: min(20rem, 70vw);
+  max-height: 20rem;
+  border-radius: 0.625rem;
+  object-fit: cover;
+  box-shadow: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.06);
 }
 
 /* System (presence) message */
@@ -86,15 +86,15 @@
 }
 
 .bubble__system {
-   max-width: 80%;
-   background: #f1f3f5;
-   color: #666;
-   border: 1px solid #e5e5e5;
-   border-radius: 8px;
-   padding: 3px 10px;
-   font-size: 11px;
-   text-align: center;
-   margin: 6px 0;
+  max-width: 80%;
+  background: #f1f3f5;
+  color: #666;
+  border: 0.0625rem solid #e5e5e5;
+  border-radius: 0.5rem;
+  padding: 0.1875rem 0.625rem;
+  font-size: 0.6875rem;
+  text-align: center;
+  margin: 0.375rem 0;
 }
 
 /* AI 모달용 선택된 말풍선 스타일 */
@@ -103,16 +103,16 @@
 }
 
 .bubble--selected::before {
-   content: '';
-   position: absolute;
-   inset: -4.1px;
-   background: rgba(97, 97, 98, 0.1);
-   pointer-events: none;
-   z-index: 1;
+  content: '';
+  position: absolute;
+  inset: -0.25625rem;
+  background: rgba(97, 97, 98, 0.1);
+  pointer-events: none;
+  z-index: 1;
 }
 
 .bubble--selected .bubble__body {
-   box-shadow: 0 2px 8px rgba(118, 118, 123, 0.3);
+  box-shadow: 0 0.125rem 0.5rem rgba(118, 118, 123, 0.3);
 }
 
 .bubble--selected.bubble--left .bubble__body {

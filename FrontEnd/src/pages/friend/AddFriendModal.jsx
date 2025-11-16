@@ -61,7 +61,7 @@ const AddFriendModal = ({ onClose = () => {}, onAdd = () => {} }) => {
           </button>
         </div>
         <div className="addfriend-field">
-          <label style={{ fontSize: "12px" }}>이메일</label>
+          <label style={{ fontSize: "0.75rem" }}>이메일</label>
           <div style={{ position: "relative" }}>
             <input
               className="addfriend-input"
@@ -152,9 +152,9 @@ const AddFriendModal = ({ onClose = () => {}, onAdd = () => {} }) => {
                   top: "100%",
                   marginTop: 4,
                   background: "#fff",
-                  border: "1px solid #e5e7eb",
+                  border: "0.0625rem solid #e5e7eb",
                   borderRadius: 6,
-                  boxShadow: "0 6px 20px rgba(0,0,0,0.08)",
+                  boxShadow: "0 0.375rem 1.25rem rgba(0,0,0,0.08)",
                   zIndex: 20,
                   listStyle: "none",
                   padding: 4,
@@ -176,7 +176,7 @@ const AddFriendModal = ({ onClose = () => {}, onAdd = () => {} }) => {
                         setShowDomainList(false);
                       }}
                       style={{
-                        padding: "8px 10px",
+                        padding: "0.5rem 0.625rem",
                         borderRadius: 4,
                         cursor: "pointer",
                         background: idx === domainActive ? "#f3f4f6" : "transparent",

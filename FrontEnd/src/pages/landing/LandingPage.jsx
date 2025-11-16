@@ -33,7 +33,12 @@ const LandingPage = () => {
   };
 
   return (
-    <div style={{ display: "flex", height: "calc(100vh - 49px)" }}>
+    <div
+      style={{
+        display: "flex",
+        minHeight: "calc(100dvh - 3.0625rem)",
+      }}
+    >
       {/* 로그인 시 사이드바 표시 */}
       {isAuthenticated && <SideNav />}
       

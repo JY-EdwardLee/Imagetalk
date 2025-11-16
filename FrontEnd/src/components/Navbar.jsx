@@ -58,12 +58,12 @@ const Navbar = () => {
    };
 
    const actionButtonStyle = {
-      padding: '4px 12px',
-      fontSize: '14px',
+      padding: '0.25rem 0.75rem',
+      fontSize: '0.875rem',
       color: '#666',
       backgroundColor: 'transparent',
-      border: '1px solid #ddd',
-      borderRadius: '4px',
+      border: '0.0625rem solid #ddd',
+      borderRadius: '0.25rem',
       cursor: 'pointer',
    };
 
@@ -85,13 +85,13 @@ const Navbar = () => {
       <nav
          style={{
             display: 'flex',
-            gap: '12px',
-            padding: '13px 23px',
-            borderBottom: '1px solid #c3c1c13d',
+            gap: '0.75rem',
+            padding: '0.8125rem 1.4375rem',
+            borderBottom: '0.0625rem solid #c3c1c13d',
             alignItems: 'center',
             background: 'rgba(255, 255, 255, 0.8)',
-            backdropFilter: 'blur(12px)',
-            WebkitBackdropFilter: 'blur(12px)',
+            backdropFilter: 'blur(0.75rem)',
+            WebkitBackdropFilter: 'blur(0.75rem)',
             position: 'sticky',
             top: 0,
             zIndex: 10,
@@ -160,9 +160,9 @@ const Navbar = () => {
                      aria-label={notificationPanelOpen ? '알림 닫기' : '알림 보기'}
                      style={{
                         borderRadius: '999px',
-                        width: 40,
-                        height: 40,
-                        padding: 4,
+                        width: '2.5rem',
+                        height: '2.5rem',
+                        padding: '0.25rem',
                         backgroundColor: notificationPanelOpen ? '#f5f5f5' : 'transparent',
                         cursor: 'pointer',
                         display: 'flex',
@@ -180,13 +180,13 @@ const Navbar = () => {
                            right: -2,
                            minWidth: 18,
                            height: 18,
-                           padding: '0 4px',
+                           padding: '0 0.25rem',
                            borderRadius: 9,
                            backgroundColor: '#ff4d4f',
                            color: '#fff',
                            fontSize: 11,
                            fontWeight: 600,
-                           lineHeight: '18px',
+                           lineHeight: '1.125rem',
                            textAlign: 'center',
                         }}>
                         {unreadCount > 99 ? '99+' : unreadCount}

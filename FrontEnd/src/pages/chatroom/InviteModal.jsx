@@ -38,7 +38,6 @@ const InviteModal = ({
   const [error, setError] = useState("");
   const [selectedFriends, setSelectedFriends] = useState([]); // user_id[]
   const [participantEmails, setParticipantEmails] = useState([]); // string[]
-  const addMessage = useChatStore((s) => s.addMessage);
 
   useEffect(() => {
     if (open) {
@@ -184,7 +183,7 @@ const InviteModal = ({
     // 실제 존재하는 이메일인지 검사
     try {
       await searchUserByEmail(v);
-    } catch (e) {
+    } catch {
       setError("존재하지 않는 이메일입니다");
       return;
     }
@@ -222,16 +221,8 @@ const InviteModal = ({
         .map((uid) => list.find((f) => (f.user_id || f.id) === uid)?.email)
         .filter(Boolean);
       const allEmails = [...selectedEmails, ...participantEmails];
-      // 로컬 SYSTEM 메시지 생성 제거: 서버 메시지만 표시
-      const me = useUserStore.getState().me || {};
-      const authUser = useAuthStore.getState().user || {};
-      const inviterName = me.nickname || me.name || authUser.nickname || authUser.name || "사용자";
       for (const em of allEmails) {
         await inviteUserToProject(projectId, em);
-        // 초대받은 사용자 이름/닉네임 찾기 (없으면 이메일 표시)
-        const f = list.find((x) => (x.email || "").toLowerCase() === (em || "").toLowerCase());
-        const inviteeLabel = f?.nickname || f?.name || em;
-        const now = new Date().toISOString();
       }
 
       // Optimistic: update participants locally so the list reflects immediately
@@ -258,7 +249,9 @@ const InviteModal = ({
         if (toAdd.length > 0) {
           useChatStore.getState().setChatParticipants?.(projectId, [...current, ...toAdd]);
         }
-      } catch {}
+      } catch (error) {
+        console.warn("[InviteModal] setChatParticipants failed", error);
+      }
 
       setSelectedFriends([]);
       setParticipantEmails([]);
@@ -372,9 +365,9 @@ const InviteModal = ({
                     top: "100%",
                     marginTop: 4,
                     background: "#fff",
-                    border: "1px solid #e5e7eb",
+                    border: "0.0625rem solid #e5e7eb",
                     borderRadius: 6,
-                    boxShadow: "0 6px 20px rgba(0,0,0,0.08)",
+                    boxShadow: "0 0.375rem 1.25rem rgba(0,0,0,0.08)",
                     zIndex: 20,
                     listStyle: "none",
                     padding: 4,
@@ -396,7 +389,7 @@ const InviteModal = ({
                           setShowDomainList(false);
                         }}
                         style={{
-                          padding: "8px 10px",
+                          padding: "0.5rem 0.625rem",
                           borderRadius: 4,
                           cursor: "pointer",
                           background: idx === domainActive ? "#f3f4f6" : "transparent",
@@ -464,7 +457,7 @@ const InviteModal = ({
                   gap: 6,
                   marginTop: 10,
                   overflowY: "auto",
-                  maxHeight: 300,
+                  maxHeight: "18.75rem",
                 }}
               >
                 {filteredFriends.map((f) => {
@@ -486,7 +479,7 @@ const InviteModal = ({
                         gap: 10,
                         padding: 8,
                         borderRadius: 10,
-                        border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
+                        border: sel ? "0.125rem solid #d3dbf8" : "0.0625rem solid #ddd",
                         background: sel ? "#EEF2FF" : isMember ? "#f3f4f6" : "#fff",
                         cursor: disabled ? "not-allowed" : "pointer",
                         opacity: disabled ? 0.6 : 1,
