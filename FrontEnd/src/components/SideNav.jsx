@@ -53,7 +53,7 @@ const SideNav = () => {
               height: 64,
               width: "100%",
               background: "#ffffffff",
-              borderTop: "1px solid #e2e8f0",
+              borderTop: "0.0625rem solid #e2e8f0",
               display: "flex",
               flexDirection: "row",
               alignItems: "center",
@@ -66,7 +66,7 @@ const SideNav = () => {
           : {
               width: 60,
               background: "#ffffffff",
-              borderRight: "1px solid #e2e8f0",
+              borderRight: "0.0625rem solid #e2e8f0",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
@@ -118,12 +118,12 @@ const SideNav = () => {
               alignItems: "center",
               justifyContent: isNarrow ? "center" : "flex-start",
               gap: isNarrow ? 2 : 4,
-              padding: isNarrow ? "4px 4px" : "8px 6px",
+              padding: isNarrow ? "0.25rem 0.25rem" : "0.5rem 0.375rem",
               borderRadius: 8,
               color: active ? "#4E7AFE" : "#6b7280",
               width: isNarrow ? 64 : 45,
               height: isNarrow ? 52 : "auto",
-              outline: active ? "2px solid rgba(78,122,254,0.12)" : "none",
+              outline: active ? "0.125rem solid rgba(78,122,254,0.12)" : "none",
             }}
           >
             <img

@@ -1590,7 +1590,9 @@ const ChatRoom = () => {
 
          <div className="chatroom__body" ref={bodyRef} onScroll={handleScroll}>
             {isLoadingMore && (
-               <div style={{ textAlign: 'center', padding: '10px', color: '#666' }}>이전 메시지를 불러오는 중...</div>
+               <div style={{ textAlign: 'center', padding: '0.625rem', color: '#666' }}>
+                  이전 메시지를 불러오는 중...
+               </div>
             )}
             {renderItems.map(it =>
                it.type === 'sep' ? (
@@ -1652,7 +1654,7 @@ const ChatRoom = () => {
                      maxWidth: '90vw',
                      maxHeight: '90vh',
                      borderRadius: 8,
-                     boxShadow: '0 8px 24px rgba(0,0,0,0.6)',
+                     boxShadow: '0 0.5rem 1.5rem rgba(0,0,0,0.6)',
                   }}
                   onClick={e => e.stopPropagation()}
                />

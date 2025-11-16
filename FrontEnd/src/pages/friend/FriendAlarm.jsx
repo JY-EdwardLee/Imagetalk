@@ -66,7 +66,7 @@ const FriendAlarm = ({ onChanged }) => {
       className="friend-alarm"
       style={{
         padding: 12,
-        border: "1px solid #eee",
+        border: "0.0625rem solid #eee",
         borderRadius: 8,
         background: "#fafafa",
         marginBottom: 12,
@@ -81,7 +81,7 @@ const FriendAlarm = ({ onChanged }) => {
         }}
       >
         <h3 style={{ margin: 0, fontSize: 16 }}>친구 요청</h3>
-        <button onClick={load} style={{ fontSize: 12, padding: "4px 8px" }}>
+        <button onClick={load} style={{ fontSize: 12, padding: "0.25rem 0.5rem" }}>
           새로고침
         </button>
       </div>
@@ -130,9 +130,9 @@ const FriendAlarm = ({ onChanged }) => {
                     alignItems: "center",
                     justifyContent: "space-between",
                     gap: 8,
-                    padding: "8px 10px",
+                    padding: "0.5rem 0.625rem",
                     background: "#fff",
-                    border: "1px solid #eee",
+                    border: "0.0625rem solid #eee",
                     borderRadius: 6,
                   }}
                 >
@@ -191,7 +191,7 @@ const FriendAlarm = ({ onChanged }) => {
                     <button
                       onClick={() => handleAccept(relationId)}
                       style={{
-                        padding: "6px 10px",
+                        padding: "0.375rem 0.625rem",
                         fontSize: 12,
                         background: "#2d8f2d",
                         color: "#fff",
@@ -204,7 +204,7 @@ const FriendAlarm = ({ onChanged }) => {
                     <button
                       onClick={() => handleReject(relationId)}
                       style={{
-                        padding: "6px 10px",
+                        padding: "0.375rem 0.625rem",
                         fontSize: 12,
                         background: "#d33",
                         color: "#fff",

@@ -1,20 +1,20 @@
 .list-search {
   display: flex;
   align-items: center;
-  gap: 8px;
-  border: 1px solid #ddd;
-  border-radius: 20px;
-  padding: 6px 10px;
-  margin: 10px 0;
+  gap: 0.5rem;
+  border: 0.0625rem solid #ddd;
+  border-radius: 1.25rem;
+  padding: 0.375rem 0.625rem;
+  margin: 0.625rem 0;
 }
 .list-search__input {
   flex: 1;
   border: none;
   outline: none;
-  font-size: 12px;
+  font-size: 0.75rem;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.3-4.3'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-size: 16px 16px;
-  background-position: 4px center;
-  padding-left: 26px;
+  background-size: 1rem 1rem;
+  background-position: 0.25rem center;
+  padding-left: 1.625rem;
 }

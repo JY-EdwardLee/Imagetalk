@@ -163,7 +163,7 @@ const ProjectImage = ({
             width: "100%",
             height: "100%",
             borderRadius: 8,
-            border: "1px solid rgb(243 243 243)",
+            border: "0.0625rem solid rgb(243 243 243)",
             overflow: "hidden",
             position: "relative",
           };
@@ -188,7 +188,7 @@ const ProjectImage = ({
                     height: sz,
                     borderRadius: Math.max(15, Math.round(sz * 0.22)),
                     overflow: "hidden",
-                    border: "1px solid #fff",
+                    border: "0.0625rem solid #fff",
                     boxSizing: "border-box",
                     background: "#ffffffff",
                   }}
@@ -256,7 +256,7 @@ const ProjectImage = ({
                       height: px,
                       borderRadius: Math.max(15, Math.round(px * 0.22)),
                       overflow: "hidden",
-                      border: "1px solid #fff",
+                      border: "0.0625rem solid #fff",
                       boxSizing: "border-box",
                       background: "#ffffffff",
                     }}
@@ -305,7 +305,7 @@ const ProjectImage = ({
                         width: "100%",
                         height: "100%",
                         borderRadius: 15,
-                        border: "1px solid #fff",
+                        border: "0.0625rem solid #fff",
                         overflow: "hidden",
                         boxSizing: "border-box",
                         background: "#ffffffff",

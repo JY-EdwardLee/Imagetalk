@@ -13,25 +13,26 @@
 
 .invite-modal {
   background: white;
-  border-radius: 12px;
+  border-radius: 0.75rem;
   width: 90%;
-  max-width: 500px;
+  max-width: 31.25rem;
   max-height: 80vh;
   overflow: hidden;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1.25rem 1.5625rem -0.3125rem rgba(0, 0, 0, 0.1),
+    0 0.625rem 0.625rem -0.3125rem rgba(0, 0, 0, 0.04);
 }
 
 .invite-modal__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 24px;
-  border-bottom: 1px solid #e5e7eb;
+  padding: 1.25rem 1.5rem;
+  border-bottom: 0.0625rem solid #e5e7eb;
 }
 
 .invite-modal__header h3 {
   margin: 0;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
   color: #111827;
 }
@@ -39,16 +40,16 @@
 .invite-modal__close {
   background: none;
   border: none;
-  font-size: 24px;
+  font-size: 1.5rem;
   color: #6b7280;
   cursor: pointer;
   padding: 0;
-  width: 32px;
-  height: 32px;
+  width: 2rem;
+  height: 2rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 0.375rem;
   transition: background-color 0.2s;
 }
 
@@ -57,13 +58,13 @@
 }
 
 .invite-modal__content {
-  padding: 24px;
-  max-height: calc(80vh - 80px);
+  padding: 1.5rem;
+  max-height: calc(80vh - 5rem);
   overflow-y: auto;
 }
 
 .invite-modal__section {
-  margin-bottom: 24px;
+  margin-bottom: 1.5rem;
 }
 
 .invite-modal__section:last-child {
@@ -71,22 +72,22 @@
 }
 
 .invite-modal__section h4 {
-  margin: 0 0 16px 0;
-  font-size: 16px;
+  margin: 0 0 1rem 0;
+  font-size: 1rem;
   font-weight: 500;
   color: #374151;
 }
 
 .invite-modal__friends {
-  max-height: 200px;
+  max-height: 12.5rem;
   overflow-y: auto;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  border: 0.0625rem solid #e5e7eb;
+  border-radius: 0.5rem;
   background-color: #f9fafb;
 }
 
 .invite-modal__empty {
-  padding: 20px;
+  padding: 1.25rem;
   text-align: center;
   color: #6b7280;
   margin: 0;
@@ -95,8 +96,8 @@
 .invite-modal__friend {
   display: flex;
   align-items: center;
-  padding: 12px 16px;
-  border-bottom: 1px solid #e5e7eb;
+  padding: 0.75rem 1rem;
+  border-bottom: 0.0625rem solid #e5e7eb;
   cursor: pointer;
   transition: background-color 0.2s;
   position: relative;
@@ -121,11 +122,11 @@
 }
 
 .invite-modal__friend-avatar {
-  width: 40px;
-  height: 40px;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 50%;
   object-fit: cover;
-  margin-right: 12px;
+  margin-right: 0.75rem;
 }
 
 .invite-modal__friend-info {
@@ -142,7 +143,7 @@
 }
 
 .invite-modal__friend-email {
-  font-size: 14px;
+  font-size: 0.875rem;
   color: #6b7280;
   white-space: nowrap;
   overflow: hidden;
@@ -150,53 +151,53 @@
 }
 
 .invite-modal__friend-badge {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: #6b7280;
   background-color: #e5e7eb;
-  padding: 2px 8px;
-  border-radius: 12px;
-  margin-right: 8px;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.75rem;
+  margin-right: 0.5rem;
 }
 
 .invite-modal__friend-check {
   color: #3b82f6;
   font-weight: bold;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .invite-modal__divider {
-  height: 1px;
+  height: 0.0625rem;
   background-color: #e5e7eb;
-  margin: 24px 0;
+  margin: 1.5rem 0;
 }
 
 .invite-modal__email-form {
   display: flex;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .invite-modal__email-input {
   flex: 1;
-  padding: 10px 14px;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  font-size: 14px;
+  padding: 0.625rem 0.875rem;
+  border: 0.0625rem solid #d1d5db;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
   outline: none;
   transition: border-color 0.2s;
 }
 
 .invite-modal__email-input:focus {
   border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  box-shadow: 0 0 0 0.1875rem rgba(59, 130, 246, 0.1);
 }
 
 .invite-modal__invite-btn {
-  padding: 10px 16px;
+  padding: 0.625rem 1rem;
   background-color: #3b82f6;
   color: white;
   border: none;
-  border-radius: 8px;
-  font-size: 14px;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
   transition: background-color 0.2s;
@@ -214,23 +215,23 @@
 
 .invite-modal__error {
   background-color: #fef2f2;
-  border: 1px solid #fecaca;
+  border: 0.0625rem solid #fecaca;
   color: #dc2626;
-  padding: 12px 16px;
-  border-radius: 8px;
-  font-size: 14px;
-  margin-top: 16px;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  margin-top: 1rem;
 }
 
 .invite-modal__info {
-  margin-top: 20px;
-  padding: 12px 16px;
+  margin-top: 1.25rem;
+  padding: 0.75rem 1rem;
   background-color: #f8fafc;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
   color: #64748b;
 }
 
 .invite-modal__info p {
-  margin: 4px 0;
+  margin: 0.25rem 0;
 }

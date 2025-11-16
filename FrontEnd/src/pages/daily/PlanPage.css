@@ -1,19 +1,19 @@
 .plan-page {
-  max-width: 1280px;
+  max-width: 80rem;
   margin: 0 auto;
-  padding: 16px;
+  padding: 1rem;
   /* make parent a grid to align tab with calendar column */
   display: grid;
   grid-template-columns: 7fr 3fr; /* widen calendar, narrow list */
-  column-gap: 24px;
+  column-gap: 1.5rem;
 }
 
 .plan-loading {
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 200px;
-  font-size: 16px;
+  height: 12.5rem;
+  font-size: 1rem;
   color: #666;
   grid-column: 1 / -1;
 }
@@ -23,25 +23,25 @@
   height: 100dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding-top: 10px; /* slightly tighter top padding than global daily */
+  padding-top: 0.625rem; /* slightly tighter top padding than global daily */
 }
 .plan-page__top {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 4px 0 8px;
+  gap: 1.25rem;
+  padding: 0.25rem 0 0.5rem;
 }
 .plan-page--project .plan-page__top {
-  gap: 12px;
-  padding: 0 0 4px; /* reduce space between navbar, header, and calendar */
+  gap: 0.75rem;
+  padding: 0 0 0.25rem; /* reduce space between navbar, header, and calendar */
 }
 .plan-page__top:empty {
   padding: 0;
 }
 .plan-page__title {
   font-weight: 700;
-  font-size: 16px;
+  font-size: 1rem;
   color: #111827;
 }
 .plan-page__grid {
@@ -49,23 +49,23 @@
   display: contents;
 }
 .plan-page__left {
-  border-right: 1px solid #eee;
-  padding-right: 10px;
+  border-right: 0.0625rem solid #eee;
+  padding-right: 0.625rem;
   grid-column: 1;
   /* 페이지 단위 스크롤을 위해 내부 스크롤 제거 */
   align-self: stretch;
   height: auto;
   overflow: visible;
   /* 캘린더 레이아웃 흔들림 방지: 가장 큰 달(6주) 기준 최소 높이 확보 */
-  min-height: 760px;
+  min-height: 47.5rem;
 }
 .plan-page__tabs {
   display: flex;
   justify-content: center;
-  margin-bottom: 10px;
+  margin-bottom: 0.625rem;
 }
 .plan-page__right {
-  padding-left: 10px;
+  padding-left: 0.625rem;
   grid-column: 2;
 }
 
@@ -76,13 +76,13 @@
 
 /* 캘린더 자체 높이 안정화 (달에 따라 주 수가 달라도 높이 유지) */
 .react-calendar {
-  min-height: 740px;
+  min-height: 46.25rem;
 }
 
 /* react-calendar 바지/범위 표시 */
 .react-calendar {
   width: 100%;
-  font-size: 15px;
+  font-size: 0.9375rem;
   border: 0;
   background: transparent;
 }
@@ -90,58 +90,58 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 4px 12px;
+  padding: 0.375rem 0.25rem 0.75rem;
 }
 .react-calendar__navigation button {
   background: transparent;
   border: 0;
   color: #6b7280;
   font-weight: 600;
-  font-size: 14px;
-  padding: 6px 8px;
+  font-size: 0.875rem;
+  padding: 0.375rem 0.5rem;
 }
 .react-calendar__navigation__label {
   color: #111827;
   font-weight: 700;
-  font-size: 16px;
+  font-size: 1rem;
 }
 .react-calendar__month-view__weekdays {
   text-transform: none;
   color: #9ca3af;
   font-weight: 600;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 .react-calendar__month-view__weekdays__weekday {
-  padding: 10px 0 8px;
+  padding: 0.625rem 0 0.5rem;
 }
 .react-calendar__month-view__days {
   row-gap: 0;
 }
 .react-calendar__month-view__days__day {
-  border-top: 1px solid #edeff3;
-  border-left: 1px solid #edeff3;
+  border-top: 0.0625rem solid #edeff3;
+  border-left: 0.0625rem solid #edeff3;
 }
 .react-calendar__month-view__days__day:nth-child(7n) {
-  border-right: 1px solid #edeff3;
+  border-right: 0.0625rem solid #edeff3;
 }
 .react-calendar__month-view__weeks
   > .react-calendar__month-view__week:last-child
   .react-calendar__tile {
-  border-bottom: 1px solid #edeff3;
+  border-bottom: 0.0625rem solid #edeff3;
 }
 .react-calendar__tile {
   position: relative;
-  padding: 18px 10px 38px;
-  min-height: 96px;
+  padding: 1.125rem 0.625rem 2.375rem;
+  min-height: 6rem;
   background: #fff;
 }
 .react-calendar__month-view__days__day abbr {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 0.5rem;
+  left: 0.5rem;
   font-weight: 500;
   color: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .react-calendar__tile:enabled:hover {
   background: #fafbff;
@@ -161,77 +161,77 @@
 .cal-range::after {
   content: "";
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 8px;
-  height: 12px;
+  left: 0.375rem;
+  right: 0.375rem;
+  bottom: 0.5rem;
+  height: 0.75rem;
   background: rgba(65, 132, 247, 0.3);
-  border-radius: 3px;
+  border-radius: 0.1875rem;
 }
 .cal-range--start::after {
-  left: 10px;
-  border-top-left-radius: 12px;
-  border-bottom-left-radius: 12px;
+  left: 0.625rem;
+  border-top-left-radius: 0.75rem;
+  border-bottom-left-radius: 0.75rem;
 }
 .cal-range--end::after {
-  right: 10px;
-  border-top-right-radius: 12px;
-  border-bottom-right-radius: 12px;
+  right: 0.625rem;
+  border-top-right-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
 }
 
 /* 색상 띠: 하루에 여러 일정일 경우 최대 3개까지 표시 */
 .cal-colors {
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 8px;
+  left: 0.375rem;
+  right: 0.375rem;
+  bottom: 0.5rem;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
+  gap: 0.125rem;
 }
 .cal-color {
-  height: 6px;
-  border-radius: 3px;
+  height: 0.375rem;
+  border-radius: 0.1875rem;
 }
 
 /* 연속 밴드: 같은 색상으로 기간 전체가 이어지게 보이도록 구성 */
 .cal-bands {
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 8px;
-  height: 50px;
+  left: 0.375rem;
+  right: 0.375rem;
+  bottom: 0.5rem;
+  height: 3.125rem;
   z-index: 1;
 }
 .cal-band {
   position: absolute;
   left: 0;
   right: 0;
-  height: 12px;
+  height: 0.75rem;
   border-radius: 0;
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 0.5rem;
   overflow: hidden;
 }
 .cal-band--start {
-  border-top-left-radius: 12px;
-  border-bottom-left-radius: 12px;
+  border-top-left-radius: 0.75rem;
+  border-bottom-left-radius: 0.75rem;
 }
 .cal-band--end {
-  border-top-right-radius: 12px;
-  border-bottom-right-radius: 12px;
+  border-top-right-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
 }
 .cal-band--no-left {
-  margin-left: -8px;
+  margin-left: -0.5rem;
 }
 .cal-band--no-right {
-  margin-right: -8px;
+  margin-right: -0.5rem;
 }
 
 .cal-band__label {
-  font-size: 10px;
-  line-height: 12px;
+  font-size: 0.625rem;
+  line-height: 0.75rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -239,9 +239,9 @@
 
 .cal-more {
   position: absolute;
-  bottom: -7px;
-  left: 0px;
-  font-size: 10px;
+  bottom: -0.4375rem;
+  left: 0;
+  font-size: 0.625rem;
   color: #9aa0a6;
   z-index: 2;
   white-space: nowrap;
@@ -250,24 +250,24 @@
 
 .cal-pills {
   position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 8px;
+  left: 0.375rem;
+  right: 0.375rem;
+  bottom: 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .cal-pill {
-  height: 22px;
-  border-radius: 8px;
-  padding: 0 10px;
+  height: 1.375rem;
+  border-radius: 0.5rem;
+  padding: 0 0.625rem;
   display: inline-flex;
   align-items: center;
   max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: 0.75rem;
   background: #eef2ff;
   color: #374151;
 }
@@ -276,21 +276,21 @@
 @media (max-width: 1024px) {
   .plan-page {
     grid-template-columns: 1fr; /* single column */
-    row-gap: 16px;
+    row-gap: 1rem;
     position: relative; /* anchor FAB inside card for tablet widths */
   }
 
   /* channel daily: tighten top spacing between navbar, header, and calendar */
   .plan-page--project {
     padding-top: 0;      /* remove extra top padding */
-    margin-top: 15px;   /* pull entire page closer to navbar */
+    margin-top: 0.9375rem;   /* pull entire page closer to navbar */
   }
   .plan-page--project .plan-page__top {
-    gap: 6px;
+    gap: 0.375rem;
     padding: 0;
-    height: 42px; /* cap header height so it doesn't grow too tall */
+    height: 2.625rem; /* cap header height so it doesn't grow too tall */
     align-items: center;
-    margin-bottom: -200px; /* reduce gap between header and calendar */
+    margin-bottom: -12.5rem; /* reduce gap between header and calendar */
   }
   .plan-page--project .react-calendar__navigation {
     padding: 0; /* remove extra padding above calendar grid */
@@ -305,13 +305,13 @@
   }
   .plan-page--project .plan-page__right {
     bottom: 0; /* flush with bottom when there is no SideNav */
-    margin-top: -12px; /* pull right panel closer to calendar on iPad widths */
+    margin-top: -0.75rem; /* pull right panel closer to calendar on iPad widths */
   }
   .plan-page__left {
     grid-column: 1;
     border-right: 0;
     padding-right: 0;
-    border-bottom: 1px solid #eee; /* subtle separation */
+    border-bottom: 0.0625rem solid #eee; /* subtle separation */
     padding-bottom: 21.9vw; /* ≈120px when width is 430px; scales with viewport width */
     min-height: auto; /* allow calendar to shrink */
   }
@@ -320,17 +320,17 @@
     padding-left: 0;
   }
   .react-calendar {
-    min-height: 560px; /* reduce min-height for smaller screens */
+    min-height: 35rem; /* reduce min-height for smaller screens */
   }
   .daily-list__add {
     position: fixed;
-    right: 24px;
-    bottom: 40px;
+    right: 1.5rem;
+    bottom: 2.5rem;
     margin-top: 0;
     z-index: 20;
-    width: 55px;
-    height: 55px;
-    border-radius: 999px;
+    width: 3.4375rem;
+    height: 3.4375rem;
+    border-radius: 999rem;
     padding: 0;
     display: inline-flex;
     align-items: center;
@@ -341,31 +341,31 @@
 /* tablet/iPad: keep overall page height at least 970px so shorter viewports scroll instead of squashing */
 @media (min-width: 432px) and (max-width: 1024px) {
   .plan-page {
-    min-height: 970px;
+    min-height: 60.625rem;
   }
   .plan-page--project {
-    min-height: 970px;
+    min-height: 60.625rem;
   }
 }
 
 /* iPad widths: pull channel daily right panel closer to calendar only for plan-page--project */
 @media (min-width: 768px) and (max-width: 1024px) {
   .plan-page--project .plan-page__right {
-    margin-top: -300px; /* stronger lift than the default -12px */
+    margin-top: -18.75rem; /* stronger lift than the default -12px */
   }
 }
 
 /* very small screens: show daily list as a bottom sheet above the calendar */
 @media (max-width: 431px) {
   .plan-page {
-    padding-bottom: 80px; /* ensure content can scroll above SideNav on global daily */
-    min-width: 390px;
-    min-height: 780px; /* if viewport shorter, page scrolls instead of shrinking further */
+    padding-bottom: 5rem; /* ensure content can scroll above SideNav on global daily */
+    min-width: 24.375rem;
+    min-height: 48.75rem; /* if viewport shorter, page scrolls instead of shrinking further */
   }
   .plan-page--project {
-    padding: 8px 8px 0;  /* overall tighter padding on project daily */
+    padding: 0.5rem 0.5rem 0;  /* overall tighter padding on project daily */
     padding-bottom: 0;   /* no SideNav in project daily, so no extra bottom gap */
-    min-height: 780px;
+    min-height: 48.75rem;
   }
   .plan-page--project .plan-page__top {
     gap: 8px;
@@ -380,35 +380,35 @@
     bottom: -50vh;              /* closed: hide sheet below viewport */
     max-height: 45vh;
     min-height: 33vh;
-    padding: 8px 16px 16px;
+    padding: 0.5rem 1rem 1rem;
     background: #ffffff;
-    border-radius: 16px 16px 0 0;
-    box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.16);
+    border-radius: 1rem 1rem 0 0;
+    box-shadow: 0 -0.5rem 1.5rem rgba(15, 23, 42, 0.16);
     overflow-y: auto;
     z-index: 45; /* below SideNav(z=50), above main content */
     transform: none;
     transition: bottom 0.25s ease-out;
   }
   .plan-page__right--sheet-open {
-    bottom: 64px; /* when open on global /daily, sit just above bottom SideNav */
+    bottom: 4rem; /* when open on global /daily, sit just above bottom SideNav */
   }
 
   .plan-sheet__handle {
     display: flex;
     justify-content: center;
-    padding-bottom: 6px;
+    padding-bottom: 0.375rem;
     cursor: grab;
   }
   .plan-sheet__handle-bar {
-    width: 40px;
-    height: 4px;
-    border-radius: 999px;
+    width: 2.5rem;
+    height: 0.25rem;
+    border-radius: 999rem;
     background: #e5e7eb;
   }
 
   .daily-list__add {
     position: static;
-    margin-top: 16px;
+    margin-top: 1rem;
     width: 100%;
   }
 

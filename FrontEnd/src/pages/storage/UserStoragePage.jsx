@@ -144,7 +144,7 @@ const UserStoragePage = () => {
                   display: 'flex',
                   justifyContent: 'center',
                   alignItems: 'center',
-                  height: '200px',
+                  height: '12.5rem',
                   color: '#666',
                }}>
                로딩 중...
@@ -165,7 +165,7 @@ const UserStoragePage = () => {
                   display: 'flex',
                   justifyContent: 'center',
                   alignItems: 'center',
-                  height: '200px',
+                  height: '12.5rem',
                   color: '#e74c3c',
                }}>
                {storageError}
@@ -246,7 +246,7 @@ const UserStoragePage = () => {
 
          {!isMobile && (
             <div className="storage-chatbar">
-               <h4 style={{ margin: 0, fontSize: '12px', color: '#666', marginBottom: '8px' }}>채팅방 필터</h4>
+               <h4 style={{ margin: 0, fontSize: '0.75rem', color: '#666', marginBottom: '0.5rem' }}>채팅방 필터</h4>
                <button
                   onClick={() => setSelectedPids([])}
                   className={`chat-btn ${selectedPids.length === 0 ? 'is-active' : ''}`}>

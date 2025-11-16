@@ -30,11 +30,11 @@ const AIModal = ({
       >
         <div
           style={{
-            width: "min(720px, 92vw)",
-            height: "min(80vh, 600px)",
+            width: "min(45rem, 92vw)",
+            height: "min(80vh, 37.5rem)",
             background: "#fff",
             borderRadius: 12,
-            boxShadow: "0 12px 40px rgba(0,0,0,0.25)",
+            boxShadow: "0 0.75rem 2.5rem rgba(0,0,0,0.25)",
             overflow: "hidden",
             display: "flex",
             flexDirection: "column",
@@ -49,9 +49,9 @@ const AIModal = ({
               alignItems: "center",
               justifyContent: "flex-start",
               gap: 12,
-              padding: "10px 16px",
+              padding: "0.625rem 1rem",
               background: "#fff",
-              borderBottom: "1px solid #eee",
+              borderBottom: "0.0625rem solid #eee",
             }}
           >
             <div
@@ -119,7 +119,7 @@ const AIModal = ({
               flex: 1,
               background: "#ffffff",
               overflowY: "auto",
-              padding: "18px 20px",
+              padding: "1.125rem 1.25rem",
             }}
           >
             {aiLoading ? (
@@ -138,26 +138,26 @@ const AIModal = ({
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    margin: "14px 0",
+                    margin: "0.875rem 0",
                     color: "#999",
                   }}
                 >
                   <div
                     style={{
                       flex: 1,
-                      height: "1px",
+                      height: "0.0625rem",
                       background: "rgba(0, 0, 0, 0.08)",
                     }}
                   />
                   <span
                     style={{
-                      margin: "0 10px",
+                      margin: "0 0.625rem",
                       fontSize: 12,
                       color: "#777",
                       background: "rgba(255, 255, 255, 0.8)",
-                      padding: "2px 10px",
-                      borderRadius: "999px",
-                      border: "1px solid rgba(0, 0, 0, 0.06)",
+                      padding: "0.125rem 0.625rem",
+                      borderRadius: "999rem",
+                      border: "0.0625rem solid rgba(0, 0, 0, 0.06)",
                     }}
                   >
                     대화 내용
@@ -165,7 +165,7 @@ const AIModal = ({
                   <div
                     style={{
                       flex: 1,
-                      height: "1px",
+                      height: "0.0625rem",
                       background: "rgba(0, 0, 0, 0.08)",
                     }}
                   />
@@ -207,7 +207,7 @@ const AIModal = ({
               height: 53,
               padding: 12,
               background: "#fff",
-              borderTop: "1px solid #eee",
+              borderTop: "0.0625rem solid #eee",
               display: "flex",
               alignItems: "center",
               justifyContent: "flex-end",
@@ -218,9 +218,9 @@ const AIModal = ({
               onClick={onClose}
               disabled={aiLoading}
               style={{
-                padding: "8px 12px",
+                padding: "0.5rem 0.75rem",
                 borderRadius: 8,
-                border: "1px solid #ddd",
+                border: "0.0625rem solid #ddd",
                 background: "#fff",
                 fontSize: 13,
               }}
@@ -231,7 +231,7 @@ const AIModal = ({
               onClick={onSubmit}
               disabled={aiLoading}
               style={{
-                padding: "8px 12px",
+                padding: "0.5rem 0.75rem",
                 borderRadius: 8,
                 border: "none",
                 background: "#4f46e5",

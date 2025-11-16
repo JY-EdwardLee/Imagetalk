@@ -431,10 +431,10 @@ const PlanDetailModal = ({
                 onClick={() => navigate(`/chat/${(detailData || plan)?.project_id}`)}
                 style={{
                   marginLeft: 0,
-                  border: "1px solid #e5e7eb",
+                  border: "0.0625rem solid #e5e7eb",
                   background: "#fff",
                   borderRadius: 6,
-                  padding: "2px 6px",
+                  padding: "0.125rem 0.375rem",
                   fontSize: 11,
                   cursor: "pointer",
                   color: "#374151",
@@ -557,7 +557,7 @@ const PlanDetailModal = ({
                     방 참여자 목록을 불러오는 중...
                   </div>
                 )}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 190px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 11.875rem' }}>
                   {editCol1.map((u) => (
                     <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <input
@@ -577,7 +577,7 @@ const PlanDetailModal = ({
                   ))}
                 </div>
                 {editCol2.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 220px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 13.75rem' }}>
                     {editCol2.map((u) => (
                       <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <input
@@ -604,7 +604,7 @@ const PlanDetailModal = ({
               <div className="plan-create__group">
                 <div className="plan-create__label">담당자</div>
                 <div className="plan-create__controls" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 220px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 13.75rem' }}>
                     {viewCol1.map((u) => (
                       <label key={u.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         {editing && project_id != null && (
@@ -630,7 +630,7 @@ const PlanDetailModal = ({
                     ))}
                   </div>
                   {viewCol2.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 220px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 13.75rem' }}>
                       {viewCol2.map((u) => (
                         <label key={u.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           {editing && project_id != null && (
