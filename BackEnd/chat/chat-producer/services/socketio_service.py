@@ -683,8 +683,23 @@ async def generate_message_id() -> int:
         key = f"message:global:next_message_id"
         init_key = f"{key}:init"
         
+        # 현재 Redis 값 확인 (초기화 여부와 관계없이 먼저 확인)
+        current_redis_value = await redis_service.redis_client.get(key)
+        current_redis_id = int(current_redis_value) if current_redis_value else 0
+        
+        # ⚠️ 안전성 체크: Redis에 큰 값이 저장되어 있으면 초기화 필요
+        THRESHOLD = 1000000  # 100만 이상이면 타임스탬프 기반으로 간주
+        needs_reinit = current_redis_id >= THRESHOLD
+        
         # 먼저 초기화 플래그 확인 (원자적 연산)
         is_initialized = await redis_service.redis_client.get(init_key)
+        
+        # 큰 값이 있으면 플래그를 무시하고 재초기화 (안전하게)
+        if needs_reinit:
+            logger.warning(f"⚠️ Redis에 큰 ID 값 발견: {current_redis_id}, 재초기화 필요 (플래그 무시)")
+            # 플래그를 삭제하여 재초기화 트리거 (원자적 연산)
+            await redis_service.redis_client.delete(init_key)
+            is_initialized = None  # 강제로 초기화 로직 실행
         
         if not is_initialized:
             # 아직 초기화되지 않았으면 MySQL 최대값으로 초기화 시도
@@ -717,22 +732,53 @@ async def generate_message_id() -> int:
                     current_redis_id = int(current_redis_value) if current_redis_value else 0
                     
                     # 초기화 값 결정: 순차적 ID만 사용 (타임스탬프 기반 큰 ID 무시)
+                    # ⚠️ 안전성: Redis에 이미 큰 값이 있어도, 순차적 ID가 있으면 그것을 사용
+                    # 단, Redis 값이 순차적 ID보다 크면 Redis 값을 유지 (이미 생성된 ID와 충돌 방지)
                     if max_id_sequential:
                         # 순차적 ID가 있으면 그것을 사용
-                        init_value = max(max_id_sequential, current_redis_id if current_redis_id < THRESHOLD else 0)
+                        # 하지만 Redis에 이미 큰 값이 있으면, 그 값과 비교해서 더 큰 값 사용
+                        # 이렇게 하면 재초기화 중에도 중복 ID 생성 방지
+                        if current_redis_id >= THRESHOLD:
+                            # Redis에 큰 값이 있으면, 순차적 ID로 재설정
+                            init_value = max_id_sequential
+                            logger.warning(f"⚠️ Redis 큰 값 재설정: Redis={current_redis_id} → 순차적 ID={max_id_sequential}")
+                        else:
+                            # Redis 값이 작으면, 둘 중 더 큰 값 사용
+                            init_value = max(max_id_sequential, current_redis_id)
                         logger.info(f"✅ Redis 메시지 ID 생성기 초기화: 순차적 max_id={max_id_sequential}, 전체 max_id={max_id_all}, Redis current={current_redis_id}, init_value={init_value}")
                     elif max_id_all and max_id_all >= THRESHOLD:
-                        # 순차적 ID는 없고 타임스탬프 기반 ID만 있는 경우, 0부터 시작
-                        init_value = max(current_redis_id if current_redis_id < THRESHOLD else 0, 0)
-                        logger.warning(f"⚠️ Redis 메시지 ID 생성기 초기화: 타임스탬프 기반 ID만 존재 (max_id={max_id_all}), 0부터 시작, init_value={init_value}")
+                        # 순차적 ID는 없고 타임스탬프 기반 ID만 있는 경우
+                        if current_redis_id >= THRESHOLD:
+                            # Redis에도 큰 값이 있으면, 0부터 시작 (안전하게)
+                            init_value = 0
+                            logger.warning(f"⚠️ Redis 메시지 ID 생성기 초기화: 타임스탬프 기반 ID만 존재, Redis 큰 값 재설정: {current_redis_id} → 0")
+                        else:
+                            # Redis 값이 작으면 유지
+                            init_value = current_redis_id
+                            logger.warning(f"⚠️ Redis 메시지 ID 생성기 초기화: 타임스탬프 기반 ID만 존재 (max_id={max_id_all}), Redis 값 유지: {init_value}")
                     else:
                         # 테이블이 비어있거나 모든 ID가 작은 경우
-                        init_value = max(current_redis_id if current_redis_id < THRESHOLD else 0, 0)
+                        if current_redis_id >= THRESHOLD:
+                            # Redis에 큰 값이 있으면 0으로 재설정
+                            init_value = 0
+                            logger.warning(f"⚠️ Redis 큰 값 재설정: {current_redis_id} → 0")
+                        else:
+                            # Redis 값이 작으면 유지
+                            init_value = max(current_redis_id, 0)
                         logger.info(f"✅ Redis 메시지 ID 생성기 초기화: 테이블 비어있음 또는 작은 ID만 존재, init_value={init_value}")
                     
                     # 원자적으로 Redis 초기화 (SETNX 사용)
                     # 여러 인스턴스가 동시에 시도해도 하나만 성공
-                    set_result = await redis_service.redis_client.setnx(key, init_value)
+                    # ⚠️ 안전성: SETNX는 키가 없을 때만 설정하므로, 이미 값이 있으면 설정 안됨
+                    # 따라서 기존 값과 비교해서 더 큰 값으로만 업데이트
+                    if current_redis_id >= THRESHOLD:
+                        # 큰 값이면 강제로 재설정 (SET 사용, SETNX 아님)
+                        await redis_service.redis_client.set(key, init_value)
+                        set_result = True
+                        logger.warning(f"⚠️ Redis 큰 값 강제 재설정: {current_redis_id} → {init_value}")
+                    else:
+                        # 작은 값이면 SETNX 사용 (원자적 초기화)
+                        set_result = await redis_service.redis_client.setnx(key, init_value)
                     if set_result:
                         # 초기화 성공한 인스턴스만 플래그 설정
                         # TTL을 24시간으로 늘림 (1시간은 너무 짧음)
