@@ -23,14 +23,14 @@
     padding: 0;
     height: 100%;
     overflow-x: hidden;
-    overflow-y: auto; /* 모든 스크롤 방지 */
+    overflow-y: auto;
     font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
     color-scheme: light;
   }
   #root {
     height: 100%;
     min-height: 100dvh;
-    overflow-x: hidden; /* 가로 스크롤 방지 */
+    overflow-x: hidden;
     overflow-y: auto;
     color-scheme: light;
   }
@@ -48,6 +48,14 @@
   .safe-x {
     padding-left: env(safe-area-inset-left);
     padding-right: env(safe-area-inset-right);
+  }
+}
+
+@media (max-width: 820px) {
+  html,
+  body,
+  #root {
+    overflow-y: auto;
   }
 }
 

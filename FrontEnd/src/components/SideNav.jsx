@@ -64,6 +64,10 @@ const SideNav = () => {
               zIndex: 50,
             }
           : {
+              position: "fixed",
+              top: "4rem", // Navbar보다 조금 더 아래에서 시작해 위쪽이 잘리지 않도록 조정
+              bottom: 0,
+              left: 0,
               width: 60,
               background: "#ffffffff",
               borderRight: "0.0625rem solid #e2e8f0",
@@ -72,6 +76,7 @@ const SideNav = () => {
               alignItems: "center",
               paddingTop: 12,
               gap: 8,
+              zIndex: 40,
             }
       }
     >
