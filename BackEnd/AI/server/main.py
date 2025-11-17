@@ -17,8 +17,8 @@ if DEBUG == "True":
     GET_PROJECT_MEMBER_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/members"
     GET_PROJECT_SCHEDULE_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/schedules"
 else:
-    GET_PROJECT_MEMBER_URL = "{QUERY_URL}/projects/{project_id}/members"
-    GET_PROJECT_SCHEDULE_URL = "{QUERY_URL}/projects/{project_id}/schedules"
+    GET_PROJECT_MEMBER_URL = "https://ssafy-playcon.co.kr/api/query/projects/{project_id}/members"
+    GET_PROJECT_SCHEDULE_URL = "https://ssafy-playcon.co.kr/api/query/projects/{project_id}/schedules"
 
 mcp = FastMCP(name="schedule_agent", stateless_http=True)
 
