@@ -8,6 +8,7 @@ export default function CommentPanel({
    onDelete,
    onDeleteComment,
    onUpdateComment,
+   currentUserId,
 }) {
    const [commentText, setCommentText] = useState('');
    const [editingCommentId, setEditingCommentId] = useState(null);
@@ -31,6 +32,20 @@ export default function CommentPanel({
          setCommentText('');
       }
    };
+
+   const isMyThread = (() => {
+      if (!thread) return false;
+      const uid = Number(currentUserId);
+      if (!Number.isFinite(uid)) return false;
+      if (typeof thread.creator_id !== 'undefined' && thread.creator_id !== null) {
+         return Number(thread.creator_id) === uid;
+      }
+      const first = Array.isArray(thread.comments) && thread.comments.length > 0 ? thread.comments[0] : null;
+      if (first && typeof first.creator_id !== 'undefined' && first.creator_id !== null) {
+         return Number(first.creator_id) === uid;
+      }
+      return false;
+   })();
 
    const formatDate = dateString => {
       const date = new Date(dateString);
@@ -89,56 +104,58 @@ export default function CommentPanel({
                </span>
             </div>
             <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-               {/* 스레드 케밥 메뉴 */}
-               <div style={{ position: 'relative' }}>
-                  <button
-                     onClick={() => setOpenThreadMenu(!openThreadMenu)}
-                     style={{
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        padding: '4px 8px',
-                        fontSize: 16,
-                        color: '#6b7280',
-                        lineHeight: 1,
-                     }}>
-                     ⋮
-                  </button>
-                  {openThreadMenu && (
-                     <div
+               {/* 스레드 케밥 메뉴 (내 스레드일 때만 표시) */}
+               {isMyThread && (
+                  <div style={{ position: 'relative' }}>
+                     <button
+                        onClick={() => setOpenThreadMenu(!openThreadMenu)}
                         style={{
-                           position: 'absolute',
-                           right: 0,
-                           top: '100%',
-                           backgroundColor: '#fff',
-                           border: '1px solid #e5e7eb',
-                           borderRadius: 6,
-                           boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                           zIndex: 10,
-                           minWidth: 120,
+                           background: 'none',
+                           border: 'none',
+                           cursor: 'pointer',
+                           padding: '4px 8px',
+                           fontSize: 16,
+                           color: '#6b7280',
+                           lineHeight: 1,
                         }}>
-                        <button
-                           onClick={() => {
-                              onDelete(thread.id);
-                              setOpenThreadMenu(false);
-                           }}
+                        ⋮
+                     </button>
+                     {openThreadMenu && (
+                        <div
                            style={{
-                              width: '100%',
-                              padding: '8px 12px',
-                              border: 'none',
-                              background: 'none',
-                              textAlign: 'left',
-                              cursor: 'pointer',
-                              fontSize: 13,
-                              color: '#ef4444',
-                           }}
-                           onMouseEnter={e => (e.target.style.backgroundColor = '#fef2f2')}
-                           onMouseLeave={e => (e.target.style.backgroundColor = 'transparent')}>
-                           스레드 삭제
-                        </button>
-                     </div>
-                  )}
-               </div>
+                              position: 'absolute',
+                              right: 0,
+                              top: '100%',
+                              backgroundColor: '#fff',
+                              border: '1px solid #e5e7eb',
+                              borderRadius: 6,
+                              boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                              zIndex: 10,
+                              minWidth: 120,
+                           }}>
+                           <button
+                              onClick={() => {
+                                 onDelete(thread.id);
+                                 setOpenThreadMenu(false);
+                              }}
+                              style={{
+                                 width: '100%',
+                                 padding: '8px 12px',
+                                 border: 'none',
+                                 background: 'none',
+                                 textAlign: 'left',
+                                 cursor: 'pointer',
+                                 fontSize: 13,
+                                 color: '#ef4444',
+                              }}
+                              onMouseEnter={e => (e.target.style.backgroundColor = '#fef2f2')}
+                              onMouseLeave={e => (e.target.style.backgroundColor = 'transparent')}>
+                              스레드 삭제
+                           </button>
+                        </div>
+                     )}
+                  </div>
+               )}
                <button
                   onClick={onClose}
                   style={{
@@ -237,33 +254,37 @@ export default function CommentPanel({
                                  {formatDate(comment.timestamp || comment.createdAt)}
                               </span>
                            </div>
-                           {/* 케밥 메뉴 */}
-                           <button
-                              onClick={e => {
-                                 e.stopPropagation();
-                                 const rect = e.currentTarget.getBoundingClientRect();
-                                 const menuHeight = 100; // 예상 메뉴 높이
-                                 const spaceBelow = window.innerHeight - rect.bottom;
-                                 const spaceAbove = rect.top;
+                           {/* 케밥 메뉴 (내 댓글일 때만 표시) */}
+                           {comment.creator_id != null &&
+                              currentUserId != null &&
+                              Number(comment.creator_id) === Number(currentUserId) && (
+                                 <button
+                                    onClick={e => {
+                                       e.stopPropagation();
+                                       const rect = e.currentTarget.getBoundingClientRect();
+                                       const menuHeight = 100; // 예상 메뉴 높이
+                                       const spaceBelow = window.innerHeight - rect.bottom;
+                                       const spaceAbove = rect.top;
 
-                                 // 아래 공간이 부족하면 위에 표시
-                                 const shouldShowAbove = spaceBelow < menuHeight && spaceAbove > spaceBelow;
-                                 const y = shouldShowAbove ? rect.top - menuHeight - 4 : rect.bottom + 4;
+                                       // 아래 공간이 부족하면 위에 표시
+                                       const shouldShowAbove = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+                                       const y = shouldShowAbove ? rect.top - menuHeight - 4 : rect.bottom + 4;
 
-                                 setMenuPosition({ x: rect.left, y });
-                                 setOpenMenuId(openMenuId === comment.id ? null : comment.id);
-                              }}
-                              style={{
-                                 background: 'none',
-                                 border: 'none',
-                                 cursor: 'pointer',
-                                 padding: '4px 8px',
-                                 fontSize: 16,
-                                 color: '#6b7280',
-                                 lineHeight: 1,
-                              }}>
-                              ⋮
-                           </button>
+                                       setMenuPosition({ x: rect.left, y });
+                                       setOpenMenuId(openMenuId === comment.id ? null : comment.id);
+                                    }}
+                                    style={{
+                                       background: 'none',
+                                       border: 'none',
+                                       cursor: 'pointer',
+                                       padding: '4px 8px',
+                                       fontSize: 16,
+                                       color: '#6b7280',
+                                       lineHeight: 1,
+                                    }}>
+                                    ⋮
+                                 </button>
+                              )}
                         </div>
                         {editingCommentId === comment.id ? (
                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
