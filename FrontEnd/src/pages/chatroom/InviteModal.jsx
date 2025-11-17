@@ -5,7 +5,7 @@ import { useChatStore } from "../../store/chatStore";
 import ProfileImage from "../../components/ProfileImage";
 import "./InviteModal.css";
 import "../chatlist/ProjectCreateModal.css";
-import { getFriendList } from "../../apis/friendApi";
+import { getFriendList, searchUserByEmail } from "../../apis/friendApi";
 
 const InviteModal = ({ 
   open, 
@@ -20,11 +20,24 @@ const InviteModal = ({
   
   const [query, setQuery] = useState("");
   const [emailInput, setEmailInput] = useState("");
+  // email autocomplete
+  const DOMAIN_OPTIONS = [
+    "@naver.com",
+    "@gmail.com",
+    "@daum.net",
+    "@hanmail.net",
+    "@yahoo.com",
+    "@outlook.com",
+    "@nate.com",
+    "@kakao.com",
+  ];
+  const [showDomainList, setShowDomainList] = useState(false);
+  const [domainItems, setDomainItems] = useState(DOMAIN_OPTIONS);
+  const [domainActive, setDomainActive] = useState(-1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedFriends, setSelectedFriends] = useState([]); // user_id[]
   const [participantEmails, setParticipantEmails] = useState([]); // string[]
-  const addMessage = useChatStore((s) => s.addMessage);
 
   useEffect(() => {
     if (open) {
@@ -147,7 +160,7 @@ const InviteModal = ({
     setError("");
   };
 
-  const addEmail = () => {
+  const addEmail = async () => {
     const v = emailInput.trim();
     if (!v) return;
     const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -165,6 +178,13 @@ const InviteModal = ({
     }
     if (wouldExceedLimit(1)) {
       setError("채팅방은 최대 10명까지 참여할 수 있습니다.");
+      return;
+    }
+    // 실제 존재하는 이메일인지 검사
+    try {
+      await searchUserByEmail(v);
+    } catch {
+      setError("존재하지 않는 이메일입니다");
       return;
     }
     setParticipantEmails((prev) => [...prev, v]);
@@ -201,16 +221,8 @@ const InviteModal = ({
         .map((uid) => list.find((f) => (f.user_id || f.id) === uid)?.email)
         .filter(Boolean);
       const allEmails = [...selectedEmails, ...participantEmails];
-      // 로컬 SYSTEM 메시지 생성 제거: 서버 메시지만 표시
-      const me = useUserStore.getState().me || {};
-      const authUser = useAuthStore.getState().user || {};
-      const inviterName = me.nickname || me.name || authUser.nickname || authUser.name || "사용자";
       for (const em of allEmails) {
         await inviteUserToProject(projectId, em);
-        // 초대받은 사용자 이름/닉네임 찾기 (없으면 이메일 표시)
-        const f = list.find((x) => (x.email || "").toLowerCase() === (em || "").toLowerCase());
-        const inviteeLabel = f?.nickname || f?.name || em;
-        const now = new Date().toISOString();
       }
 
       // Optimistic: update participants locally so the list reflects immediately
@@ -237,7 +249,9 @@ const InviteModal = ({
         if (toAdd.length > 0) {
           useChatStore.getState().setChatParticipants?.(projectId, [...current, ...toAdd]);
         }
-      } catch {}
+      } catch (error) {
+        console.warn("[InviteModal] setChatParticipants failed", error);
+      }
 
       setSelectedFriends([]);
       setParticipantEmails([]);
@@ -273,14 +287,125 @@ const InviteModal = ({
         <div className="project-modal__form">
           <div className="project-modal__field">
             <label className="project-modal__label">이메일</label>
-            <input
-              className="project-modal__input project-modal__input--step2"
-              placeholder="초대할 멤버의 이메일을 입력해주세요."
-              value={emailInput}
-              onChange={(e) => setEmailInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addEmail()}
-              disabled={atLimit || loading}
-            />
+            <div style={{ position: "relative" }}>
+              <input
+                className="project-modal__input project-modal__input--step2"
+                placeholder="초대할 멤버의 이메일을 입력해주세요."
+                value={emailInput}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setEmailInput(v);
+                  if (error) setError("");
+                  const at = v.indexOf("@");
+                  const local = at >= 0 ? v.slice(0, at) : v;
+                  const typed = at >= 0 ? v.slice(at) : "";
+                  if (local && !v.endsWith(" ")) {
+                    const items = DOMAIN_OPTIONS.filter((d) =>
+                      typed ? d.startsWith(typed.toLowerCase()) : true,
+                    );
+                    setDomainItems(items);
+                    setShowDomainList(items.length > 0);
+                    setDomainActive(-1);
+                  } else {
+                    setShowDomainList(false);
+                    setDomainActive(-1);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (!showDomainList || domainActive < 0)) {
+                    addEmail();
+                    return;
+                  }
+                  if (!showDomainList || domainItems.length === 0) return;
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setDomainActive((prev) => {
+                      const next = prev + 1;
+                      return next >= domainItems.length ? 0 : next;
+                    });
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setDomainActive((prev) => {
+                      const next = prev - 1;
+                      return next < 0 ? domainItems.length - 1 : next;
+                    });
+                  } else if (e.key === "Enter") {
+                    const at = emailInput.indexOf("@");
+                    const local = at >= 0 ? emailInput.slice(0, at) : emailInput;
+                    if (domainActive >= 0 && local) {
+                      e.preventDefault();
+                      const domain = domainItems[domainActive];
+                      setEmailInput(local + domain);
+                      setShowDomainList(false);
+                    }
+                  } else if (e.key === "Escape") {
+                    setShowDomainList(false);
+                  }
+                }}
+                onBlur={() => setTimeout(() => setShowDomainList(false), 100)}
+                onFocus={() => {
+                  const v = emailInput;
+                  const at = v.indexOf("@");
+                  const local = at >= 0 ? v.slice(0, at) : v;
+                  const typed = at >= 0 ? v.slice(at) : "";
+                  if (local) {
+                    const items = DOMAIN_OPTIONS.filter((d) => (typed ? d.startsWith(typed.toLowerCase()) : true));
+                    setDomainItems(items);
+                    setShowDomainList(items.length > 0);
+                  }
+                }}
+                disabled={atLimit || loading}
+              />
+              {showDomainList && domainItems.length > 0 && (
+                <ul
+                  style={{
+                    position: "absolute",
+                    left: 0,
+                    right: 0,
+                    top: "100%",
+                    marginTop: 4,
+                    background: "#fff",
+                    border: "0.0625rem solid #e5e7eb",
+                    borderRadius: 6,
+                    boxShadow: "0 0.375rem 1.25rem rgba(0,0,0,0.08)",
+                    zIndex: 20,
+                    listStyle: "none",
+                    padding: 4,
+                    maxHeight: 200,
+                    overflowY: "auto",
+                    fontSize: 12,
+                  }}
+                >
+                  {domainItems.map((d, idx) => {
+                    const at = emailInput.indexOf("@");
+                    const local = at >= 0 ? emailInput.slice(0, at) : emailInput;
+                    return (
+                      <li
+                        key={d}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          if (!local) return;
+                          setEmailInput(local + d);
+                          setShowDomainList(false);
+                        }}
+                        style={{
+                          padding: "0.5rem 0.625rem",
+                          borderRadius: 4,
+                          cursor: "pointer",
+                          background: idx === domainActive ? "#f3f4f6" : "transparent",
+                        }}
+                      >
+                        {local}
+                        <span style={{ color: "#6b7280" }}>{d}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+            {error && (
+              <div style={{ color: "#ef4444", fontSize: 12, marginTop: 6 }}>{error}</div>
+            )}
           </div>
 
           {participantEmails.length > 0 && (
@@ -332,7 +457,7 @@ const InviteModal = ({
                   gap: 6,
                   marginTop: 10,
                   overflowY: "auto",
-                  maxHeight: 300,
+                  maxHeight: "18.75rem",
                 }}
               >
                 {filteredFriends.map((f) => {
@@ -354,7 +479,7 @@ const InviteModal = ({
                         gap: 10,
                         padding: 8,
                         borderRadius: 10,
-                        border: sel ? "2px solid #d3dbf8" : "1px solid #ddd",
+                        border: sel ? "0.125rem solid #d3dbf8" : "0.0625rem solid #ddd",
                         background: sel ? "#EEF2FF" : isMember ? "#f3f4f6" : "#fff",
                         cursor: disabled ? "not-allowed" : "pointer",
                         opacity: disabled ? 0.6 : 1,
@@ -436,12 +561,6 @@ const InviteModal = ({
               </div>
             </div>
           </div>
-
-          {error && (
-            <div className="invite-modal__error" style={{ marginTop: 0 }}>
-              {error}
-            </div>
-          )}
         </div>
       </div>
     </div>

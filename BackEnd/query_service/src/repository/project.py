@@ -7,6 +7,7 @@ from fastapi import Depends
 
 from db.connection import get_db
 from model.project import Project, ProjectInvite, InviteStatus, ProjectMember
+from model.user import User
 from schema.response import ProjectSchedulesResponse
 
 
@@ -30,9 +31,16 @@ class ProjectRepository:
     async def get_project_members_by_project_id(self, project_id: int) -> Project:
         stmt = (
             select(Project)
+            .outerjoin(Project.project_members)
+            .outerjoin(ProjectMember.user)
             .where(Project.project_id == project_id)
-            .options(selectinload(Project.project_members)
-                     .selectinload(ProjectMember.user))
+            .where(
+                (User.user_id.isnot(None)) & (User.is_deleted.is_(False))
+            )
+            .options(
+                selectinload(Project.project_members)
+                .selectinload(ProjectMember.user)
+            )
         )
         result = await self.session.execute(stmt)
         return result.scalars().unique().first()

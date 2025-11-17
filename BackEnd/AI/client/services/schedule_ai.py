@@ -1,11 +1,14 @@
 from config import settings
 import anthropic
 import requests
+import json
+import re
 
 client = anthropic.AsyncAnthropic(
     api_key=settings.GMS_API_KEY,
     base_url=settings.ANTHROPIC_API_URL
 )
+
 
 def transform_meeting_transcript(meeting_transcript, project_id, user_id):
     """
@@ -25,9 +28,18 @@ def transform_meeting_transcript(meeting_transcript, project_id, user_id):
     {meeting_transcript}
 
     단계별로 진행해주세요:
-    1. 먼저 회의록을 분석
-    2. 구조화된 일정 데이터 생성
-    3. 각 일정에 대해 MCP 서버를 통한 스케줄 시스템에 등록
+    1. 먼저 대화 내용을 분석
+    2. 꼭 일정만이 아니라도, 일정이 될 수 있는 내용이 있다면 일정으로 생각해주세요. 
+    3. 구조화된 일정 데이터 생성
+    4. 각 일정에 대해 MCP 서버를 통한 스케줄 시스템에 등록
+
+    생성할 일정이 있을 시 "일정 생성이 완료되었습니다."를 반환해주세요.
+    생성할 일정이 없을 시 "일정과 관련된 데이터가 없습니다."를 반환해주세요.
+    응답 형태는 다음 형식으로 반환해주세요.
+    ```JSON
+    {{
+        "message": "일정 생성이 완료되었습니다."
+    }}
     """
             }
         ]
@@ -35,14 +47,40 @@ def transform_meeting_transcript(meeting_transcript, project_id, user_id):
 
     return payload
 
+
+def _extract_json_from_markdown(text: str):
+    """Claude 응답에서 마지막 ```json ... ``` 블록만 파싱해서 dict로 반환"""
+    if not text:
+        return None
+
+    try:
+        pattern = r"```json\s*(\{.*?\})\s*```"
+        matches = re.findall(pattern, text, flags=re.IGNORECASE | re.DOTALL)
+        json_str = None
+        if matches:
+            json_str = matches[-1]
+        else:
+            start = text.find("{")
+            end = text.rfind("}")
+            if start != -1 and end != -1 and end > start:
+                json_str = text[start:end + 1]
+
+        if not json_str:
+            return None
+
+        return json.loads(json_str)
+    except Exception:
+        return None
+
+
 async def make_schedule(payload):
     """
     MCP 서버를 통한 일정 생성
     """
     try:
-        response = client.beta.messages.create(
+        response = await client.beta.messages.create(
             model="claude-sonnet-4-20250514",
-            max_tokens=1000,
+            max_tokens=1024,
             messages=payload.get("messages"),
             mcp_servers=[
                 {
@@ -55,9 +93,13 @@ async def make_schedule(payload):
                 "anthropic-beta": "mcp-client-2025-04-04"
             }
         )
-        result = response.json()
+        raw_text = response.content[0].text if response.content else None
+        try:
+            parsed = _extract_json_from_markdown(raw_text) if raw_text else None
+        except Exception as e:
+            print(f"JSON 파싱 실패: {e}")
+            parsed = None
+        return raw_text, parsed
     except requests.exceptions.RequestException as e:
         print(f"요청 실패: {e}")
-        result = None
-
-    return result
+        return None

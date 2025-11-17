@@ -223,10 +223,10 @@ const PlanCreateModal = ({
                   {u.profileImage ? (
                     <img
                       src={u.profileImage}
-                      alt={u.name}
+                      alt={u.nickname || u.name || ""}
                       style={{
-                        width: "24px",
-                        height: "24px",
+                        width: "1.5rem",
+                        height: "1.5rem",
                         borderRadius: "50%",
                         objectFit: "cover"
                       }}
@@ -234,21 +234,21 @@ const PlanCreateModal = ({
                   ) : (
                     <div
                       style={{
-                        width: "24px",
-                        height: "24px",
+                        width: "1.5rem",
+                        height: "1.5rem",
                         borderRadius: "50%",
                         backgroundColor: "#e5e7eb",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        fontSize: "12px",
+                        fontSize: "0.75rem",
                         color: "#6b7280"
                       }}
                     >
-                      {u.name?.charAt(0) || "U"}
+                      {(u.nickname || u.name || "U").charAt(0)}
                     </div>
                   )}
-                  <span className="plan-assignee-name">{u.name}</span>
+                  <span className="plan-assignee-name">{u.nickname || u.name || ""}</span>
                 </label>
               ))}
             </div>

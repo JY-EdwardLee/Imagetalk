@@ -29,9 +29,12 @@ export default function Home() {
    const [q, setQ] = useState('');
    const [projectOpen, setProjectOpen] = useState(false);
    const [channelOpen, setChannelOpen] = useState(true);
-   const [invitedOpen, setInvitedOpen] = useState(true);
    const [dmOpen, setDmOpen] = useState(true);
    const listScrollRef = useRef(null);
+   const landingRef = useRef(null);
+   const [isNarrowChat, setIsNarrowChat] = useState(false);
+   const [isMobileWidth, setIsMobileWidth] = useState(false);
+   const [isEmbeddedLandingNarrow, setIsEmbeddedLandingNarrow] = useState(false);
 
    // Restore scroll position when the list is (re)rendered
    useEffect(() => {
@@ -51,6 +54,24 @@ export default function Home() {
          console.warn('Failed to restore scroll position:', error);
       }
    }, [chatListOpen, chatListScrollTop, chats.length]);
+
+   useEffect(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return;
+      const mq = window.matchMedia('(max-width: 820px)');
+      const handler = e => setIsNarrowChat(e.matches);
+      setIsNarrowChat(mq.matches);
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+   }, []);
+
+   useEffect(() => {
+      if (typeof window === 'undefined' || !window.matchMedia) return;
+      const mq = window.matchMedia('(max-width: 431px)');
+      const handler = e => setIsMobileWidth(e.matches);
+      setIsMobileWidth(mq.matches);
+      mq.addEventListener('change', handler);
+      return () => mq.removeEventListener('change', handler);
+   }, []);
 
    // filter by project name or participant names
    const match = room => {
@@ -153,18 +174,77 @@ export default function Home() {
 
    // 비로그인 상태는 App.jsx에서 처리
 
+   const isChatRoute = location.pathname === '/chatlist' || location.pathname.startsWith('/chat');
+   const hasProjectId = !!projectId;
+   const hideMainForNarrowChatList = isNarrowChat && isChatRoute && chatListOpen && !hasProjectId;
+   const showChatListAside = isChatRoute && chatListOpen && (!isNarrowChat || !hasProjectId);
+
+   const path = location.pathname || '/';
+   const isFriendRoute = path.startsWith('/friend');
+   const isDailyRoute = path.startsWith('/daily');
+   const isStorageRoute = path.startsWith('/storage');
+   const showLandingHome = !projectId && !isFriendRoute && !isDailyRoute && !isStorageRoute;
+   const shouldMeasureLanding = showLandingHome && showChatListAside;
+
+   const updateEmbeddedLandingWidth = useCallback(() => {
+      const el = landingRef.current;
+      if (!el) {
+         setIsEmbeddedLandingNarrow(false);
+         return;
+      }
+      try {
+         const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+         const width = rect ? rect.width : el.offsetWidth;
+         setIsEmbeddedLandingNarrow(width > 0 && width < 1000);
+      } catch {
+         setIsEmbeddedLandingNarrow(false);
+      }
+   }, []);
+
+   useEffect(() => {
+      if (!shouldMeasureLanding) {
+         setIsEmbeddedLandingNarrow(false);
+         return;
+      }
+      updateEmbeddedLandingWidth();
+      if (typeof window === 'undefined') return;
+      const handleResize = () => {
+         updateEmbeddedLandingWidth();
+      };
+      window.addEventListener('resize', handleResize);
+      return () => window.removeEventListener('resize', handleResize);
+   }, [shouldMeasureLanding, updateEmbeddedLandingWidth]);
+
+   const isChatRoomRoute = isChatRoute && !!projectId;
+   const hasBottomNav = isMobileWidth;
+   const needsMainBottomPadding = hasBottomNav && !isChatRoomRoute && !isDailyRoute && !isStorageRoute;
+   const mainStyle = {
+      flex: 1,
+      position: 'relative',
+      overflow: isChatRoomRoute || isMobileWidth ? 'visible' : 'auto',
+      display: isChatRoomRoute ? 'flex' : 'block',
+      flexDirection: isChatRoomRoute ? 'column' : 'initial',
+      paddingBottom: needsMainBottomPadding ? '4.5rem' : 0,
+   };
+
+   const containerStyle = {
+      display: 'flex',
+      minHeight: isAuthenticated ? 'calc(100dvh - 3.0625rem)' : '100dvh',
+   };
+
    return (
-      <div style={{ display: 'flex', height: isAuthenticated ? 'calc(100vh - 49px)' : '100vh' }}>
+      <div style={containerStyle}>
          {/* 세로 아이콘 네비게이션 (로그인 시에만) */}
          {isAuthenticated && <SideNav />}
 
          {/* 채팅방 리스트 영역 (채널 선택 시만 표시) */}
-         {(location.pathname === '/chatlist' || location.pathname.startsWith('/chat')) && chatListOpen && (
+         {showChatListAside && (
             <aside
                style={{
-                  width: 320,
+                  width: isNarrowChat ? '100%' : 320,
+                  flex: isNarrowChat ? 1 : '0 0 auto',
                   background: '#ffffffff',
-                  borderRight: '1px solid #e2e8f0',
+                  borderRight: '0.0625rem solid #e2e8f0',
                   padding: 12,
                   display: 'flex',
                   flexDirection: 'column',
@@ -180,17 +260,17 @@ export default function Home() {
                      flex: 1,
                      minHeight: 0,
                   }}>
-                  <div style={{ position: 'relative', margin: '4px 8px 12px' }}>
+                  <div style={{ position: 'relative', margin: '0.25rem 0.5rem 0.75rem' }}>
                      <input
                         value={q}
                         onChange={e => setQ(e.target.value)}
                         placeholder="채팅방을 검색해보세요."
                         style={{
                            width: '100%',
-                           border: '1px solid #d0d7e2',
+                           border: '0.0625rem solid #d0d7e2',
                            background: '#ffffffff',
                            borderRadius: 10,
-                           padding: '10px 12px',
+                           padding: '0.625rem 0.75rem',
                            outline: 'none',
                         }}
                      />
@@ -201,6 +281,7 @@ export default function Home() {
                         overflowY: 'auto',
                         paddingRight: 2,
                         flex: 1,
+                        paddingBottom: isMobileWidth ? '4.5rem' : 0,
                      }}
                      ref={listScrollRef}
                      onScroll={e => {
@@ -219,7 +300,7 @@ export default function Home() {
                               width: '100%',
                               border: 0,
                               background: 'transparent',
-                              padding: '8px 4px',
+                              padding: '0.5rem 0.25rem',
                               display: 'flex',
                               alignItems: 'center',
                               gap: 6,
@@ -241,7 +322,7 @@ export default function Home() {
                            (projects.length > 0 ? (
                               <ChatList items={projects} />
                            ) : (
-                              <div style={{ padding: '12px 8px', fontSize: 11, color: '#999' }}>
+                              <div style={{ padding: '0.75rem 0.5rem', fontSize: 11, color: '#999' }}>
                                  참여하고 있는 채널이 없습니다.
                               </div>
                            ))}
@@ -255,7 +336,7 @@ export default function Home() {
                               width: '100%',
                               border: 0,
                               background: 'transparent',
-                              padding: '8px 4px',
+                              padding: '0.5rem 0.25rem',
                               display: 'flex',
                               alignItems: 'center',
                               gap: 6,
@@ -277,7 +358,7 @@ export default function Home() {
                            (dms.length > 0 ? (
                               <ChatList items={dms} />
                            ) : (
-                              <div style={{ padding: '12px 8px', fontSize: 11, color: '#999' }}>
+                              <div style={{ padding: '0.75rem 0.5rem', fontSize: 11, color: '#999' }}>
                                  참여하고 있는 DM이 없습니다.
                               </div>
                            ))}
@@ -290,13 +371,13 @@ export default function Home() {
                      style={{
                         position: 'absolute',
                         right: 16,
-                        bottom: 12,
-                        width: 44,
-                        height: 44,
+                        bottom: isMobileWidth ? 90 : 40,
+                        width: 50,
+                        height: 50,
                         borderRadius: 12,
-                        border: '1px solid #e2e8f0',
+                        border: '0.0625rem solid #e2e8f0',
                         background: '#fff',
-                        boxShadow: '0 6px 24px rgba(0,0,0,0.08)',
+                        boxShadow: '0 0.375rem 1.5rem rgba(0,0,0,0.08)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -309,43 +390,47 @@ export default function Home() {
          )}
 
          {/* 메인 콘텐츠 영역 */}
-         <main style={{ flex: 1, position: 'relative', overflow: 'auto' }}>
-            {(() => {
-               const path = location.pathname || '/';
-               if (projectId) return <ChatRoom />;
-               if (path.startsWith('/friend')) return <FriendPage />;
-               if (path.startsWith('/daily')) return <PlanPage />;
-               if (path.startsWith('/storage')) return <UserStoragePage />;
-               // 채널 홈 (채팅방 선택 안 됨) - 랜딩 페이지와 동일한 UI
-               return (
-                  <div className="landing-root" style={{ flex: 1, height: '100%', position: 'relative' }}>
-                     <img src={Intro} alt="" aria-hidden className="landing-illustration" />
-                     <section className="landing-section">
-                        <div className="landing-title">
-                           <span style={{ color: '#4E7AFE' }}>이미지톡</span>
-                           <span>과 함께 </span>
-                           <span style={{ color: '#4E7AFE' }}>어디서든 피드백</span>
-                           <span>을 시작해보세요.</span>
-                        </div>
-                        <p className="landing-desc">이미지톡은 다국어 번역과 이미지 협업을 지원하는 메신저입니다.</p>
-                        <div className="landing-actions">
-                           <button onClick={() => setProjectOpen(true)} className="btn-primary">
-                              채팅생성
-                           </button>
-                           <button
-                              onClick={() => window.alert('멤버초대 기능은 추후 구현 예정입니다.')}
-                              className="btn-secondary">
-                              멤버초대
-                           </button>
-                           <button onClick={() => navigate('/friend')} className="btn-tertiary">
-                              DM보내기
-                           </button>
-                        </div>
-                     </section>
-                  </div>
-               );
-            })()}
-         </main>
+         {!hideMainForNarrowChatList && (
+            <main style={mainStyle}>
+               {(() => {
+                  if (projectId) return <ChatRoom />;
+                  if (path.startsWith('/friend')) return <FriendPage />;
+                  if (path.startsWith('/daily')) return <PlanPage />;
+                  if (path.startsWith('/storage')) return <UserStoragePage />;
+                  // 채널 홈 (채팅방 선택 안 됨) - 랜딩 페이지와 동일한 UI
+                  return (
+                     <div
+                        className={`landing-root ${isEmbeddedLandingNarrow ? 'landing-root--embedded-narrow' : ''}`}
+                        style={{ flex: 1, height: '100%', position: 'relative' }}
+                        ref={landingRef}>
+                        <img src={Intro} alt="" aria-hidden className="landing-illustration" />
+                        <section className="landing-section">
+                           <div className="landing-title">
+                              <span style={{ color: '#4E7AFE' }}>이미지톡</span>
+                              <span>과 함께 </span>
+                              <span style={{ color: '#4E7AFE' }}>어디서든 피드백</span>
+                              <span>을 시작해보세요.</span>
+                           </div>
+                           <p className="landing-desc">이미지톡은 다국어 번역과 이미지 협업을 지원하는 메신저입니다.</p>
+                           <div className="landing-actions">
+                              <button onClick={() => setProjectOpen(true)} className="btn-primary">
+                                 채팅생성
+                              </button>
+                              <button
+                                 onClick={() => window.alert('멤버초대 기능은 추후 구현 예정입니다.')}
+                                 className="btn-secondary">
+                                 멤버초대
+                              </button>
+                              <button onClick={() => navigate('/friend')} className="btn-tertiary">
+                                 DM보내기
+                              </button>
+                           </div>
+                        </section>
+                     </div>
+                  );
+               })()}
+            </main>
+         )}
 
          {projectOpen && <ProjectCreateModal onClose={() => setProjectOpen(false)} onCreate={handleCreateProject} />}
       </div>

@@ -9,6 +9,7 @@ const ParticipantList = ({
   ownerId,
   myUserId,
   isDirectMessage = false,
+  onClickUser = () => {},
 }) => {
   const me = useUserStore((s) => s.me);
   const profiles = useUserStore((s) => s.profiles);
@@ -72,6 +73,7 @@ const ParticipantList = ({
             key={uid ?? displayName}
             className="participant__item"
             onContextMenu={(e) => onContextMenu(e, u)}
+            onClick={() => onClickUser(u)}
           >
             <div className="participant__avatar">
               <ProfileImage name={displayName} src={imgSrc || ""} size={30} />

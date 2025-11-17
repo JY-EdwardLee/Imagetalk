@@ -9,29 +9,29 @@
 }
 
 .project-modal {
-  width: 500px;
-  min-width: 500px;
-  min-height: 400px;
-  max-width: 92vw;
-  max-height: 85vh;
-  overflow: auto;
+  width: min(31.25rem, 100vw - 2rem);
+  max-width: calc(100vw - 2rem);
+  min-width: 0;
+  min-height: 20rem;
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
   background: #fff;
-  border-radius: 10px;
-  padding: 16px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+  border-radius: 0.625rem;
+  padding: 1rem;
+  box-shadow: 0 0.5rem 1.75rem rgba(0, 0, 0, 0.2);
 }
 
 .project-modal__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 30px;
+  margin-bottom: 1.875rem;
 }
 
 .project-modal__close {
   background: none;
   border: none;
-  font-size: 20px;
+  font-size: 1.25rem;
   color: #666;
   cursor: pointer;
   padding: 0;
@@ -41,28 +41,28 @@
 .project-modal__form {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 1.25rem;
 }
 
 .project-modal__field {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0.625rem;
 }
 
 .project-modal__label {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: #444;
 }
 
 .project-modal__input {
-  height: 30px;
-  width: 300px;
-  font-size: 12px;
-  margin-left: 13px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  padding: 0 10px;
+  height: 1.875rem;
+  width: 18.75rem;
+  font-size: 0.75rem;
+  margin-left: 0.8125rem;
+  border: 0.0625rem solid #ddd;
+  border-radius: 0.5rem;
+  padding: 0 0.625rem;
 }
 
 .project-modal__input--step2 {
@@ -70,40 +70,40 @@
 }
 
 .project-modal__hint {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: #888;
 }
 
 .project-modal__friends {
   border: 1px dashed #ccc;
-  border-radius: 8px;
-  padding: 10px;
+  border-radius: 0.5rem;
+  padding: 0.625rem;
   color: #666;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .project-modal__friends-scroll {
-  max-height: 220px;
+  max-height: 13.75rem;
   overflow-y: auto;
 }
 
 .project-modal__actions {
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
   justify-content: flex-end;
   margin-top: auto;
-  padding-top: 20px;
+  padding-top: 1.25rem;
 }
 
 .project-modal__actions--step1 {
-  margin-top: 70px;
+  margin-top: 4.375rem;
 }
 
 .project-modal__btn {
-  padding: 8px 12px;
-  font-size: 12px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.75rem;
+  border: 0.0625rem solid #ddd;
+  border-radius: 0.5rem;
   background: #f7f7f7;
   cursor: pointer;
 }
@@ -135,9 +135,9 @@
 }
 
 textarea.project-modal__input {
-  min-height: 84px;
+  min-height: 5.25rem;
   resize: vertical;
-  padding: 8px 10px;
+  padding: 0.5rem 0.625rem;
   line-height: 1.4;
 }
 
@@ -150,17 +150,17 @@ textarea.project-modal__input {
 .invite-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .invite-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid #e5e7eb;
-  border-radius: 999px;
+  gap: 0.375rem;
+  padding: 0.375rem 0.625rem;
+  border: 0.0625rem solid #e5e7eb;
+  border-radius: 999rem;
   background: #f9fafb;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: #374151;
 }
 .invite-chip .chip-x {

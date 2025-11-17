@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     # Constants Section
     KAFKA_BROKER_URL: str = '3.34.94.22:9092'
     KAFKA_TOPIC: str = 'schedule-producer-topic'
+    KAFKA_TOPIC_USER_EVENT: str = 'user-events-topic'
     PRODUCER_CLIENT_ID: str = 'schedule-consumer-producer-client'
     CONSUMER_GROUP_ID: str = 'schedule-consumer-group'
     KAFKA_ADMIN_CLIENT: str = 'schedule-consumer-admin-client'

@@ -2,11 +2,11 @@
 데이터베이스 Repository 레이어
 데이터 접근 로직
 """
-
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import datetime
-from .orm import User, UserToken, SocialProvider
+from .orm import User, UserToken, SocialProvider, Friend
 
 
 class UserRepository:
@@ -153,11 +153,23 @@ class UserRepository:
         
         if not user:
             return False
-        
-        # Hard Delete (FK ondelete='CASCADE'에 따라 연관 레코드 정리)
-        db.delete(user)
+
+        # Soft Delete
+        user.is_deleted = True
         db.commit()
+        db.refresh(user)
         return True
+
+        # Hard Delete (FK ondelete='CASCADE'에 따라 연관 레코드 정리)
+        # db.delete(user)
+        # db.commit()
+        # return True
+
+    @staticmethod
+    def delete_user_friends_by_user_id(db: Session, user_id: int) -> bool:
+        db.execute(delete(Friend).where((Friend.requester_id == user_id) | (Friend.receiver_id == user_id)))
+        db.commit()
+
 
 
 class UserTokenRepository:

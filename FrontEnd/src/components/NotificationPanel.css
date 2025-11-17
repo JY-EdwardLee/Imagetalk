@@ -1,0 +1,158 @@
+.notification-panel {
+   position: absolute;
+   top: calc(100% + 0.75rem);
+   right: 0;
+   width: 20rem;
+   max-height: 26.25rem;
+   overflow-y: auto;
+   background: #fff;
+   box-shadow: 0 0.75rem 2rem rgba(15, 23, 42, 0.18);
+   border-radius: 1rem;
+   padding: 1rem 0;
+   z-index: 20;
+}
+
+.notification-panel__header {
+   position: relative;
+   padding: 0 1.25rem 0.75rem;
+}
+
+.notification-panel__title {
+   font-size: 1rem;
+   font-weight: 700;
+   color: #111827;
+}
+
+.notification-panel__mark-all {
+   position: absolute;
+   top: 0;
+   right: 1.25rem;
+   border: none;
+   background: transparent;
+   color: #2563eb;
+   font-size: 0.75rem;
+   font-weight: 600;
+   cursor: pointer;
+   padding: 0.25rem 0;
+}
+
+.notification-panel__list {
+   display: flex;
+   flex-direction: column;
+   gap: 0.5rem;
+}
+
+.notification-panel__state {
+   padding: 1.25rem 1.5rem;
+   text-align: center;
+   font-size: 0.8125rem;
+}
+
+.notification-panel__state--loading {
+   padding: 1.5rem;
+   color: #6b7280;
+}
+
+.notification-panel__state--error {
+   color: #ef4444;
+   line-height: 1.5;
+}
+
+.notification-panel__state--empty {
+   color: #6b7280;
+}
+
+.notification-panel__item {
+   width: 100%;
+   text-align: left;
+   padding: 0.75rem 1.5rem;
+   border: none;
+   border-bottom: 1px solid #f3f4f6;
+   cursor: pointer;
+   display: flex;
+   flex-direction: column;
+   gap: 0.375rem;
+   transition: background-color 0.2s;
+}
+
+.notification-panel__item--read {
+   background-color: #f9fafb;
+}
+
+.notification-panel__item--unread {
+   background-color: #fff;
+}
+
+.notification-panel__item:hover {
+   background-color: #f3f4f6;
+}
+
+.notification-panel__item-title {
+   font-size: 0.8125rem;
+   font-weight: 600;
+   color: #1f2937;
+}
+
+.notification-panel__item-content {
+   font-size: 0.75rem;
+   color: #4b5563;
+   line-height: 1.4;
+}
+
+.notification-panel__item-date {
+   font-size: 0.6875rem;
+   color: #9ca3af;
+}
+
+@media (max-width: 640px) {
+   .notification-panel {
+      position: fixed; /* 뷰포트 기준으로 위치 고정 */
+      top: 3.75rem; /* 네비게이션바 바로 아래 정도 */
+      right: 1rem;
+      left: auto;
+      width: min(17.5rem, 100vw - 2rem); /* 더 작게 */
+      max-height: calc(100vh - 5.5rem); /* 화면 안에만 보이게 */
+      border-radius: 1rem;
+      padding: 0.75rem 0;
+   }
+
+   .notification-panel__header {
+      padding: 0 1.5rem 0.875rem;
+   }
+
+   .notification-panel__title {
+      font-size: 1.0625rem;
+   }
+
+   .notification-panel__mark-all {
+      right: 1.5rem;
+      font-size: 0.8125rem;
+   }
+
+   .notification-panel__list {
+      gap: 0.625rem;
+   }
+
+   .notification-panel__item {
+      padding: 0.875rem 1.625rem;
+      border-radius: 0.875rem;
+      border-bottom: none;
+      box-shadow: 0 0.5rem 1.5rem rgba(15, 23, 42, 0.12);
+   }
+
+   .notification-panel__item + .notification-panel__item {
+      margin-top: 0.125rem;
+   }
+
+   .notification-panel__item-title {
+      font-size: 0.875rem;
+   }
+
+   .notification-panel__item-content {
+      font-size: 0.8125rem;
+   }
+
+   .notification-panel__item-date {
+      font-size: 0.75rem;
+   }
+}

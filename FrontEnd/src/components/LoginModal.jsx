@@ -130,12 +130,12 @@ export default function LoginModal({ open, onClose }) {
         style={{
           position: "relative",
           zIndex: 1001,
-          width: "min(420px, 92vw)",
+          width: "min(26.25rem, 92vw)",
           margin: "25vh auto 0",
           background: "#fff",
           borderRadius: 16,
           padding: 24,
-          boxShadow: "0 20px 60px rgba(0,0,0,0.25)",
+          boxShadow: "0 1.25rem 3.75rem rgba(0,0,0,0.25)",
         }}
       >
         <button
@@ -167,7 +167,7 @@ export default function LoginModal({ open, onClose }) {
           <KakaoLoginButton onClick={handleKakao} />
           <NaverLoginButton onClick={handleNaver} />
 
-          <div style={{ margin: "10px 0", textAlign: "center" }}>
+          <div style={{ margin: "0.625rem 0", textAlign: "center" }}>
             <div style={{ color: "#999", fontSize: 12, marginBottom: 8 }}>
               또는 이메일로 로그인
             </div>
@@ -185,8 +185,8 @@ export default function LoginModal({ open, onClose }) {
                 }
               }}
               style={{
-                padding: "12px 16px",
-                border: "1px solid #ddd",
+                padding: "0.75rem 1rem",
+                border: "0.0625rem solid #ddd",
                 borderRadius: 8,
                 fontSize: 14,
                 outline: "none",
@@ -203,11 +203,11 @@ export default function LoginModal({ open, onClose }) {
               onClick={handleTempLogin}
               disabled={!email.trim()}
               style={{
-                padding: "12px 16px",
-                border: "1px solid #007bff",
-                borderRadius: 8,
+                padding: "0.75rem 1rem",
+                border: "0.0625rem solid #007bff",
+                borderRadius: "0.5rem",
                 background: email.trim() ? "#007bff" : "#f8f9fa",
-                fontSize: 14,
+                fontSize: "0.875rem",
                 fontWeight: 600,
                 color: email.trim() ? "#fff" : "#999",
                 cursor: email.trim() ? "pointer" : "not-allowed",
