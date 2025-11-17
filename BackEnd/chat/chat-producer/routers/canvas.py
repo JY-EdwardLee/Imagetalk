@@ -26,6 +26,7 @@ from schemas.canvas_schemas import (
     LayerToggleRequest, CanvasLayersDetailResponse, CanvasFullResponse,
     CanvasAllDataResponse, CompositeImageRequest, CompositeImageResponse
 )
+from core.config import settings
 from typing import List, Optional
 import logging
 import json
@@ -938,7 +939,18 @@ async def composite_canvas_image(
         
         # 2. 원본 이미지 다운로드
         # file_url 형식 확인 및 URL 구성
-        media_base_url = "https://dev.ssafy-playcon.co.kr"
+        # MEDIA_BASE_URL에서 /api를 제거하여 정적 파일 서버 URL로 사용
+        # 예: http://media-producer:8080/api -> http://media-producer:8080
+        if settings.MEDIA_BASE_URL:
+            # /api로 끝나면 제거, 아니면 그대로 사용
+            base_url = settings.MEDIA_BASE_URL.rstrip('/')
+            if base_url.endswith('/api'):
+                media_base_url = base_url[:-4]  # '/api' 제거
+            else:
+                media_base_url = base_url
+        else:
+            # 기본값: 운영 환경 도메인
+            media_base_url = "https://ssafy-playcon.co.kr"
         file_url = canvas.file_url
         
         # file_url이 이미 전체 URL인 경우
