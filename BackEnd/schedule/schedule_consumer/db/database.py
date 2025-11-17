@@ -6,13 +6,13 @@ from core.config import settings
 import ssl
 
 # 데이터베이스 URL
-SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}{settings.DB_SSL}"
+SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
 
 def get_ssl_context():
-    if DB_SSL == "":
+    if settings.DB_SSL == "":
         return None
 
-    ssl_ctx = ssl.create_default_context(cafile=DB_SSL)
+    ssl_ctx = ssl.create_default_context(cafile=settings.DB_SSL)
     return ssl_ctx
 
 ssl_ctx = get_ssl_context()
