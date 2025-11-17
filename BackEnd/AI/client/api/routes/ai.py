@@ -30,8 +30,7 @@ async def ai(
     if result:
         return response
     else:
-        return ResponseMessage(message="일정 생성에 실패했습니다.")
-
+        raise HTTPException(status_code=500, detail="일정 생성에 실패했습니다.")
 
 @router.post("/translate_ai",
         summary="번역 PAPAGO API 호출",
