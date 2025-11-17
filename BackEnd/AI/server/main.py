@@ -12,13 +12,13 @@ from starlette.responses import JSONResponse
 load_dotenv()
 KAFKA_PRODUCER_URL = os.getenv("KAFKA_PRODUCER_URL")
 QUERY_URL = os.getenv("QUERY_URL")
-DEBUG = os.getenv("DEBUG", "True")
+DEBUG = os.getenv("DEBUG", "False")
 if DEBUG == "True":
     GET_PROJECT_MEMBER_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/members"
     GET_PROJECT_SCHEDULE_URL = "https://dev.ssafy-playcon.co.kr/api/query/projects/{project_id}/schedules"
 else:
-    GET_PROJECT_MEMBER_URL = "https://ssafy-playcon.co.kr/api/query/projects/{project_id}/members"
-    GET_PROJECT_SCHEDULE_URL = "https://ssafy-playcon.co.kr/api/query/projects/{project_id}/schedules"
+    GET_PROJECT_MEMBER_URL = "http://query_service:8080/api/query/projects/{project_id}/members"
+    GET_PROJECT_SCHEDULE_URL = "http://query_service:8080/api/query/projects/{project_id}/schedules"
 
 mcp = FastMCP(name="schedule_agent", stateless_http=True)
 
