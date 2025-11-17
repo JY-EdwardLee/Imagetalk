@@ -631,39 +631,167 @@ async def generate_message_id() -> int:
         redis_service = get_redis_service()
         
         if not redis_service or not redis_service.redis_client:
-            logger.warning("⚠️ Redis가 없어서 UUID 사용")
-            import uuid
-            # UUID를 숫자로 변환 (간단히 앞 8자리만 사용)
-            return int(uuid.uuid4().hex[:8], 16)
+            logger.error("❌ Redis 연결 실패 - MySQL에서 순차적 ID 조회 시도")
+            # Redis가 없을 때 MySQL에서 순차적 ID 조회 후 +1
+            # ⚠️ 동시성 문제가 있지만, 타임스탬프 기반 큰 ID 생성보다는 낫음
+            # 초기화 로직에서 타임스탬프 기반 ID는 필터링되므로 문제 없음
+            try:
+                from db.database import AsyncSessionLocal
+                from models.message import Message
+                from sqlalchemy import select, func
+                import time
+                import random
+                
+                THRESHOLD = 1000000  # 100만 이상이면 타임스탬프 기반으로 간주
+                
+                async with AsyncSessionLocal() as db:
+                    # 순차적 ID만 조회 (100만 미만)
+                    query_sequential = select(func.max(Message.message_id)).where(
+                        Message.message_id < THRESHOLD
+                    )
+                    result_sequential = await db.execute(query_sequential)
+                    max_id_sequential = result_sequential.scalar()
+                    
+                    if max_id_sequential:
+                        # 순차적 ID가 있으면 +1 (동시성 문제 있지만 최소화)
+                        # 랜덤 0-99 추가로 동시 요청 시 중복 가능성 최소화
+                        random_offset = random.randint(0, 99)
+                        next_id = max_id_sequential + 1 + random_offset
+                        logger.warning(f"⚠️ Redis 실패 - MySQL 순차적 ID 사용: max_id={max_id_sequential}, next_id={next_id} (동시성 주의)")
+                        return next_id
+                    else:
+                        # 순차적 ID가 없으면 1부터 시작
+                        next_id = 1 + random.randint(0, 99)
+                        logger.warning(f"⚠️ Redis 실패 - MySQL 순차적 ID 없음, 1부터 시작: next_id={next_id}")
+                        return next_id
+            except Exception as mysql_error:
+                logger.error(f"❌ MySQL 최대값 조회 실패: {mysql_error}")
+                import traceback
+                logger.error(traceback.format_exc())
+                # MySQL 조회도 실패하면 타임스탬프 + 랜덤 조합 ID 생성 (최후의 수단)
+                # ⚠️ 이 경우 큰 ID가 생성되지만, 초기화 로직에서 필터링됨
+                import time
+                import random
+                timestamp_ms = int(time.time() * 1000)
+                random_part = random.randint(0, 999)
+                timestamp_id = timestamp_ms * 1000 + random_part
+                logger.error(f"❌ 최후의 수단: 타임스탬프 기반 메시지 ID 생성: {timestamp_id} (초기화 시 필터링됨)")
+                return timestamp_id
         
         # Redis 키 생성: 전역적으로 유니크한 메시지 ID 생성
         # message_id는 PRIMARY KEY이므로 전역적으로 유니크해야 함
         key = f"message:global:next_message_id"
+        init_key = f"{key}:init"
         
-        # Atomic increment (원자적으로 증가)
-        next_id = await redis_service.redis_client.incr(key)
+        # 현재 Redis 값 확인 (초기화 여부와 관계없이 먼저 확인)
+        current_redis_value = await redis_service.redis_client.get(key)
+        current_redis_id = int(current_redis_value) if current_redis_value else 0
         
-        # 처음 실행 시 MySQL 전역 최대값과 동기화
-        if next_id == 1:
+        # ⚠️ 안전성 체크: Redis에 큰 값이 저장되어 있으면 초기화 필요
+        THRESHOLD = 1000000  # 100만 이상이면 타임스탬프 기반으로 간주
+        needs_reinit = current_redis_id >= THRESHOLD
+        
+        # 먼저 초기화 플래그 확인 (원자적 연산)
+        is_initialized = await redis_service.redis_client.get(init_key)
+        
+        # 큰 값이 있으면 플래그를 무시하고 재초기화 (안전하게)
+        if needs_reinit:
+            logger.warning(f"⚠️ Redis에 큰 ID 값 발견: {current_redis_id}, 재초기화 필요 (플래그 무시)")
+            # 플래그를 삭제하여 재초기화 트리거 (원자적 연산)
+            await redis_service.redis_client.delete(init_key)
+            is_initialized = None  # 강제로 초기화 로직 실행
+        
+        if not is_initialized:
+            # 아직 초기화되지 않았으면 MySQL 최대값으로 초기화 시도
             try:
                 from db.database import AsyncSessionLocal
                 from models.message import Message
                 from sqlalchemy import select, func
                 
                 async with AsyncSessionLocal() as db:
-                    # 전역 최대 ID 조회
-                    query = select(func.max(Message.message_id))
-                    result = await db.execute(query)
-                    max_id = result.scalar()
+                    # ⚠️ 타임스탬프/UUID 기반 큰 ID를 제외하고 순차적 ID만 조회
+                    # 타임스탬프 기반 ID는 보통 매우 큰 숫자 (예: 1734400000000000 이상)
+                    # 순차적 ID는 작은 숫자 (예: 1000 이하)
+                    # 임계값: 1000000 이상이면 타임스탬프 기반으로 간주
+                    THRESHOLD = 1000000  # 100만 이상이면 타임스탬프 기반으로 간주
                     
-                    if max_id:
-                        # MySQL 최대값으로 Redis 초기화
-                        await redis_service.redis_client.set(key, max_id)
-                        # 다시 증가
-                        next_id = await redis_service.redis_client.incr(key)
-                        logger.info(f"✅ Redis 메시지 ID 생성기 초기화: 전역 max_id={max_id}, next_id={next_id}")
+                    # 전체 최대값 조회
+                    query_all = select(func.max(Message.message_id))
+                    result_all = await db.execute(query_all)
+                    max_id_all = result_all.scalar()
+                    
+                    # 순차적 ID만 조회 (100만 미만)
+                    query_sequential = select(func.max(Message.message_id)).where(
+                        Message.message_id < THRESHOLD
+                    )
+                    result_sequential = await db.execute(query_sequential)
+                    max_id_sequential = result_sequential.scalar()
+                    
+                    # 현재 Redis 값 확인
+                    current_redis_value = await redis_service.redis_client.get(key)
+                    current_redis_id = int(current_redis_value) if current_redis_value else 0
+                    
+                    # 초기화 값 결정: 순차적 ID만 사용 (타임스탬프 기반 큰 ID 무시)
+                    # ⚠️ 안전성: Redis에 이미 큰 값이 있어도, 순차적 ID가 있으면 그것을 사용
+                    # 단, Redis 값이 순차적 ID보다 크면 Redis 값을 유지 (이미 생성된 ID와 충돌 방지)
+                    if max_id_sequential:
+                        # 순차적 ID가 있으면 그것을 사용
+                        # 하지만 Redis에 이미 큰 값이 있으면, 그 값과 비교해서 더 큰 값 사용
+                        # 이렇게 하면 재초기화 중에도 중복 ID 생성 방지
+                        if current_redis_id >= THRESHOLD:
+                            # Redis에 큰 값이 있으면, 순차적 ID로 재설정
+                            init_value = max_id_sequential
+                            logger.warning(f"⚠️ Redis 큰 값 재설정: Redis={current_redis_id} → 순차적 ID={max_id_sequential}")
+                        else:
+                            # Redis 값이 작으면, 둘 중 더 큰 값 사용
+                            init_value = max(max_id_sequential, current_redis_id)
+                        logger.info(f"✅ Redis 메시지 ID 생성기 초기화: 순차적 max_id={max_id_sequential}, 전체 max_id={max_id_all}, Redis current={current_redis_id}, init_value={init_value}")
+                    elif max_id_all and max_id_all >= THRESHOLD:
+                        # 순차적 ID는 없고 타임스탬프 기반 ID만 있는 경우
+                        if current_redis_id >= THRESHOLD:
+                            # Redis에도 큰 값이 있으면, 0부터 시작 (안전하게)
+                            init_value = 0
+                            logger.warning(f"⚠️ Redis 메시지 ID 생성기 초기화: 타임스탬프 기반 ID만 존재, Redis 큰 값 재설정: {current_redis_id} → 0")
+                        else:
+                            # Redis 값이 작으면 유지
+                            init_value = current_redis_id
+                            logger.warning(f"⚠️ Redis 메시지 ID 생성기 초기화: 타임스탬프 기반 ID만 존재 (max_id={max_id_all}), Redis 값 유지: {init_value}")
+                    else:
+                        # 테이블이 비어있거나 모든 ID가 작은 경우
+                        if current_redis_id >= THRESHOLD:
+                            # Redis에 큰 값이 있으면 0으로 재설정
+                            init_value = 0
+                            logger.warning(f"⚠️ Redis 큰 값 재설정: {current_redis_id} → 0")
+                        else:
+                            # Redis 값이 작으면 유지
+                            init_value = max(current_redis_id, 0)
+                        logger.info(f"✅ Redis 메시지 ID 생성기 초기화: 테이블 비어있음 또는 작은 ID만 존재, init_value={init_value}")
+                    
+                    # 원자적으로 Redis 초기화 (SETNX 사용)
+                    # 여러 인스턴스가 동시에 시도해도 하나만 성공
+                    # ⚠️ 안전성: SETNX는 키가 없을 때만 설정하므로, 이미 값이 있으면 설정 안됨
+                    # 따라서 기존 값과 비교해서 더 큰 값으로만 업데이트
+                    if current_redis_id >= THRESHOLD:
+                        # 큰 값이면 강제로 재설정 (SET 사용, SETNX 아님)
+                        await redis_service.redis_client.set(key, init_value)
+                        set_result = True
+                        logger.warning(f"⚠️ Redis 큰 값 강제 재설정: {current_redis_id} → {init_value}")
+                    else:
+                        # 작은 값이면 SETNX 사용 (원자적 초기화)
+                        set_result = await redis_service.redis_client.setnx(key, init_value)
+                    if set_result:
+                        # 초기화 성공한 인스턴스만 플래그 설정
+                        # TTL을 24시간으로 늘림 (1시간은 너무 짧음)
+                        await redis_service.redis_client.set(init_key, "1", ex=86400)  # 24시간 TTL
+                        logger.info(f"✅ Redis 메시지 ID 생성기 초기화 완료: init_value={init_value}")
+                    else:
+                        # 다른 인스턴스가 이미 초기화했음
+                        logger.debug(f"🔍 Redis 메시지 ID 생성기 (다른 인스턴스가 초기화함)")
             except Exception as e:
                 logger.warning(f"⚠️ MySQL 최대값 조회 실패 (무시하고 계속): {e}")
+        
+        # Atomic increment (원자적으로 증가)
+        next_id = await redis_service.redis_client.incr(key)
         
         logger.debug(f"🔍 메시지 ID 생성: message_id={next_id}")
         return next_id
@@ -672,9 +800,39 @@ async def generate_message_id() -> int:
         logger.error(f"❌ 메시지 ID 생성 실패: {e}")
         import traceback
         logger.error(traceback.format_exc())
-        # 실패 시 UUID 사용
-        import uuid
-        return int(uuid.uuid4().hex[:8], 16)
+        # 실패 시 타임스탬프 + 랜덤 조합 ID 생성
+        # ⚠️ MySQL 기반 +1 로직은 동시성 문제로 인해 주석처리
+        """
+        # MySQL 최대값 기반 ID 생성 시도 (동시성 문제로 인해 주석처리)
+        try:
+            from db.database import AsyncSessionLocal
+            from models.message import Message
+            from sqlalchemy import select, func
+            
+            async with AsyncSessionLocal() as db:
+                query = select(func.max(Message.message_id))
+                result = await db.execute(query)
+                max_id = result.scalar()
+                
+                if max_id:
+                    next_id = max_id + 1
+                    logger.info(f"✅ 예외 처리: MySQL 기반 메시지 ID 생성: max_id={max_id}, next_id={next_id}")
+                    return next_id
+                else:
+                    logger.warning("⚠️ 예외 처리: MySQL 테이블 비어있음, 1 반환")
+                    return 1
+        except Exception as mysql_error:
+            logger.error(f"❌ 예외 처리: MySQL 최대값 조회도 실패: {mysql_error}")
+        """
+        
+        # 최후의 수단: 타임스탬프 + 랜덤 조합 ID
+        import time
+        import random
+        timestamp_ms = int(time.time() * 1000)
+        random_part = random.randint(0, 999)
+        timestamp_id = timestamp_ms * 1000 + random_part
+        logger.warning(f"⚠️ 최후의 수단: 타임스탬프 기반 메시지 ID 생성: {timestamp_id}")
+        return timestamp_id
 
 async def generate_canvas_thread_id() -> int:
     """

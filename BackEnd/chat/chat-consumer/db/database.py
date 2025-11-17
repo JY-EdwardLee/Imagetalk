@@ -4,6 +4,7 @@ Chat 공유 데이터베이스 설정
 
 공유 데이터베이스 연결 및 세션 관리
 """
+import ssl
 
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base
@@ -28,11 +29,21 @@ DB_CHARSET = os.getenv("DB_CHARSET", "utf8mb4")
 DB_SSL = os.getenv("DB_SSL", "")
 
 # 데이터베이스 URL
-SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset={DB_CHARSET}{DB_SSL}"
+SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset={DB_CHARSET}"
+
+def get_ssl_context():
+    if DB_SSL == "":
+        return None
+
+    ssl_ctx = ssl.create_default_context(cafile=DB_SSL)
+    return ssl_ctx
+
+ssl_ctx = get_ssl_context()
 
 # 비동기 엔진 생성
 engine = create_async_engine(
     SQLALCHEMY_DATABASE_URL,
+    connect_args={"ssl": ssl_ctx} if ssl_ctx else {},
     echo=False,
     future=True,
     pool_pre_ping=True,

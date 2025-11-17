@@ -29,6 +29,8 @@ class RedisService:
 
     async def connect(self):
         try:
+            logger.info(f"🔍 [Redis 연결 시도] REDIS_HOST={REDIS_HOST}, REDIS_PORT={REDIS_PORT}, REDIS_DB={REDIS_DB}, REDIS_PASSWORD={'설정됨' if REDIS_PASSWORD else '없음'}")
+            
             self.redis_client = redis.Redis(
                 host=REDIS_HOST,
                 port=REDIS_PORT,
@@ -40,10 +42,34 @@ class RedisService:
                 retry_on_timeout=True,
                 health_check_interval=30,
             )
-            await self.redis_client.ping()
-            logger.info(f"✅ Redis 연결 성공: {REDIS_HOST}:{REDIS_PORT}")
+            logger.info(f"🔍 [Redis 클라이언트 생성 완료] ping 시도 중...")
+            
+            ping_result = await self.redis_client.ping()
+            logger.info(f"✅ [Redis 연결 성공] {REDIS_HOST}:{REDIS_PORT}, ping={ping_result}")
+        except redis.ConnectionError as e:
+            logger.error(f"❌ [Redis 연결 실패 - ConnectionError] host={REDIS_HOST}, port={REDIS_PORT}, error={e}")
+            logger.error(f"❌ [상세 정보] 에러 타입: {type(e).__name__}, 에러 메시지: {str(e)}")
+            import traceback
+            logger.error(f"❌ [스택 트레이스]\n{traceback.format_exc()}")
+            self.redis_client = None
+        except redis.TimeoutError as e:
+            logger.error(f"❌ [Redis 연결 실패 - TimeoutError] host={REDIS_HOST}, port={REDIS_PORT}, error={e}")
+            logger.error(f"❌ [상세 정보] 에러 타입: {type(e).__name__}, 에러 메시지: {str(e)}")
+            import traceback
+            logger.error(f"❌ [스택 트레이스]\n{traceback.format_exc()}")
+            self.redis_client = None
+        except redis.AuthenticationError as e:
+            logger.error(f"❌ [Redis 연결 실패 - AuthenticationError] host={REDIS_HOST}, port={REDIS_PORT}, error={e}")
+            logger.error(f"❌ [상세 정보] 에러 타입: {type(e).__name__}, 에러 메시지: {str(e)}")
+            logger.error(f"❌ [비밀번호 확인] REDIS_PASSWORD 설정 여부: {'설정됨' if REDIS_PASSWORD else '없음'}")
+            import traceback
+            logger.error(f"❌ [스택 트레이스]\n{traceback.format_exc()}")
+            self.redis_client = None
         except Exception as e:
-            logger.error(f"❌ Redis 연결 실패: {e}")
+            logger.error(f"❌ [Redis 연결 실패 - 기타 에러] host={REDIS_HOST}, port={REDIS_PORT}, error={e}")
+            logger.error(f"❌ [상세 정보] 에러 타입: {type(e).__name__}, 에러 메시지: {str(e)}")
+            import traceback
+            logger.error(f"❌ [스택 트레이스]\n{traceback.format_exc()}")
             self.redis_client = None
 
     async def close(self):
