@@ -492,6 +492,17 @@ export function emitCanvasCommentThreadDelete(room, threadData) {
    });
 }
 
+export function emitCanvasCommentThreadUpdate(room, threadData) {
+   if (!socket?.connected) {
+      console.warn('Socket not connected for canvas comment thread update');
+      return;
+   }
+   socket.emit('canvas_comment_thread_update', {
+      room,
+      update_data: threadData,
+   });
+}
+
 export function getSocket() {
    return socket;
 }
