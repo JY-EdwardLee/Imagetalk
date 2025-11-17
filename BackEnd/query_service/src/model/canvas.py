@@ -77,7 +77,6 @@ class CanvasLayerComment(Base):
     x = Column(Float, nullable=False)
     y = Column(Float, nullable=False)
     creator_id = Column(BigInteger, ForeignKey("users.user_id"), nullable=False)
-    profile_image = Column(String(255), nullable=True)  # 생성자 프로필 이미지
     created_at = Column(DateTime, server_default=func.now())
 
     # 관계 설정
@@ -88,6 +87,10 @@ class CanvasLayerComment(Base):
     @property
     def nickname(self) -> str | None:
         return self.user.nickname
+
+    @property
+    def profile_image(self) -> str | None:
+        return self.user.profile_image
 
 
 class CanvasCommentThread(Base):
