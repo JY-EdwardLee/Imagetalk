@@ -363,9 +363,21 @@ async def delete_schedule(
             'success': False,
             'message': f"일정 삭제 중 오류: {str(e)}"
         }
+
 @mcp.custom_route("/api/mcp/health_check", methods=["GET"])
 def health_check(request):
     return JSONResponse({"status": "healthy", "service": "mcp-server"})
+
+@mcp.custom_route("/api/mcp/status", methods=["GET"])
+def status(request):
+    data = {
+        "DEBUG": DEBUG,
+        "GET_PROJECT_MEMBER_URL": GET_PROJECT_MEMBER_URL,
+        "GET_PROJECT_SCHEDULE_URL": GET_PROJECT_SCHEDULE_URL,
+        "KAFKA_PRODUCER_URL": KAFKA_PRODUCER_URL,
+        "QUERY_URL": QUERY_URL
+    }
+    return JSONResponse(data)
 
 if __name__ == "__main__":
     mcp.run(
