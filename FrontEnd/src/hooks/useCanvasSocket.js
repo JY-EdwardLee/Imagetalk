@@ -9,6 +9,7 @@ import {
    emitCanvasCommentThreadDelete,
    emitCanvasObjectMove,
    emitCanvasCommentMove,
+   emitCanvasCommentThreadUpdate,
 } from '../socket/client';
 
 export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, currentLayerId) => {
@@ -235,6 +236,24 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       [canvasId],
    );
 
+   // 말풍선 댓글 수정 함수
+   const sendCanvasCommentThreadUpdate = useCallback(
+      threadData => {
+         if (!canvasId || !threadData) return;
+
+         const data = {
+            update_data: {
+               layer_comment_id: threadData.layer_comment_id,
+               thread_id: threadData.thread_id,
+               new_content: threadData.new_content,
+            },
+         };
+
+         emitCanvasCommentThreadUpdate(String(canvasId), data.update_data);
+      },
+      [canvasId],
+   );
+
    // WebSocket 연결 for Canvas
    useEffect(() => {
       const socket = getSocket();
@@ -307,5 +326,6 @@ export const useCanvasSocket = (canvasId, myUserId, userName, onCanvasUpdate, cu
       sendCanvasCommentThreadDelete,
       sendCanvasObjectMove,
       sendCanvasCommentMove,
+      sendCanvasCommentThreadUpdate,
    };
 };

@@ -15,6 +15,7 @@ export default function useCanvasSync({
    deleteComment,
    updateThreadPosition,
    setActiveThreadId,
+   updateComment,
 }) {
    const shapesRef = useRef(shapes);
    const threadsRef = useRef(commentThreads);
@@ -35,7 +36,10 @@ export default function useCanvasSync({
          }
 
          if (data && data.action) {
-            if ((data.action === 'erase' || data.action === 'delete') && (data.object_id || data.canvas_layer_object_id)) {
+            if (
+               (data.action === 'erase' || data.action === 'delete') &&
+               (data.object_id || data.canvas_layer_object_id)
+            ) {
                const oid = data.object_id ?? data.canvas_layer_object_id;
                if (oid != null) {
                   const nextShapes = (shapesRef.current || []).filter(sh => sh.object_id !== oid);
@@ -147,6 +151,19 @@ export default function useCanvasSync({
                   }
                   break;
                }
+               case 'comment_thread_update': {
+                  if (data.layer_comment_id && data.thread_id && typeof data.new_content === 'string') {
+                     (threadsRef.current || [])
+                        .filter(t => t.layer_comment_id === data.layer_comment_id)
+                        .forEach(thread => {
+                           const comment = (thread.comments || []).find(c => c.thread_id === data.thread_id);
+                           if (comment) {
+                              updateComment(thread.id, comment.id, data.new_content, data.timestamp);
+                           }
+                        });
+                  }
+                  break;
+               }
                case 'comment_move': {
                   if (data.layer_comment_id && typeof data.new_x === 'number' && typeof data.new_y === 'number') {
                      (threadsRef.current || [])
@@ -213,7 +230,18 @@ export default function useCanvasSync({
             setShapes(nextShapes);
          }
       },
-      [addComment, addCommentThread, deleteComment, deleteCommentThread, me, myUserId, setActiveThreadId, setShapes, updateThreadPosition],
+      [
+         addComment,
+         addCommentThread,
+         deleteComment,
+         deleteCommentThread,
+         me,
+         myUserId,
+         setActiveThreadId,
+         setShapes,
+         updateThreadPosition,
+         updateComment,
+      ],
    );
 
    const handleCanvasUpdateInnerRef = useRef(handleCanvasUpdateInner);

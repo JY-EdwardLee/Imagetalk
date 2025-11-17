@@ -247,15 +247,24 @@ const useDrawingStore = create((set, get) => ({
       set({ commentThreads: updatedThreads });
    },
 
-   updateComment: (threadId, commentId, newText) => {
+   updateComment: (threadId, commentId, newText, newTimestamp) => {
       const { commentThreads } = get();
       const updatedThreads = commentThreads.map(thread => {
          if (thread.id === threadId) {
             return {
                ...thread,
-               comments: thread.comments.map(comment => {
+               comments: (thread.comments || []).map(comment => {
                   if (comment.id === commentId) {
-                     return { ...comment, text: newText };
+                     const updated = {
+                        ...comment,
+                        text: newText,
+                        content: newText,
+                     };
+                     if (newTimestamp) {
+                        updated.timestamp = newTimestamp;
+                        updated.updatedAt = newTimestamp;
+                     }
+                     return updated;
                   }
                   return comment;
                }),

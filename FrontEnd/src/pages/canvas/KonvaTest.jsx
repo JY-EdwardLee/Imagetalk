@@ -134,6 +134,7 @@ export default function KonvaTest() {
       sendCanvasCommentThreadDelete,
       sendCanvasCommentMove,
       sendCanvasObjectMove,
+      sendCanvasCommentThreadUpdate,
    } = useCanvasSync({
       setIsDrawing,
       isDrawing,
@@ -154,6 +155,7 @@ export default function KonvaTest() {
       deleteComment,
       updateThreadPosition,
       setActiveThreadId,
+      updateComment,
    });
 
    const { handleMouseDown, handleMouseMove, handleMouseUp, isPanning } = useDrawingHandlers({
@@ -1030,6 +1032,7 @@ export default function KonvaTest() {
                   <CommentPanel
                      thread={thread}
                      position={{ x: panelX, y: panelY }}
+                     currentUserId={myUserId}
                      onAddComment={(threadId, content) => {
                         // 웹소켓으로 댓글 추가 전송
                         const thread = commentThreads.find(t => t.id === threadId);
@@ -1083,6 +1086,21 @@ export default function KonvaTest() {
                         }
                      }}
                      onUpdateComment={(threadId, commentId, newText) => {
+                        const t = commentThreads.find(ct => ct.id === threadId);
+                        if (!t) return;
+                        const comment = (t.comments || []).find(c => c.id === commentId);
+                        if (!comment) return;
+                        if (comment.creator_id && Number(comment.creator_id) !== Number(myUserId)) {
+                           showToast('본인이 작성한 댓글만 수정할 수 있습니다.');
+                           return;
+                        }
+                        if (t.layer_comment_id && comment.thread_id) {
+                           sendCanvasCommentThreadUpdate({
+                              layer_comment_id: t.layer_comment_id,
+                              thread_id: comment.thread_id,
+                              new_content: newText,
+                           });
+                        }
                         updateComment(threadId, commentId, newText);
                      }}
                   />
