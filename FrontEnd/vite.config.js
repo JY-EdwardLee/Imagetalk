@@ -25,13 +25,11 @@ export default defineConfig(({ command }) => {
       }
    }
 
-   const reactPlugin = isServe
-      ? react()
-      : react({
-           babel: {
-              plugins: ['transform-remove-console'],
-           },
-        });
+   const reactPlugin = react({
+      babel: {
+         plugins: ['transform-remove-console'],
+      },
+   });
 
    return {
       plugins: [reactPlugin, tailwindcss()],
