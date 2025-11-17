@@ -85,7 +85,7 @@ async def make_schedule(payload):
             mcp_servers=[
                 {
                     "type": "url",
-                    "url": "https://dev.ssafy-playcon.co.kr/api/mcp/call",
+                    "url": "https://ssafy-playcon.co.kr/api/mcp/call",
                     "name": "schedule_agent"
                 }
             ],
