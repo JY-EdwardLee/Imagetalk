@@ -37,7 +37,7 @@ export const useCanvasData = (
             // 3. 이미지 URL 설정 (채팅과 동일한 방식 사용)
             if (canvasInfo.file_url) {
                // 채팅에서 사용하는 buildImageUrl 함수와 동일한 방식
-               const mediaBase = 'https://dev.ssafy-playcon.co.kr';
+               const mediaBase = import.meta.env.VITE_MEDIA_BASE_URL;
                const imageUrl = buildImageUrl(canvasInfo.creator_id, canvasInfo.file_url, mediaBase);
 
                console.log('🖼️ 캔버스 이미지 URL 설정:', imageUrl);
