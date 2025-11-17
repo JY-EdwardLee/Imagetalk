@@ -69,13 +69,17 @@ export default function useCanvasSync({
                               .sort((a, b) => a.dx + a.dy - (b.dx + b.dy));
                            tempThread = candidates[0]?.t || pendingList[0] || null;
                         }
+                        const creatorId =
+                           typeof data.creator_id !== 'undefined' && data.creator_id !== null
+                              ? data.creator_id
+                              : data.user_id;
                         const baseComment = {
                            id: `thread_${data.thread_id}`,
                            content: data.content,
-                           author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                           author: data.nickname || (creatorId === myUserId ? me?.name || '나' : '상대방'),
                            timestamp: data.timestamp || new Date().toISOString(),
                            thread_id: data.thread_id,
-                           creator_id: data.creator_id,
+                           creator_id: creatorId,
                            profile_image: data.profile_image,
                            nickname: data.nickname,
                         };
@@ -112,16 +116,20 @@ export default function useCanvasSync({
                case 'comment_add_thread': {
                   if (data.layer_comment_id && data.thread_id && data.content) {
                      const threads = threadsRef.current || [];
+                     const creatorId =
+                        typeof data.creator_id !== 'undefined' && data.creator_id !== null
+                           ? data.creator_id
+                           : data.user_id;
                      threads
                         .filter(t => t.layer_comment_id === data.layer_comment_id)
                         .forEach(thread => {
                            const newComment = {
                               id: `thread_${data.thread_id}`,
                               content: data.content,
-                              author: data.nickname || (data.creator_id === myUserId ? me?.name || '나' : '상대방'),
+                              author: data.nickname || (creatorId === myUserId ? me?.name || '나' : '상대방'),
                               timestamp: data.timestamp || new Date().toISOString(),
                               thread_id: data.thread_id,
-                              creator_id: data.creator_id,
+                              creator_id: creatorId,
                               profile_image: data.profile_image,
                               nickname: data.nickname,
                            };
