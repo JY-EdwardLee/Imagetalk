@@ -76,7 +76,7 @@ export default function SocialCallback() {
             // 항상 최신 사용자 정보 수화 (브라우저 캐시 회피)
             let meJson = null;
             try {
-               const meRes = await fetch(`${apiBaseUrl}/auth/me`, {
+               const meRes = await fetch(`${apiBaseUrl}/auth/users/me`, {
                   method: 'GET',
                   credentials: 'include',
                   headers: {

@@ -1,7 +1,5 @@
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
-import os
-import sys
 
 # Config 클래스 정의
 class Settings(BaseSettings):
