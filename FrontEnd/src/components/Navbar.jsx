@@ -94,7 +94,7 @@ const Navbar = () => {
             WebkitBackdropFilter: 'blur(0.75rem)',
             position: 'sticky',
             top: 0,
-            zIndex: 10,
+            zIndex: 100,
          }}>
          <button
             onClick={() => navigate('/')}

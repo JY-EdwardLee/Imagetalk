@@ -218,10 +218,16 @@ export default function Home() {
    const isChatRoomRoute = isChatRoute && !!projectId;
    const hasBottomNav = isMobileWidth;
    const needsMainBottomPadding = hasBottomNav && !isChatRoomRoute && !isDailyRoute && !isStorageRoute;
+   const mainOverflow = (() => {
+      if (isMobileWidth) return 'visible';
+      if (isChatRoomRoute) return 'visible';
+      if (showLandingHome) return 'hidden';
+      return 'auto';
+   })();
    const mainStyle = {
       flex: 1,
       position: 'relative',
-      overflow: isChatRoomRoute || isMobileWidth ? 'visible' : 'auto',
+      overflow: mainOverflow,
       display: isChatRoomRoute ? 'flex' : 'block',
       flexDirection: isChatRoomRoute ? 'column' : 'initial',
       paddingBottom: needsMainBottomPadding ? '4.5rem' : 0,
@@ -230,6 +236,7 @@ export default function Home() {
    const containerStyle = {
       display: 'flex',
       minHeight: isAuthenticated ? 'calc(100dvh - 3.0625rem)' : '100dvh',
+      paddingLeft: isAuthenticated && !isMobileWidth ? 60 : 0,
    };
 
    return (
