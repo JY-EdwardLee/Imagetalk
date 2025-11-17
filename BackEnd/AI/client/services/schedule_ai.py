@@ -3,6 +3,7 @@ import anthropic
 import requests
 import json
 import re
+import logging
 
 client = anthropic.AsyncAnthropic(
     api_key=settings.GMS_API_KEY,
@@ -78,6 +79,7 @@ async def make_schedule(payload):
     MCP 서버를 통한 일정 생성
     """
     try:
+        logging.info("MCP 서버를 통한 일정 생성을 시작합니다.")
         response = await client.beta.messages.create(
             model="claude-sonnet-4-20250514",
             max_tokens=1024,
@@ -93,11 +95,13 @@ async def make_schedule(payload):
                 "anthropic-beta": "mcp-client-2025-04-04"
             }
         )
+        logging.info("MCP 서버를 통한 일정 생성을 완료했습니다.")
         raw_text = response.content[0].text if response.content else None
+        logging.info(response.content)
         try:
             parsed = _extract_json_from_markdown(raw_text) if raw_text else None
         except Exception as e:
-            print(f"JSON 파싱 실패: {e}")
+            logging.error(f"JSON 파싱 실패: {e}")
             parsed = None
         return raw_text, parsed
     except requests.exceptions.RequestException as e:
