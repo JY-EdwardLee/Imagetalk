@@ -176,6 +176,9 @@ const ChatRoom = () => {
    const [aiError, setAiError] = useState(null);
    const [aiMessages, setAiMessages] = useState([]);
    const [aiSelected, setAiSelected] = useState(() => new Set());
+   const [aiHasMore, setAiHasMore] = useState(true);
+   const [aiCursorInfo, setAiCursorInfo] = useState(null);
+   const [aiIsLoadingMore, setAiIsLoadingMore] = useState(false);
    const [translationEnabled, setTranslationEnabled] = useState(false);
    // (no pending queue needed when using project-based DM)
 
@@ -1296,7 +1299,7 @@ const ChatRoom = () => {
       setTimeout(() => scrollToBottomWithImages(), 100);
    };
 
-   // AI 모달: 열기 및 메시지 재조회
+   // AI 모달: 열기 및 첫 페이지 메시지 로드
    const openAiModal = async () => {
       try {
          setAiError(null);
@@ -1305,12 +1308,27 @@ const ChatRoom = () => {
             showToast('방 정보가 준비되지 않았습니다.');
             return;
          }
+
          setAiOpen(true);
          setAiLoading(true);
+
          const data = await apiGetMessages(project);
          const list = Array.isArray(data?.messages) ? data.messages : [];
+
          setAiMessages(list);
          setAiSelected(new Set());
+
+         // 커서 기반 페이지네이션 상태 초기화
+         setAiHasMore(list.length === 20);
+         if (list.length > 0) {
+            const oldestMessage = list[0];
+            setAiCursorInfo({
+               createdAt: oldestMessage.created_at,
+               messageId: oldestMessage.message_id,
+            });
+         } else {
+            setAiCursorInfo(null);
+         }
       } catch (e) {
          console.warn('[ai modal load messages error]', e);
          setAiError('메시지 불러오기에 실패했습니다.');
@@ -1318,6 +1336,60 @@ const ChatRoom = () => {
          setAiLoading(false);
       }
    };
+
+   // AI 모달: 이전 메시지 더 불러오기
+   const loadMoreAiMessages = useCallback(async () => {
+      try {
+         if (!aiHasMore || aiIsLoadingMore) return;
+
+         const project = isDM ? Number(dmProjectId) : Number(pid);
+         if (!Number.isFinite(project)) {
+            showToast('방 정보가 준비되지 않았습니다.');
+            return;
+         }
+
+         const cursorCreatedAt = aiCursorInfo?.createdAt;
+         const cursorMessageId = aiCursorInfo?.messageId;
+
+         setAiIsLoadingMore(true);
+         const data = await apiGetMessages(project, cursorCreatedAt, cursorMessageId);
+         const list = Array.isArray(data?.messages) ? data.messages : [];
+
+         if (list.length === 0) {
+            setAiHasMore(false);
+            return;
+         }
+
+         setAiMessages(prev => {
+            const merged = [...list, ...prev];
+            const seen = new Set();
+            return merged.filter(m => {
+               const id = m?.message_id;
+               if (id == null) return true;
+               if (seen.has(id)) return false;
+               seen.add(id);
+               return true;
+            });
+         });
+
+         const oldestMessage = list[0];
+         if (oldestMessage) {
+            setAiCursorInfo({
+               createdAt: oldestMessage.created_at,
+               messageId: oldestMessage.message_id,
+            });
+         }
+
+         if (list.length < 20) {
+            setAiHasMore(false);
+         }
+      } catch (e) {
+         console.warn('[ai modal load more messages error]', e);
+         showToast('이전 메시지를 불러올 수 없습니다.');
+      } finally {
+         setAiIsLoadingMore(false);
+      }
+   }, [aiHasMore, aiIsLoadingMore, aiCursorInfo, isDM, dmProjectId, pid, showToast]);
 
    // AI 모달: 메시지 선택 토글
    const toggleSelectMsg = mid => {
@@ -1669,6 +1741,9 @@ const ChatRoom = () => {
             myUserId={myUserId}
             profiles={profiles}
             friends={friends}
+            aiHasMore={aiHasMore}
+            aiIsLoadingMore={aiIsLoadingMore}
+            onLoadMore={loadMoreAiMessages}
             onToggleSelectMsg={toggleSelectMsg}
             onClose={() => setAiOpen(false)}
             onSubmit={submitAiSchedule}

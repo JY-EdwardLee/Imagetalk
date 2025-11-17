@@ -220,7 +220,7 @@ export default function Home() {
    const needsMainBottomPadding = hasBottomNav && !isChatRoomRoute && !isDailyRoute && !isStorageRoute;
    const mainOverflow = (() => {
       if (isMobileWidth) return 'visible';
-      if (isChatRoomRoute) return 'visible';
+      if (isChatRoomRoute) return 'hidden';
       if (showLandingHome) return 'hidden';
       return 'auto';
    })();
@@ -230,12 +230,14 @@ export default function Home() {
       overflow: mainOverflow,
       display: isChatRoomRoute ? 'flex' : 'block',
       flexDirection: isChatRoomRoute ? 'column' : 'initial',
+      height: isChatRoomRoute ? '100%' : 'auto',
       paddingBottom: needsMainBottomPadding ? '4.5rem' : 0,
    };
 
    const containerStyle = {
       display: 'flex',
       minHeight: isAuthenticated ? 'calc(100dvh - 3.0625rem)' : '100dvh',
+      height: isChatRoomRoute ? (isAuthenticated ? 'calc(100dvh - 3.0625rem)' : '100dvh') : undefined,
       paddingLeft: isAuthenticated && !isMobileWidth ? 60 : 0,
    };
 
