@@ -2776,10 +2776,10 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                             updated_at=datetime.now()   # 명시적으로 설정
                         )
                         logger.info(f"🔍 MediaFile 생성: message_id={media_file.message_id} (type: {type(media_file.message_id)})")
-                        db.add(media_file)
-                        await db.flush()  # flush하여 ID 할당 확인
-                        await db.commit()
-                        await db.refresh(media_file)
+                        # db.add(media_file)
+                        # await db.flush()  # flush하여 ID 할당 확인
+                        # await db.commit()
+                        # await db.refresh(media_file)
                         
                         # MediaFile의 message_id 확인
                         if media_file.message_id != int(message_id):
