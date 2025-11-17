@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     # Media Producer Base URL (이미지 업로드용)
     MEDIA_BASE_URL: Optional[str] = None
     
+    # Media File Base URL (정적 파일 서버 URL, 이미지 다운로드용)
+    # nginx를 통해 제공되는 경우: https://ssafy-playcon.co.kr
+    # 내부 서비스 간 통신: http://media-producer:8080 (media-producer가 정적 파일 제공하는 경우)
+    MEDIA_FILE_BASE_URL: Optional[str] = None
+    
     # Auth Service Base URL (알림 저장용)
     AUTH_SERVICE_URL: Optional[str] = None
     
