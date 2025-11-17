@@ -126,7 +126,7 @@ const StoragePage = () => {
             <input
                value={query}
                onChange={e => setQuery(e.target.value)}
-               placeholder="해시태그나 프로젝트 이름을 검색해보세요."
+               placeholder="프로젝트 이름을 검색해보세요."
                className="search-input"
             />
          </div>

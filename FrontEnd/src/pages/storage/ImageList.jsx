@@ -49,7 +49,7 @@ const ImageList = ({ items = [], onClickItem = () => {}, emptyText = '보관된 
                            <div className="meta-top">
                               <span className="chatname">{nameMap[String(img.project_id)] || '알 수 없는 채팅방'}</span>
                            </div>
-                           <div className="tags">
+                           {/* <div className="tags">
                               {(Array.isArray(img.tags) ? img.tags : []).length > 0 ? (
                                  (img.tags || []).map((tag, idx) => (
                                     <span key={idx} className="tag-chip">
@@ -59,7 +59,7 @@ const ImageList = ({ items = [], onClickItem = () => {}, emptyText = '보관된 
                               ) : (
                                  <span className="placeholder-tag">#해시태그</span>
                               )}
-                           </div>
+                           </div> */}
                         </div>
                      </button>
                   ))}
