@@ -30,7 +30,7 @@ const persistTranslationPreferences = prefs => {
 };
 
 // 미디어 베이스 URL
-const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || 'https://dev.ssafy-playcon.co.kr/';
+const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL;
 
 export const useChatStore = create((set, get) => ({
    // 채팅 목록: 백엔드 데이터만 사용

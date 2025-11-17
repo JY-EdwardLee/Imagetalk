@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://dev.ssafy-playcon.co.kr/api';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const PAPAGO_SECRET_KEY = import.meta.env.VITE_PAPAGO_SECRET_KEY || '';
 
