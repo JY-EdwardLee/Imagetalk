@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker, declarative_base
 from dotenv import load_dotenv
 import os
+import ssl
 
 # .env 파일에서 환경변수 로드
 load_dotenv()
@@ -13,6 +14,7 @@ DB_SERVER = os.getenv("DB_SERVER")
 DB_PORT = os.getenv("DB_PORT")
 DB_NAME = os.getenv("DB_NAME")
 DB_USER = os.getenv("DB_USER")
+DB_SSL = os.getenv("DB_SSL", "")
 
 # 데이터베이스 URL
 if settings.DB_HOST == 'host.docker.internal':
@@ -22,11 +24,24 @@ else:
     SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{settings.DB_USER}:{settings.DB_PASSWORD}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
     print(SQLALCHEMY_DATABASE_URL)
 
+def get_ssl_context():
+    if DB_SSL == "":
+        return None
+
+    ssl_ctx = ssl.create_default_context(cafile=DB_SSL)
+    return ssl_ctx
+
+ssl_ctx = get_ssl_context()
 
 engine = create_async_engine(
     SQLALCHEMY_DATABASE_URL,
+    connect_args={"ssl": ssl_ctx} if ssl_ctx else {},
     echo=True,  # SQL 로그 활성화
     future=True,
+    pool_pre_ping=True,
+    pool_recycle=3600,
+    pool_size=2,
+    max_overflow=2,
     )
 
 async_session_factory = sessionmaker[Any](

@@ -17,8 +17,8 @@ engine = create_engine(
     settings.DATABASE_URL,
     echo=settings.DEBUG,  # 개발 모드에서 SQL 쿼리 로깅
     pool_pre_ping=True,   # 연결 상태 확인
-    pool_size=10,         # 커넥션 풀 크기
-    max_overflow=20       # 최대 추가 연결 수
+    pool_size=3,         # 커넥션 풀 크기
+    max_overflow=3       # 최대 추가 연결 수
 )
 
 # 세션 팩토리

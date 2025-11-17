@@ -19,6 +19,7 @@ services:
       - certbot_conf:/etc/letsencrypt
       - certbot_www:/var/www/certbot
       - /home/ubuntu/react:/usr/share/nginx/react
+      - /home/ubuntu/media:/media
     networks:
       - image-net
 

@@ -107,3 +107,29 @@ uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 - **Swagger UI**: http://localhost:8000/docs
 - **ReDoc**: http://localhost:8000/redoc
+
+
+
+## 이슈
+### 개발 관련
+1. 유저 업데이트 및 탈퇴 시, 연관 테이블 조회 과정에서 500 에러 발생
+    - 원인 : Micro-service 형식으로 각 DB 테이블 간 외래키 제약조건 없는 상황
+    - 해결 : 유저 이벤트 Topic 발행으로, 각 서비스에서 해당 토픽 구독하여, DB 업데이트하는 비즈니스 로직 작성
+
+2. 채팅창 내 미디어파일 1MB 초과 시 전송 에러 발생
+    - 원인 : SocketIO에 파일을 담아서 전송 시, 파일 크기 제한 발생
+    - 해결1 : SocketIO 메시지 크기 제한 해제 설정
+    ``` python
+    sio = socketio.AsyncServer(
+    cors_allowed_origins="*",
+    logger=False,  # 배포 환경에서는 로그 비활성화
+    engineio_logger=False,  # 배포 환경에서는 로그 비활성화
+    async_mode='asgi',
+    client_manager=None,  # Redis 사용 안 함
+    max_http_buffer_size=1024 * 1024 * 10  # 10MB
+    )
+    ```
+
+2-1. SocketIO로 파일 전송 시, 메모리 과다 사용 가능성 발견 서버 부하
+    - 해결 : 파일 업로드 시점에 미디어 파일 저장 API 호출 후, SocketIO로 파일 메타데이터 저장한 다음 URL 브로드캐스트
+    - 로직 : 유저 업로드 -> 미디어 파일 저장 API 호출 -> Message_id Null로 파일 메타데이터 저장 -> SocketIO에서 Redis로 메시지 ID 생성(MYSQL과 동기화) -> Message_id 업데이트 -> SocketIO로 메시지 ID 브로드캐스트
