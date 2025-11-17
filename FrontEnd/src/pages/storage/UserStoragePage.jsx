@@ -110,6 +110,22 @@ const UserStoragePage = () => {
       return unique;
    }, [selectedPids]);
 
+   const projectNameMap = useMemo(() => {
+      const map = new Map();
+      (chats || []).forEach(c => {
+         const pid = Number(c.id ?? c.project_id);
+         const name =
+            (typeof c.name === 'string' && c.name) ||
+            (typeof c.project_name === 'string' && c.project_name) ||
+            (typeof c.projectTitle === 'string' && c.projectTitle) ||
+            '';
+         if (Number.isFinite(pid) && name) {
+            map.set(pid, name.toLowerCase());
+         }
+      });
+      return map;
+   }, [chats]);
+
    const filtered = useMemo(() => {
       let base = images;
       if (effectivePids.length > 0) {
@@ -125,12 +141,13 @@ const UserStoragePage = () => {
 
       if (!query) return base;
       const q = query.toLowerCase();
-      return base.filter(
-         img =>
-            String(img.project_id).includes(q) ||
-            new Date(img.created_at || Date.now()).toLocaleString().toLowerCase().includes(q),
-      );
-   }, [images, query, effectivePids, topTab, me?.user_id]);
+      return base.filter(img => {
+         const pidNum = Number(img.project_id);
+         const projectName = projectNameMap.get(pidNum) || '';
+         const createdAtStr = new Date(img.created_at || Date.now()).toLocaleString().toLowerCase();
+         return projectName.includes(q) || String(img.project_id).includes(q) || createdAtStr.includes(q);
+      });
+   }, [images, query, effectivePids, topTab, me?.user_id, projectNameMap]);
 
    // 로딩 상태 표시
    if (storageLoading) {
