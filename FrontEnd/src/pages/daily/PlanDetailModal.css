@@ -85,27 +85,3 @@
 .plan-detail__primary:active {
    transform: translateY(0.0625rem);
 }
-
-/* Layout tuning for detail modal: header + actions fixed, body scrollable */
-.plan-detail {
-   display: flex;
-   flex-direction: column;
-   max-height: calc(100vh - 5rem);
-   overflow-y: hidden;
-}
-
-@supports (height: 100dvh) {
-   .plan-detail {
-      max-height: calc(100dvh - 5rem);
-   }
-}
-
-.plan-detail__content {
-   flex: 1;
-   overflow-y: auto;
-   margin: 0.5rem 0 0.75rem;
-}
-
-.plan-detail__actions {
-   margin-top: 0.5rem;
-}

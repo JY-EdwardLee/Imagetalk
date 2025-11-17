@@ -9,8 +9,8 @@
    z-index: 1000;
 }
 .plan-create__modal {
-   width: min(31.25rem, 100vw - 2rem);
-   max-width: calc(100vw - 2rem);
+   width: min(31.25rem, 100vw - 1rem);
+   max-width: calc(100vw - 1rem);
    max-height: calc(100vh - 5rem);
    min-height: 0;
    background: #fff;
@@ -21,20 +21,11 @@
    overflow-y: auto;
 }
 
-@supports (height: 100dvh) {
-   .plan-create__modal {
-      max-height: calc(100dvh - 5rem);
-   }
-}
-
 @media (max-width: 480px) {
    .plan-create__modal {
       padding: 1.25rem 1.125rem 1rem;
       transform: scale(0.94);
       transform-origin: center center;
-   }
-   .plan-create__group .plan-create__controls {
-      grid-template-columns: 1fr;
    }
 }
 
@@ -48,10 +39,6 @@
    font-size: 1rem;
    font-weight: 600;
    color: #13141a;
-   max-width: 100%;
-   overflow: hidden;
-   text-overflow: ellipsis;
-   white-space: nowrap;
 }
 .plan-create__close {
    appearance: none;
@@ -75,7 +62,7 @@
    border: 0.0625rem solid #ececec;
    border-radius: 0.875rem;
    background: #fafafa;
-   padding: 0.5rem;
+   padding: 0.2rem;
    font-size: 0.75rem;
    outline: none;
 }
@@ -229,8 +216,4 @@
 .plan-assignee-name {
    font-size: 0.75rem;
    color: #374151;
-   max-width: 100%;
-   overflow: hidden;
-   text-overflow: ellipsis;
-   white-space: nowrap;
 }
