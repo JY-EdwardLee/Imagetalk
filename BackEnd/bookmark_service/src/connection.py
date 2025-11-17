@@ -2,7 +2,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession, create_asyn
 from config import DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, DB_PORT, DB_SSL
 
 DATABASE_URL = f"mysql+asyncmy://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}{DB_SSL}"
-engine = create_async_engine(DATABASE_URL)
+engine = create_async_engine(
+    DATABASE_URL,
+    pool_size=3,
+    max_overflow=3,
+    pool_recycle=1800,
+    pool_timeout=30,
+)
 
                  # 비동기 전용 생성기, 비동기 엔진,  세션에서 commit이 일어난 뒤 모든 ORM 객체의 데이터가 무효화, 어떤 세션 클래스를 사용할지 지정
                  # autocommit=False가 기본값으로 설정되어 있음
