@@ -29,7 +29,7 @@ DB_CHARSET = os.getenv("DB_CHARSET", "utf8mb4")
 DB_SSL = os.getenv("DB_SSL", "")
 
 # 데이터베이스 URL
-SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset={DB_CHARSET}{DB_SSL}"
+SQLALCHEMY_DATABASE_URL = f"mysql+aiomysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset={DB_CHARSET}"
 
 def get_ssl_context():
     if DB_SSL == "":
