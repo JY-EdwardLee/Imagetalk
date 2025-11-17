@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "axios": "^1.12.2",
+    "babel-plugin-transform-remove-console": "^6.9.4",
     "konva": "^10.0.4",
     "react": "^19.1.1",
     "react-calendar": "^6.0.0",
