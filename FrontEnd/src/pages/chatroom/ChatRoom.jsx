@@ -32,8 +32,7 @@ import {
    uploadImage,
 } from '../../apis/chatApi';
 
-const SOCKET_URL = 'https://dev.ssafy-playcon.co.kr/';
-const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL || SOCKET_URL;
+const MEDIA_BASE = import.meta.env.VITE_MEDIA_BASE_URL;
 
 const EMPTY_MESSAGES = [];
 
