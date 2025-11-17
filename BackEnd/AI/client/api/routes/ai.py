@@ -5,6 +5,7 @@ from services.schedule_ai import make_schedule, transform_meeting_transcript
 import asyncio
 from services.translate import translate_text, translate_text_async
 import json
+import logging
 
 router = APIRouter()
 
@@ -16,9 +17,10 @@ router = APIRouter()
 async def ai(
     messageRequest : RequestMessage,
 ):
-
+    logging.info("일정 생성을 시작합니다.")
     payload = transform_meeting_transcript(messageRequest.dialogue, messageRequest.project_id, messageRequest.user_id)
     result, parsed = await make_schedule(payload)
+    logging.info("일정 생성을 완료했습니다.")
     if parsed:
         response = ResponseMessage(
             message = parsed['message']
