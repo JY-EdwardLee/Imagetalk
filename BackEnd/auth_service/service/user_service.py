@@ -80,7 +80,7 @@ class UserService:
             email=temp_email,  # 임시 이메일
             name=name,
             nickname=name,
-            language="Korean",  # 기본값
+            language="ko",  # 기본값
             profile_image=kakao_user_info.get("picture"),
             social_provider=SocialProvider.kakao,
             social_id=kakao_id
@@ -121,7 +121,7 @@ class UserService:
             email=temp_email,  # 임시 이메일
             name=name,
             nickname=name,
-            language="Korean",  # 기본값
+            language="ko",  # 기본값
             profile_image=naver_user_info.get("picture"),
             social_provider=SocialProvider.naver,
             social_id=naver_id

@@ -11,6 +11,7 @@ const ChatBubbleAI = ({
    onSelect = () => {},
 }) => {
    const isSystem = message?.message_type === 'SYSTEM';
+   const hasAiBadge = message?.is_schedule;
    const formatTime = iso => {
       if (!iso) return '';
       const d = new Date(iso);
@@ -51,7 +52,17 @@ const ChatBubbleAI = ({
             }}>
             {!isMine && name && <div className="bubble__meta">{name}</div>}
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6 }}>
-               {isMine && <div className="bubble__time">{formatTime(message?.created_at)}</div>}
+               {isMine && (
+                  <div className="bubble__time-wrap">
+                     {hasAiBadge && (
+                        <div className="bubble__ai-badge">
+                           <img src={IconAI} alt="AI 추천" />
+                           <span>AI 추천</span>
+                        </div>
+                     )}
+                     <div className="bubble__time">{formatTime(message?.created_at)}</div>
+                  </div>
+               )}
                {message?.message_type === 'IMAGE' ? (
                   <img
                      className="bubble__image"
@@ -66,13 +77,17 @@ const ChatBubbleAI = ({
                ) : (
                   <div className="bubble__body">{message?.content}</div>
                )}
-               {message?.is_schedule && (
-                  <div className="bubble__ai-badge">
-                     <img src={IconAI} alt="AI 추천" />
-                     <span>AI 추천</span>
+               {!isMine && (
+                  <div className="bubble__time-wrap">
+                     <div className="bubble__time">{formatTime(message?.created_at)}</div>
+                     {hasAiBadge && (
+                        <div className="bubble__ai-badge">
+                           <img src={IconAI} alt="AI 추천" />
+                           <span>AI 추천</span>
+                        </div>
+                     )}
                   </div>
                )}
-               {!isMine && <div className="bubble__time">{formatTime(message?.created_at)}</div>}
             </div>
          </div>
       </div>
