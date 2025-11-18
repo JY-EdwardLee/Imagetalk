@@ -428,6 +428,17 @@ export default function KonvaTest() {
       e.preventDefault();
       threadWasDraggedRef.current = false;
       if (!containerRef.current || !thread) return;
+      const uid = Number(myUserId);
+      const creatorRaw =
+         typeof thread.creator_id !== 'undefined' && thread.creator_id !== null
+            ? thread.creator_id
+            : Array.isArray(thread.comments) && thread.comments.length > 0
+              ? thread.comments[0]?.creator_id
+              : null;
+      const creatorId = Number(creatorRaw);
+      if (!Number.isFinite(uid) || !Number.isFinite(creatorId) || uid !== creatorId) {
+         return;
+      }
       const rect = containerRef.current.getBoundingClientRect();
       const pointerX = e.clientX - rect.left;
       const pointerY = e.clientY - rect.top;
@@ -449,6 +460,17 @@ export default function KonvaTest() {
       e.preventDefault();
       threadWasDraggedRef.current = false;
       if (!containerRef.current || !thread) return;
+      const uid = Number(myUserId);
+      const creatorRaw =
+         typeof thread.creator_id !== 'undefined' && thread.creator_id !== null
+            ? thread.creator_id
+            : Array.isArray(thread.comments) && thread.comments.length > 0
+              ? thread.comments[0]?.creator_id
+              : null;
+      const creatorId = Number(creatorRaw);
+      if (!Number.isFinite(uid) || !Number.isFinite(creatorId) || uid !== creatorId) {
+         return;
+      }
       const touch = e.touches && e.touches[0];
       if (!touch) return;
       const rect = containerRef.current.getBoundingClientRect();
@@ -685,7 +707,11 @@ export default function KonvaTest() {
                               globalCompositeOperation={s.globalCompositeOperation || 'source-over'}
                               strokeScaleEnabled={false} // ★ NEW: 확대 시 선두께 고정
                               onClick={() => {
-                                 if (tool === 'select') setSelectedId(s.id);
+                                 if (tool === 'select') {
+                                    if (s.layerId === currentLayerId) {
+                                       setSelectedId(s.id);
+                                    }
+                                 }
                                  if (tool === 'eraser') {
                                     // 내 레이어 ID와 일치하는 객체만 지울 수 있음
                                     if (s.layerId === currentLayerId) {
@@ -698,7 +724,11 @@ export default function KonvaTest() {
                                  }
                               }}
                               onTap={() => {
-                                 if (tool === 'select') setSelectedId(s.id);
+                                 if (tool === 'select') {
+                                    if (s.layerId === currentLayerId) {
+                                       setSelectedId(s.id);
+                                    }
+                                 }
                                  if (tool === 'eraser') {
                                     // 내 레이어 ID와 일치하는 객체만 지울 수 있음
                                     if (s.layerId === currentLayerId) {
@@ -735,7 +765,11 @@ export default function KonvaTest() {
                               strokeWidth={swv}
                               strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
-                                 if (tool === 'select') setSelectedId(s.id);
+                                 if (tool === 'select') {
+                                    if (s.layerId === currentLayerId) {
+                                       setSelectedId(s.id);
+                                    }
+                                 }
                                  if (tool === 'eraser') {
                                     // 내 레이어 ID와 일치하는 객체만 지울 수 있음
                                     if (s.layerId === currentLayerId) {
@@ -745,7 +779,11 @@ export default function KonvaTest() {
                                  }
                               }}
                               onTap={() => {
-                                 if (tool === 'select') setSelectedId(s.id);
+                                 if (tool === 'select') {
+                                    if (s.layerId === currentLayerId) {
+                                       setSelectedId(s.id);
+                                    }
+                                 }
                                  if (tool === 'eraser') {
                                     // 내 레이어 ID와 일치하는 객체만 지울 수 있음
                                     if (s.layerId === currentLayerId) {
@@ -757,7 +795,7 @@ export default function KonvaTest() {
                                     }
                                  }
                               }}
-                              draggable={tool === 'select' && isSelected}
+                              draggable={tool === 'select' && isSelected && s.layerId === currentLayerId}
                               onDragEnd={e => {
                                  const nx = Math.max(0, Math.min(CANVAS_W, e.target.x()));
                                  const ny = Math.max(0, Math.min(CANVAS_H, e.target.y()));
@@ -781,7 +819,11 @@ export default function KonvaTest() {
                               strokeWidth={Number.isFinite(s.strokeWidth) ? Number(s.strokeWidth) : 1}
                               strokeScaleEnabled={false} // ★ NEW
                               onClick={() => {
-                                 if (tool === 'select') setSelectedId(s.id);
+                                 if (tool === 'select') {
+                                    if (s.layerId === currentLayerId) {
+                                       setSelectedId(s.id);
+                                    }
+                                 }
                                  if (tool === 'eraser') {
                                     // 내 레이어 ID와 일치하는 객체만 지울 수 있음
                                     if (s.layerId === currentLayerId) {
@@ -806,7 +848,7 @@ export default function KonvaTest() {
                                     }
                                  }
                               }}
-                              draggable={tool === 'select' && isSelected}
+                              draggable={tool === 'select' && isSelected && s.layerId === currentLayerId}
                               onDragEnd={e => {
                                  const nx = Math.max(0, Math.min(CANVAS_W, e.target.x()));
                                  const ny = Math.max(0, Math.min(CANVAS_H, e.target.y()));
