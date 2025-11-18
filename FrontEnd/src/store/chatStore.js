@@ -322,10 +322,18 @@ export const useChatStore = create((set, get) => ({
             return raw > 1e12 ? raw : raw * 1000;
          }
          if (typeof raw === 'string') {
-            let t = Date.parse(raw);
+            let s = raw.trim();
+            if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+               s = `${s}Z`;
+            }
+            let t = Date.parse(s);
             if (isNaN(t)) {
                // try common format without 'T'
-               t = Date.parse(raw.replace(' ', 'T'));
+               s = raw.replace(' ', 'T').trim();
+               if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+                  s = `${s}Z`;
+               }
+               t = Date.parse(s);
             }
             return isNaN(t) ? Date.now() : t;
          }
@@ -506,9 +514,17 @@ export const useChatStore = create((set, get) => ({
             return raw > 1e12 ? raw : raw * 1000;
          }
          if (typeof raw === 'string') {
-            let t = Date.parse(raw);
+            let s = raw.trim();
+            if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+               s = `${s}Z`;
+            }
+            let t = Date.parse(s);
             if (isNaN(t)) {
-               t = Date.parse(raw.replace(' ', 'T'));
+               s = raw.replace(' ', 'T').trim();
+               if (!/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+                  s = `${s}Z`;
+               }
+               t = Date.parse(s);
             }
             return isNaN(t) ? 0 : t;
          }
