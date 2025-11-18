@@ -198,16 +198,6 @@ const ProjectStoragePage = () => {
             <h2 className="storage-title">{chats.find(c => Number(c.id) === Number(pid))?.name || ''}의 보관함</h2>
          </div>
 
-         {/* search bar above filter chips (content column) */}
-         <div className="storage-search">
-            <input
-               value={query}
-               onChange={e => setQuery(e.target.value)}
-               placeholder="해시태그나 프로젝트 이름을 검색해보세요."
-               className="search-input"
-            />
-         </div>
-
          <div className="storage-top-tabs">
             {[
                { key: 'ALL', label: 'ALL' },
