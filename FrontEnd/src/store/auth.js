@@ -45,10 +45,7 @@ export const useAuthStore = create(set => ({
       try {
          const path = typeof window !== 'undefined' && window.location ? window.location.pathname || '' : '';
          const isAuthRoute =
-            path === '/' ||
-            path === '/login' ||
-            path === '/setup-email' ||
-            /\/(google|kakao|naver)\/redirect$/.test(path);
+            path === '/login' || path === '/setup-email' || /\/(google|kakao|naver)\/redirect$/.test(path);
          if (isAuthRoute) {
             set({ isAuthenticated: false, user: null });
             try {
