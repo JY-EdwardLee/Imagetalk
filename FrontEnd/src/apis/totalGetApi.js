@@ -91,7 +91,9 @@ export const userApi = {
          const { data } = await api.get('/auth/users/me');
          return normalizeUser(data) || data;
       } catch (error) {
-         console.error('현재 사용자 정보 조회 API 오류:', error);
+         if (error?.response?.status !== 401) {
+            console.error('현재 사용자 정보 조회 API 오류:', error);
+         }
          throw error;
       }
    },

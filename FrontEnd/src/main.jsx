@@ -10,7 +10,7 @@ async function bootstrapAndRender() {
    try {
       const path = window.location?.pathname || '';
       const isAuthRoute =
-         path === '/' || path === '/login' || path === '/setup-email' || /\/(google|kakao|naver)\/redirect$/.test(path);
+         path === '/login' || path === '/setup-email' || /\/(google|kakao|naver)\/redirect$/.test(path);
       if (!isAuthRoute) {
          const me = await userApi.getCurrentUser();
          if (me) {
@@ -28,7 +28,10 @@ async function bootstrapAndRender() {
          }
       }
    } catch (e) {
-      console.warn('bootstrap: failed to load current user', e);
+      const status = e?.response?.status;
+      if (status !== 401) {
+         console.warn('bootstrap: failed to load current user', e);
+      }
    } finally {
       createRoot(document.getElementById('root')).render(
          <BrowserRouter>

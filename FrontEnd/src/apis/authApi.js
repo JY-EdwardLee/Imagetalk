@@ -30,7 +30,9 @@ export const refreshToken = async () => {
       const { data } = await api.post('/auth/refresh');
       return data;
    } catch (error) {
-      console.error('토큰 갱신 API 오류:', error);
+      if (error?.response?.status !== 401) {
+         console.error('토큰 갱신 API 오류:', error);
+      }
       throw error;
    }
 };
