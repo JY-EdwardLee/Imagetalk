@@ -167,7 +167,7 @@ export default function SocialCallback() {
       return (
          <div className="min-h-screen flex items-center justify-center bg-gray-100">
             <div className="w-full max-w-sm rounded-2xl p-8 shadow-md bg-white text-center">
-               <div className="text-lg font-semibold">회원가입 완료! 🎉</div>
+               <div className="text-lg font-semibold">회원가입 완료</div>
                <div className="mt-2 text-sm text-gray-600">이메일 설정 페이지로 이동 중...</div>
             </div>
          </div>
