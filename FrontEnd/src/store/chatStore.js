@@ -362,16 +362,28 @@ export const useChatStore = create((set, get) => ({
          return `${d.getFullYear()}.${mm}.${dd}`;
       };
 
-      const updatedChats = chats.map(c =>
-         String(c.id) === pid
-            ? {
-                 ...c,
-                 lastMessage: msg.message_type === 'IMAGE' ? '이미지를 보냈습니다.' : msg.content,
-                 lastTime: formatLastTime(baseTs),
-                 lastTs: baseTs,
-              }
-            : c,
-      );
+      const updatedChats = chats.map(c => {
+         if (String(c.id) !== pid) return c;
+
+         const prevTsRaw = c.lastTs;
+         const prevTs = typeof prevTsRaw === 'number' ? prevTsRaw : Number(prevTsRaw) || 0;
+         const isSystem = String(msg?.message_type || '') === 'SYSTEM';
+
+         if (isSystem) {
+            return c;
+         }
+
+         if (prevTs && baseTs < prevTs) {
+            return c;
+         }
+
+         return {
+            ...c,
+            lastMessage: msg.message_type === 'IMAGE' ? '이미지를 보냈습니다.' : msg.content,
+            lastTime: formatLastTime(baseTs),
+            lastTs: baseTs,
+         };
+      });
 
       // 보관함: 이미지 메시지면 실시간 추가 (API 기반이지만 실시간 업데이트 지원)
       const isMember = chats.some(c => String(c.id) === pid);
