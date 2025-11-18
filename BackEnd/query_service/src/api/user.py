@@ -13,6 +13,7 @@ from repository.bookmark import BookmarkRepository
 from repository.media import MediaRepository
 from repository.message import MessageRepository
 from repository.project import ProjectRepository
+from repository.schedule import ScheduleRepository
 from repository.user import UserRepository
 from schema.response import UserResponse, UserProjectsResponse, UserSchedulesResponse, \
     UserReceivedFriendRequestsResponse, UserRequestedFriendRequestsResponse, UserReceivedProjectInvitesResponse, \
@@ -138,11 +139,18 @@ async def get_user_projects_handler(
 async def get_user_schedules_handler(
         user_id: int,
         user_repo: UserRepository = Depends(UserRepository),
+        schedule_repo: ScheduleRepository = Depends(ScheduleRepository),
 ) -> UserSchedulesResponse:
     user: User | None = await user_repo.get_user_schedules_by_user_id(user_id=user_id)
-    if user:
-        return UserSchedulesResponse.model_validate(user)
-    raise HTTPException(status_code=404, detail="User Not Found")
+    if not user:
+        raise HTTPException(status_code=404, detail="User Not Found")
+
+    schedules = await schedule_repo.get_schedules_by_user_id(user_id=user_id)
+
+    return UserSchedulesResponse.model_validate({
+        "user_id": user_id,
+        "schedules": schedules,
+    })
 
 
 @router.get("/{user_id}/friend-requests/received", status_code=200)
