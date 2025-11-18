@@ -2985,7 +2985,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                     "message_type": "IMAGE",
                     "canvas_id": saved_canvas_id,
                     "message_id": saved_message_id,
-                    "timestamp": datetime.now().isoformat()
+                    "timestamp": datetime.now(timezone.utc).isoformat()
                 }
                 
                 await redis_service.set_last_message(project_id, last_message_data)
