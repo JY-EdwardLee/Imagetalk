@@ -380,7 +380,7 @@ const FriendPage = () => {
                      aria-label="친구 추가"
                      title="친구 추가"
                      onClick={() => setAddModalOpen(true)}>
-                     <img src={friendAddIcon} alt="친구 추가" width={16} height={16} />
+                     <img src={friendAddIcon} alt="친구 추가" width={24} height={24} />
                   </button>
                   <div className="friend-page__me__avatar">
                      <ProfileImage

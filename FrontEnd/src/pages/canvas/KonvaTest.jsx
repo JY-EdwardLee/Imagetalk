@@ -37,6 +37,7 @@ export default function KonvaTest() {
    const [bookmarkId, setBookmarkId] = useState(null);
    const [isBookmarkLoading, setIsBookmarkLoading] = useState(false);
    const [commentCursorData, setCommentCursorData] = useState(null);
+   const [showToolbar, setShowToolbar] = useState(true);
 
    // canvasId가 있으면 API에서 가져온 이미지 사용, 없으면 테스트 이미지 사용
    const imageUrl = canvasId && canvasImageUrl ? canvasImageUrl : null;
@@ -597,6 +598,43 @@ export default function KonvaTest() {
             }}>
             ←
          </button>
+         <button
+            onClick={() => setShowToolbar(prev => !prev)}
+            style={{
+               position: 'absolute',
+               right: 24,
+               bottom: 24,
+               zIndex: 20,
+               padding: '8px 14px',
+               borderRadius: 9999,
+               border: showToolbar ? '1px solid rgba(148, 163, 184, 0.8)' : '1px solid rgba(148, 163, 184, 0.6)',
+               background: showToolbar ? 'rgba(248, 250, 252, 0.95)' : 'rgba(15, 23, 42, 0.85)',
+               color: showToolbar ? '#111827' : '#f9fafb',
+               fontSize: 12,
+               display: 'flex',
+               alignItems: 'center',
+               gap: 6,
+               boxShadow: '0 8px 20px rgba(15, 23, 42, 0.3)',
+               backdropFilter: 'blur(10px)',
+               cursor: 'pointer',
+            }}>
+            <svg
+               width="14"
+               height="14"
+               viewBox="0 0 24 24"
+               fill="none"
+               xmlns="http://www.w3.org/2000/svg"
+               style={{ flexShrink: 0 }}>
+               <path
+                  d="M4 5h16M4 12h10M4 19h7"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+               />
+            </svg>
+            <span>{showToolbar ? '툴바 숨기기' : '툴바 보이기'}</span>
+         </button>
          {/* 상단 ActionMenu는 현재 사용하지 않음 (툴바 케밥 메뉴로 대체됨) */}
          {/* 현재는 중복 UI를 피하기 위해 비활성화 상태로 둡니다. */}
          <Stage
@@ -990,25 +1028,27 @@ export default function KonvaTest() {
             );
          })}
 
-         <DrawingToolbar
-            tool={tool}
-            onToolChange={setTool}
-            strokeColor={strokeColor}
-            onStrokeColorChange={setStrokeColor}
-            onLayerToggle={panelPos => {
-               if (panelPos) {
-                  setLayerPanelPosition(panelPos);
-               }
-               setShowLayerPanel(prev => !prev);
-            }}
-            showLayerPanel={showLayerPanel}
-            onSaveImage={handleSaveImage}
-            isSavingImage={isSavingImage}
-            onToggleBookmark={handleToggleBookmark}
-            isBookmarked={isBookmarked}
-            isBookmarkLoading={isBookmarkLoading}
-            getContainerRect={() => containerRef.current?.getBoundingClientRect() || null}
-         />
+         {showToolbar && (
+            <DrawingToolbar
+               tool={tool}
+               onToolChange={setTool}
+               strokeColor={strokeColor}
+               onStrokeColorChange={setStrokeColor}
+               onLayerToggle={panelPos => {
+                  if (panelPos) {
+                     setLayerPanelPosition(panelPos);
+                  }
+                  setShowLayerPanel(prev => !prev);
+               }}
+               showLayerPanel={showLayerPanel}
+               onSaveImage={handleSaveImage}
+               isSavingImage={isSavingImage}
+               onToggleBookmark={handleToggleBookmark}
+               isBookmarked={isBookmarked}
+               isBookmarkLoading={isBookmarkLoading}
+               getContainerRect={() => containerRef.current?.getBoundingClientRect() || null}
+            />
+         )}
 
          {/* Layer Panel */}
          {showLayerPanel && <LayerPanel position={layerPanelPosition} onClose={() => setShowLayerPanel(false)} />}

@@ -79,9 +79,7 @@ export default function LoginModal({ open, onClose }) {
       });
       window.location.href = `https://nid.naver.com/oauth2.0/authorize?${params.toString()}`;
    };
-   {
-      /* 테스트용으로 만든 이메일로만 로그인 */
-   }
+
    // const handleTempLogin = async () => {
    //   if (!email.trim()) {
    //     alert("이메일을 입력해주세요.");
@@ -158,12 +156,11 @@ export default function LoginModal({ open, onClose }) {
                <GoogleLoginButton onClick={handleGoogle} />
                <KakaoLoginButton onClick={handleKakao} />
                <NaverLoginButton onClick={handleNaver} />
-               {/* 테스트용으로 만든 이메일로만 로그인 */}
+               {/* 테스트용으로 만든 이메일로그인 */}
                {/* <div style={{ margin: '0.625rem 0', textAlign: 'center' }}>
                   <div style={{ color: '#999', fontSize: 12, marginBottom: 8 }}>또는 이메일로 로그인</div>
                </div> */}
 
-               {/* 테스트용으로 만든 이메일로만 로그인 */}
                {/* <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <input
                      type="email"
