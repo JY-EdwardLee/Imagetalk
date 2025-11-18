@@ -9,7 +9,7 @@ import socketio
 import asyncio
 import logging
 from typing import Dict, List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from services.kafka_service import get_kafka_service
 from services.media_upload_service import upload_to_media_producer, update_to_media_producer
 from db.database import AsyncSessionLocal
@@ -2524,7 +2524,7 @@ async def handle_text_message(sid: str, room: str, message_data: Dict):
             'user_id': user_id,
             'user_info': user_detail,
             'project_id': project_id,  # 채팅방 목록 업데이트용
-            'timestamp': datetime.now().isoformat(),
+            'timestamp': datetime.now(timezone.utc).isoformat(),
             'isSchedule': isSchedule
         }
         
@@ -2952,7 +2952,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                 'message_type': 'IMAGE',
                 'canvas_id': saved_canvas_id,
                 'project_id': project_id,  # 채팅방 목록 업데이트용
-                'timestamp': datetime.now().isoformat()
+                'timestamp': datetime.now(timezone.utc).isoformat()
             }
             
             # 이미지 처리 완료 알림 (프론트엔드 API 명세서에 맞춤)
@@ -2967,7 +2967,7 @@ async def handle_image_message(sid: str, room: str, message_data: Dict):
                 'message_type': 'IMAGE',
                 'user_info': user_detail,
                 'project_id': project_id,  # 채팅방 목록 업데이트용
-                'timestamp': datetime.now().isoformat()
+                'timestamp': datetime.now(timezone.utc).isoformat()
             }, room=room)
             
             # 방의 모든 사용자에게 브로드캐스트 (전송자 제외 - skip_sid)
@@ -3394,7 +3394,7 @@ async def save_system_message(project_id: int, content: str, sender_id: int = 0)
                 'user_id': system_sender_id,  # 항상 0 (시스템)
                 'user_info': None,  # 시스템 메시지는 사용자 정보 없음
                 'project_id': project_id,  # 채팅방 목록 업데이트용
-                'timestamp': datetime.now().isoformat(),
+                'timestamp': datetime.now(timezone.utc).isoformat(),
                 'isSchedule': False
             }
             
