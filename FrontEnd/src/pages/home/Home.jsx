@@ -378,11 +378,12 @@ export default function Home() {
                      title="새 채팅 만들기"
                      aria-label="새 채팅 만들기"
                      style={{
-                        position: 'absolute',
+                        position: 'sticky',
                         right: 16,
                         bottom: isMobileWidth ? 90 : 40,
                         width: 50,
                         height: 50,
+                        marginLeft: 'auto',
                         borderRadius: 12,
                         border: '0.0625rem solid #e2e8f0',
                         background: '#fff',
