@@ -5,11 +5,15 @@ const ChatBubble = ({ message, isMine = false, name, avatarUrl, onImageClick }) 
    const isSystem = message?.message_type === 'SYSTEM';
    const formatTime = iso => {
       if (!iso) return '';
-      const d = new Date(iso);
+      // 타임존 정보가 없는 문자열은 UTC 기준이라고 가정
+      const hasTimezoneInfo = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso);
+      const dateString = hasTimezoneInfo ? iso : `${iso}Z`;
+      const d = new Date(dateString);
       if (isNaN(d)) return '';
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mm = String(d.getMinutes()).padStart(2, '0');
-      return `${hh}:${mm}`;
+      return d.toLocaleTimeString([], {
+         hour: '2-digit',
+         minute: '2-digit',
+      });
    };
 
    // 디버깅: 시스템 메시지 확인
