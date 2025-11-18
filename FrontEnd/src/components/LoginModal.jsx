@@ -82,33 +82,33 @@ export default function LoginModal({ open, onClose }) {
    {
       /* 테스트용으로 만든 이메일로만 로그인 */
    }
-   // const handleTempLogin = async () => {
-   //   if (!email.trim()) {
-   //     alert("이메일을 입력해주세요.");
-   //     return;
-   //   }
+   const handleTempLogin = async () => {
+      if (!email.trim()) {
+         alert('이메일을 입력해주세요.');
+         return;
+      }
 
-   //   setLoading(true);
-   //   setRedirectPath("/");
+      setLoading(true);
+      setRedirectPath('/');
 
-   //   try {
-   //     // 입력된 이메일로 로그인 API 호출
-   //     const response = await emailLogin(email.trim());
+      try {
+         // 입력된 이메일로 로그인 API 호출
+         const response = await emailLogin(email.trim());
 
-   //     // auth store에 사용자 정보 설정
-   //     const login = useAuthStore.getState().login;
-   //     login(response);
+         // auth store에 사용자 정보 설정
+         const login = useAuthStore.getState().login;
+         login(response);
 
-   //     setLoading(false);
-   //     onClose();
-   //     setEmail(""); // 입력 필드 초기화
-   //   } catch (error) {
-   //     console.error("이메일 로그인 실패:", error);
-   //     setLoading(false);
-   //     // 에러 처리: 사용자에게 알림
-   //     alert("로그인에 실패했습니다. 이메일을 확인하고 다시 시도해주세요.");
-   //   }
-   // };
+         setLoading(false);
+         onClose();
+         setEmail(''); // 입력 필드 초기화
+      } catch (error) {
+         console.error('이메일 로그인 실패:', error);
+         setLoading(false);
+         // 에러 처리: 사용자에게 알림
+         alert('로그인에 실패했습니다. 이메일을 확인하고 다시 시도해주세요.');
+      }
+   };
 
    return (
       <div style={{ position: 'fixed', inset: 0, zIndex: 1000 }}>
@@ -159,12 +159,12 @@ export default function LoginModal({ open, onClose }) {
                <KakaoLoginButton onClick={handleKakao} />
                <NaverLoginButton onClick={handleNaver} />
                {/* 테스트용으로 만든 이메일로만 로그인 */}
-               {/* <div style={{ margin: '0.625rem 0', textAlign: 'center' }}>
+               <div style={{ margin: '0.625rem 0', textAlign: 'center' }}>
                   <div style={{ color: '#999', fontSize: 12, marginBottom: 8 }}>또는 이메일로 로그인</div>
-               </div> */}
+               </div>
 
                {/* 테스트용으로 만든 이메일로만 로그인 */}
-               {/* <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <input
                      type="email"
                      value={email}
@@ -218,7 +218,7 @@ export default function LoginModal({ open, onClose }) {
                      }}>
                      이메일로 로그인
                   </button>
-               </div> */}
+               </div>
             </div>
          </div>
       </div>
