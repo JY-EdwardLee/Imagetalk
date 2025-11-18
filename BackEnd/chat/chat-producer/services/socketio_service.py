@@ -3088,7 +3088,7 @@ async def save_message_to_redis(project_id: int, user_id: int, content: str, mes
             "user_id": user_id,
             "content": content,
             "message_type": message_type.value,
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
             "isSchedule": isSchedule  # AI 모델로 판단한 일정 메시지 여부
         }
         
@@ -3372,7 +3372,7 @@ async def save_system_message(project_id: int, content: str, sender_id: int = 0)
                 "user_id": system_sender_id,  # 항상 0 (시스템)
                 "content": content,
                 "message_type": MessageType.SYSTEM.value,
-                "timestamp": datetime.now().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
                 "isSchedule": False
             }
             
