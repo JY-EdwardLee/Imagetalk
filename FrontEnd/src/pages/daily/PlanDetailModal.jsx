@@ -467,115 +467,152 @@ const PlanDetailModal = ({
                </button>
             </div>
 
-            <div className="plan-detail__content">
-               <div className={editing ? undefined : 'plan-detail__lock'}>
-                  {/* 제목 + 색상: 생성 모달과 동일 레이아웃 */}
-                  <div className="plan-create__row">
+            <div className={editing ? undefined : 'plan-detail__lock'}>
+               {/* 제목 + 색상: 생성 모달과 동일 레이아웃 */}
+               <div className="plan-create__row">
+                  <input
+                     className="plan-create__input plan-create__input--title"
+                     placeholder="일정 내용을 입력하세요."
+                     value={editing ? nameS : name || ''}
+                     onChange={editing ? e => setNameS(e.target.value) : undefined}
+                     readOnly={!editing}
+                  />
+                  <label className="plan-create__color">
                      <input
-                        className="plan-create__input plan-create__input--title"
-                        placeholder="일정 내용을 입력하세요."
-                        value={editing ? nameS : name || ''}
-                        onChange={editing ? e => setNameS(e.target.value) : undefined}
-                        readOnly={!editing}
+                        type="color"
+                        value={editing ? colorS : color}
+                        onChange={editing ? e => setColorS(e.target.value) : undefined}
+                        aria-label="color"
                      />
-                     <label className="plan-create__color">
+                     <span style={{ background: editing ? colorS : color }} />
+                  </label>
+               </div>
+
+               {/* 시작 */}
+               <div className="plan-create__group">
+                  <div className="plan-create__label">시작</div>
+                  <div className="plan-create__controls plan-detail__controls">
+                     <input
+                        type="date"
+                        className="plan-create__input"
+                        value={editing ? startDateS : start || ''}
+                        onChange={editing ? e => setStartDateS(e.target.value) : undefined}
+                     />
+                     <input
+                        type="time"
+                        className="plan-create__input"
+                        value={editing ? startTimeS : startTime || ''}
+                        onChange={editing ? e => setStartTimeS(e.target.value) : undefined}
+                        placeholder="시간"
+                        disabled={editing ? allDayS : false}
+                     />
+                  </div>
+               </div>
+
+               {/* 종일 */}
+               <div className="plan-create__group">
+                  <div className="plan-create__label">종일</div>
+                  <div className="plan-create__controls">
+                     <label className="allday-label">
                         <input
-                           type="color"
-                           value={editing ? colorS : color}
-                           onChange={editing ? e => setColorS(e.target.value) : undefined}
-                           aria-label="color"
+                           type="checkbox"
+                           checked={editing ? allDayS : !!isAllDay}
+                           onChange={editing ? e => setAllDayS(e.target.checked) : undefined}
                         />
-                        <span style={{ background: editing ? colorS : color }} />
+                        <span className="allday-text">하루종일</span>
                      </label>
                   </div>
+               </div>
 
-                  {/* 시작 */}
-                  <div className="plan-create__group">
-                     <div className="plan-create__label">시작</div>
-                     <div className="plan-create__controls plan-detail__controls">
-                        <input
-                           type="date"
-                           className="plan-create__input"
-                           value={editing ? startDateS : start || ''}
-                           onChange={editing ? e => setStartDateS(e.target.value) : undefined}
-                        />
-                        <input
-                           type="time"
-                           className="plan-create__input"
-                           value={editing ? startTimeS : startTime || ''}
-                           onChange={editing ? e => setStartTimeS(e.target.value) : undefined}
-                           placeholder="시간"
-                           disabled={editing ? allDayS : false}
-                        />
-                     </div>
-                  </div>
-
-                  {/* 종일 */}
-                  <div className="plan-create__group">
-                     <div className="plan-create__label">종일</div>
-                     <div className="plan-create__controls">
-                        <label className="allday-label">
-                           <input
-                              type="checkbox"
-                              checked={editing ? allDayS : !!isAllDay}
-                              onChange={editing ? e => setAllDayS(e.target.checked) : undefined}
-                           />
-                           <span className="allday-text">하루종일</span>
-                        </label>
-                     </div>
-                  </div>
-
-                  {/* 끝 */}
-                  <div className="plan-create__group">
-                     <div className="plan-create__label">끝</div>
-                     <div className="plan-create__controls plan-detail__controls">
-                        <input
-                           type="date"
-                           className="plan-create__input"
-                           value={editing ? endDateS : end || ''}
-                           onChange={editing ? e => setEndDateS(e.target.value) : undefined}
-                           min={editing ? startDateS || undefined : undefined}
-                           aria-invalid={invalidRange ? 'true' : undefined}
-                        />
-                        <input
-                           type="time"
-                           className="plan-create__input"
-                           value={editing ? endTimeS : endTime || ''}
-                           onChange={editing ? e => setEndTimeS(e.target.value) : undefined}
-                           placeholder="시간"
-                           min={editing && startDateS && endDateS === startDateS ? startTimeS || undefined : undefined}
-                           disabled={editing ? allDayS : false}
-                           aria-invalid={invalidRange ? 'true' : undefined}
-                        />
-                     </div>
-                     {editing && invalidRange && (
-                        <div className="plan-create__error">끝 날짜/시간이 시작보다 빠를 수 없습니다.</div>
-                     )}
-                  </div>
-
-                  <div className="plan-create__group">
-                     <div className="plan-create__label">메모</div>
-                     <PlanTextField
-                        value={editing ? descriptionS : description || ''}
-                        onChange={editing ? e => setDescriptionS(e.target.value) : undefined}
-                        rows={4}
+               {/* 끝 */}
+               <div className="plan-create__group">
+                  <div className="plan-create__label">끝</div>
+                  <div className="plan-create__controls plan-detail__controls">
+                     <input
+                        type="date"
+                        className="plan-create__input"
+                        value={editing ? endDateS : end || ''}
+                        onChange={editing ? e => setEndDateS(e.target.value) : undefined}
+                        min={editing ? startDateS || undefined : undefined}
+                        aria-invalid={invalidRange ? 'true' : undefined}
+                     />
+                     <input
+                        type="time"
+                        className="plan-create__input"
+                        value={editing ? endTimeS : endTime || ''}
+                        onChange={editing ? e => setEndTimeS(e.target.value) : undefined}
+                        placeholder="시간"
+                        min={editing && startDateS && endDateS === startDateS ? startTimeS || undefined : undefined}
+                        disabled={editing ? allDayS : false}
+                        aria-invalid={invalidRange ? 'true' : undefined}
                      />
                   </div>
+                  {editing && invalidRange && (
+                     <div className="plan-create__error">끝 날짜/시간이 시작보다 빠를 수 없습니다.</div>
+                  )}
+               </div>
 
-                  {editing && project_id ? (
-                     <div className="plan-create__group">
-                        <div className="plan-create__label">담당자</div>
-                        <div
-                           className="plan-create__controls"
-                           style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                           {loadingParticipants && participantOptions.length === 0 && (
-                              <div className="plan-create__hint" style={{ color: '#6b7280', fontSize: 12 }}>
-                                 방 참여자 목록을 불러오는 중...
-                              </div>
-                           )}
-                           <div
-                              style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '1 1 0', minWidth: 0 }}>
-                              {editCol1.map(u => (
+               <div className="plan-create__group">
+                  <div className="plan-create__label">메모</div>
+                  <PlanTextField
+                     value={editing ? descriptionS : description || ''}
+                     onChange={editing ? e => setDescriptionS(e.target.value) : undefined}
+                     rows={4}
+                  />
+               </div>
+
+               {editing && project_id ? (
+                  <div className="plan-create__group">
+                     <div className="plan-create__label">담당자</div>
+                     <div
+                        className="plan-create__controls"
+                        style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                        {loadingParticipants && participantOptions.length === 0 && (
+                           <div className="plan-create__hint" style={{ color: '#6b7280', fontSize: 12 }}>
+                              방 참여자 목록을 불러오는 중...
+                           </div>
+                        )}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 11.875rem' }}>
+                           {editCol1.map(u => (
+                              <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                 <input
+                                    type="checkbox"
+                                    checked={attendeesS.includes(u.id)}
+                                    onChange={() =>
+                                       setAttendeesS(prev =>
+                                          prev.includes(u.id) ? prev.filter(id => id !== u.id) : [...prev, u.id],
+                                       )
+                                    }
+                                 />
+                                 {u.profileImage ? (
+                                    <img
+                                       src={u.profileImage}
+                                       alt={u.name}
+                                       style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }}
+                                    />
+                                 ) : (
+                                    <div
+                                       style={{
+                                          width: 24,
+                                          height: 24,
+                                          borderRadius: '50%',
+                                          backgroundColor: '#e5e7eb',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          fontSize: 12,
+                                          color: '#6b7280',
+                                       }}>
+                                       {u.nickname?.charAt(0) || 'U'}
+                                    </div>
+                                 )}
+                                 <span className="plan-assignee-name">{u.nickname}</span>
+                              </label>
+                           ))}
+                        </div>
+                        {editCol2.length > 0 && (
+                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 13.75rem' }}>
+                              {editCol2.map(u => (
                                  <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                     <input
                                        type="checkbox"
@@ -612,73 +649,74 @@ const PlanDetailModal = ({
                                  </label>
                               ))}
                            </div>
-                           {editCol2.length > 0 && (
-                              <div
-                                 style={{
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: 6,
-                                    flex: '1 1 0',
-                                    minWidth: 0,
-                                 }}>
-                                 {editCol2.map(u => (
-                                    <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        )}
+                     </div>
+                  </div>
+               ) : (
+                  project_id != null &&
+                  Array.isArray(attendees) &&
+                  attendees.length > 0 && (
+                     <div className="plan-create__group">
+                        <div className="plan-create__label">담당자</div>
+                        <div
+                           className="plan-create__controls"
+                           style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 13.75rem' }}>
+                              {viewCol1.map(u => (
+                                 <label key={u.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    {editing && project_id != null && (
                                        <input
                                           type="checkbox"
-                                          checked={attendeesS.includes(u.id)}
+                                          checked={attendeesS.includes(u.user_id)}
                                           onChange={() =>
                                              setAttendeesS(prev =>
-                                                prev.includes(u.id) ? prev.filter(id => id !== u.id) : [...prev, u.id],
+                                                prev.includes(u.user_id)
+                                                   ? prev.filter(id => id !== u.user_id)
+                                                   : [...prev, u.user_id],
                                              )
                                           }
                                        />
-                                       {u.profileImage ? (
-                                          <img
-                                             src={u.profileImage}
-                                             alt={u.name}
-                                             style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }}
-                                          />
-                                       ) : (
-                                          <div
-                                             style={{
-                                                width: 24,
-                                                height: 24,
-                                                borderRadius: '50%',
-                                                backgroundColor: '#e5e7eb',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                fontSize: 12,
-                                                color: '#6b7280',
-                                             }}>
-                                             {u.nickname?.charAt(0) || 'U'}
-                                          </div>
-                                       )}
-                                       <span className="plan-assignee-name">{u.nickname}</span>
-                                    </label>
-                                 ))}
-                              </div>
-                           )}
-                        </div>
-                     </div>
-                  ) : (
-                     project_id != null &&
-                     Array.isArray(attendees) &&
-                     attendees.length > 0 && (
-                        <div className="plan-create__group">
-                           <div className="plan-create__label">담당자</div>
-                           <div
-                              className="plan-create__controls"
-                              style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
-                              <div
-                                 style={{
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: 6,
-                                    flex: '1 1 0',
-                                    minWidth: 0,
-                                 }}>
-                                 {viewCol1.map(u => (
+                                    )}
+                                    {(project_id == null ? me?.profile_image : u.profile_image) ? (
+                                       <img
+                                          src={project_id == null ? me?.profile_image || '' : u.profile_image || ''}
+                                          alt={
+                                             project_id == null
+                                                ? me?.nickname || me?.name || 'me'
+                                                : u.name || u.nickname || 'user'
+                                          }
+                                          style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }}
+                                       />
+                                    ) : (
+                                       <div
+                                          style={{
+                                             width: 24,
+                                             height: 24,
+                                             borderRadius: '50%',
+                                             backgroundColor: '#e5e7eb',
+                                             display: 'flex',
+                                             alignItems: 'center',
+                                             justifyContent: 'center',
+                                             fontSize: 12,
+                                             color: '#6b7280',
+                                          }}>
+                                          {(project_id == null
+                                             ? me?.nickname || me?.name || ''
+                                             : u.name || u.nickname || 'U'
+                                          )?.charAt(0) || 'U'}
+                                       </div>
+                                    )}
+                                    <span className="plan-assignee-name">
+                                       {project_id == null
+                                          ? me?.nickname || me?.name || u.name || u.nickname || '나'
+                                          : u.nickname || u.name || '알 수 없음'}
+                                    </span>
+                                 </label>
+                              ))}
+                           </div>
+                           {viewCol2.length > 0 && (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: '0 0 13.75rem' }}>
+                                 {viewCol2.map(u => (
                                     <label key={u.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                        {editing && project_id != null && (
                                           <input
@@ -730,80 +768,11 @@ const PlanDetailModal = ({
                                     </label>
                                  ))}
                               </div>
-                              {viewCol2.length > 0 && (
-                                 <div
-                                    style={{
-                                       display: 'flex',
-                                       flexDirection: 'column',
-                                       gap: 6,
-                                       flex: '1 1 0',
-                                       minWidth: 0,
-                                    }}>
-                                    {viewCol2.map(u => (
-                                       <label key={u.user_id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                          {editing && project_id != null && (
-                                             <input
-                                                type="checkbox"
-                                                checked={attendeesS.includes(u.user_id)}
-                                                onChange={() =>
-                                                   setAttendeesS(prev =>
-                                                      prev.includes(u.user_id)
-                                                         ? prev.filter(id => id !== u.user_id)
-                                                         : [...prev, u.user_id],
-                                                   )
-                                                }
-                                             />
-                                          )}
-                                          {(project_id == null ? me?.profile_image : u.profile_image) ? (
-                                             <img
-                                                src={
-                                                   project_id == null ? me?.profile_image || '' : u.profile_image || ''
-                                                }
-                                                alt={
-                                                   project_id == null
-                                                      ? me?.nickname || me?.name || 'me'
-                                                      : u.name || u.nickname || 'user'
-                                                }
-                                                style={{
-                                                   width: 24,
-                                                   height: 24,
-                                                   borderRadius: '50%',
-                                                   objectFit: 'cover',
-                                                }}
-                                             />
-                                          ) : (
-                                             <div
-                                                style={{
-                                                   width: 24,
-                                                   height: 24,
-                                                   borderRadius: '50%',
-                                                   backgroundColor: '#e5e7eb',
-                                                   display: 'flex',
-                                                   alignItems: 'center',
-                                                   justifyContent: 'center',
-                                                   fontSize: 12,
-                                                   color: '#6b7280',
-                                                }}>
-                                                {(project_id == null
-                                                   ? me?.nickname || me?.name || ''
-                                                   : u.name || u.nickname || 'U'
-                                                )?.charAt(0) || 'U'}
-                                             </div>
-                                          )}
-                                          <span className="plan-assignee-name">
-                                             {project_id == null
-                                                ? me?.nickname || me?.name || u.name || u.nickname || '나'
-                                                : u.nickname || u.name || '알 수 없음'}
-                                          </span>
-                                       </label>
-                                    ))}
-                                 </div>
-                              )}
-                           </div>
+                           )}
                         </div>
-                     )
-                  )}
-               </div>
+                     </div>
+                  )
+               )}
             </div>
 
             <div className="plan-detail__actions">

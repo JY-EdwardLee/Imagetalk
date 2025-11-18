@@ -351,6 +351,7 @@ export default function CommentPanel({
                                  color: '#1f2937',
                                  lineHeight: 1.5,
                                  wordBreak: 'break-word',
+                                 whiteSpace: 'pre-wrap',
                               }}>
                               {(comment.content ?? comment.text ?? '').trim()}
                            </p>
@@ -454,7 +455,7 @@ export default function CommentPanel({
                         <button
                            onClick={() => {
                               setEditingCommentId(activeComment.id);
-                              setEditText(activeComment.text);
+                              setEditText(activeComment.content ?? activeComment.text ?? '');
                               setOpenMenuId(null);
                            }}
                            style={{
