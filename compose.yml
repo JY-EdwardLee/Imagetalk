@@ -2,6 +2,8 @@ volumes:
   media:
   avatar:
   mysql:
+  certbot_conf:
+  certbot_www:
 
 services:
   media-producer:
@@ -137,9 +139,12 @@ services:
     image: nginx
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ./conf.d:/etc/nginx/conf.d
       - ./FrontEnd/dist:/usr/share/nginx/react
+      - certbot_conf:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
     environment:
       TZ: Asia/Seoul
     depends_on:
