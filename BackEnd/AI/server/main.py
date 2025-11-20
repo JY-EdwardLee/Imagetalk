@@ -39,6 +39,7 @@ async def get_project_member(
     Returns:
         프로젝트 멤버 정보 리스트 (사용자 객체들)
     """
+    print("DEBUG: " + DEBUG)
     try:
         url = GET_PROJECT_MEMBER_URL.format(project_id=project_id)
         response = requests.get(url)
