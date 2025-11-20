@@ -375,7 +375,7 @@ def status(request):
         "GET_PROJECT_MEMBER_URL": GET_PROJECT_MEMBER_URL,
         "GET_PROJECT_SCHEDULE_URL": GET_PROJECT_SCHEDULE_URL,
         "KAFKA_PRODUCER_URL": KAFKA_PRODUCER_URL,
-        "QUERY_URL": QUERY_URL
+        # "QUERY_URL": QUERY_URL
     }
     return JSONResponse(data)
 
