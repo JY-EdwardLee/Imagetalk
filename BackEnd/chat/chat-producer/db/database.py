@@ -49,6 +49,8 @@ engine = create_async_engine(
     future=True,
     pool_pre_ping=True,
     pool_recycle=3600,
+    pool_size=2,
+    max_overflow=1,
 )
 
 # 비동기 세션 팩토리 생성
