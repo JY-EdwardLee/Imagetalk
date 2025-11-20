@@ -23,7 +23,9 @@ engine = create_async_engine(
     future=True,
     connect_args={"ssl": ssl_ctx} if ssl_ctx else {},
     pool_pre_ping=True,
-    pool_recycle=1800
+    pool_recycle=1800,
+    pool_size=2,
+    max_overflow=1,
     )
 
 async_session_factory = sessionmaker[Any](

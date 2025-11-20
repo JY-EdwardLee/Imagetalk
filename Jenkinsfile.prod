@@ -200,6 +200,7 @@ pipeline {
                                                         --restart-max-attempts 3 \
                                                         --restart-delay 5s \
                                                         --restart-window 120s \
+                                                        --update-order start-first \
                                                         --update-failure-action rollback \
                                                         --update-max-failure-ratio 0 \
                                                         --update-monitor 5s \

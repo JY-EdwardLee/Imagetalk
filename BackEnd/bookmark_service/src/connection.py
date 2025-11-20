@@ -4,8 +4,8 @@ from config import DB_HOST, DB_NAME, DB_USER, DB_PASSWORD, DB_PORT, DB_SSL
 DATABASE_URL = f"mysql+asyncmy://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}{DB_SSL}"
 engine = create_async_engine(
     DATABASE_URL,
-    pool_size=3,
-    max_overflow=3,
+    pool_size=1,
+    max_overflow=1,
     pool_recycle=1800,
     pool_timeout=30,
 )
