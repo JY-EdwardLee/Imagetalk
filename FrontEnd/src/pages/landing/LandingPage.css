@@ -1,0 +1,216 @@
+.landing-root {
+  position: relative;
+  min-height: 100%;
+  background: #fff;
+  overflow-x: hidden;
+  overflow-y: hidden; /* 데스크탑 기본: 세로 스크롤 숨김 (모바일은 미디어쿼리에서 처리) */
+}
+
+/* Blurred background blobs (left side) */
+.landing-root::before,
+.landing-root::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(4.375rem);
+  pointer-events: none;
+  z-index: 0; /* behind illustration and text */
+}
+/* Top-left blue glow */
+.landing-root::before {
+  width: 32.5rem;
+  height: 32.5rem;
+  left: -10rem;
+  top: -8.75rem;
+  background: radial-gradient(closest-side, rgba(78,122,254,0.32), rgba(78,122,254,0.12) 60%, rgba(78,122,254,0) 100%);
+}
+/* Bottom-left red glow */
+.landing-root::after {
+  width: 32.5rem;
+  height: 32.5rem;
+  left: -7.5rem;
+  bottom: -5rem;
+  background: radial-gradient(closest-side, rgba(255,102,102,0.24), rgba(255,102,102,0.10) 60%, rgba(255,102,102,0) 100%);
+}
+
+.landing-illustration {
+  position: absolute;
+  top: 50%;
+  left: 75%;
+  transform: translate(-50%, -50%);
+  width: min(51.25rem, 82vw);
+  max-height: 72vh;
+  opacity: 1;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+.landing-section {
+  position: absolute;
+  left: 8%;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 32.5rem;
+  padding: 1rem;
+  z-index: 2;
+}
+
+.landing-title {
+  line-height: 1.25;
+  font-weight: 800;
+  color: #111;
+  margin-bottom: 1.125rem;
+  font-size: clamp(1.125rem, 3.4vw, 1.75rem);
+  white-space: nowrap;
+}
+.landing-desc {
+  color: #6b7280;
+  font-size: 0.8125rem;
+  margin-bottom: 1.25rem;
+}
+.landing-actions {
+  display: flex;
+  gap: 0.625rem;
+}
+.btn-primary {
+  height: 2.5rem;
+  width: 18.75rem;
+  padding: 0 1.125rem;
+  border-radius: 0.5rem;
+  border: 0.0625rem solid #4e7afe;
+  background: #4e7afe;
+  color: #fff;
+  font-weight: 500;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.btn-secondary {
+  height: 2.5rem;
+  width: 7.5rem;
+  padding: 0 1.125rem;
+  border-radius: 0.5rem;
+  border: 0.0625rem solid #ddd;
+  background: #fff;
+  color: #333;
+  font-weight: 500;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.btn-tertiary {
+  height: 2.5rem;
+  width: 7.5rem;
+  padding: 0 1.125rem;
+  border-radius: 0.5rem;
+  border: 0.0625rem solid #ddd;
+  background: #fff;
+  color: #333;
+  font-weight: 500;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+/* Responsive: when width < 810px, show only illustration, text and primary action */
+@media (max-width: 999px) {
+  .landing-root {
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+  }
+  /* hide blurred glow blobs */
+  .landing-root::before,
+  .landing-root::after {
+    content: none;
+  }
+  /* center illustration and reduce size */
+  .landing-illustration {
+    position: static;
+    display: block;
+    margin: 0 auto 1rem;
+    transform: none;
+    width: min(42.5rem, 95vw);
+    max-height: 56vh;
+    opacity: 1;
+  }
+  /* stack text content centered under illustration */
+  .landing-section {
+    position: static;
+    transform: none;
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 0 1rem 1rem;
+    text-align: center;
+  }
+  .landing-title {
+    white-space: normal;
+    font-size: clamp(1.125rem, 5vw, 1.5rem);
+    margin-bottom: 0.875rem;
+  }
+  .landing-desc {
+    font-size: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .landing-actions {
+    justify-content: center;
+  }
+  /* hide secondary/tertiary actions */
+  .landing-actions .btn-secondary,
+  .landing-actions .btn-tertiary {
+    display: none;
+  }
+  /* stretch primary button a bit on small screens */
+  .btn-primary {
+    width: min(22.5rem, 88vw);
+  }
+}
+
+/* Embedded home (채팅 리스트 우측 영역)에서만 작게 보이도록 하는 변형 클래스 */
+.landing-root--embedded-narrow {
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.landing-root--embedded-narrow::before,
+.landing-root--embedded-narrow::after {
+  content: none;
+}
+.landing-root--embedded-narrow .landing-illustration {
+  position: static;
+  display: block;
+  margin: 0 auto 1rem;
+  transform: none;
+  width: min(42.5rem, 95vw);
+  max-height: 56vh;
+  opacity: 1;
+}
+.landing-root--embedded-narrow .landing-section {
+  position: static;
+  transform: none;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 1rem 1rem;
+  text-align: center;
+}
+.landing-root--embedded-narrow .landing-title {
+  white-space: normal;
+  font-size: clamp(1.125rem, 5vw, 1.5rem);
+  margin-bottom: 0.875rem;
+}
+.landing-root--embedded-narrow .landing-desc {
+  font-size: 0.75rem;
+  margin-bottom: 1rem;
+}
+.landing-root--embedded-narrow .landing-actions {
+  justify-content: center;
+}
+.landing-root--embedded-narrow .landing-actions .btn-secondary,
+.landing-root--embedded-narrow .landing-actions .btn-tertiary {
+  display: none;
+}
+.landing-root--embedded-narrow .btn-primary {
+  width: min(22.5rem, 88vw);
+}

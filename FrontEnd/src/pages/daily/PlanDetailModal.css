@@ -1,0 +1,87 @@
+.plan-detail__label {
+   width: 3rem;
+   color: #666;
+   font-weight: 600;
+}
+.plan-detail__controls {
+   display: flex;
+   gap: 0.5rem;
+   align-items: center;
+}
+.plan-detail__actions {
+   display: flex;
+   gap: 0.75rem;
+   pointer-events: auto; /* keep actions clickable when lock wrapper is used */
+}
+.plan-detail__time--hidden {
+   visibility: hidden;
+}
+.plan-detail__delete {
+   background: #fff;
+   color: #333;
+   border: 0.0625rem solid #ddd;
+}
+
+.plan-detail__assignees {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 0.5rem;
+}
+
+.plan-detail__assignee {
+   display: flex;
+   align-items: center;
+   gap: 0.375rem;
+   padding: 0.25rem 0.5rem;
+   background: #f3f4f6;
+   border-radius: 1rem;
+   font-size: 0.875rem;
+}
+
+.plan-detail__assignee-image {
+   width: 1.25rem;
+   height: 1.25rem;
+   border-radius: 50%;
+   object-fit: cover;
+}
+
+.plan-detail__assignee-avatar {
+   width: 1.25rem;
+   height: 1.25rem;
+   border-radius: 50%;
+   background-color: #e5e7eb;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   font-size: 0.625rem;
+   color: #6b7280;
+}
+
+.plan-detail__assignee-name {
+   color: #374151;
+   font-weight: 500;
+}
+
+/* Lock the detail body to look identical to create modal without allowing edits */
+.plan-detail__lock {
+   pointer-events: none;
+}
+
+/* In detail modal only: remove textarea resize handle */
+.plan-detail .plan-create__textarea {
+   resize: none;
+}
+
+/* Primary state for '수정 완료' button: slightly darker blue */
+.plan-detail__primary {
+   background: #4e7afe; /* blue-500 */
+   border-color: #4e7afe;
+   color: #fff;
+}
+.plan-detail__primary:hover {
+   background: #2563eb; /* blue-600 */
+   border-color: #2563eb;
+}
+.plan-detail__primary:active {
+   transform: translateY(0.0625rem);
+}

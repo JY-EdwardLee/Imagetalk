@@ -1,0 +1,207 @@
+.profiledetail-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.profiledetail {
+  width: 31.25rem;
+  background: #fff;
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  box-shadow: 0 0.75rem 2.5rem rgba(0, 0, 0, 0.18);
+}
+.profiledetail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.profiledetail__head strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.profiledetail__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  font-size: 0.8125rem;
+}
+.profiledetail__row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 30rem;
+  margin: 0 auto;
+}
+
+.profiledetail__row > div:first-child {
+  color: #6e6e6e;
+  font-size: 0.75rem;
+}
+.profiledetail__avatar {
+  position: relative;
+  width: 6rem;
+  height: 6rem;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.profiledetail__avatar-edit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity .2s ease;
+  cursor: pointer;
+}
+.profiledetail__avatar:hover .profiledetail__avatar-edit {
+  opacity: 1;
+}
+.profiledetail__avatar-edit::after {
+  content: "";
+  width: 1.5rem;
+  height: 1.5rem;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23000"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 0 0 0-1.42l-2.34-2.34a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z"/></svg>') no-repeat center / contain;
+  mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23000"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 0 0 0-1.42l-2.34-2.34a1.003 1.003 0 0 0-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z"/></svg>') no-repeat center / contain;
+  background: #fff;
+}
+.profiledetail__actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: center;
+  width: 100%;
+  max-width: 30rem;
+  margin-top: 0.25rem;
+}
+
+/* 편집 버튼 단독일 때 오른쪽 정렬 */
+.profiledetail__actions--right {
+  justify-content: flex-end;
+}
+.profiledetail__btn {
+  padding: 0.3125rem 0.875rem;
+  font-size: 0.75rem;
+  border: 0.0625rem solid #ddd;
+  border-radius: 0.625rem;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+.profiledetail__btn--primary {
+  background: #ffffff;
+  color: #111;
+  border: 0.0625rem solid #ddd;
+}
+
+/* 위험 액션 버튼 */
+.profiledetail__btn--danger {
+  color: #e53935;
+  border-color: #e53935;
+  background: #ffffff;
+}
+.profiledetail__btn--danger:hover {
+  background: #ffe5e5;
+  color: #e53935;
+  border-color: #e53935;
+}
+
+.profiledetail__btn--primary:hover {
+  background: #e8f1ff;
+  border-color: #3b82f6;
+  color: #3b82f6;
+}
+
+/* 입력 공통 */
+.profiledetail__input {
+  border: 0.0625rem solid #e5e5e5;
+  border-radius: 0.625rem;
+  padding: 0.3125rem 0.625rem;
+  background: #fafafa;
+  font-size: 0.75rem;
+}
+
+/* 상단 아바타/이름 구역 간격 강화 */
+.profiledetail__body > div:first-child {
+  gap: 0.625rem !important;
+}
+.profiledetail__body > div:first-child > div[style*="font-weight: 700"] {
+  font-size: 1rem;
+}
+
+/* 친구 프로필의 1:1 대화 버튼을 원형 아이콘처럼 보이게 */
+.profiledetail__actions--friend .profiledetail__btn--primary {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+  background: #eef2f7;
+  border-color: #e5e9f0;
+  color: transparent; /* 텍스트는 시각적으로 숨김 */
+  position: relative;
+}
+.profiledetail__actions--friend .profiledetail__btn--primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23000"><path d="M20 2H4a2 2 0 0 0-2 2v14l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>') no-repeat center / contain;
+  mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23000"><path d="M20 2H4a2 2 0 0 0-2 2v14l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>') no-repeat center / contain;
+  background: #111;
+}
+.profiledetail__actions--friend .profiledetail__btn--primary:hover {
+  background: #e8f1ff;
+  border-color: #3b82f6;
+}
+.profiledetail__actions--friend .profiledetail__btn--primary:hover::after {
+  background: #3b82f6;
+}
+
+/* 내 프로필: 하단 오른쪽 편집 버튼에만 호버 색 전환 적용 */
+.profiledetail__actions--right .profiledetail__btn:hover {
+  background: #e8f1ff;
+  border-color: #3b82f6;
+  color: #3b82f6;
+}
+
+/* Override: danger buttons keep red hover even in right-aligned actions */
+.profiledetail__actions--right .profiledetail__btn.profiledetail__btn--danger:hover,
+.profiledetail__actions .profiledetail__btn.profiledetail__btn--danger:hover {
+  background: #ffe5e5;
+  border-color: #e53935;
+  color: #e53935;
+}
+
+/* 위험 액션 색상 보조 */
+.profiledetail__actions .profiledetail__btn[style*="e53935"] {
+  background: #fff5f5;
+}
+
+/* 위험 액션 호버: 투명한 빨간 배경 */
+.profiledetail__actions .profiledetail__btn[style*="e53935"]:hover {
+  background: #ffe5e5; /* red-tinted background */
+  border-color: #e53935;
+  color: #e53935;
+}
+
+/* 헤더 닫기 버튼 크기 보정 */
+.profiledetail__head .profiledetail__btn {
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
+}
+
+/* 반응형 보정 */
+@media (max-width: 560px) {
+  .profiledetail { width: 92vw; }
+  .profiledetail__row { max-width: 100%; }
+}

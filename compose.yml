@@ -1,0 +1,207 @@
+volumes:
+  media:
+  avatar:
+  mysql:
+  certbot_conf:
+  certbot_www:
+
+services:
+  media-producer:
+    build: ./BackEnd/media/media-producer
+    ports:
+      - "8083:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - media:/app/media
+    depends_on:
+      infra_kafka:
+        condition: service_healthy
+
+  media-consumer:
+    build: ./BackEnd/media/media-consumer
+    ports:
+      - "8084:8080"
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      infra_mysql:
+        condition: service_healthy
+      infra_kafka:
+        condition: service_healthy
+
+  auth-service:
+    build: ./BackEnd/auth_service
+    ports:
+      - "8085:8080"
+    environment:
+      TZ: Asia/Seoul
+    volumes:
+      - avatar:/app/storage/avatars
+    depends_on:
+      infra_mysql:
+        condition: service_healthy
+      infra_kafka:
+        condition: service_healthy
+
+  chat-producer:
+    build: ./BackEnd/chat/chat-producer
+    ports:
+      - "8081:8080"
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      infra_mysql:
+        condition: service_healthy
+      infra_kafka:
+        condition: service_healthy
+
+  chat-consumer:
+    build: ./BackEnd/chat/chat-consumer
+    ports:
+      - "8082:8080"
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      infra_mysql:
+        condition: service_healthy
+      infra_kafka:
+        condition: service_healthy
+
+  query-service:
+    build: ./BackEnd/query_service/src
+    ports:
+      - "8089:8080"
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      infra_mysql:
+        condition: service_healthy
+      infra_kafka:
+        condition: service_healthy
+
+  schedule-consumer:
+    build: ./BackEnd/schedule/schedule_consumer
+    ports:
+      - "8087:8080"
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      infra_mysql:
+        condition: service_healthy
+      infra_kafka:
+        condition: service_healthy
+
+  schedule-producer:
+    build: ./BackEnd/schedule/schedule_producer
+    ports:
+      - "8086:8080"
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      infra_kafka:
+        condition: service_healthy
+
+  bookmark-service:
+    build: ./BackEnd/bookmark_service/src
+    ports:
+      - "8091:8080"
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      infra_mysql:
+        condition: service_healthy
+      infra_kafka:
+        condition: service_healthy
+
+  ai-client:
+    build: ./BackEnd/AI/client
+    ports:
+      - "8090:8080"
+    environment:
+      TZ: Asia/Seoul
+
+  ai-server:
+    build: ./BackEnd/AI/server
+    ports:
+      - "8088:8080"
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      infra_mysql:
+        condition: service_healthy
+      infra_kafka:
+        condition: service_healthy
+
+
+  infra_gateway:
+    container_name: infra_gateway
+    image: nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./conf.d:/etc/nginx/conf.d
+      - ./FrontEnd/dist:/usr/share/nginx/react
+      - certbot_conf:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    environment:
+      TZ: Asia/Seoul
+    depends_on:
+      - auth-service
+      - chat-producer
+      - schedule-producer
+      - media-producer
+      - ai-client
+      - bookmark-service
+      - query-service
+
+  infra_redis:
+    image: redis
+    ports:
+      - "6379:6379"
+    environment:
+      TZ: Asia/Seoul
+
+  infra_mysql:
+    image: mysql:8.0.34
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./exec/dump:/docker-entrypoint-initdb.d
+      - mysql:/var/lib/mysql
+    environment:
+      TZ: Asia/Seoul
+      MYSQL_ROOT_PASSWORD: password
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping" ]
+      interval: 5s
+      retries: 10
+
+  infra_kafka:
+    image: apache/kafka:4.0.1
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://infra_kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@infra_kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      TZ: Asia/Seoul
+    healthcheck:
+      test: [ "CMD", "bash", "-c", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+

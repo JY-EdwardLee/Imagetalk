@@ -1,0 +1,248 @@
+pipeline {
+    agent any
+
+    environment {
+        REGISTRY = "hyobin96"
+        DEPLOY_HOST = "ubuntu@ssafy-playcon.co.kr"
+        ENV_PATH = "/home/ubuntu/env"
+        FRONT_DEPLOY_PATH = "/home/ubuntu/react"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                script {
+                    env.CHAT_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/chat-producer", returnStdout: true).trim()
+                    env.CHAT_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/chat/chat-consumer", returnStdout: true).trim()
+                    env.MEDIA_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media/media-producer", returnStdout: true).trim()
+                    env.MEDIA_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/media/media-consumer", returnStdout: true).trim()
+                    env.AUTH_SERVICE_HASH   = sh(script: "git log -1 --pretty=format:%h -- BackEnd/auth_service", returnStdout: true).trim()
+                    env.SCHEDULE_PRODUCER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/schedule/schedule_producer", returnStdout: true).trim()
+                    env.SCHEDULE_CONSUMER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/schedule/schedule_consumer", returnStdout: true).trim()
+                    env.AI_SERVER_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/AI/server", returnStdout: true).trim()
+                    env.QUERY_SERVICE_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/query_service/src", returnStdout: true).trim()
+                    env.AI_CLIENT_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/AI/client", returnStdout: true).trim()
+                    env.BOOKMARK_SERVICE_HASH = sh(script: "git log -1 --pretty=format:%h -- BackEnd/bookmark_service/src", returnStdout: true).trim()
+                }
+            }
+        }
+
+        stage('Docker Login') {
+			steps {
+				withCredentials([usernamePassword(
+					credentialsId: 'dockerhub-token',
+					usernameVariable: 'DOCKER_USER',
+					passwordVariable: 'DOCKER_PASS'
+				)]) {
+					// 1. Jenkins 서버 로그인
+					sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
+
+					// 2. 배포 서버 로그인
+					sshagent(['prod-server-key']) {
+						sh """
+							ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} \
+							"echo ${DOCKER_PASS} | docker login -u ${DOCKER_USER} --password-stdin"
+						"""
+					}
+				}
+			}
+		}
+
+        stage('Docker Build & Deploy') {
+            steps {
+                script {
+					def services = [
+                        [name: 'chat-producer', path: 'BackEnd/chat/chat-producer', hash: env.CHAT_PRODUCER_HASH, envCred: 'chat-producer', envFile: 'chat-producer.env', hostPort: 8081, containerPort: 8080, replicas: 1, network: 'image-net'],
+                        [name: 'chat-consumer', path: 'BackEnd/chat/chat-consumer', hash: env.CHAT_CONSUMER_HASH, envCred: 'chat-consumer', envFile: 'chat-consumer.env', hostPort: 8082, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-producer', path: 'BackEnd/media/media-producer', hash: env.MEDIA_PRODUCER_HASH, envCred: 'media-producer', envFile: 'media-producer.env', hostPort: 8083, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'media-consumer', path: 'BackEnd/media/media-consumer', hash: env.MEDIA_CONSUMER_HASH, envCred: 'media-consumer', envFile: 'media-consumer.env', hostPort: 8084, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'auth-service', path: 'BackEnd/auth_service', hash: env.AUTH_SERVICE_HASH, envCred: 'auth-service', envFile: 'auth-service.env', hostPort: 8085, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'schedule-producer', path: 'BackEnd/schedule/schedule_producer', hash: env.SCHEDULE_PRODUCER_HASH, envCred: 'schedule-producer', envFile: 'schedule-producer.env', hostPort: 8086, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'schedule-consumer', path: 'BackEnd/schedule/schedule_consumer', hash: env.SCHEDULE_CONSUMER_HASH, envCred: 'schedule-consumer', envFile: 'schedule-consumer.env', hostPort: 8087, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'ai-server', path: 'BackEnd/AI/server', hash: env.AI_SERVER_HASH, envCred: 'ai-server', envFile: 'ai-server.env', hostPort: 8088, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'query-service', path: 'BackEnd/query_service/src', hash: env.QUERY_SERVICE_HASH, envCred: 'query-service', envFile: 'query-service.env', hostPort: 8089, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'ai-client', path: 'BackEnd/AI/client', hash: env.AI_CLIENT_HASH, envCred: 'ai-client', envFile: 'ai-client.env', hostPort: 8090, containerPort: 8080, replicas: 2, network: 'image-net'],
+                        [name: 'bookmark-service', path: 'BackEnd/bookmark_service/src', hash: env.BOOKMARK_SERVICE_HASH, envCred: 'bookmark-service', envFile: 'bookmark-service.env', hostPort: 8091, containerPort: 8080, replicas: 2, network: 'image-net'],
+
+                    ]
+
+
+                    def parallelStages = [:]
+
+                    services.each { svc ->
+                        parallelStages[svc.name] = {
+                            // 1. Build & Push (CI)
+
+                            // 같은 image가 dockerhub에 존재하는지 확인
+                            def imageExists = sh(
+                                script: "docker manifest inspect ${REGISTRY}/${svc.name}-prod:${svc.hash} > /dev/null 2>&1",
+                                returnStatus: true
+                            ) == 0
+
+                            // 서비스가 존재하는지 확인
+
+
+                            // 같은 image가 dockerhub에 이미 존재한다면 build & push 생략
+                            if (!imageExists) {
+                                sh """
+                                    docker pull ${REGISTRY}/${svc.name}-prod:latest || true
+                                    docker build --cache-from ${REGISTRY}/${svc.name}-prod:latest \
+                                        -t ${REGISTRY}/${svc.name}-prod:${svc.hash} \
+                                        -t ${REGISTRY}/${svc.name}-prod:latest ${svc.path}
+                                    docker push ${REGISTRY}/${svc.name}-prod:${svc.hash}
+                                    docker push ${REGISTRY}/${svc.name}-prod:latest
+                                """
+                            } else {
+                                echo "Image ${REGISTRY}/${svc.name}-prod:${svc.hash} already exists. Skipping build."
+                            }
+
+
+                            // 2. Secret file로 env 덮어쓰기
+                            withCredentials([file(credentialsId: svc.envCred, variable: 'LOCAL_ENV_FILE')]) {
+                                sshagent(['prod-server-key']) {
+                                    def remoteEnvPath = "${ENV_PATH}/${svc.envFile}"
+                                    def tmpPath = "${remoteEnvPath}.tmp"
+
+                                    sh """
+                                        scp -o StrictHostKeyChecking=no $LOCAL_ENV_FILE ${DEPLOY_HOST}:${tmpPath}
+                                    """
+
+                                    // 서버 내에서 비교 및 교체
+                                    def envChanged = sh(
+                                        script: """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
+                                                localHash=\$(sha256sum ${tmpPath} | awk "{print \\\$1}")
+                                                remoteHash=\$(sha256sum ${remoteEnvPath} 2>/dev/null | awk "{print \\\$1}" || echo "")
+                                                if [ "\$localHash" != "\$remoteHash" ]; then
+                                                    rm -f ${remoteEnvPath}
+                                                    mv ${tmpPath} ${remoteEnvPath}
+                                                    echo changed
+                                                else
+                                                    rm -f ${tmpPath}
+                                                    echo same
+                                                fi
+                                            '
+                                        """,
+                                        returnStdout: true
+                                    ).trim() == "changed"
+
+                                    def serviceExists = sh(
+                                        script: """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "docker service inspect ${svc.name} >/dev/null 2>&1"
+                                        """,
+                                        returnStatus: true
+                                        ) == 0
+
+                                    def currentImage = serviceExists ? sh(
+                                        script: """
+                                            ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} "docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' ${svc.name} || echo ''"
+                                        """,
+                                        returnStdout: true
+                                        ).trim() : ""
+
+                                    // digest(@sha256:...) 제거
+                                    currentImage = currentImage.replaceAll("@sha256:.*", "")
+
+                                    echo "envChanged=${envChanged}  currentImage=${currentImage} != ${REGISTRY}/${svc.name}-prod:${svc.hash}"
+
+                                    // 3. Swarm 배포 (update or create)
+                                    timeout(time: 2, unit: 'MINUTES') {
+                                        if (serviceExists && (envChanged || currentImage != "${REGISTRY}/${svc.name}-prod:${svc.hash}")) {
+                                            sh '''
+                                                ssh -o StrictHostKeyChecking=no ''' + DEPLOY_HOST + ''' '
+                                                    set -e
+                                                    docker service update \
+                                                        --force \
+                                                        --update-failure-action rollback \
+                                                        --update-monitor 5s \
+                                                        --with-registry-auth \
+                                                        --image ''' + REGISTRY + '''/''' + svc.name + '''-prod:''' + svc.hash + ''' \
+                                                        ''' + svc.name + '''
+
+                                                    echo "Waiting for service ''' + svc.name + ''' to finish update..."
+                                                    for i in $(seq 1 40); do
+                                                        status=$(docker service inspect --format "{{.UpdateStatus.State}}" ''' + svc.name + ''' 2>/dev/null || echo "")
+                                                        case "$status" in
+                                                            completed)
+                                                                echo "Update succeeded for ''' + svc.name + '''"
+                                                                exit 0
+                                                                ;;
+                                                            rollback_completed|rollback_paused)
+                                                                echo "Rollback detected for ''' + svc.name + '''" >&2
+                                                                exit 1
+                                                                ;;
+                                                            updating)
+                                                                sleep 5
+                                                                ;;
+                                                            *)
+                                                                # 아직 상태가 생성되지 않았거나 종료된 경우
+                                                                sleep 3
+                                                                ;;
+                                                        esac
+                                                    done
+
+                                                    echo "Timeout waiting for update status of ''' + svc.name + '''" >&2
+                                                    exit 1
+                                                '
+                                            '''
+                                        }
+                                        else if (!serviceExists) {
+                                            sh """
+                                                ssh -o StrictHostKeyChecking=no ${DEPLOY_HOST} '
+                                                    docker service create \
+                                                        --with-registry-auth \
+                                                        --name ${svc.name} \
+                                                        --env TZ=Asia/Seoul \
+                                                        --replicas ${svc.replicas} \
+                                                        --mount type=bind,source=${ENV_PATH}/${svc.envFile},destination=/app/.env \
+                                                        --network image-net \
+                                                        --restart-max-attempts 3 \
+                                                        --restart-delay 5s \
+                                                        --restart-window 120s \
+                                                        --update-failure-action rollback \
+                                                        --update-max-failure-ratio 0 \
+                                                        --update-monitor 5s \
+                                                        -p ${svc.hostPort}:${svc.containerPort} \
+                                                        ${REGISTRY}/${svc.name}-prod:${svc.hash}
+                                                '
+                                            """
+                                        }
+                                        else {
+                                            echo "No update needed for ${svc.name}. envChanged=${envChanged}, currentImage=${currentImage}"
+                                        }
+                                    }
+                                }
+                            }
+                            // 4. Remove Image
+                           // sh "docker rmi -f ${REGISTRY}/${svc.name}-prod:latest || true"
+                        }
+                    }
+
+                    // 프론트엔드
+                    parallelStages['frontend'] = {
+                        withCredentials([file(credentialsId: 'frontend', variable: 'FRONT_ENV_FILE')]) {
+                            sh "cp $FRONT_ENV_FILE FrontEnd/.env"
+                        }
+
+                        dir('FrontEnd') {
+                            sh """
+                                npm ci
+                                npm run build
+                            """
+                        }
+
+                        sshagent(['prod-server-key']) {
+                            sh """
+                                    rsync -avz --delete -e "ssh -o StrictHostKeyChecking=no" FrontEnd/dist/ ${DEPLOY_HOST}:${FRONT_DEPLOY_PATH}/
+                            """
+                        }
+
+                    }
+
+                    parallel parallelStages
+                }
+            }
+        }
+    }
+}

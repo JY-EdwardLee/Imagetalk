@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 /* Tailwind v4: define breakpoints (optional override / ensure consistency) */
+/* eslint-disable-next-line at-rule-no-unknown */
 @theme {
   --breakpoint-sm: 640px;
   --breakpoint-md: 768px;
@@ -10,15 +11,67 @@
 
 /* Base: mobile-friendly defaults and full-height root */
 @layer base {
-  :root { color-scheme: light dark; }
-  html { -webkit-text-size-adjust: 100%; }
-  html, body, #root { height: 100%; }
-  #root { min-height: 100dvh; }
+  :root {
+    color-scheme: light dark;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', sans-serif;
+    color-scheme: light;
+  }
+  #root {
+    height: 100%;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    color-scheme: light;
+  }
 }
 
 /* Utilities: dynamic viewport height and safe-area paddings */
 @layer utilities {
-  .dvh-screen { min-height: 100dvh; }
-  .safe-y { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
-  .safe-x { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .dvh-screen {
+    min-height: 100dvh;
+  }
+  .safe-y {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .safe-x {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+}
+
+@media (max-width: 820px) {
+  html,
+  body,
+  #root {
+    overflow-y: auto;
+  }
+}
+
+/* Fullscreen: prevent scroll in F11 fullscreen */
+:fullscreen {
+  overflow: hidden;
+}
+:fullscreen body,
+:fullscreen #root {
+  overflow: hidden;
+}
+
+/* 혹시 기본 스타일에 남아있을 수 있는 다크 감지 제거 */
+@media (prefers-color-scheme: dark) {
+  :root, html, body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
 }
