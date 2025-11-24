@@ -79,6 +79,10 @@ async def make_schedule(payload):
     """
     MCP 서버를 통한 일정 생성
     """
+    if settings.DEBUG:
+        url = "https://dev.ssafy-playcon.co.kr/api/mcp/call"
+    else:
+        url = "https://ssafy-playcon.co.kr/api/mcp/call"
     try:
         logging.info("MCP 서버를 통한 일정 생성을 시작합니다.")
         response = await client.beta.messages.create(
@@ -88,7 +92,7 @@ async def make_schedule(payload):
             mcp_servers=[
                 {
                     "type": "url",
-                    "url": "https://ssafy-playcon.co.kr/api/mcp/call",
+                    "url": url,
                     "name": "schedule_agent"
                 }
             ],

@@ -7,6 +7,7 @@ class Settings(BaseSettings):
         case_sensitive=True,
     )
 
+    DEBUG: bool = False
     GMS_API_KEY: str
     ANTHROPIC_API_URL: str
 
