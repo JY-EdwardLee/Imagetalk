@@ -1,4 +1,4 @@
-# PlayCon (Image Talk)
+# Image Talk
 
 FastAPI 기반 마이크로서비스 백엔드와 React 기반 프론트엔드로 구성된 실시간 이미지·채팅 서비스입니다.
 Kafka, Redis, MySQL, Socket.IO, AI 서버 등을 연동해 이미지 업로드·편집·공유 및 일정·북마크 기능을 제공합니다.
